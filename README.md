@@ -34,4 +34,4 @@ Your own apps go in `~/mana/extensions/`. Mana builds them in when they're there
 
 ## Licence
 
-GNU Affero General Public License v3.0. You can use, change and share Mana. If you run a changed version as a service for other people, you have to share your changes with them.
+[AGPL-3.0](LICENSE)
