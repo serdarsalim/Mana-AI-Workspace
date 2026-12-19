@@ -11,8 +11,8 @@ Your data stays on your machine. The vault is a folder of Markdown notes in its 
 You need a Mac, git, Node.js 22 or 24 and pnpm.
 
 ```bash
-git clone https://github.com/serdarsalim/mana-core.git
-cd mana-core
+git clone https://github.com/serdarsalim/Mana-AI-Workspace.git
+cd Mana-AI-Workspace
 scripts/install/install.sh --login you@example.com --name "Your Name"
 ```
 
