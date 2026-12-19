@@ -57,7 +57,9 @@ export default defineConfig(async ({ mode }) => {
     name: "demo-office-models",
     apply: "build",
     async writeBundle(options) {
-      await fs.cp(fileURLToPath(new URL("../public/office", import.meta.url)), path.join(options.dir!, "office"),
+      const office = fileURLToPath(new URL("../public/office", import.meta.url));
+      if (!existsSync(office)) return; // Core alone has no office
+      await fs.cp(office, path.join(options.dir!, "office"),
         { recursive: true, filter: (src) => !/\.(md|br|gz)$/.test(src) });
     },
   };

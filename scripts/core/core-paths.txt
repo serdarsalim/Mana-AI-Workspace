@@ -16,3 +16,11 @@ mac/
 !dashboard/data/quran/recordings/
 # Piper, replaced by Kokoro: unused binaries under other licences.
 !tools/piper/
+# The office (3D room, its people and furniture, their authoring scripts) belongs to the
+# newsroom extension; Core's build skips it when absent.
+!dashboard/public/office/
+!dashboard/client/scripts/office-catalogue.mjs
+!dashboard/client/scripts/office-interiors.mjs
+!dashboard/client/scripts/office-models.mjs
+!dashboard/client/scripts/office-people.mjs
+!dashboard/client/scripts/office-rugs.mjs
