@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="40" height="40">
+  <!-- Mana's ayah-number medallion (light mode): an eight-lobed gold rosette
+       round a plain disc, so the number in its middle stays easy to read. -->
+  <g transform="translate(20 20)" fill="#c08f2a">
+    <circle cy="-15.6" r="3.2"/><circle cy="15.6" r="3.2"/><circle cx="15.6" r="3.2"/><circle cx="-15.6" r="3.2"/>
+    <circle cx="11" cy="11" r="3.2"/><circle cx="-11" cy="11" r="3.2"/><circle cx="11" cy="-11" r="3.2"/><circle cx="-11" cy="-11" r="3.2"/>
+  </g>
+  <circle cx="20" cy="20" r="14.6" fill="#fbf3d6" stroke="#c08f2a" stroke-width="2"/>
+  <circle cx="20" cy="20" r="12" fill="none" stroke="#2f6fc0" stroke-width="1"/>
+</svg>

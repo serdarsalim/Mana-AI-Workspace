@@ -1,0 +1,77 @@
+import assert from "node:assert/strict";
+import { copyFileSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import Database from "better-sqlite3";
+import { BookShelf, BooksStore } from "./books";
+
+const publicDir = new URL("../../data/books", import.meta.url).pathname;
+// A private shelf beside the public one: only the owner sees its books.
+const privateDir = mkdtempSync(path.join(tmpdir(), "books-private-"));
+copyFileSync(path.join(publicDir, "candide.epub"), path.join(privateDir, "kept.epub"));
+writeFileSync(path.join(privateDir, "books.json"), JSON.stringify({ books: [{ slug: "kept", title: "Kept", author: "X", year: 1954, file: "kept.epub", bytes: 1, words: null, source: "his copy", sourceUrl: "", rights: "private", cover: { bg: "#000", ink: "#fff" } }] }));
+const shelf = new BookShelf(publicDir, privateDir, () => "owner@example.com");
+assert.equal(shelf.book("kept", "owner@example.com")?.private, true, "the owner sees his private book");
+assert.equal(shelf.book("kept", "Owner@Example.com")?.slug, "kept", "whatever the login's case");
+assert.equal(shelf.book("kept", "a"), undefined, "other members don't");
+assert.equal(shelf.file("kept", "a"), null, "nor can they fetch its file");
+assert.ok(!shelf.list("a").some(b => b.private));
+// A card without the text (cover and a few lines) has no file; his private copy replaces it for him.
+const cardDir = mkdtempSync(path.join(tmpdir(), "books-card-"));
+copyFileSync(path.join(publicDir, "candide.epub"), path.join(cardDir, "c.epub"));
+writeFileSync(path.join(cardDir, "books.json"), JSON.stringify({ books: [{ slug: "kept", title: "Kept", author: "X", year: 1954, bytes: 0, words: null, source: "", sourceUrl: "", rights: "", cover: { bg: "#000", ink: "#fff" }, about: "A book.", link: "https://example.com" }] }));
+const carded = new BookShelf(cardDir, privateDir, () => "owner@example.com");
+assert.equal(carded.book("kept", "a")?.noText, true, "members see the card");
+assert.equal(carded.file("kept", "a"), null, "with no file behind it");
+assert.equal(carded.book("kept", "owner@example.com")?.noText, undefined, "the owner sees his readable copy");
+assert.equal(carded.list("owner@example.com").filter(b => b.slug === "kept").length, 1, "once");
+const nineteen = shelf.book("nineteen-eighty-four", "a");
+assert.ok(nineteen, "1984 is on the shelf");
+assert.equal(nineteen.author, "George Orwell");
+assert.match(nineteen.version, /^[0-9a-f]{12}$/);
+assert.ok(shelf.file("nineteen-eighty-four", "a")?.endsWith(".epub"));
+assert.equal(shelf.file("../secrets", "a"), null);
+
+const db = new Database(":memory:");
+db.exec(readFileSync(new URL("../../../tools/books/schema.sql", import.meta.url), "utf8"));
+const store = new BooksStore(db, shelf);
+assert.deepEqual(store.overview("a").spots, []);
+const cfi = "epubcfi(/6/4!/4/2/1:0)";
+store.saveSpot("a", "nineteen-eighty-four", { cfi, fraction: 0.12, chapter: "Chapter 3" });
+store.saveSpot("a", "nineteen-eighty-four", { cfi, fraction: 0.2, chapter: " Chapter 4 " });
+const spots = store.overview("a").spots;
+assert.equal(spots.length, 1);
+assert.equal(spots[0]?.fraction, 0.2);
+assert.equal(spots[0]?.chapter, "Chapter 4");
+assert.deepEqual(store.overview("b").spots, [], "spots are private per member");
+assert.throws(() => store.saveSpot("a", "missing-book", { cfi, fraction: 0 }), /isn't on the shelf/);
+assert.throws(() => store.saveSpot("a", "nineteen-eighty-four", { cfi: "page 3", fraction: 0 }), /EPUB CFI/);
+assert.throws(() => store.saveSpot("a", "nineteen-eighty-four", { cfi, fraction: 1.5 }), /from 0 to 1/);
+// Notes: in reading order, private, editable, deletable.
+const range = "epubcfi(/6/8!/4/2,/1:0,/1:20)";
+const later = store.addNote("a", "nineteen-eighty-four", { cfi: range, quote: " It was a bright cold day ", fraction: 0.5, chapter: "Chapter 1" });
+const first = store.addNote("a", "nineteen-eighty-four", { cfi: range, quote: "Big Brother", note: "the face", fraction: 0.1 });
+assert.equal(later.quote, "It was a bright cold day");
+assert.equal(later.note, "", "a highlight has no note");
+assert.deepEqual(store.notes("a", "nineteen-eighty-four").map(n => n.id), [first.id, later.id], "notes come in reading order");
+assert.deepEqual(store.notes("b", "nineteen-eighty-four"), [], "notes are private per member");
+assert.equal(store.updateNote("a", "nineteen-eighty-four", later.id, { note: " cold " }).note, "cold");
+assert.throws(() => store.updateNote("b", "nineteen-eighty-four", later.id, { note: "x" }), /gone/);
+assert.throws(() => store.addNote("a", "nineteen-eighty-four", { cfi: range, quote: " ", fraction: 0 }), /passage's text/);
+store.deleteNote("b", "nineteen-eighty-four", first.id);
+assert.equal(store.notes("a", "nineteen-eighty-four").length, 2, "another member can't delete his notes");
+store.deleteNote("a", "nineteen-eighty-four", first.id);
+assert.deepEqual(store.notes("a", "nineteen-eighty-four").map(n => n.id), [later.id]);
+// One bookmark a book, private, and removable.
+store.setBookmark("a", "nineteen-eighty-four", { cfi, fraction: 0.3 });
+store.setBookmark("a", "nineteen-eighty-four", { cfi, fraction: 0.4 });
+assert.deepEqual(store.overview("a").bookmarks.map(b => b.fraction), [0.4]);
+assert.deepEqual(store.overview("b").bookmarks, []);
+for (let i = 1; i <= 6; i++) store.setBookmark("a", "nineteen-eighty-four", { cfi: `epubcfi(/6/${i * 2}!/4/2/1:0)`, fraction: i / 10 });
+const history = store.overview("a").bookmarkHistory;
+assert.equal(history.length, 4, "history keeps the last four");
+assert.deepEqual(store.overview("b").bookmarkHistory, []);
+assert.equal(store.setBookmark("a", "nineteen-eighty-four", { cfi: null }), null);
+assert.equal(store.overview("a").bookmarkHistory.length, 4, "removing the bookmark keeps its history");
+assert.deepEqual(store.overview("a").bookmarks, []);
+console.log("books ok");

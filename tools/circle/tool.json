@@ -1,0 +1,25 @@
+{
+  "name": "circle",
+  "label": "Circles",
+  "icon": "circle",
+  "mode": "private",
+  "persona": "circle-keeper",
+  "personaPath": "tools/circle/persona.md",
+  "tables": ["circle_circles", "circle_people", "circle_facts", "circle_notes", "circle_actions", "circle_pending"],
+  "mutations": [
+    { "name": "add_person",      "args": { "name": "string", "circle": "string?", "company": "string?", "title": "string?", "location": "string?", "email": "string?", "phone": "string?", "tags": "string?", "bio": "string?" }, "description": "Add a person to your circle. circle by name (defaults to New)." },
+    { "name": "update_person",   "args": { "id": "number", "name": "string?", "circle": "string?", "company": "string?", "title": "string?", "location": "string?", "email": "string?", "phone": "string?", "bio": "string?", "next_meet": "string?", "last_met": "string?" }, "description": "Update fields on a person. next_meet/last_met are yyyy-mm-dd (or 'none' to clear)." },
+    { "name": "remove_person",   "args": { "id": "number" }, "description": "Delete a person and everything attached to them." },
+    { "name": "list_people",     "args": { "circle": "string?" }, "description": "List people, optionally filtered by circle name." },
+    { "name": "add_fact",        "args": { "person": "number", "value": "string", "label": "string?" }, "description": "Add a fact. label set = hard fact (e.g. occupation); label omitted = a 'thing I know' bullet." },
+    { "name": "remove_fact",     "args": { "id": "number" }, "description": "Delete a fact." },
+    { "name": "add_note",        "args": { "person": "number", "body": "string", "kind": "string?", "date": "string?" }, "description": "Log an interaction (kind=talk, default) or a diary impression (kind=diary). Bumps last-talked." },
+    { "name": "add_action",      "args": { "person": "number", "body": "string" }, "description": "Add an action item for a person." },
+    { "name": "complete_action", "args": { "id": "number" }, "description": "Mark an action item done." },
+    { "name": "add_circle",      "args": { "name": "string" }, "description": "Create a new circle (grouping)." },
+    { "name": "propose",         "args": { "target_kind": "string", "suggestion": "string", "payload": "string", "person": "number?", "person_hint": "string?" }, "description": "Stage an uncertain capture into the confirm queue instead of writing it directly. payload is JSON." }
+  ],
+  "panel": "components/circle/circle-section.ts",
+  "ownerOnly": false,
+  "notes": "Personal relationship memory (a private CRM). Per-user, scoped by user_login — each resident keeps their own people. Self-curating profiles: distill + the keeper stage uncertain facts into circle_pending (the confirm queue); clear/unambiguous ones are written directly; everything is editable. Ported from the standalone Networkia app. See 50_Knowledge/circle-tool-spec.md."
+}

@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Nightly memory index. Fires at 23:40 local time on the Pro, after
+  distillation (23:00), and re-indexes changed vault files into recall.
+  Waits for the index to finish, so a failure fails the job.
+
+  Runs through run-job.sh, which reports each run to the cockpit (job 'memory-index')
+  and cards failures. Registry and cadence: dashboard/src/lib/jobs.ts.
+
+  Install:
+    scripts/install-service.sh dashboard/scripts/ai.mana.memory-index.plist
+
+  Run once manually:
+    launchctl kickstart -k gui/$(id -u)/ai.mana.memory-index
+
+  Logs go to dashboard/memory-index.log.
+-->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>ai.mana.memory-index</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>__MANA_CODE__/dashboard/scripts/run-job.sh</string>
+    <string>memory-index</string>
+    <string>/usr/bin/curl</string>
+    <string>-sS</string>
+    <string>--fail-with-body</string>
+    <string>-w</string>
+    <string>\n</string>
+    <string>-m</string>
+    <string>3500</string>
+    <string>-X</string>
+    <string>POST</string>
+    <string>http://127.0.0.1:7317/api/memory/index?wait=1</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key><integer>23</integer>
+    <key>Minute</key><integer>40</integer>
+  </dict>
+  <key>RunAtLoad</key>
+  <false/>
+  <key>StandardOutPath</key>
+  <string>__MANA_CODE__/dashboard/memory-index.log</string>
+  <key>StandardErrorPath</key>
+  <string>__MANA_CODE__/dashboard/memory-index.log</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/usr/local/bin:/usr/bin:/bin</string>
+  </dict>
+</dict>
+</plist>

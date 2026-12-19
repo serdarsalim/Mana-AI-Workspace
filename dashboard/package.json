@@ -1,0 +1,43 @@
+{
+  "name": "mana-cockpit",
+  "version": "0.2.0",
+  "description": "Mana's local cockpit — chat with the mentor + three-tier ops surface (north stars / goals / weekly commitments)",
+  "private": true,
+  "type": "module",
+  "main": "dist/server.mjs",
+  "engines": {
+    "node": ">=20"
+  },
+  "packageManager": "pnpm@9.12.0",
+  "scripts": {
+    "start": "node dist/server.mjs",
+    "check:extensions": "node scripts/extensions.mjs check",
+    "build": "node scripts/extensions.mjs gen && tsdown",
+    "dev": "tsdown --watch --onSuccess \"node --watch dist/server.mjs\"",
+    "typecheck": "node scripts/extensions.mjs gen && tsc --noEmit",
+    "test": "export MANA_ENV=test MANA_OWNER_TZ=Asia/Shanghai && node scripts/extensions.mjs gen && unrun src/lib/owner.test.ts && unrun src/lib/zone.test.ts && unrun src/lib/paths.test.ts && unrun src/lib/app-data.test.ts && unrun src/lib/git-history.test.ts && unrun src/lib/cockpit-token.test.ts && unrun src/lib/dev-mode.test.ts && unrun src/lib/cf-access.test.ts && unrun src/lib/members.test.ts && unrun src/lib/local-origin.test.ts && unrun src/lib/been-to.test.ts && unrun src/lib/been-to-places.test.ts && unrun src/lib/quran.test.ts && unrun src/lib/books.test.ts && unrun src/lib/lapbook.test.ts && unrun src/lib/quran-find.test.ts && unrun src/lib/usage.test.ts && unrun src/lib/claude-usage.test.ts && unrun src/lib/memory-chunks.test.ts && unrun src/lib/memory-lexical.test.ts && unrun src/lib/memory-rank.test.ts && unrun src/lib/memory-judge.test.ts && unrun src/lib/memory-held.test.ts && unrun src/lib/capture-run.test.ts && unrun src/lib/memory-recent.test.ts && unrun src/lib/publisher-lint.test.ts && unrun src/lib/publisher-publish.test.ts && unrun src/lib/ai/claude.test.ts && unrun src/lib/ai/ai.test.ts && unrun src/lib/ai/requests.test.ts && unrun src/lib/ai/parity.test.ts && unrun src/lib/publisher-insights.test.ts && unrun src/lib/publisher-voice.test.ts && unrun src/lib/publisher-fixer.test.ts && unrun src/lib/article-fixer.test.ts && unrun src/lib/notes-blog.test.ts && unrun src/lib/publisher-images.test.ts && unrun src/lib/image-storage.test.ts && unrun src/lib/planner-history.test.ts && unrun src/lib/commitment-recurrence.test.ts && unrun src/lib/commitment-carry.test.ts && unrun src/lib/grocery-companion.test.ts && unrun src/lib/whisper-window.test.ts && unrun src/lib/chat-title.test.ts && unrun src/lib/goal-filer.test.ts && unrun src/lib/tidy-text.test.ts && unrun src/lib/learn-practice.test.ts && unrun src/lib/ops-marker.test.ts && unrun src/lib/calendar.test.ts && unrun src/lib/publisher-linkedin-sync.test.ts && unrun src/lib/notifications.test.ts && unrun src/lib/live.test.ts && unrun src/lib/projects.test.ts && unrun src/lib/backups.test.ts && unrun src/lib/whatsapp.test.ts && unrun src/lib/whatsapp-dashboard.test.ts && unrun src/lib/whatsapp-actions.test.ts && unrun client/src/lib/drag-reorder-controller.test.ts && unrun client/src/lib/tool-routes.test.ts && unrun client/src/lib/ai-providers.test.ts && unrun client/src/components/quran/quran-search.test.ts && unrun client/src/components/quran/recitation-choice.test.ts && unrun client/src/components/books/fuzzy-find.test.ts && unrun client/src/components/lapbook/lapbook-find.test.ts && unrun client/src/lib/chat-box.test.ts && unrun client/src/lib/tool-grid.test.ts && unrun client/src/lib/commit-goal.test.ts && unrun client/src/lib/api-cache.test.ts && unrun client/src/lib/publisher-references.test.ts && unrun client/src/components/whatsapp/whatsapp-view.test.ts && node scripts/extensions.mjs test",
+    "memory:calibrate": "unrun src/scripts/memory-calibrate.ts",
+    "publisher:eval": "MANA_DASHBOARD_ROOT=$PWD unrun src/scripts/publisher-eval.ts",
+    "test:office": "export MANA_ENV=test MANA_OWNER_TZ=Asia/Shanghai && node scripts/extensions.mjs gen && node scripts/extensions.mjs test office"
+  },
+  "dependencies": {
+    "@qdrant/js-client-rest": "^1.17.0",
+    "better-sqlite3": "^11.5.0",
+    "exceljs": "^4.4.0",
+    "fastembed": "^3.0.0",
+    "marked": "^18",
+    "sanitize-html": "^2",
+    "sharp": "^0.35.3",
+    "stemmer": "2.0.1",
+    "turndown": "^7"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.11",
+    "@types/node": "^22.9.0",
+    "@types/sanitize-html": "^2.16.2",
+    "@types/turndown": "^5.0.6",
+    "tsdown": "^0.22.0",
+    "typescript": "^5.6.3",
+    "unrun": "^0.3.0"
+  }
+}

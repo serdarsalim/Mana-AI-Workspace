@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "description": "Lets `node --test tools/whatsapp/test/` work: Node 22 and later load a folder argument as a module (this main), not as a pattern.",
+  "main": "all.mjs"
+}

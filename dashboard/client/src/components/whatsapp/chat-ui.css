@@ -1,0 +1,75 @@
+/* The chat look WhatsApp's screen shares with the visitor chat an extension may add (visitor-chat-box,
+   visitor-chat-inbox), in the shared chat design (an Inbox and agent test): the
+   messages sit on a warm chat paper, bubbles in WhatsApp's own values with the time inside, and one
+   pill composer with the round send button inside it. No left accent borders. */
+
+/* Bubbles: incoming white on the left, ours green on the right, the first of
+   a run with the corner by its sender squared off. */
+.vc-row { display: flex; flex-direction: column; }
+.vc-row.is-start { padding-top: 6px; }
+.vc-row.is-start:first-child { padding-top: 0; }
+.vc-row.is-out { align-items: flex-end; }
+/* Who wrote a run: the AI assistant always, the owner once the assistant has spoken. */
+.vc-a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.vc-who { margin: 0 4px 2px; font-size: 12px; line-height: 16px; color: var(--muted); }
+.vc-row.is-in { align-items: flex-start; }
+.vc-bubble { max-width: min(75%, 34rem); box-sizing: border-box; padding: 6px 9px 7px 10px; border-radius: 8px; box-shadow: var(--vc-shadow); color: var(--vc-ink); font-size: 15px; line-height: 21px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.vc-row.is-in .vc-bubble { background: var(--vc-in); }
+.vc-row.is-out .vc-bubble { background: var(--vc-out); }
+.vc-row.is-in.is-start .vc-bubble { border-top-left-radius: 0; }
+.vc-row.is-out.is-start .vc-bubble { border-top-right-radius: 0; }
+/* The time rides inside the bubble, bottom right, as in WhatsApp. */
+.vc-stamp { float: right; margin: 7px 0 -5px 10px; font-size: 11px; line-height: 15px; color: var(--vc-stamp); white-space: nowrap; }
+
+/* System lines: small pills centred on the paper. */
+.vc-pill { align-self: center; max-width: 85%; margin: 8px 0 2px; padding: 5px 12px; border-radius: 10px; background: var(--vc-field); box-shadow: var(--vc-shadow); color: var(--vc-stamp); font-size: 12.5px; line-height: 18px; text-align: center; }
+.vc-pill.is-error { color: var(--nsc-red); }
+.vc-link { padding: 0; border: 0; background: none; font: inherit; font-weight: 500; color: var(--vc-ink); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+
+/* The composer: one pill, text inside, the round send inside it on the right. */
+.vc-compose { display: flex; align-items: flex-end; gap: 4px; padding: 6px 6px 6px 14px; border-radius: 24px; background: var(--vc-field); box-shadow: var(--vc-shadow); }
+.vc-input { flex: 1; min-width: 0; align-self: center; box-sizing: border-box; min-height: 36px; max-height: 160px; resize: none; overflow-y: auto; border: 0; padding: 8px 4px; background: transparent; font: inherit; font-size: 16px; line-height: 20px; color: var(--vc-ink); }
+.vc-input::placeholder { color: var(--vc-stamp); }
+.vc-input:focus { outline: none; }
+.vc-compose:focus-within { box-shadow: var(--vc-shadow), 0 0 0 2px color-mix(in srgb, var(--vc-send) 35%, transparent); }
+.vc-count { flex: none; align-self: flex-end; padding: 0 4px 10px; font-size: 11px; color: var(--vc-stamp); font-variant-numeric: tabular-nums; }
+.vc-count.is-full { color: var(--nsc-red); }
+.vc-send { flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 999px; color: #fff; background: var(--vc-send); cursor: pointer; transition: background-color 120ms, opacity 120ms; }
+.vc-send svg { margin-left: 2px; }
+.vc-send:hover:not(:disabled) { background: var(--vc-send-hover); }
+.vc-send:disabled { opacity: .4; cursor: default; }
+.vc-head { display: flex; align-items: center; gap: 12px; margin: 0 -10px; padding: 12px 16px; background: var(--vc-field); border-bottom: 1px solid var(--line); }
+.vc-avatar { flex: none; width: 40px; height: 40px; border-radius: 999px; object-fit: cover; }
+.vc-head h1 { margin: 0; font-size: 16px; line-height: 22px; font-weight: 600; color: var(--vc-ink); }
+.vc-head p { margin: 0; font-size: 13px; line-height: 18px; color: var(--vc-stamp); }
+.vci { display: grid; grid-template-columns: minmax(240px, 320px) minmax(0, 1fr); flex: 1; min-height: 0; }
+.vci-side { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); }
+.vci-title { margin: 0; padding: 18px 16px 10px; font-size: 18px; line-height: 24px; font-weight: 600; }
+.vci-error { margin: 0 16px 8px; font-size: 14px; line-height: 20px; color: var(--nsc-red); }
+.vci-empty { margin: 0; padding: 12px 16px; font-size: 14px; line-height: 20px; color: var(--muted); }
+.vci-list { list-style: none; margin: 0; padding: 0 8px 12px; overflow-y: auto; }
+.vci-thread { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 10px; border: 0; border-radius: 10px; background: none; text-align: left; font: inherit; color: var(--ink); cursor: pointer; }
+.vci-thread:hover { background: var(--hover); }
+.vci-thread.is-open { background: var(--hover); }
+.vci-thread-top, .vci-thread-bottom { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.vci-name { flex: 1; min-width: 0; font-weight: 500; font-size: 15px; line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vci-when { flex: none; font-size: 12px; color: var(--muted); }
+.vci-preview { flex: 1; min-width: 0; font-size: 14px; line-height: 20px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vci-unread { flex: none; min-width: 20px; height: 20px; padding: 0 6px; box-sizing: border-box; border-radius: 999px; background: var(--ink); color: var(--surface); font-size: 12px; line-height: 20px; text-align: center; }
+.vci-tag { font-size: 12px; font-weight: 400; color: var(--nsc-red); }
+.vci-pick { display: grid; place-items: center; color: var(--muted); font-size: 14px; }
+.vci-convo { display: flex; flex-direction: column; gap: 8px; min-height: 0; padding: 10px 14px 14px; background: var(--vc-paper); }
+.vci-head { display: flex; align-items: center; gap: 8px; min-height: 36px; }
+.vci-back { display: none; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 8px; background: none; color: var(--ink); cursor: pointer; }
+.vci-back sc-icon { width: 18px; height: 18px; }
+.vci-actions { display: flex; gap: 4px; }
+.vci-actions button { padding: 6px 10px; border: 0; border-radius: 8px; background: none; font: inherit; font-size: 14px; color: var(--muted); cursor: pointer; }
+.vci-actions button:hover { background: var(--hover); color: var(--ink); }
+.vci-log { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 2px; overflow-y: auto; padding: 6px 4px 2px; }
+.vci-log > :first-child { margin-top: auto; }
+@media (max-width: 720px) {
+  .vci { grid-template-columns: minmax(0, 1fr); }
+  .vci-side { border-right: 0; }
+  .vci.has-open .vci-side, .vci:not(.has-open) .vci-pick { display: none; }
+  .vci-back { display: grid; }
+}

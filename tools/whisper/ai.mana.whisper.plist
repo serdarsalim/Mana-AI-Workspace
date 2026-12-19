@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Mana local Whisper STT server — runs on the server, always warm.
+  whisper.cpp's whisper-server keeps the model resident in RAM so each
+  transcription is ~0.8s (vs ~7s cold via whisper-cli). The cockpit's
+  /api/voice/stt endpoint POSTs utterance audio here; nothing leaves the box.
+  This replaces the OpenAI Realtime API for voice — OpenAI now requires a
+  platform API key for realtime, which the free ChatGPT-OAuth token can't do.
+
+  Install (on the Pro):
+    scripts/install-service.sh tools/whisper/ai.mana.whisper.plist
+
+  Restart after a model/flag change:
+    launchctl kickstart -k gui/$(id -u)/ai.mana.whisper
+
+  Health: curl 127.0.0.1:8910/ should answer; launchd log at the path below.
+-->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>ai.mana.whisper</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/local/bin/whisper-server</string>
+    <string>-m</string>
+    <string>__MANA_CODE__/tools/whisper/models/ggml-small-q5_1.bin</string>
+    <string>--host</string>
+    <string>127.0.0.1</string>
+    <string>--port</string>
+    <string>8910</string>
+    <string>-nt</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>__HOME__/Library/Logs/mana-whisper.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/Library/Logs/mana-whisper.log</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/usr/local/bin:/usr/bin:/bin</string>
+    <key>HOME</key>
+    <string>__HOME__</string>
+  </dict>
+</dict>
+</plist>

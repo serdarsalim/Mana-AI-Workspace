@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- An owner's Mana: the update. install.sh fills in __MANA_HOME__ and __PATH__ and loads it. -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>ai.mana.update</string>
+  <key>ProgramArguments</key>
+  <array><string>/bin/bash</string><string>__MANA_HOME__/current/scripts/install/run.sh</string><string>update</string></array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>MANA_HOME</key><string>__MANA_HOME__</string>
+    <key>PATH</key><string>__PATH__</string>
+  </dict>
+  <key>StandardOutPath</key><string>__MANA_HOME__/state/update.log</string>
+  <key>StandardErrorPath</key><string>__MANA_HOME__/state/update.log</string>
+  <key>RunAtLoad</key><false/>
+  <key>StartCalendarInterval</key><dict><key>Hour</key><integer>3</integer><key>Minute</key><integer>30</integer></dict>
+</dict>
+</plist>

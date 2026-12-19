@@ -1,0 +1,50 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import Database from "better-sqlite3";
+import { BeenToStore } from "./been-to";
+
+const db = new Database(":memory:");
+db.pragma("foreign_keys = ON");
+db.exec(readFileSync(new URL("../../../tools/been-to/schema.sql", import.meta.url), "utf8"));
+const store = new BeenToStore(db);
+store.saveCountry("a", "TUR", { notes: "A note", visited: true });
+store.saveCountry("a", "TR", { lived: true });
+assert.equal(store.list("a").countries.length, 1);
+assert.equal(store.list("a").countries[0]?.notes, "A note");
+assert.equal(store.list("a").countries[0]?.visited, 1);
+assert.deepEqual(store.list("b"), { countries: [], cities: [] });
+store.saveCountry("a", "TR", { visited: false });
+assert.equal(store.list("a").countries[0]?.lived, 0);
+assert.equal(store.list("a").countries[0]?.notes, "A note");
+const pin = store.addCity("a", { country_code: "TR", name: "Istanbul", latitude: 41.0082, longitude: 28.9784 });
+assert.equal(store.list("a").countries[0]?.visited, 1);
+assert.throws(() => store.patchCity("b", pin.id, { notes: "Intrusion" }), /not found/);
+assert.throws(() => store.deleteCity("b", pin.id), /not found/);
+assert.equal(store.list("a").cities.length, 1);
+assert.equal(store.addCity("a", { country_code: "TR", name: "Istanbul", latitude: 41.0082, longitude: 28.9784 }).id, pin.id);
+store.patchCity("a", pin.id, { notes: "A city memory" });
+assert.equal(store.list("a").cities[0]?.notes, "A city memory");
+assert.throws(() => store.addCity("a", { country_code: "DE", name: "Invalid", latitude: 91, longitude: 1 }), /valid location/);
+assert.throws(() => store.addCity("a", { country_code: "DE", name: "Invalid", latitude: "1", longitude: 1 }), /valid location/);
+assert.throws(() => store.saveCountry("a", "DE", { visited: "false" }), /true or false/);
+assert.throws(() => store.saveCountry("a", "XX", { notes: "Nope" }), /recognised/);
+assert.equal(store.list("a").countries.length, 1);
+const imported = store.importCulturia("a", [
+  { country_code: "TUR", been_there: true, content: "Don't overwrite" },
+  { country_code: "MYS", lived_there: true, content: "Malaysia", pros: ["Food"], cons: [] },
+]);
+assert.deepEqual(imported, { imported: 1, skipped: 1 });
+assert.equal(store.list("a").countries.find(c => c.country_code === "TR")?.notes, "A note");
+assert.equal(store.list("a").countries.find(c => c.country_code === "MY")?.visited, 1);
+assert.deepEqual(store.list("a").countries.find(c => c.country_code === "MY")?.pros, ["Food"]);
+assert.throws(() => store.importCulturia("a", [{ country_code: "DEU" }, { country_code: "XXX" }]), /recognised/);
+assert.equal(store.list("a").countries.length, 2);
+assert.throws(() => store.importCulturia("a", [{ country_code: "DEU" }, { country_code: "DEU" }]), /only your own/);
+assert.equal(store.list("a").countries.length, 2);
+assert.throws(() => store.importCulturia("a", [{ country_code: "DEU", user_id: "one" }, { country_code: "FRA", user_id: "two" }]), /only your own/);
+assert.equal(store.list("a").countries.length, 2);
+store.deleteCity("a", pin.id);
+assert.equal(store.list("a").cities.length, 0);
+assert.deepEqual(db.pragma("foreign_key_check"), []);
+db.close();
+console.log("Been to: privacy, partial updates, country status, pins, validation and atomic import passed.");

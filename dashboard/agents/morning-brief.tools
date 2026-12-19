@@ -1,0 +1,3 @@
+# The MCP tools the morning brief may call (run-agent.sh reads this; servers in mcp.json).
+mcp__mana-cockpit__goals_get
+mcp__mana__post_notification

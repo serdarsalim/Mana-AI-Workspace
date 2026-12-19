@@ -1,0 +1,13 @@
+{
+  "name": "books",
+  "label": "Books",
+  "icon": "library",
+  "mode": "private",
+  "tables": ["books_reader"],
+  "type": "view",
+  "panel": "components/books/books-section.ts",
+  "target": "#/tools/books",
+  "defaultPlacement": "standalone",
+  "ownerOnly": false,
+  "order": 13
+}

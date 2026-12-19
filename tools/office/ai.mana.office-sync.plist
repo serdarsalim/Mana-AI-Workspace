@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Reference copy. Lives on the laptop at
+       ~/Library/LaunchAgents/ai.mana.office-sync.plist
+     Install or update with tools/office/install.sh, from a terminal.
+     Runs at login, daily at 09:00 (a backstop, and what the job's daily
+     overdue check expects), and when ~/my-portfolio's top level changes. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>ai.mana.office-sync</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>__HOME__/bin/mana-office-sync</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key><integer>9</integer>
+    <key>Minute</key><integer>0</integer>
+  </dict>
+  <!-- A new repo should land in the office soon after it's created, so the
+       job watches my-portfolio. Unthrottled, the watch fired every few
+       seconds for long stretches: ~590k runs since June, a 166 MB log and a
+       full 860 KB office download each time. launchd doesn't start a job
+       more than once per ThrottleInterval seconds, so this caps it at one
+       run per 15 minutes. -->
+  <key>WatchPaths</key>
+  <array>
+    <string>__HOME__/my-portfolio</string>
+  </array>
+  <key>ThrottleInterval</key>
+  <integer>900</integer>
+  <key>StandardOutPath</key>
+  <string>__HOME__/Library/Logs/mana-office-sync.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/Library/Logs/mana-office-sync.log</string>
+</dict>
+</plist>

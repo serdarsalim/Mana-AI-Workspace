@@ -1,0 +1,19 @@
+#!/bin/bash
+# Mana transcript harvest: Claude Code sessions -> vault digests. Installed on
+# the laptop as ~/bin/mana-transcript-harvest and fired by launchd
+# (ai.mana.transcript-harvest), so launchd shows a real name, not "node".
+#
+# It runs through ~/bin/mana-run-job, a local copy of
+# dashboard/scripts/run-job.sh that reports every run to the cockpit, so a
+# failed or missed night gets a card. The copy is refreshed from the vault on
+# each run; it stays local so a missing /Volumes/server mount is still
+# reported instead of failing silently.
+# Where this laptop finds Mana: MANA_COCKPIT_URL (the cockpit's address from
+# here) and MANA_CODE_ROOT (Mana's code as this machine sees it), from the
+# environment or one KEY=value per line in ~/.mana/env.
+[ -f "$HOME/.mana/env" ] && set -a && . "$HOME/.mana/env" && set +a
+: "${MANA_COCKPIT_URL:?set MANA_COCKPIT_URL in ~/.mana/env}" "${MANA_CODE_ROOT:?set MANA_CODE_ROOT in ~/.mana/env}"
+export MANA_COCKPIT_URL MANA_CODE_ROOT
+RUNNER="$HOME/bin/mana-run-job"
+cp -p "$MANA_CODE_ROOT/dashboard/scripts/run-job.sh" "$RUNNER.new" 2>/dev/null && mv "$RUNNER.new" "$RUNNER"
+exec "$RUNNER" transcript-harvest /opt/homebrew/bin/node "$MANA_CODE_ROOT/tools/transcripts/harvest.mjs" "$@"

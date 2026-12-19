@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Mana bus dispatcher — runs on the AIR every 5 minutes. Spawns headless
+  `claude -p` agents to answer unread bus messages (read-only) and to build
+  "task:" messages on a throwaway branch (writer path). HOME below lets this
+  background launchd job find Claude Code's creds (~/.claude).
+  See tools/inbox/dispatch.mjs header for design + guardrails.
+
+  Install (on the Air):
+    scripts/install-service.sh tools/inbox/ai.mana.bus-dispatcher.plist
+
+  Run once manually:
+    launchctl kickstart gui/$(id -u)/ai.mana.bus-dispatcher
+
+  Launchd-level stdout/err goes to ~/Library/Logs/mana-bus-dispatcher.log
+  (useful when the NFS vault is unmounted and the script can't even start).
+  The dispatcher's own structured log is tools/inbox/dispatch.log in the vault.
+-->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>ai.mana.bus-dispatcher</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/opt/homebrew/bin/node</string>
+    <string>__MANA_CODE__/tools/inbox/dispatch.mjs</string>
+  </array>
+  <key>StartInterval</key>
+  <integer>300</integer>
+  <key>RunAtLoad</key>
+  <false/>
+  <key>StandardOutPath</key>
+  <string>__HOME__/Library/Logs/mana-bus-dispatcher.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/Library/Logs/mana-bus-dispatcher.log</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+    <key>HOME</key>
+    <string>__HOME__</string>
+  </dict>
+</dict>
+</plist>

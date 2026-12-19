@@ -1,0 +1,71 @@
+# What scripts/dev/pull-prod-data.sh copies from the production vault into
+# the dev sandbox (rsync filter rules, first match wins). Data and docs only:
+# no code folder (dashboard/, mcp/, tools/), so dev only ever runs this
+# checkout's code, tools included.
+#
+# Anchored rules start with "/", the vault root. The pull runs the Pro's samba
+# rsync on the far side (pull-prod-data.sh says why), which matches these, as
+# does this Mac's openrsync. Only the Pro's openrsync wanted "./" anchors.
+
+# never
+- .git/
+- node_modules/
+- dist/
+- dist-demo/
+- .DS_Store
+- *.tmp
+- /.memory/models/
+- /.memory/qdrant/
+- /.claude/
+# the pull writes dev's own owner file, never production's (its cockpit token)
+- /.mana/owner.json
+
+# the agent docs Settings › Agents and the system prompts read
++ /AGENTS.md
++ /CLAUDE.md
++ /README.md
+
+# the vault's folders, whole
++ /00_Core/
++ /00_Core/**
++ /10_Now/
++ /10_Now/**
++ /20_Projects/
++ /20_Projects/**
++ /30_Decisions/
++ /30_Decisions/**
++ /40_Patterns/
++ /40_Patterns/**
++ /50_Knowledge/
++ /50_Knowledge/**
++ /60_Agent-System/
++ /60_Agent-System/**
++ /70_Self/
++ /70_Self/**
++ /90_Inbox/
++ /90_Inbox/**
++ /Notes/
++ /Notes/**
++ /users/
++ /users/**
++ /proposed/
++ /proposed/**
+# memory store (facts, captures, index manifest), without the model and Qdrant
++ /.memory/
++ /.memory/**
+
+# app data (docs/mana-core.md, "Data folder"): the floor plan and canvas
+# pages in apps/; the office's settings, shift logs, agent memory and kill
+# switch and the bus dispatcher's state in .mana/ (not the staged memory
+# proposals). What production still keeps in the old places inside tools/
+# and dashboard/ comes over through pull-app-data.mjs.
++ /apps/
++ /apps/**
++ /.mana/
++ /.mana/office/
++ /.mana/office/**
++ /.mana/inbox/
++ /.mana/inbox/**
+
+# everything else (code, builds, models, logs) stays on the server
+- *

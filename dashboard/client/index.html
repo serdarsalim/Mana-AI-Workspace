@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mana</title>
+  <link rel="icon" type="image/png" href="/dist/favicon.png?v=owl-full-20261019" />
+  <!-- PWA -->
+  <!-- use-credentials: behind Cloudflare Access a manifest fetched without the sign-in cookie is refused, and the app can't be installed -->
+  <link rel="manifest" href="/manifest.json" crossorigin="use-credentials" />
+  <meta name="theme-color" content="#111214" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Mana" />
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=owl-full-20261019" />
+  <script>
+    // Pre-hydrate theme so dark mode never flashes white on refresh.
+    // Runs synchronously before CSS/JS modules load. For "auto" we can't run
+    // the sun calc this early, so we trust the resolved bool the app cached
+    // last time (cockpit.theme.dark); the app re-resolves and corrects on boot.
+    try {
+      var t = localStorage.getItem("cockpit.theme") || "auto";
+      var dark =
+        t === "dark" ? true
+        : t === "light" ? false
+        : localStorage.getItem("cockpit.theme.dark") === "1";
+      document.documentElement.dataset.theme = dark ? "dark" : "light";
+    } catch (e) {}
+  </script>
+  <style>
+    /* Match the body bg to the picked theme tokens so the page paints the
+       correct color before tokens.css loads. Mirrors values in tokens.css. */
+    html[data-theme="dark"] {
+      background: #111214;
+    }
+    html:not([data-theme="dark"]) {
+      background: #f4f2ee;
+    }
+  </style>
+</head>
+<body>
+  <mana-app></mana-app>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

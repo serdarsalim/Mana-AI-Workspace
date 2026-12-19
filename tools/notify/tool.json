@@ -1,0 +1,13 @@
+{
+  "name": "notify",
+  "label": "Notifications",
+  "icon": "bell",
+  "mode": "private",
+  "tables": [],
+  "panel": "components/notifications/notifications-section.ts",
+  "ownerOnly": false,
+  "type": "view",
+  "defaultPlacement": "cockpit",
+  "order": 90,
+  "notes": "Notifications surface as a first-class tool (rail + launcher) instead of a bell dropdown. The notifications table lives in dashboard/db/schema.sql and producers run server-side (notifications.ts); this manifest just registers it so /api/tools reports it and placement works. No own schema/tables."
+}

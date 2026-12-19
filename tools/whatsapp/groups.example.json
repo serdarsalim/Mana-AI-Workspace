@@ -1,0 +1,19 @@
+{
+  "sendTo": [
+    "Automation Check"
+  ],
+  "groups": [
+    {
+      "name": "Automation Check",
+      "project": "Acme Booking",
+      "sheetEnabled": true,
+      "transcribe": {
+        "transcript": true,
+        "summary": false,
+        "postBack": "off",
+        "content": "transcript"
+      },
+      "context": "Acme Booking is the owner's booking automation for Globex: it books consultant appointments from HubSpot leads into consultants' calendars, sends WhatsApp and email confirmations, and runs voice agents. Reporters are Globex staff (Elif, Can, Deniz, Selin). Links are HubSpot contact records.\n\nLanguage: Turkish\n\nBusiness codes: GI = Globex Ireland (students to Ireland); GX = Globex (international students)\n\n```json\n{\n  \"sheet\": {\n    \"url\": \"https://docs.google.com/spreadsheets/d/1ExampleSheetId_0000000000000000000000000000/edit#gid=1328124966\",\n    \"tab\": \"Issues\",\n    \"dateFormat\": \"dd.mm.yyyy\",\n    \"newStatus\": \"Bekliyor\",\n    \"columns\": { \"date\": \"B\", \"business\": \"C\", \"who\": \"D\", \"problem\": \"E\", \"link\": \"F\", \"status\": \"G\", \"sonuc\": \"H\", \"no\": \"I\", \"claude\": \"J\", \"decision\": \"K\" }\n  }\n}\n```"
+    }
+  ]
+}

@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Template, NOT installed. The WhatsApp watcher: reads the groups in ~/.mana/whatsapp/groups.json
+     through WhatsApp Web in a headless Chrome and triages quiet threads into sheet rows (README.md).
+
+     Install or reload, from the repo on the Pro:
+       tools/whatsapp/install.sh
+     It fills in __NODE__, __REPO__ and __HOME__ and loads the job. The job runs watcher.mjs straight
+     from the repo, so a ship updates the code and a restart picks it up. Settings live in
+     ~/.mana/whatsapp/env (mode 600), not here.
+
+     Restart:  launchctl kickstart -k gui/$(id -u)/ai.mana.whatsapp
+     Stop:     launchctl bootout gui/$(id -u)/ai.mana.whatsapp
+     Logs:     ~/Library/Logs/mana-whatsapp.log
+     No AbandonProcessGroup: when the watcher exits, launchd takes its Chrome and any claude call with it,
+     so no Chrome is left holding the profile. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>ai.mana.whatsapp</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>__NODE__</string>
+    <string>__REPO__/tools/whatsapp/watcher.mjs</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin</string>
+    <key>HOME</key>
+    <string>__HOME__</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>30</integer>
+  <!-- Time for the SIGTERM handler: finish a sheet write, close Chrome, save the state. -->
+  <key>ExitTimeOut</key>
+  <integer>30</integer>
+  <key>StandardOutPath</key>
+  <string>__HOME__/Library/Logs/mana-whatsapp.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/Library/Logs/mana-whatsapp.log</string>
+</dict>
+</plist>

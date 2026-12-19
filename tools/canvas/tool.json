@@ -1,0 +1,13 @@
+{
+  "name": "canvas",
+  "label": "Notes",
+  "icon": "file-text",
+  "mode": "private",
+  "type": "view",
+  "panel": "../../dashboard/client/src/components/notes/companion-workspace.ts",
+  "tables": [],
+  "defaultPlacement": "cockpit",
+  "target": "#/tools/canvas",
+  "order": 1000,
+  "ownerOnly": false
+}

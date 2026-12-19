@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 150 150" width="150" height="150">
+  <!-- Mana's illuminated mushaf frame, drawn for Mana after the floral frames of
+       printed Madani mushafs, for border-image (slice 50, round). Only the
+       ornaments live here, on a clear ground: the band colour and the two gold
+       rules come from the reader's CSS as one piece, so the joins between
+       repeated tiles never show. Each edge tile carries a gold vine that
+       leaves at the same height it enters, so the tiles run on as one vine,
+       with a rose, two leaves and two lapis buds; each corner is a rosette.
+       The colours read on the pale band (light mode) and the lapis one (dark). -->
+  <defs>
+    <g id="petal"><path d="M0 0C-3.2-2.6-3.2-7.4 0-9.6C3.2-7.4 3.2-2.6 0 0Z"/></g>
+    <g id="rose">
+      <g fill="#d2577b">
+        <use href="#petal"/><use href="#petal" transform="rotate(60)"/><use href="#petal" transform="rotate(120)"/>
+        <use href="#petal" transform="rotate(180)"/><use href="#petal" transform="rotate(240)"/><use href="#petal" transform="rotate(300)"/>
+      </g>
+      <g fill="#f2a9bd">
+        <use href="#petal" transform="rotate(30) scale(.55)"/><use href="#petal" transform="rotate(90) scale(.55)"/><use href="#petal" transform="rotate(150) scale(.55)"/>
+        <use href="#petal" transform="rotate(210) scale(.55)"/><use href="#petal" transform="rotate(270) scale(.55)"/><use href="#petal" transform="rotate(330) scale(.55)"/>
+      </g>
+      <circle r="2.9" fill="#d9a531"/>
+      <circle r="1.2" fill="#fff3c4"/>
+    </g>
+    <g id="leaf"><path d="M0 0C3-3.6 8.4-3.6 11 0C8.4 3.6 3 3.6 0 0Z" fill="#3f8f5a"/><path d="M1 0H9.6" stroke="#bfe3c4" stroke-width=".6"/></g>
+    <g id="bud"><circle r="3" fill="#2f6fc0"/><circle r="3" fill="none" stroke="#d9a531" stroke-width=".9"/><circle r="1" fill="#e8f1ff"/></g>
+    <g id="edge">
+      <path d="M0 25C7 14 17 14 25 25S43 36 50 25" fill="none" stroke="#d9a531" stroke-width="1.7" stroke-linecap="round"/>
+      <use href="#leaf" transform="translate(9 19.5) rotate(-150)"/>
+      <use href="#leaf" transform="translate(41 30.5) rotate(30)"/>
+      <use href="#bud" x="12" y="33"/>
+      <use href="#bud" x="38" y="17"/>
+      <use href="#rose" transform="translate(25 25) scale(.98)"/>
+    </g>
+    <g id="corner">
+      <circle cx="25" cy="25" r="17" fill="#2f6fc0"/>
+      <circle cx="25" cy="25" r="17" fill="none" stroke="#d9a531" stroke-width="1.6"/>
+      <g fill="#d9a531" transform="translate(25 25)">
+        <circle cy="-19.6" r="2"/><circle cy="19.6" r="2"/><circle cx="19.6" r="2"/><circle cx="-19.6" r="2"/>
+        <circle cx="13.9" cy="13.9" r="1.6"/><circle cx="-13.9" cy="13.9" r="1.6"/><circle cx="13.9" cy="-13.9" r="1.6"/><circle cx="-13.9" cy="-13.9" r="1.6"/>
+      </g>
+      <g transform="translate(25 25)">
+        <use href="#leaf" transform="rotate(45) translate(4 0) scale(1.05)"/><use href="#leaf" transform="rotate(135) translate(4 0) scale(1.05)"/>
+        <use href="#leaf" transform="rotate(225) translate(4 0) scale(1.05)"/><use href="#leaf" transform="rotate(315) translate(4 0) scale(1.05)"/>
+      </g>
+      <use href="#rose" transform="translate(25 25) scale(1.12)"/>
+    </g>
+  </defs>
+  <use href="#corner"/>
+  <use href="#corner" x="100"/>
+  <use href="#corner" y="100"/>
+  <use href="#corner" x="100" y="100"/>
+  <use href="#edge" x="50"/>
+  <use href="#edge" transform="translate(100 150) rotate(180)"/>
+  <use href="#edge" transform="translate(0 100) rotate(-90)"/>
+  <use href="#edge" transform="translate(150 50) rotate(90)"/>
+</svg>

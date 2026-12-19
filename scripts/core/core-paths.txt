@@ -1,0 +1,18 @@
+# What Mana Core holds: the paths copied into the Core repo and scanned by
+# privacy-scan.mjs. Everything else in this repo (the vault folders, users/,
+# extensions/, the public website) is the owner's and never ships.
+# A line starting with "!" leaves that path out. Docs, decision records and
+# the agent rules are the owner's history: Core gets its own, written fresh.
+dashboard/
+mcp/
+tools/
+scripts/
+mac/
+.gitignore
+!tools/usage-report/
+# The owner's two-Mac setup: a read-only memory copy on a second Mac.
+!scripts/standby/
+# The owner's favourite Quran recordings: his data, and the reciters' audio.
+!dashboard/data/quran/recordings/
+# Piper, replaced by Kokoro: unused binaries under other licences.
+!tools/piper/

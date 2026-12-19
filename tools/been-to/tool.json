@@ -1,0 +1,13 @@
+{
+  "name": "been-to",
+  "label": "Been to",
+  "icon": "globe",
+  "mode": "private",
+  "tables": ["been_to_countries", "been_to_cities"],
+  "type": "view",
+  "panel": "components/been-to/been-to-section.ts",
+  "target": "#/tools/been-to",
+  "defaultPlacement": "standalone",
+  "ownerOnly": false,
+  "order": 11
+}

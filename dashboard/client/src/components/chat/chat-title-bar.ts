@@ -1,0 +1,143 @@
+// The open chat's title, in the header above the chat pane, with a ▾ menu
+// (Pin, Rename, Delete). Rename (or a double-click on the title) edits it in place.
+// Given `tools` (phones, where the sidebar is hidden), it also shows the icon
+// of the tool the chat belongs to: a new chat belongs to the open tool.
+// A New chat button sits at the right end (same as Cmd+N).
+
+import { html, nothing } from "lit";
+import { customElement, property, state } from "lit/decorators.js";
+import { TailwindElement } from "@/base/tailwind-element";
+import { manaStore } from "@/store/mana-store";
+import { bindStore } from "@/store/lit-binding";
+import { GENERAL_TOOL, threadTool, type SidebarTool } from "./sidebar-threads";
+import { chatMenuItems, confirmDeleteChat, renameChat, threadLabel, togglePin, type ChatAction } from "./chat-actions";
+
+@customElement("chat-title-bar")
+export class ChatTitleBar extends TailwindElement {
+  @property({ attribute: false }) tools: ReadonlyArray<SidebarTool> | null = null;
+  /** In the desktop chat box: Mana's avatar and name, the chat title under it. */
+  @property({ type: Boolean }) box = false;
+  @state() private menuOpen = false;
+  @state() private renaming = false;
+
+  private unsubThreads?: () => void;
+  private unsubCurrent?: () => void;
+  private unsubMode?: () => void;
+
+  private onOutside = (e: Event): void => {
+    if (this.menuOpen && !e.composedPath().includes(this)) this.menuOpen = false;
+  };
+  private onKey = (e: KeyboardEvent): void => {
+    if (e.key === "Escape" && this.menuOpen) { e.preventDefault(); this.menuOpen = false; }
+  };
+
+  override connectedCallback(): void {
+    super.connectedCallback();
+    this.unsubThreads = bindStore(this, manaStore, (s) => s.threads);
+    this.unsubCurrent = bindStore(this, manaStore, (s) => s.currentThreadId);
+    this.unsubMode = bindStore(this, manaStore, (s) => s.rightPaneMode);
+    // Memoized: whichever of this and the sidebar mounts first loads the chats
+    // (on phones the sidebar may not be mounted at all).
+    void manaStore.getState().initThreads();
+    document.addEventListener("pointerdown", this.onOutside, true);
+    document.addEventListener("keydown", this.onKey);
+  }
+
+  override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this.unsubThreads?.();
+    this.unsubCurrent?.();
+    this.unsubMode?.();
+    document.removeEventListener("pointerdown", this.onOutside, true);
+    document.removeEventListener("keydown", this.onKey);
+  }
+
+  private current() {
+    const { threads, currentThreadId } = manaStore.getState();
+    return currentThreadId == null ? null : threads.find((t) => t.id === currentThreadId) ?? null;
+  }
+
+  private run(action: ChatAction): void {
+    const t = this.current();
+    this.menuOpen = false;
+    if (!t) return;
+    if (action === "pin") void togglePin(t);
+    else if (action === "delete") confirmDeleteChat(t);
+    else {
+      this.renaming = true;
+      void this.updateComplete.then(() => {
+        const input = this.querySelector("input");
+        input?.focus();
+        input?.select();
+      });
+    }
+  }
+
+  private async save(value: string): Promise<void> {
+    const t = this.current();
+    if (!this.renaming) return;
+    this.renaming = false;
+    if (t) await renameChat(t, value);
+  }
+
+  private toolIcon(t: ReturnType<ChatTitleBar["current"]>) {
+    if (!this.tools) return nothing;
+    const key = t ? threadTool(t) : manaStore.getState().rightPaneMode;
+    const tool = (key && this.tools.find((x) => x.key === key)) || GENERAL_TOOL;
+    return html`<sc-icon class="mana-chat-title-tool" name="lucide-${tool.icon}" title=${tool.label} aria-label=${`In ${tool.label}`}></sc-icon>`;
+  }
+
+  private newChatButton() {
+    return html`<button type="button" class="mana-chat-title-btn mana-chat-new-btn" aria-label="New chat" title="New chat (⌘N)"
+      @click=${() => document.dispatchEvent(new CustomEvent("mana-new-chat"))}>
+      <sc-icon name="lucide-square-pen"></sc-icon>
+    </button>`;
+  }
+
+  // The desktop chat box's header: Mana's face and name, the chat's title under
+  // it. A click on the name opens the chat's menu, as in a messenger.
+  private renderBox(t: ReturnType<ChatTitleBar["current"]>) {
+    return html`<div class="mana-chat-titlebar is-box">
+      <span class="mana-chat-avatar" aria-hidden="true"><img src=${import.meta.env.BASE_URL + "office-avatars/mana-owl.webp"} alt="" /></span>
+      ${t
+        ? html`<button type="button" class="mana-chat-who" aria-label="Chat options" aria-haspopup="menu" aria-expanded=${this.menuOpen}
+            title="Chat options" @click=${() => { this.menuOpen = !this.menuOpen; }}>
+            <span class="mana-chat-who-name">Mana</span>
+            <span class="mana-chat-who-sub"><span>${threadLabel(t)}</span><sc-icon name="lucide-chevron-down"></sc-icon></span>
+          </button>`
+        : html`<span class="mana-chat-who"><span class="mana-chat-who-name">Mana</span><span class="mana-chat-who-sub">New chat</span></span>`}
+      ${this.menuOpen && t ? html`<div class="mana-chat-menu is-anchored" role="menu">${chatMenuItems(t, (a) => this.run(a))}</div>` : nothing}
+      ${this.newChatButton()}
+    </div>`;
+  }
+
+  override render() {
+    const t = this.current();
+    if (this.box && !this.renaming) return this.renderBox(t);
+    if (!t) return html`<div class="mana-chat-titlebar">${this.toolIcon(t)}<span class="mana-chat-title is-new">New chat</span>${this.newChatButton()}</div>`;
+    if (this.renaming) {
+      return html`<input class="mana-chat-title-input" aria-label="Chat name" .value=${t.title ?? ""}
+        @keydown=${(e: KeyboardEvent) => {
+          if (e.key === "Enter") { e.preventDefault(); void this.save((e.target as HTMLInputElement).value); }
+          else if (e.key === "Escape") { e.preventDefault(); this.renaming = false; }
+        }}
+        @blur=${(e: FocusEvent) => void this.save((e.target as HTMLInputElement).value)} />`;
+    }
+    return html`<div class="mana-chat-titlebar">
+      ${this.toolIcon(t)}
+      <span class="mana-chat-title" title="Double-click to rename" @dblclick=${() => this.run("rename")}>${threadLabel(t)}</span>
+      <button type="button" class="mana-chat-title-btn" aria-label="Chat options" aria-haspopup="menu" aria-expanded=${this.menuOpen}
+        @click=${() => { this.menuOpen = !this.menuOpen; }}>
+        <sc-icon name="lucide-chevron-down"></sc-icon>
+      </button>
+      ${this.menuOpen ? html`<div class="mana-chat-menu is-anchored" role="menu">${chatMenuItems(t, (a) => this.run(a))}</div>` : nothing}
+      ${this.newChatButton()}
+    </div>`;
+  }
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    "chat-title-bar": ChatTitleBar;
+  }
+}

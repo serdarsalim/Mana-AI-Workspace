@@ -1,0 +1,21 @@
+{
+  "name": "mana-mcp",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "MCP server for Mana: the owner's shared memory, project directory and agent handoffs (the memory connection), plus the opt-in cockpit connection (mana-cockpit).",
+  "bin": {
+    "mana-mcp": "src/server.js"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "check": "node --check src/server.js && node --check src/owner.js && node --check src/cockpit-tools.js && node --check src/app-tools.js && node --check src/directory.js && node --check src/project-state.js",
+    "test": "node --test src/owner.test.js src/ai.test.js src/paths.test.js src/directory.test.js src/project-state.test.js src/server.test.js src/cockpit-surface.test.js src/publisher-tools.test.js src/app-tools.test.js src/standby.test.js src/whatsapp-news.test.js $(ls ../scripts/standby/*.test.mjs 2>/dev/null) ../scripts/dev/owner-file.test.mjs",
+    "check:publisher-live": "node scripts/publisher-live-check.mjs"
+  },
+  "dependencies": {},
+  "devDependencies": {},
+  "engines": {
+    "node": ">=20"
+  }
+}

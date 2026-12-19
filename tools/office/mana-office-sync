@@ -1,0 +1,19 @@
+#!/bin/bash
+# Mana office sync: ~/my-portfolio -> the cockpit's office catalog. Installed
+# on the laptop by tools/office/install.sh as ~/bin/mana-office-sync and fired
+# by launchd (ai.mana.office-sync), so launchd shows a real name, not "node".
+#
+# Nothing here reads the vault mount. Under launchd, reads from /Volumes/server
+# fail intermittently (node: ETIMEDOUT, cp: "Operation not permitted"), so
+# install.sh copies the script and runner to ~/bin from a terminal, where the
+# mount works. Rerun install.sh after changing either.
+#
+# It runs through ~/bin/mana-run-job, which reports every run to the cockpit,
+# so a failure posts a card instead of only showing in `launchctl list`.
+# Where this laptop finds Mana: MANA_COCKPIT_URL (the cockpit's address from
+# here) and MANA_CODE_ROOT (Mana's code as this machine sees it), from the
+# environment or one KEY=value per line in ~/.mana/env.
+[ -f "$HOME/.mana/env" ] && set -a && . "$HOME/.mana/env" && set +a
+export MANA_COCKPIT_URL="${MANA_COCKPIT_URL:?set MANA_COCKPIT_URL in ~/.mana/env}"
+export MANA_JOB_TIMEOUT="${MANA_JOB_TIMEOUT:-300}"
+exec "$HOME/bin/mana-run-job" office-sync /opt/homebrew/bin/node "$HOME/bin/mana-office-sync.mjs" "$@"

@@ -1,0 +1,131 @@
+/* Design tokens — source of truth for colors used by Tailwind theme
+   (see main.css @theme block). Declared once here; nothing else should
+   redefine a palette.
+
+   Theme rules (the design principle, LinkedIn-inspired, as shipped
+   2026-11-01):
+   - Dark: layers separate by lightness. A dark grey page, the same as the
+     sidebar rail, with lighter cool slate cards on it: no outline, no shadow,
+     slightly cool greys. (The page was near-black #050506 until 2026-11-30:
+     "pitch black, too much contrast" behind the cards.)
+   - Light: flat warm page, no gradient or wash. White cards with a faint
+     1px outline, not a drop shadow.
+   - Both: a record's name that opens it is ink + semibold, underlined on
+     hover, never blue. Blue (--accent / --link) is for actions and links.
+
+   Order matters: light is the :root default, the pre-JS prefers-color-scheme
+   block comes next, and [data-theme="dark"] is last so it wins over both
+   (same specificity as :root, later in source). index.html always sets
+   data-theme before paint, so the media block only covers a missing attr. */
+
+:root {
+  /* Layers: page, card, recessed rail (sidebar). */
+  --bg: #f4f2ee;
+  --surface: #ffffff;
+  --pane: #faf9f7;
+  --tool-bg: #eef0f2;
+  --card-border: rgba(0, 0, 0, 0.07);
+  --card-shadow: none;
+
+  /* Text */
+  --ink: #191919;
+  --ink-2: #404040;
+  --muted: #666666;
+  --line: #e3e1dc;
+
+  /* Row states */
+  --hover: rgba(0, 0, 0, 0.04);
+  --active: rgba(0, 0, 0, 0.07);
+  --hover-blue: rgba(10, 102, 194, 0.08);
+
+  /* Actions and links */
+  --accent: #3b82f6;
+  --accent-soft: rgba(59, 130, 246, 0.10);
+  --link: #0a66c2;
+  --accent-auto: #166b58;
+  --accent-story: #315f96;
+  --warn: #a86523;
+
+  /* Floating menus and pickers: separated by a real drop shadow. */
+  --popover: #ffffff;
+  --popover-shadow: 0 0 0 1px rgba(0, 0, 0, 0.07), 0 4px 12px rgba(0, 0, 0, 0.08), 0 16px 40px -8px rgba(0, 0, 0, 0.2);
+
+  /* Chat */
+  --chat-bg: #ffffff;
+  --chat-user-bg: #e8f1ff;
+  --chat-user-ink: #1d4ed8;
+
+  /* North-star palette */
+  --nsc-slate: #6b7280;
+  --nsc-red: #ef4444;
+  --nsc-orange: #f97316;
+  --nsc-amber: #f59e0b;
+  --nsc-green: #10b981;
+  --nsc-teal: #14b8a6;
+  --nsc-blue: #3b82f6;
+  --nsc-indigo: #6366f1;
+  --nsc-violet: #8b5cf6;
+  --nsc-pink: #ec4899;
+
+  /* Fonts */
+  --font-ui: Inter, system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-display: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, Cambria, serif;
+}
+
+/* Dark palette, shared by the two selectors below. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #111214;
+    --surface: #1b1d21;
+    --pane: #111214;
+    --tool-bg: #111214;
+    --card-border: transparent;
+    --card-shadow: none;
+    --ink: #eceef0;
+    --ink-2: #cdd0d5;
+    --muted: #a1a5ac;
+    --line: #34373d;
+    --hover: #23262a;
+    --active: #2c2f34;
+    --hover-blue: rgba(113, 178, 247, 0.14);
+    --accent: #6ea0ff;
+    --accent-soft: rgba(110, 160, 255, 0.16);
+    --link: #71b2f7;
+    --accent-auto: #56b59a;
+    --accent-story: #82aee6;
+    --warn: #d79857;
+    --popover: #26292e;
+    --popover-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5), 0 4px 12px rgba(0, 0, 0, 0.35), 0 16px 40px -8px rgba(0, 0, 0, 0.6);
+    --chat-bg: #1b1d21;
+    --chat-user-bg: rgba(113, 178, 247, 0.16);
+    --chat-user-ink: #a9cffa;
+  }
+}
+
+[data-theme="dark"] {
+  --bg: #111214;
+  --surface: #1b1d21;
+  --pane: #111214;
+  --tool-bg: #111214;
+  --card-border: transparent;
+  --card-shadow: none;
+  --ink: #eceef0;
+  --ink-2: #cdd0d5;
+  --muted: #a1a5ac;
+  --line: #34373d;
+  --hover: #23262a;
+  --active: #2c2f34;
+  --hover-blue: rgba(113, 178, 247, 0.14);
+  --accent: #6ea0ff;
+  --accent-soft: rgba(110, 160, 255, 0.16);
+  --link: #71b2f7;
+  --accent-auto: #56b59a;
+  --accent-story: #82aee6;
+  --warn: #d79857;
+  --popover: #26292e;
+  --popover-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5), 0 4px 12px rgba(0, 0, 0, 0.35), 0 16px 40px -8px rgba(0, 0, 0, 0.6);
+  --chat-bg: #1b1d21;
+  --chat-user-bg: rgba(113, 178, 247, 0.16);
+  --chat-user-ink: #a9cffa;
+}

@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Weekly memory curation (the gardener). Fires Sunday 22:00 local time on
+  the Pro — one hour before the nightly distillation — and rewrites each
+  opted-in user's profile.md into a curated core plus merges duplicate
+  40_Patterns files. The nightly pass appends; this pass rewrites.
+
+  Install:
+    scripts/install-service.sh dashboard/scripts/ai.mana.gardener.plist
+
+  Run once manually:
+    launchctl kickstart -k gui/$(id -u)/ai.mana.gardener
+
+  Logs go to dashboard/gardener.log.
+-->
+<!-- Runs through run-job.sh, which reports each run to the cockpit (job 'gardener'). -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>ai.mana.gardener</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>__MANA_CODE__/dashboard/scripts/run-job.sh</string>
+    <string>gardener</string>
+    <string>/usr/local/bin/node</string>
+    <string>__MANA_CODE__/dashboard/dist/scripts/gardener.mjs</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Weekday</key><integer>0</integer>
+    <key>Hour</key><integer>22</integer>
+    <key>Minute</key><integer>0</integer>
+  </dict>
+  <key>RunAtLoad</key>
+  <false/>
+  <key>StandardOutPath</key>
+  <string>__MANA_CODE__/dashboard/gardener.log</string>
+  <key>StandardErrorPath</key>
+  <string>__MANA_CODE__/dashboard/gardener.log</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/usr/local/bin:/usr/bin:/bin</string>
+  </dict>
+</dict>
+</plist>

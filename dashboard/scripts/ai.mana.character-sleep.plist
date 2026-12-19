@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  The character's nightly sleep: extract any conversation not yet in its
+  memory, reconsolidate, reflect, rewrite its self-description if the record
+  changed, and let weak memories fade. Fires 20:30 server time on the Pro,
+  which is 03:30 MYT in winter (CET) and 02:30 MYT in summer (CEST): his
+  night either way, and clear of the 23:00-00:30 memory jobs.
+
+  Install:
+    scripts/install-service.sh dashboard/scripts/ai.mana.character-sleep.plist
+
+  Run once manually:
+    launchctl kickstart -k gui/$(id -u)/ai.mana.character-sleep
+
+  Logs go to dashboard/character-sleep.log.
+-->
+<!-- Runs through run-job.sh, which reports each run to the cockpit (job 'character-sleep'). -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>ai.mana.character-sleep</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>__MANA_CODE__/dashboard/scripts/run-job.sh</string>
+    <string>character-sleep</string>
+    <string>/usr/local/bin/node</string>
+    <string>__MANA_CODE__/dashboard/dist/scripts/character-sleep.mjs</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key><integer>20</integer>
+    <key>Minute</key><integer>30</integer>
+  </dict>
+  <key>RunAtLoad</key>
+  <false/>
+  <key>StandardOutPath</key>
+  <string>__MANA_CODE__/dashboard/character-sleep.log</string>
+  <key>StandardErrorPath</key>
+  <string>__MANA_CODE__/dashboard/character-sleep.log</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/usr/local/bin:/usr/bin:/bin</string>
+  </dict>
+</dict>
+</plist>

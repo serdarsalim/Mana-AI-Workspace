@@ -1,0 +1,42 @@
+/* Settings in the app card: Finance's toolbar and tabs, one readable column. */
+.set-shell {
+  container: settings / inline-size;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+}
+.set-toolbar { border-bottom: 1px solid var(--line); }
+.set-toolbar-inner, .set-page { width: 100%; max-width: 52rem; margin-inline: auto; }
+.set-toolbar-inner { display: flex; align-items: center; gap: 20px; padding: 0 20px; min-height: 52px; }
+.set-title { font-size: 15px; font-weight: 600; color: var(--ink); white-space: nowrap; }
+.set-tabs { display: flex; align-items: center; gap: 14px; flex: 1; min-width: 0; align-self: stretch; }
+.set-tab { min-height: 44px; align-self: stretch; padding: 2px 6px 0; border-block-end: 2px solid transparent; font-size: 14px; color: var(--muted); white-space: nowrap; }
+.set-tab[aria-pressed="true"] { border-block-end-color: var(--ink); color: var(--ink); }
+.set-tab:hover { color: var(--ink); }
+.set-done {
+  display: inline-flex; align-items: center; gap: 8px; flex: none;
+  height: 32px; padding: 0 12px; border-radius: 999px;
+  background: var(--ink); color: var(--surface); font-size: 14px; font-weight: 500;
+}
+.set-done:hover { opacity: 0.85; }
+.set-done kbd { font: inherit; font-size: 11px; font-weight: 400; opacity: 0.7; }
+.set-shell :where(button, select, input):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.set-scroll { overflow-y: auto; min-height: 0; flex: 1; scrollbar-gutter: stable; }
+.set-page { padding: 20px 20px 32px; }
+
+/* Phone and narrow cards: title and Done on one row, the tabs below in equal columns. */
+@container settings (max-width: 640px) {
+  .set-toolbar-inner { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; padding: 8px 12px 0; }
+  .set-tabs { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; }
+  .set-tab { padding-inline: 2px; font-size: 13px; }
+  .set-done { grid-row: 1; grid-column: 2; }
+  .set-done kbd { display: none; }
+  .set-scroll { scrollbar-gutter: auto; }
+  .set-page { padding: 4px 16px 24px; }
+  /* A row's name and help on top, its control below: side by side the help squeezed into a thin column. */
+  .set-shell .set-row { flex-direction: column; gap: 10px; padding-block: 16px; }
+  /* A switch stays at the right of its row, as on a phone's own settings. */
+  .set-shell .set-row:has(> div > sc-toggle) { flex-direction: row; }
+}

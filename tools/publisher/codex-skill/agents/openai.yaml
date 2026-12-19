@@ -1,0 +1,6 @@
+interface:
+  display_name: "Publisher"
+  short_description: "Turn proven content into posts and learn from results"
+  default_prompt: "Use $publisher to research proven content, adapt it for my business, and save the finished post and evidence in Mana Publisher."
+policy:
+  allow_implicit_invocation: true

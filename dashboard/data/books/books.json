@@ -1,0 +1,327 @@
+{
+  "books": [
+    {
+      "slug": "nineteen-eighty-four",
+      "title": "Nineteen Eighty-Four",
+      "author": "George Orwell",
+      "year": 1949,
+      "file": "nineteen-eighty-four.epub",
+      "bytes": 251877,
+      "words": 103290,
+      "chapters": 24,
+      "source": "Project Gutenberg Australia",
+      "sourceUrl": "https://gutenberg.net.au/ebooks01/0100021.txt",
+      "rights": "Public domain in Australia, the UK and the EU; US copyright until 2045",
+      "cover": {
+        "bg": "#8e2b22",
+        "ink": "#f4efe6"
+      }
+    },
+    {
+      "slug": "candide",
+      "title": "Candide",
+      "author": "Voltaire",
+      "year": 1759,
+      "file": "candide.epub",
+      "bytes": 571770,
+      "words": null,
+      "chapters": null,
+      "source": "Standard Ebooks",
+      "sourceUrl": "https://standardebooks.org/ebooks/voltaire/candide/the-modern-library",
+      "rights": "Public domain (Modern Library translation, 1918); Standard Ebooks edition CC0",
+      "cover": {
+        "bg": "#d9a441",
+        "ink": "#2a1f12"
+      },
+      "lang": "en"
+    },
+    {
+      "slug": "burmese-days",
+      "title": "Burmese Days",
+      "author": "George Orwell",
+      "year": 1934,
+      "file": "burmese-days.epub",
+      "bytes": 246890,
+      "words": 97132,
+      "chapters": 25,
+      "source": "Project Gutenberg Australia",
+      "sourceUrl": "https://gutenberg.net.au/ebooks02/0200051.txt",
+      "rights": "Public domain in Australia, the UK, the EU and Malaysia; US copyright until 2030",
+      "cover": {
+        "bg": "#2f5d50",
+        "ink": "#f1ead8"
+      },
+      "lang": "en"
+    },
+    {
+      "slug": "der-prozess",
+      "title": "Der Prozess",
+      "author": "Franz Kafka",
+      "year": 1925,
+      "file": "der-prozess.epub",
+      "bytes": 178139,
+      "words": 71799,
+      "chapters": 10,
+      "source": "Project Gutenberg",
+      "sourceUrl": "https://www.gutenberg.org/ebooks/69327",
+      "rights": "Public domain",
+      "cover": {
+        "bg": "#1f2a44",
+        "ink": "#ece6d8"
+      },
+      "lang": "de",
+      "group": "the-trial"
+    },
+    {
+      "slug": "the-trial",
+      "title": "The Trial",
+      "author": "Franz Kafka",
+      "year": 1925,
+      "file": "the-trial.epub",
+      "bytes": 179051,
+      "words": 86658,
+      "chapters": 11,
+      "source": "Project Gutenberg (David Wyllie's translation)",
+      "sourceUrl": "https://www.gutenberg.org/ebooks/7849",
+      "rights": "Translation © David Wyllie, shared under the Project Gutenberg License (included at the end)",
+      "cover": {
+        "bg": "#1f2a44",
+        "ink": "#ece6d8"
+      },
+      "lang": "en",
+      "group": "the-trial"
+    },
+    {
+      "slug": "das-schloss",
+      "title": "Das Schloss",
+      "author": "Franz Kafka",
+      "year": 1926,
+      "file": "das-schloss.epub",
+      "bytes": 278567,
+      "words": 109758,
+      "chapters": 20,
+      "source": "zeno.org (Gesammelte Werke, Band 2)",
+      "sourceUrl": "http://www.zeno.org/Literatur/M/Kafka,+Franz/Romane/Das+Schlo%C3%9F",
+      "rights": "Public domain",
+      "cover": {
+        "bg": "#5b5f66",
+        "ink": "#f2f0ea"
+      },
+      "lang": "de",
+      "group": "the-castle"
+    },
+    {
+      "slug": "the-castle",
+      "title": "The Castle",
+      "author": "Franz Kafka",
+      "year": 1926,
+      "file": "the-castle.epub",
+      "bytes": 973397,
+      "words": null,
+      "chapters": null,
+      "source": "Standard Ebooks (Willa and Edwin Muir's translation)",
+      "sourceUrl": "https://standardebooks.org/ebooks/franz-kafka/the-castle/willa-muir_edwin-muir",
+      "rights": "Muir translation (1930): public domain in the US and Malaysia; UK and EU copyright until 2040",
+      "cover": {
+        "bg": "#5b5f66",
+        "ink": "#f2f0ea"
+      },
+      "lang": "en",
+      "group": "the-castle"
+    },
+    {
+      "slug": "travels-in-syria",
+      "title": "Travels in Syria and the Holy Land",
+      "author": "John Lewis Burckhardt",
+      "year": 1822,
+      "file": "travels-in-syria.epub",
+      "bytes": 469904,
+      "words": 230715,
+      "chapters": 13,
+      "source": "Project Gutenberg",
+      "sourceUrl": "https://www.gutenberg.org/ebooks/8884",
+      "rights": "Public domain",
+      "cover": {
+        "bg": "#b5653a",
+        "ink": "#f6ecdc"
+      },
+      "lang": "en"
+    },
+    {
+      "slug": "faust",
+      "title": "Faust",
+      "author": "Johann Wolfgang von Goethe",
+      "year": 1808,
+      "file": "faust.epub",
+      "bytes": 106754,
+      "words": 29282,
+      "chapters": 28,
+      "source": "Project Gutenberg (Der Tragödie erster Teil)",
+      "sourceUrl": "https://www.gutenberg.org/ebooks/2229",
+      "rights": "Public domain",
+      "cover": {
+        "bg": "#3b1f2b",
+        "ink": "#efe3c8"
+      },
+      "lang": "de"
+    },
+    {
+      "slug": "pygmalion",
+      "title": "Pygmalion",
+      "author": "George Bernard Shaw",
+      "year": 1913,
+      "file": "pygmalion.epub",
+      "bytes": 543950,
+      "words": null,
+      "chapters": null,
+      "source": "Standard Ebooks",
+      "sourceUrl": "https://standardebooks.org/ebooks/george-bernard-shaw/pygmalion",
+      "rights": "Public domain (Shaw died in 1950); Standard Ebooks edition CC0",
+      "cover": {
+        "bg": "#6b4c8a",
+        "ink": "#f4eefa"
+      },
+      "lang": "en"
+    },
+    {
+      "slug": "with-the-turk-in-wartime",
+      "title": "With the Turk in Wartime",
+      "author": "Marmaduke Pickthall",
+      "year": 1914,
+      "file": "with-the-turk-in-wartime.epub",
+      "bytes": 140514,
+      "words": 50569,
+      "chapters": 23,
+      "source": "Internet Archive (1914 Dent edition scan)",
+      "sourceUrl": "https://archive.org/details/39020025956478-withtheturkinwa",
+      "rights": "Public domain (Pickthall died in 1936)",
+      "cover": {
+        "bg": "#7a2e2e",
+        "ink": "#f3e9d6"
+      },
+      "lang": "en"
+    },
+    {
+      "slug": "said-the-fisherman",
+      "title": "Saïd the Fisherman",
+      "author": "Marmaduke Pickthall",
+      "year": 1903,
+      "file": "said-the-fisherman.epub",
+      "bytes": 799173,
+      "words": null,
+      "chapters": null,
+      "source": "Standard Ebooks",
+      "sourceUrl": "https://standardebooks.org/ebooks/marmaduke-pickthall/said-the-fisherman",
+      "rights": "Public domain (Pickthall died in 1936); Standard Ebooks edition CC0",
+      "cover": {
+        "bg": "#1f5f73",
+        "ink": "#f2e8d2"
+      },
+      "lang": "en"
+    },
+    {
+      "slug": "the-art-of-war",
+      "title": "The Art of War",
+      "author": "Sun Tzu",
+      "year": 1910,
+      "file": "the-art-of-war.epub",
+      "bytes": 33990,
+      "words": 10811,
+      "chapters": 13,
+      "source": "The Internet Classics Archive (Lionel Giles's translation, without his notes)",
+      "sourceUrl": "https://classics.mit.edu/Tzu/artwar.html",
+      "rights": "Giles translation (1910): public domain in Malaysia and the US; UK and EU copyright until 2028",
+      "cover": {
+        "bg": "#1c1c1c",
+        "ink": "#c8a24a"
+      },
+      "lang": "en"
+    },
+    {
+      "slug": "three-men-in-a-boat",
+      "title": "Three Men in a Boat",
+      "author": "Jerome K. Jerome",
+      "year": 1889,
+      "file": "three-men-in-a-boat.epub",
+      "bytes": 685724,
+      "words": null,
+      "chapters": null,
+      "source": "Standard Ebooks",
+      "sourceUrl": "https://standardebooks.org/ebooks/jerome-k-jerome/three-men-in-a-boat",
+      "rights": "Public domain (Jerome died in 1927); Standard Ebooks edition CC0",
+      "cover": {
+        "bg": "#e8dcc0",
+        "ink": "#22324a"
+      },
+      "lang": "en"
+    },
+    {
+      "slug": "fight-club",
+      "title": "Fight Club",
+      "author": "Chuck Palahniuk",
+      "year": 1996,
+      "bytes": 0,
+      "source": "",
+      "sourceUrl": "",
+      "rights": "Under copyright: shown as a card, not the text",
+      "cover": {
+        "bg": "#e9b8c4",
+        "ink": "#3a1d22"
+      },
+      "lang": "en",
+      "about": "An office worker who can't sleep meets Tyler Durden, and the two start a fight club in a bar basement. It grows into something much darker. Sharp and funny about men trying to feel alive in a life full of things they own.",
+      "link": "https://en.wikipedia.org/wiki/Fight_Club_(novel)"
+    },
+    {
+      "slug": "about-a-boy",
+      "title": "About a Boy",
+      "author": "Nick Hornby",
+      "year": 1998,
+      "bytes": 0,
+      "source": "",
+      "sourceUrl": "",
+      "rights": "Under copyright: shown as a card, not the text",
+      "cover": {
+        "bg": "#2f6db5",
+        "ink": "#f4f1ea"
+      },
+      "lang": "en",
+      "about": "Will lives in London off his father's one Christmas hit and has never needed anyone. He pretends to be a single dad to meet single mothers, then meets Marcus, a twelve-year-old who needs a friend. Warm and very funny.",
+      "link": "https://en.wikipedia.org/wiki/About_a_Boy_(novel)"
+    },
+    {
+      "slug": "the-road-to-mecca",
+      "title": "The Road to Mecca",
+      "author": "Muhammad Asad",
+      "year": 1954,
+      "bytes": 0,
+      "source": "",
+      "sourceUrl": "",
+      "rights": "Under copyright: shown as a card, not the text",
+      "cover": {
+        "bg": "#c9b27c",
+        "ink": "#2b2417"
+      },
+      "lang": "en",
+      "about": "Leopold Weiss, a young journalist from Vienna, travels the Middle East in the 1920s, becomes a Muslim and rides across Arabia as Muhammad Asad. Told along his last desert journey to Mecca in 1932, it's part travel book, part story of a faith found.",
+      "link": "https://en.wikipedia.org/wiki/The_Road_to_Mecca_(book)"
+    },
+    {
+      "slug": "famine",
+      "title": "Famine",
+      "author": "Liam O'Flaherty",
+      "year": 1937,
+      "bytes": 0,
+      "source": "",
+      "sourceUrl": "",
+      "rights": "Under copyright: shown as a card, not the text",
+      "cover": {
+        "bg": "#4a5a3c",
+        "ink": "#efe9d8"
+      },
+      "lang": "en",
+      "about": "A valley in the west of Ireland when the potato crop fails in the 1840s. The Kilmartin family, old Brian, his son Martin and Martin's wife Mary, hold on through hunger, fever and eviction. Hard to read and hard to put down.",
+      "link": "https://en.wikipedia.org/wiki/Famine_(novel)"
+    }
+  ]
+}

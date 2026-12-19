@@ -1,0 +1,222 @@
+/* Books: the shelf and the one-page reader, laid out like the Quran reader.
+   Ships in the lazy chunk only. */
+@font-face {
+  font-family: "Roboto Serif";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../../assets/quran/RobotoSerif-Regular.woff2") format("woff2");
+}
+
+books-section { min-width: 0; }
+books-section .bk-root { display: flex; flex: 1; flex-direction: column; min-height: 0; min-width: 0; color: var(--ink); position: relative; container: books-root / inline-size; }
+books-section button { font: inherit; cursor: pointer; }
+books-section button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+books-section sc-icon { width: 18px; height: 18px; flex-shrink: 0; }
+books-section .bk-toolbar { display: flex; align-items: center; padding: 10px 16px; min-height: 58px; flex-shrink: 0; }
+books-section .bk-title { margin: 0; font-size: 18px; line-height: 28px; font-weight: 600; }
+books-section .bk-message { display: flex; align-items: center; gap: 10px; padding: 8px 16px; font-size: 13px; background: var(--hover); color: var(--nsc-red); flex-shrink: 0; }
+books-section .bk-message span { flex: 1; }
+books-section .bk-message button { color: var(--accent); padding: 5px; }
+books-section .bk-empty { flex: 1; display: grid; place-items: center; font-size: 14px; color: var(--muted); }
+books-section .bk-quiet { margin: 0; padding: 10px 12px; font-size: 13px; line-height: 1.45; color: var(--muted); }
+books-section .bk-scroll { overflow-y: auto; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--ink) 18%, transparent) transparent; }
+books-section .bk-icon { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 8px; background: none; border: 0; color: inherit; flex-shrink: 0; }
+books-section .bk-icon:hover, books-section .bk-icon.is-open { background: var(--hover); }
+books-section .bk-lang span { font-size: 12px; font-weight: 600; letter-spacing: 0.04em; }
+books-section .bk-count { position: absolute; top: 3px; right: 1px; min-width: 15px; height: 15px; padding: 0 3px; border-radius: 8px; font-size: 10px; line-height: 15px; font-weight: 600; text-align: center; background: var(--accent); color: var(--surface); }
+
+/* ── The shelf ─────────────────────────────────────────────────────────── */
+books-section .bk-shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(150px, calc((100% - 4 * 24px) / 5)), 1fr)); gap: 28px 24px; padding: 12px 24px 32px; overflow-y: auto; align-content: start; }
+books-section .bk-book { display: flex; flex-direction: column; gap: 4px; padding: 0; text-align: left; background: none; border: 0; color: inherit; min-width: 0; }
+books-section .bk-cover {
+  position: relative; aspect-ratio: 2 / 3; border-radius: 3px 6px 6px 3px; padding: 18% 12% 12%;
+  display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; overflow: hidden;
+  font-family: "Roboto Serif", Georgia, serif; margin-bottom: 8px;
+  box-shadow: inset 6px 0 0 rgba(0, 0, 0, .14), 0 1px 2px rgba(0, 0, 0, .18), 0 6px 18px rgba(0, 0, 0, .14);
+  transition: transform .15s ease;
+}
+books-section .bk-private { position: absolute; right: 8px; bottom: 8px; display: inline-flex; opacity: 0.75; }
+books-section .bk-private sc-icon { width: 14px; height: 14px; }
+books-section .bk-book:hover .bk-cover { transform: translateY(-2px); }
+books-section .bk-cover-title { font-size: 19px; line-height: 1.2; }
+books-section .bk-cover-rule { width: 28%; height: 1px; background: currentColor; opacity: .6; }
+books-section .bk-cover-author { font-size: 12px; letter-spacing: .08em; opacity: .85; }
+/* At most five covers a row, and a long title wraps to a second line instead of being cut. */
+books-section .bk-book-title { font-size: 14px; font-weight: 600; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+books-section .bk-book-meta { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ── The reader's frame: contents | line | page (and notes on demand) ─── */
+books-section .bk-body { flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+books-section .bk-divider { display: none; }
+books-section .bk-list-pane, books-section .bk-reader, books-section .bk-phone-notes { display: flex; flex: 1; flex-direction: column; min-height: 0; min-width: 0; }
+books-section .bk-body[data-view="reader"] :is(.bk-list-pane, .bk-phone-notes),
+books-section .bk-body[data-view="list"] :is(.bk-reader, .bk-phone-notes),
+books-section .bk-body[data-view="notes"] :is(.bk-reader, .bk-list-pane) { display: none; }
+books-section .bk-wide-only { display: none; }
+
+/* The left column: one search box for text, chapters and pages; contents below. */
+books-section .bk-list-head, books-section .bk-notes-head { display: flex; align-items: center; gap: 6px; padding: 11px 12px 8px; min-height: 58px; box-sizing: border-box; flex-shrink: 0; }
+books-section .bk-search { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; border-radius: 999px; padding: 0 14px 0 13px; min-height: 34px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+books-section .bk-search:focus-within { box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent); }
+books-section .bk-search sc-icon { width: 15px; height: 15px; color: var(--muted); }
+books-section .bk-search input { outline: none; min-width: 0; width: 100%; height: 34px; border: 0; background: transparent; color: inherit; font-size: 14px; }
+books-section .bk-search input::placeholder { color: var(--muted); opacity: 1; }
+@media (pointer: coarse) { books-section .bk-search input { font-size: 16px; } }
+books-section .bk-list { flex: 1; min-height: 0; padding: 0 8px 16px; }
+books-section .bk-row { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; padding: 8px 12px; border-radius: 8px; border: 0; background: none; color: inherit; font-size: 14px; line-height: 1.35; }
+books-section .bk-row:hover { background: var(--hover); }
+books-section .bk-row.depth-0 { font-weight: 600; margin-top: 6px; }
+books-section .bk-row.depth-1 { padding-left: 24px; color: var(--muted); }
+books-section .bk-row.depth-1:hover { color: var(--ink); }
+books-section .bk-row.is-current { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--ink); font-weight: 600; }
+books-section .bk-jump { font-weight: 500; }
+books-section .bk-jump sc-icon { width: 15px; height: 15px; color: var(--accent); }
+books-section .bk-found-chapter { padding: 12px 12px 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
+books-section .bk-found { font-family: "Roboto Serif", Georgia, serif; font-size: 13.5px; line-height: 1.5; }
+books-section .bk-found mark { background: color-mix(in srgb, rgb(230, 185, 60) 40%, transparent); color: inherit; border-radius: 2px; }
+
+/* The reader: header, then the page and, when open, the notes column. */
+books-section .bk-reader-head { position: relative; display: flex; align-items: center; gap: 4px; padding: 11px 12px 8px; min-height: 58px; box-sizing: border-box; flex-shrink: 0; }
+books-section .bk-where { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; padding: 2px 8px; border-radius: 8px; background: none; border: 0; color: inherit; text-align: left; }
+books-section .bk-where:hover { background: var(--hover); }
+books-section .bk-where-title { font-size: 15px; font-weight: 600; line-height: 20px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+books-section .bk-where-chapter { font-size: 12.5px; line-height: 16px; min-height: 16px; color: var(--muted); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+books-section .bk-spacer { flex: 1; }
+books-section .bk-reader-main { position: relative; flex: 1; display: flex; min-height: 0; }
+
+/* The page: the paper colour fills a sheet up to 720px wide, top to bottom,
+   with no outline, so folding both side columns doesn't stretch the paper
+   across the whole card. Auto has no paper colour: it is Mana's own page.
+   The turner sits on the sheet, right under the text. */
+books-section .bk-page { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; color: var(--bk-ink, var(--ink)); }
+books-section .bk-page::before { content: ""; position: absolute; top: 0; bottom: 0; left: 50%; width: min(100%, 720px); /* SHEET_MAX in books-section.ts */ transform: translateX(-50%); background: var(--bk-paper, transparent); pointer-events: none; }
+books-section .bk-page > * { position: relative; }
+books-section .bk-stage-wrap { position: relative; flex: 1; min-height: 0; display: flex; }
+books-section .bk-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+books-section .bk-view { position: absolute; inset: 0; display: block; }
+books-section .bk-opening { position: absolute; inset: 0; display: grid; place-items: center; font-size: 14px; color: var(--muted); pointer-events: none; }
+books-section .bk-foot { display: flex; justify-content: center; padding: 0 16px 10px; flex-shrink: 0; }
+books-section .bk-turn { display: flex; align-items: center; gap: 4px; }
+books-section .bk-turn .bk-icon:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+books-section .bk-page-input { width: 52px; height: 30px; border: 0; border-radius: 6px; text-align: center; font-size: 13.5px; font-variant-numeric: tabular-nums; background: color-mix(in srgb, currentColor 7%, transparent); color: inherit; outline: none; }
+books-section .bk-page-input:focus { box-shadow: inset 0 0 0 1px var(--accent); }
+books-section .bk-of { font-size: 13px; font-variant-numeric: tabular-nums; opacity: .6; margin-right: 2px; white-space: nowrap; }
+
+/* Bookmark: one per book. Filled on its page, with a ribbon on the page;
+   elsewhere the button carries the page number to jump back. */
+books-section .bk-bookmark-group { flex-shrink: 0; display: inline-flex; align-items: center; border-radius: 8px; }
+books-section .bk-bookmark-group.has-bookmark { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+books-section .bk-bookmark { -webkit-touch-callout: none; user-select: none; }
+books-section .bk-bookmark sc-icon { width: 22px; height: 22px; }
+books-section .bk-bookmark[aria-expanded="true"] { background: var(--hover); }
+books-section .bk-bookmark.is-on, books-section .bk-bookmark-group.has-bookmark .bk-bookmark { color: var(--accent); }
+books-section .bk-bookmark.is-on sc-icon { --sc-icon-fill: color-mix(in srgb, currentColor 18%, transparent); }
+books-section .bk-bookmark-go { height: 32px; padding: 0 10px 0 2px; border: 0; border-radius: 0 8px 8px 0; background: none; font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--ink); }
+books-section .bk-bookmark-go:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+books-section .bk-ribbon { position: absolute; z-index: 2; top: 0; right: max(12px, var(--bk-text-right, 16px)); width: 18px; height: 30px; background: var(--accent); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%); pointer-events: none; }
+
+/* His notes: the passage, what he wrote, and its actions. */
+books-section .bk-notes-pane { flex-shrink: 0; width: 340px; display: flex; flex-direction: column; min-height: 0; }
+books-section .bk-notes { flex: 1; min-height: 0; padding: 0 10px 16px; display: flex; flex-direction: column; gap: 4px; }
+books-section .bk-note { display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 10px; }
+books-section .bk-note:hover, books-section .bk-note.is-active { background: var(--hover); }
+books-section .bk-note-quote { display: flex; flex-direction: column; gap: 4px; padding: 0; border: 0; background: none; color: inherit; text-align: left; }
+books-section .bk-note-where { font-size: 12px; color: var(--muted); }
+books-section .bk-note-quote q { quotes: none; font-family: "Roboto Serif", Georgia, serif; font-size: 13.5px; line-height: 1.5; padding-left: 10px; border-left: 3px solid rgb(230, 185, 60); display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+books-section .bk-note.is-active .bk-note-quote q { -webkit-line-clamp: unset; }
+books-section .bk-note-text { margin: 0; font-size: 14px; line-height: 1.5; white-space: pre-wrap; cursor: text; }
+books-section .bk-note-text a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; cursor: pointer; }
+books-section .bk-note textarea { width: 100%; box-sizing: border-box; resize: vertical; min-height: 72px; padding: 8px 10px; border-radius: 8px; border: 0; box-shadow: inset 0 0 0 1px var(--accent); background: var(--surface); color: var(--ink); font: inherit; font-size: 14px; line-height: 1.5; outline: none; }
+books-section .bk-note-actions { display: flex; align-items: center; gap: 2px; margin: 0 -6px -4px; }
+books-section .bk-mini { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 8px; border-radius: 6px; border: 0; background: none; color: var(--muted); font-size: 12.5px; }
+books-section .bk-mini:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); }
+books-section .bk-mini sc-icon { width: 14px; height: 14px; }
+books-section .bk-mini-end { margin-left: auto; }
+
+/* The right-click menu, the touch bar, the look panel and the toasts. */
+books-section .bk-menu { position: absolute; z-index: 130; min-width: 220px; padding: 6px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0, 0, 0, .16); }
+books-section .bk-menu button { display: flex; align-items: center; gap: 10px; width: 100%; height: 36px; padding: 0 10px; border: 0; border-radius: 6px; background: none; font-size: 14px; color: var(--ink); text-align: left; white-space: nowrap; outline: none; }
+books-section .bk-menu button:hover, books-section .bk-menu button:focus-visible { background: var(--hover); }
+books-section .bk-menu sc-icon { width: 16px; height: 16px; color: var(--muted); }
+books-section .bk-menu-line { margin: 5px 4px; border-top: 1px solid var(--line); }
+books-section .bk-pickbar { position: absolute; z-index: 20; transform: translateX(-50%); display: inline-flex; gap: 2px; padding: 4px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); box-shadow: 0 6px 20px rgba(0, 0, 0, .18); }
+books-section .bk-pickbar button { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border: 0; border-radius: 8px; background: none; color: inherit; font-size: 14px; font-weight: 500; white-space: nowrap; }
+books-section .bk-pickbar button:hover { background: var(--hover); }
+books-section .bk-pickbar sc-icon { width: 16px; height: 16px; color: var(--accent); }
+books-section .bk-panel { position: absolute; z-index: 30; top: 56px; right: 12px; padding: 12px; border-radius: 10px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0, 0, 0, .16); }
+books-section .bk-reader { position: relative; }
+books-section .bk-look { width: 300px; max-width: calc(100% - 24px); box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; }
+books-section .bk-look-row { display: flex; gap: 8px; }
+books-section .bk-swatch { flex: 1; height: 44px; border-radius: 8px; font-size: 12.5px; border: 1px solid var(--line); }
+books-section .bk-swatch.is-auto { background: var(--surface); color: var(--ink); }
+books-section .bk-swatch.is-paper { background: #fbf8f2; color: #1f1b16; }
+books-section .bk-swatch.is-sepia { background: #f2e6cf; color: #3b2e20; }
+books-section .bk-swatch.is-night { background: #141414; color: #cfc9bd; }
+books-section .bk-swatch.is-on { outline: 2px solid var(--accent); outline-offset: 1px; }
+books-section .bk-seg { flex: 1; display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+books-section .bk-seg button { flex: 1; height: 38px; border: 0; background: none; color: inherit; font-size: 14px; }
+books-section .bk-seg button + button { border-left: 1px solid var(--line); }
+books-section .bk-seg button.is-on { background: var(--hover); font-weight: 600; }
+books-section .bk-seg button:disabled { color: var(--muted); cursor: default; }
+books-section .bk-toasts { position: absolute; z-index: 140; left: 50%; bottom: 60px; transform: translateX(-50%); pointer-events: none; }
+books-section .bk-toast { display: flex; align-items: center; gap: 14px; padding: 9px 16px; border-radius: 12px; background: var(--ink); color: var(--surface); font-size: 14px; white-space: nowrap; box-shadow: 0 8px 24px rgba(0, 0, 0, .2); }
+books-section .bk-toast button { padding: 3px 8px; border: 0; border-radius: 6px; background: none; font-weight: 600; color: inherit; pointer-events: auto; }
+books-section .bk-toast button:hover { background: color-mix(in srgb, var(--surface) 16%, transparent); }
+
+/* Wide: contents and notes are drawers over the reader, not columns beside
+   it, so opening or closing one never moves or narrows the page.
+   On a wide window they sit in the room beside the paper sheet; on a
+   narrower one they cover its edge. Both start under the top bar, so the
+   title and buttons stay in reach. Escape, a tap on the page or their own
+   button closes them. */
+@container books-root (min-width: 760px) {
+  books-section .bk-body { position: relative; display: flex; }
+  books-section .bk-body[data-view] .bk-reader { display: flex; }
+  books-section .bk-body[data-view] .bk-phone-notes { display: none; }
+  books-section .bk-body[data-view] .bk-list-pane {
+    display: flex; position: absolute; z-index: 40; top: 58px; bottom: 0; left: 0; width: 280px;
+    background: var(--surface); border-right: 1px solid var(--line);
+    transition: transform 160ms ease-out, visibility 0s;
+  }
+  books-section .bk-body[data-list="hidden"] .bk-list-pane { transform: translateX(-100%); visibility: hidden; transition: transform 160ms ease-out, visibility 0s 160ms; }
+  books-section .bk-divider { display: none; }
+  books-section .bk-notes-pane {
+    position: absolute; z-index: 40; top: 0; bottom: 0; right: 0; width: 340px;
+    background: var(--surface); border-left: 1px solid var(--line);
+  }
+  books-section .bk-wide-only { display: inline-flex; }
+  books-section section.bk-wide-only { display: flex; }
+  books-section .bk-phone-only { display: none; }
+  /* The header over the paper sheet: the arrow at its left edge, the last
+     button at its right edge, keeping its own 12px when the sheet is flush.
+     The contents button keeps the corner. */
+  books-section .bk-reader-head { padding-left: max(12px, var(--bk-sheet-left, 12px)); padding-right: max(12px, var(--bk-sheet-right, 12px)); }
+  books-section .bk-reader-head:has(> .bk-list-open) { padding-left: max(56px, var(--bk-sheet-left, 12px)); }
+  books-section .bk-reader-head > .bk-list-open { position: absolute; left: 12px; top: 11px; }
+}
+@media (prefers-reduced-motion: reduce) { books-section .bk-list-pane { transition: none !important; } }
+
+/* Phones: one thing at a time. The page, or contents and search, or notes. */
+@container books-root (max-width: 520px) {
+  books-section .bk-shelf { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 16px; padding: 8px 16px 24px; }
+  books-section .bk-reader-head { padding: 8px 6px; }
+  books-section .bk-ribbon { right: 12px; }
+}
+
+/* A book without its text: a card over the shelf. */
+books-section .bk-info-scrim { position: absolute; inset: 0; z-index: 30; display: grid; place-items: center; padding: 16px; background: color-mix(in srgb, var(--bg, #000) 55%, transparent); }
+books-section .bk-info { position: relative; display: flex; gap: 24px; width: min(560px, 100%); max-height: 100%; overflow-y: auto; padding: 24px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); }
+books-section .bk-info-cover { flex: 0 0 150px; height: fit-content; }
+books-section .bk-info-text { display: flex; flex-direction: column; gap: 10px; min-width: 0; font-size: 14px; line-height: 1.55; }
+books-section .bk-info-text h2 { margin: 0; padding-right: 32px; font-size: 20px; font-weight: 600; }
+books-section .bk-info-text p { margin: 0; }
+books-section .bk-info-meta, books-section .bk-info-note { color: var(--muted); font-size: 13px; }
+books-section .bk-info-link { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); font-weight: 600; text-decoration: none; }
+books-section .bk-info-link:hover { text-decoration: underline; }
+books-section .bk-info-link sc-icon { width: 14px; height: 14px; }
+books-section .bk-info-close { position: absolute; top: 12px; right: 12px; }
+@container books-root (max-width: 520px) {
+  books-section .bk-info { flex-direction: column; align-items: center; text-align: center; }
+  books-section .bk-info-link { align-self: center; }
+}

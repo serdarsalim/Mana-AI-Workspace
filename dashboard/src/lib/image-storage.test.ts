@@ -1,0 +1,16 @@
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import sharp from "sharp";
+import { prepareStoredImage, MAX_IMAGE_BYTES, MAX_IMAGE_SIDE } from "./image-storage";
+const noise = await sharp(randomBytes(2000 * 1500 * 3), { raw: { width: 2000, height: 1500, channels: 3 } }).png().toBuffer();
+const photo = await prepareStoredImage(noise);
+const metadata = await sharp(photo.buf).metadata();
+assert.equal(photo.ext, "webp"); assert.equal(metadata.format, "webp");
+assert.ok(photo.buf.length <= MAX_IMAGE_BYTES);
+assert.ok(photo.width <= MAX_IMAGE_SIDE && photo.height <= MAX_IMAGE_SIDE);
+assert.equal(photo.width / photo.height, 4 / 3);
+assert.deepEqual((await prepareStoredImage(photo.buf)).buf, photo.buf);
+const gif = Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64");
+assert.equal((await sharp((await prepareStoredImage(gif)).buf).metadata()).format, "webp");
+await assert.rejects(prepareStoredImage(Buffer.from("invalid image")), /convert.*WebP.*Nothing was uploaded/);
+console.log("image storage: noisy oversized PNG, aspect ratio, WebP passthrough, GIF, corrupt input passed");

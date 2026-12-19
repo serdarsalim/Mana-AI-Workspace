@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Mana local TTS — Kokoro-82M neural voice, runs on the server,
+  always warm. Replaces Piper (ai.mana.piper) on the same port 8920, so the
+  cockpit's /api/voice/tts endpoint is unchanged. Far more natural voice.
+  fp32 ONNX, not int8: on this Intel i7, fp32 measured ~2.7x faster (2.1s vs
+  5.8s for 6.5s of audio) — onnxruntime's int8 kernels are slow on it.
+
+  Engine: __HOME__/.mana/kokoro-venv (Python 3.12 via uv — kokoro-onnx
+  needs >=3.10). Models: tools/kokoro/models/ (gitignored; re-download from
+  github.com/thewh1teagle/kokoro-onnx releases, model-files-v1.0).
+
+  Install (on the Pro):
+    launchctl bootout gui/$(id -u)/ai.mana.piper   # retire Piper first
+    scripts/install-service.sh tools/kokoro/ai.mana.kokoro.plist
+
+  Change voice/model/speed: edit EnvironmentVariables below, then
+    launchctl bootout gui/$(id -u)/ai.mana.kokoro
+    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/ai.mana.kokoro.plist
+  (kickstart -k is NOT enough after a plist edit — launchd caches the job.)
+
+  Voices live in voices-v1.0.bin — af_heart (US female, best), af_bella,
+  am_michael / am_fenrir (US male), bm_george (UK male), etc.
+  Health: curl 127.0.0.1:8920/ answers "kokoro ok".
+-->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>ai.mana.kokoro</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>__HOME__/.mana/kokoro-venv/bin/python</string>
+    <string>__MANA_CODE__/tools/kokoro/server.py</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>__MANA_CODE__/tools/kokoro</string>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>__HOME__/Library/Logs/mana-kokoro.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/Library/Logs/mana-kokoro.log</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/usr/local/bin:/usr/bin:/bin</string>
+    <key>HOME</key>
+    <string>__HOME__</string>
+    <key>KOKORO_MODEL</key>
+    <string>__MANA_CODE__/tools/kokoro/models/kokoro-v1.0.onnx</string>
+    <key>KOKORO_VOICE</key>
+    <string>af_heart</string>
+    <key>KOKORO_SPEED</key>
+    <string>1.0</string>
+    <key>KOKORO_PORT</key>
+    <string>8920</string>
+  </dict>
+</dict>
+</plist>

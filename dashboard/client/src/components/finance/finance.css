@@ -1,0 +1,211 @@
+.fin-shell {
+  container: finance / inline-size;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+}
+
+.fin-toolbar { border-bottom: 1px solid var(--line); }
+.fin-toolbar-inner, .fin-page { width: 100%; max-width: 65rem; margin-inline: auto; }
+.fin-toolbar-inner { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 16px; }
+.fin-tabs, .fin-period, .fin-utilities, .fin-action-group { display: flex; align-items: center; }
+.fin-tabs { gap: 14px; }
+.fin-tab { min-height: 44px; padding: 2px 6px 0; border-block-end: 2px solid transparent; font-size: 14px; color: var(--muted); white-space: nowrap; }
+.fin-tab[aria-pressed="true"] { border-block-end-color: var(--ink); color: var(--ink); }
+.fin-tab:hover { color: var(--ink); }
+.fin-period { gap: 2px; color: var(--ink); }
+.fin-period-label { min-width: 84px; border-radius: 8px; padding: 8px 4px; text-align: center; font-size: 14px; font-variant-numeric: tabular-nums; }
+button.fin-period-label:hover { background: var(--hover); }
+.fin-icon-btn { display: inline-grid; place-items: center; min-width: 36px; min-height: 36px; border-radius: 8px; color: var(--muted); flex: none; }
+.fin-icon-btn:hover, .fin-icon-btn[aria-pressed="true"], .fin-icon-btn[aria-expanded="true"] { background: var(--hover); color: var(--ink); }
+.fin-icon-btn > sc-icon, .fin-icon-btn > svg, .fin-primary > sc-icon { width: 16px; height: 16px; flex: none; }
+.fin-shell :where(button, select, input):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.fin-scroll { overflow-y: auto; min-height: 0; flex: 1; scrollbar-gutter: stable; }
+.fin-page { container-name: finance-page; display: flex; flex-direction: column; gap: 16px; padding: 16px 16px 24px; }
+.fin-summary { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: center; gap: 12px 16px; padding: 20px 96px 20px 24px; min-height: 96px; border-radius: 12px; background: color-mix(in srgb, var(--accent-auto) 8%, var(--surface)); }
+.fin-headline, .fin-stat { display: grid; gap: 5px; min-width: 0; padding: 6px 8px; border-radius: 8px; text-align: left; }
+.fin-headline > span, .fin-stat > span { color: var(--muted); font-size: 13px; }
+/* The stats sit straight in the summary grid, so all three figures share one size. */
+.fin-stats { display: contents; }
+.fin-summary .fin-period { justify-self: start; margin-inline-start: -8px; }
+/* Eye + gear sit in the card's top-right corner; the card keeps room for them on the right. */
+.fin-summary > .fin-utilities { position: absolute; top: 8px; right: 8px; }
+.fin-error > .fin-utilities { float: right; }
+.fin-stat > span { display: flex; align-items: center; gap: 5px; }
+.fin-stat > span > sc-icon { width: 13px; height: 13px; }
+.fin-stat strong, .fin-headline strong { font-size: clamp(1rem, 3cqi, 1.375rem); font-weight: 600; line-height: 1.15; overflow-wrap: anywhere; }
+.fin-income:hover { background: var(--hover); }
+.fin-headline > span { display: flex; align-items: center; gap: 4px; }
+.fin-info-btn { display: inline-grid; place-items: center; width: 20px; height: 20px; margin-block: -4px; border-radius: 6px; color: var(--muted); }
+.fin-info-btn:hover, .fin-info-btn:focus-visible { background: var(--hover); color: var(--ink); }
+.fin-info-btn sc-icon { width: 13px; height: 13px; }
+.fin-negative { color: var(--nsc-red); }
+.finance-demo .tabular-nums, .finance-demo finance-chart { filter: blur(6px); user-select: none; }
+
+.fin-card-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; min-height: 52px; padding: 8px 16px; }
+.fin-card-header h2, .fin-card-header h3, .fin-chart-title, .fin-card-subtitle { font-size: 15px; font-weight: 600; letter-spacing: -0.012em; }
+.fin-action-group { gap: 4px; }
+.fin-primary, .fin-text-btn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 36px; padding: 0 10px; border-radius: 8px; font-size: 13px; font-weight: 500; white-space: nowrap; }
+.fin-primary { background: var(--link); color: var(--surface); }
+.fin-primary:hover { background: color-mix(in srgb, var(--link) 90%, var(--ink)); }
+.fin-primary:disabled { opacity: 0.6; }
+.fin-text-btn { color: var(--muted); }
+.fin-text-btn:hover, .fin-text-btn[aria-pressed="true"] { color: var(--ink); background: var(--hover); }
+.fin-text-btn.fin-negative { color: var(--nsc-red); }
+.fin-empty, .fin-error { padding: 10px 16px 16px; font-size: 14px; color: var(--muted); }
+.fin-skeleton { min-height: 150px; border-radius: 12px; background: var(--hover); }
+.fin-field { min-width: 0; width: 100%; min-height: 40px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font-size: 16px; }
+.fin-field::placeholder { color: var(--muted); }
+
+.fin-category-row { position: relative; display: grid; grid-template-columns: minmax(8.5rem, 1fr) minmax(0, 1.1fr) minmax(4rem, 17%) minmax(3rem, 14%); align-items: center; gap: 6px 12px; padding: 0 16px; min-height: 48px; }
+.fin-category-head { min-height: 32px; color: var(--muted); font-size: 12px; }
+.fin-category-head > :not(:first-child), .fin-category-actual, .fin-category-goal, .fin-goal-field { text-align: end; }
+.fin-card-footer { border-top: 1px solid var(--line); }
+/* Category dividers are inset to the row padding: they start under the icon
+   and stop at the Goal column's edge instead of running card edge to edge. */
+.fin-expenses { container: fin-expenses / inline-size; --fin-row-inset: 16px; }
+.fin-row-item, .fin-hidden-section { position: relative; }
+.fin-row-item + .fin-row-item::before, .fin-hidden-section::before { content: ""; position: absolute; z-index: 1; top: 0; inset-inline: var(--fin-row-inset); height: 1px; background: var(--line); pointer-events: none; }
+.fin-category-row:has(.fin-category-trigger):hover, .fin-row-open { background: var(--hover); }
+.fin-category-identity { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 48px; text-align: left; }
+.fin-category-identity img { flex: none; }
+.fin-category-trigger::after { content: ""; position: absolute; inset: 0; }
+.fin-category-name { flex: 1; min-width: 0; overflow-wrap: anywhere; padding-block: 9px; font-size: 14px; font-weight: 500; }
+.fin-category-progress { display: block; width: min(100%, 104px); height: 3px; margin-top: 4px; border-radius: 4px; background: var(--line); }
+/* Wide card: the bar gets its own middle column and fills it; the copy under
+   the name hides. Narrow card: back to three columns, bar under the name. */
+.fin-category-bar .fin-category-progress { width: 100%; height: 4px; margin-top: 0; }
+.fin-category-name .fin-category-progress { display: none; }
+@container fin-expenses (max-width: 520px) {
+  .fin-category-row { grid-template-columns: minmax(0, 1fr) minmax(4rem, 20%) minmax(3rem, 17%); }
+  .fin-category-bar { display: none; }
+  .fin-category-name .fin-category-progress { display: block; }
+}
+.fin-category-progress > span { display: block; height: 100%; border-radius: inherit; background: var(--accent-auto); }
+.fin-category-progress > .fin-over { background: var(--nsc-red); }
+.fin-category-actual { display: grid; gap: 2px; }
+.fin-category-actual, .fin-category-goal { font-size: 14px; overflow-wrap: anywhere; }
+.fin-category-actual strong { font-weight: 600; }
+.fin-category-actual small, .fin-category-goal { color: var(--muted); }
+.fin-category-actual small { font-size: 11px; }
+.fin-category-actions { grid-column: 1 / -1; justify-self: end; display: flex; }
+.fin-category-detail { background: color-mix(in srgb, var(--line) 19%, var(--surface)); }
+.fin-quick-add { display: flex; gap: 8px; flex-wrap: wrap; padding: 12px; }
+.fin-quick-add > div { display: flex; flex: 1 1 240px; align-items: end; gap: 6px; min-width: 0; }
+.fin-quick-add label { display: grid; gap: 4px; flex: 1; min-width: 0; font-size: 12px; color: var(--muted); }
+.fin-quick-add .fin-primary { min-height: 40px; }
+.fin-day-picker { display: flex; flex: none; align-items: center; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.fin-day-picker > .fin-icon-btn { min-width: 30px; min-height: 38px; }
+.fin-quick-add currency-select > button { min-height: 40px; }
+.fin-form :where(input, select, mana-date-picker button) { min-height: 38px; font-size: 16px; }
+.fin-form :where(input, select) { max-width: 100%; }
+.fin-opening-balance { width: auto; flex: 1 1 9rem; }
+
+.fin-settings-grid { display: grid; grid-template-columns: minmax(140px, 240px) minmax(0, 1fr); align-items: center; gap: 10px 18px; padding: 4px 16px 16px; font-size: 14px; }
+.fin-settings-grid h3 { grid-column: 1 / -1; margin-top: 6px; font-size: 13px; color: var(--muted); font-weight: 500; }
+.fin-settings-grid > .fin-field, .fin-currencies > .fin-field { width: auto; justify-self: start; }
+.fin-currencies { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.fin-currencies > span { display: inline-flex; align-items: center; gap: 4px; padding-inline: 8px; min-height: 32px; background: var(--hover); border-radius: 6px; }
+.fin-currencies .fin-icon-btn, .fin-settings-info .fin-icon-btn { min-width: 28px; min-height: 32px; }
+.fin-settings-info { display: flex; align-items: center; gap: 6px; }
+.fin-info-popover { position: fixed; inset: 0; margin: auto; max-width: min(320px, calc(100vw - 32px)); height: fit-content; padding: 16px; background: var(--popover); color: var(--ink); border-radius: 10px; box-shadow: var(--popover-shadow); }
+
+.fin-section-header { padding-inline: 2px; }
+.fin-account-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.fin-account-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 48px; padding: 8px 16px; text-align: left; }
+.fin-account-row:hover, .fin-account-row[aria-expanded="true"] { background: var(--hover); }
+.fin-chart-card { min-width: 0; padding: 14px 16px; }
+.fin-chart-title { margin-bottom: 12px; }
+
+.fin-table { width: 100%; font-size: 14px; table-layout: auto; }
+.fin-table th, .fin-table td { padding: 8px 12px; text-align: start; overflow-wrap: anywhere; }
+.fin-table thead th { color: var(--muted); font-size: 12px; font-weight: 500; }
+.fin-table tbody tr { border-top: 1px solid var(--line); }
+.fin-table tbody th { font-weight: 500; }
+.fin-table .fin-recur-cell { color: var(--muted); text-transform: none; }
+.fin-table .fin-recur-amount, .fin-table .fin-year-value, .fin-table thead .text-right { text-align: end; }
+.fin-table .fin-recur-amount { color: var(--ink); font-weight: 600; }
+.fin-recur-name > small { display: block; font-size: 11px; color: var(--warn); }
+.fin-recur-actions { width: 48px; }
+.fin-recur-actions > button { opacity: 0; }
+.fin-recur-row:hover .fin-recur-actions > button, .fin-recur-actions > button:focus-visible, .fin-row-open .fin-recur-actions > button { opacity: 1; }
+.fin-row-button { min-height: 32px; width: 100%; text-align: start; }
+.fin-row-button:hover { text-decoration: underline; }
+.fin-cell-label { display: none; }
+.fin-column-choices { display: flex; flex-wrap: wrap; gap: 4px; }
+.fin-column-choices sc-icon { width: 14px; height: 14px; }
+.fin-card-header-end { justify-content: flex-end; }
+/* Budget cards. Narrow: one column. Wide: Expenses left, the rest in a right
+   column whose own height is zero, so only Expenses sizes the row; the column
+   then stretches to that height and its last card fills what's left. */
+.fin-card-grid { display: flex; flex-direction: column; gap: 12px; }
+.fin-side-column { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+@container (min-width: 42rem) {
+  .fin-card-grid { display: grid; grid-template-columns: minmax(0, 1fr) min(38%, 28rem); align-items: start; }
+  .fin-card-grid-solo { grid-template-columns: minmax(0, 1fr); }
+  .fin-side-column { align-self: stretch; height: 0; min-height: 100%; }
+  .fin-fill { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+  .fin-fill > .mana-card { flex: 1 1 auto; min-height: 0; }
+}
+/* Fixed payments: date, name, amount as a grid sized to its content, so each
+   amount sits just after the longest name instead of at the card's far edge. */
+.fin-fixed-list { display: grid; grid-template-columns: auto minmax(0, max-content) auto; justify-content: start; gap: 8px 20px; margin-top: 8px; max-height: 18rem; overflow-y: auto; font-size: 12px; }
+.fin-fixed-list > li { display: contents; }
+.fin-card-footer { padding: 4px 12px; }
+
+@container finance (max-width: 640px) {
+  .fin-toolbar-inner { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; padding-inline: 0; }
+  .fin-tabs { display: grid; width: 100%; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; padding-inline: 4px; }
+  .fin-tab { padding-inline: 2px; font-size: 13px; }
+  .fin-summary .fin-icon-btn, .fin-period-label, .fin-primary { min-height: 44px; }
+  .fin-summary .fin-icon-btn { min-width: 44px; }
+  .fin-scroll { scrollbar-gutter: auto; }
+  .fin-page { padding-inline: 6px; gap: 12px; }
+  .fin-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; gap: 8px 10px; padding: 12px 16px 16px; min-height: 0; }
+  .fin-summary .fin-period { grid-column: 1 / -1; }
+  .fin-stat, .fin-headline { padding-inline: 0; }
+  .fin-stat, .fin-headline { min-height: 40px; }
+  .fin-stat strong, .fin-headline strong { font-size: 18px; }
+  .fin-card-header { padding-inline: 12px; }
+  .fin-card-header :is(.fin-text-btn, .fin-primary) { padding-inline: 8px; }
+  .fin-quick-add .fin-primary { min-height: 44px; }
+}
+
+@container finance-page (max-width: 625px) {
+  .fin-account-grid { grid-template-columns: minmax(0, 1fr); }
+  .fin-table, .fin-table tbody { display: block; }
+  .fin-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .fin-table tbody tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 12px; padding: 8px 12px 12px; }
+  .fin-table tbody :is(th, td) { min-width: 0; padding: 0; }
+  .fin-table .fin-recur-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .fin-table .fin-recur-name { grid-column: 1 / span 3; grid-row: 1; align-self: center; }
+  .fin-table .fin-recur-row:has(.fin-recur-amount) .fin-recur-name { grid-column: 1 / span 2; }
+  .fin-table .fin-recur-amount { grid-column: 3; grid-row: 1; align-self: center; text-align: end; }
+  .fin-recur-amount .fin-cell-label { display: none; }
+  .fin-table .fin-recur-actions { grid-column: 4; grid-row: 1; justify-self: end; width: auto; }
+  .fin-table .fin-recur-cell:not(.fin-recur-amount) { font-size: 13px; }
+  .fin-recur-actions > button { opacity: 1; min-width: 44px; min-height: 44px; }
+  .fin-table .fin-year-value { text-align: start; }
+  .fin-table .fin-cell-empty { display: none; }
+  .fin-cell-label { display: block; font-size: 11px; font-weight: 400; color: var(--muted); }
+  .fin-row-button { min-height: 44px; }
+  .fin-table .fin-table-detail { display: block; padding-inline: 0; }
+  .fin-table .fin-table-detail > td { display: block; padding: 8px 12px; }
+  .fin-year-row > th { grid-column: 1 / -1; }
+}
+
+@container finance-page (max-width: 410px) {
+  .fin-category-row { grid-template-columns: minmax(0, 1fr) minmax(3.5rem, 23%) minmax(3rem, 18%); gap: 4px 8px; padding-inline: 12px; }
+  .fin-expenses { --fin-row-inset: 12px; }
+  .fin-category-identity { gap: 7px; }
+  .fin-settings-grid { grid-template-columns: minmax(0, 1fr) auto; gap: 10px; }
+  .fin-currencies, .fin-column-choices { grid-column: 1 / -1; }
+  .fin-info-popover { font-size: 14px; }
+}
+
+@media (hover: none) {
+  .fin-recur-actions > button { opacity: 1; }
+}

@@ -1,0 +1,149 @@
+been-to-section { min-width: 0; }
+been-to-section .bt-root {
+  display: flex; flex: 1; flex-direction: column; min-height: 0; min-width: 0;
+  color: var(--ink); container-type: size; position: relative;
+}
+been-to-section button, been-to-section input, been-to-section textarea { font: inherit; }
+been-to-section button { cursor: pointer; }
+been-to-section button:disabled { cursor: default; opacity: .55; }
+been-to-section button:focus-visible, been-to-section [role="button"]:focus-visible,
+been-to-section input:focus-visible, been-to-section textarea:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
+been-to-section sc-icon { width: 18px; height: 18px; flex-shrink: 0; }
+been-to-section .bt-toolbar { display: flex; align-items: center; gap: 12px; padding: 10px 16px; flex-shrink: 0; min-height: 58px; }
+/* The page names itself like Circles and Inbox do; the counts sit on the tabs (2026-11-29). */
+been-to-section .bt-title { margin: 0; font-size: 18px; line-height: 28px; font-weight: 600; color: var(--ink); white-space: nowrap; }
+been-to-section .bt-save-state { margin-left: auto; font-size: 12px; color: var(--muted); min-width: 48px; text-align: right; }
+been-to-section .bt-icon-button { display: inline-flex; align-items: center; justify-content: center; height: 36px; width: 36px; flex-shrink: 0; border: 0; border-radius: 8px; background: transparent; }
+been-to-section .bt-icon-button:hover { background: var(--hover); }
+been-to-section .bt-import { position: relative; overflow: hidden; cursor: pointer; }
+been-to-section .bt-import:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+been-to-section .bt-import input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
+been-to-section .bt-body { flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+been-to-section .bt-map { position: relative; background: color-mix(in srgb, var(--nsc-blue) 7%, var(--surface)); min-height: 180px; flex: 0 0 32%; max-height: 260px; overflow: hidden; }
+been-to-section .bt-map-svg { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; user-select: none; }
+been-to-section .bt-map-svg:active { cursor: grabbing; }
+been-to-section .bt-map.is-placing .bt-map-svg { cursor: crosshair; }
+been-to-section .bt-country, been-to-section .bt-unmapped {
+  fill: color-mix(in srgb, var(--ink) 17%, var(--surface));
+  stroke: var(--surface); stroke-width: .7; cursor: pointer;
+}
+been-to-section .bt-country path, been-to-section .bt-country circle { vector-effect: non-scaling-stroke; }
+been-to-section .bt-country.is-visited { fill: var(--nsc-teal); }
+been-to-section .bt-country.is-lived { fill: var(--nsc-indigo); }
+been-to-section .bt-country:hover { fill: color-mix(in srgb, var(--accent) 50%, var(--surface)); }
+been-to-section .bt-country.is-selected, been-to-section .bt-country:focus-visible { fill: var(--nsc-amber); stroke: var(--surface); stroke-width: 1.1; outline: none; }
+been-to-section .bt-map-svg [role="button"]:focus, been-to-section .bt-map-svg [role="button"]:focus-visible { outline: none; }
+been-to-section .bt-pin { cursor: pointer; }
+been-to-section .bt-pin circle { fill: var(--nsc-orange); stroke: var(--surface); stroke-width: 1; vector-effect: non-scaling-stroke; }
+been-to-section .bt-pin.is-selected circle, been-to-section .bt-pin:focus-visible circle { fill: var(--ink); }
+been-to-section .bt-pin text { fill: var(--ink); stroke: none; font-weight: 500; pointer-events: none; }
+been-to-section .bt-draft-pin { fill: var(--nsc-orange); stroke: var(--ink); stroke-width: 2; vector-effect: non-scaling-stroke; }
+been-to-section .bt-map-controls { position: absolute; right: 12px; top: 12px; display: flex; flex-direction: column; padding: 3px; border-radius: 10px; background: var(--surface); box-shadow: var(--card-shadow); }
+been-to-section .bt-map-controls button { width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: 6px; }
+been-to-section .bt-map-controls button:hover { background: var(--hover); }
+been-to-section .bt-legend { position: absolute; left: 14px; bottom: 12px; display: flex; gap: 12px; padding: 5px 8px; background: var(--surface); border-radius: 6px; font-size: 11px; pointer-events: none; }
+been-to-section .bt-legend span { display: flex; gap: 5px; align-items: center; }
+been-to-section .bt-legend i { display: block; height: 8px; width: 8px; border-radius: 2px; }
+been-to-section .bt-legend .visited { background: var(--nsc-teal); }
+been-to-section .bt-legend .lived { background: var(--nsc-indigo); }
+been-to-section .bt-legend .pin { background: var(--nsc-orange); border-radius: 100%; }
+been-to-section .bt-place-hint { position: absolute; left: 12px; right: 60px; top: 12px; background: var(--surface); border-radius: 8px; padding: 8px 10px; font-size: 13px; box-shadow: var(--card-shadow); }
+been-to-section .bt-place-hint button { margin-left: 8px; color: var(--accent); }
+been-to-section .bt-panel { display: flex; flex: 1; flex-direction: column; min-height: 0; min-width: 0; }
+been-to-section .bt-list-head { padding: 10px 16px 8px; flex-shrink: 0; }
+been-to-section .bt-tabs { display: flex; gap: 20px; border-bottom: 1px solid var(--line); margin-bottom: 12px; }
+been-to-section .bt-tabs button { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 400; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; padding: 6px 0 9px; white-space: nowrap; color: var(--muted); }
+been-to-section .bt-tabs button[aria-pressed="true"] { border-bottom-color: var(--ink); color: var(--ink); }
+been-to-section .bt-tabs button:hover { color: var(--ink); }
+been-to-section .bt-tab-count { padding: 3px 6px; border-radius: 999px; font-size: 11px; line-height: 1; color: var(--muted); background: color-mix(in srgb, var(--color-muted) 13%, transparent); font-variant-numeric: tabular-nums; }
+been-to-section .bt-search { display: flex; align-items: center; gap: 8px; border-radius: 8px; padding: 0 10px; min-height: 38px; background: var(--hover); }
+been-to-section .bt-search sc-icon { width: 16px; height: 16px; color: var(--muted); }
+been-to-section .bt-search input { outline: none; min-width: 0; width: 100%; height: 38px; background: transparent; font-size: 16px; }
+been-to-section .bt-scroll { overflow-y: auto; scrollbar-gutter: stable; min-height: 0; }
+been-to-section .bt-list { flex: 1; padding: 0 8px 32px; }
+been-to-section .bt-country-row { width: 100%; min-height: 48px; display: flex; gap: 12px; align-items: center; padding: 9px 12px; border-radius: 8px; text-align: left; font-size: 14px; }
+been-to-section .bt-country-row:hover { background: var(--hover); }
+been-to-section .fi { width: 24px; height: 18px; border-radius: 3px; flex-shrink: 0; background-size: cover; }
+been-to-section .bt-country-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+been-to-section .bt-row-count { color: var(--muted); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+been-to-section .bt-status { font-size: 11px; padding: 2px 7px; border-radius: 5px; color: var(--nsc-indigo); background: color-mix(in srgb, var(--nsc-indigo) 12%, transparent); }
+been-to-section .bt-visited-check { color: var(--nsc-teal); width: 16px; height: 16px; }
+been-to-section .bt-empty { padding: 12px; font-size: 14px; }
+been-to-section .bt-detail-head { min-height: 48px; display: flex; align-items: center; gap: 8px; padding: 4px 10px 4px 4px; flex-shrink: 0; }
+been-to-section .bt-detail-head h2 { margin: 0; font-size: 18px; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+been-to-section .bt-detail { padding: 0 10px 24px; flex: 1; }
+been-to-section .bt-presence { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 12px; }
+been-to-section .bt-presence-toggle { display: inline-flex; align-items: center; gap: 6px; padding: 7px 10px; min-height: 38px; border-radius: 8px; background: var(--hover); font-size: 13px; }
+been-to-section .bt-presence-toggle sc-icon { opacity: .4; width: 16px; height: 16px; }
+been-to-section .bt-presence-toggle.is-on { background: color-mix(in srgb, var(--nsc-teal) 15%, transparent); }
+been-to-section .bt-presence-toggle.is-on sc-icon { opacity: 1; color: var(--nsc-teal); }
+been-to-section .bt-field-label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 4px; }
+been-to-section been-to-inline { display: block; min-width: 0; }
+been-to-section .bt-inline-field { min-width: 0; }
+been-to-section .bt-inline-value, been-to-section .bt-inline-editor {
+  display: block; width: 100%; margin: 0; padding: 3px 0; border: 0;
+  border-radius: 4px; background: transparent; color: var(--ink); text-align: left;
+  font-size: 16px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+been-to-section .bt-inline-value:hover { box-shadow: 0 1px 0 var(--line); }
+been-to-section .bt-inline-value.is-empty { color: var(--muted); font-size: 14px; }
+been-to-section .bt-inline-editor { box-sizing: border-box; resize: none; overflow: hidden; min-height: 30px; outline: none; box-shadow: 0 1px 0 var(--accent); }
+been-to-section .bt-inline-editor:focus-visible { outline: none; }
+been-to-section .bt-notes { display: block; width: 100%; min-height: 110px; resize: vertical; border: 0; border-radius: 8px; padding: 10px 12px; background: var(--hover); font-size: 16px; line-height: 1.6; }
+been-to-section .bt-notes::placeholder { color: var(--muted); }
+been-to-section .bt-heading { display: flex; align-items: center; gap: 12px; justify-content: space-between; }
+been-to-section .bt-heading h3 { font-size: 14px; font-weight: 600; display: flex; gap: 8px; align-items: center; }
+been-to-section .bt-heading h3 span { color: var(--muted); font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; }
+been-to-section .bt-cities-heading { margin-top: 14px; min-height: 38px; }
+been-to-section .bt-add-button, been-to-section .bt-place-button { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--accent); min-height: 38px; border-radius: 6px; padding: 4px 8px; }
+been-to-section .bt-add-button:hover, been-to-section .bt-place-button:hover { background: var(--hover); }
+been-to-section .bt-add-button sc-icon { width: 15px; height: 15px; }
+been-to-section .bt-city-composer { background: var(--hover); border-radius: 8px; padding: 12px; margin-bottom: 10px; }
+been-to-section .bt-city-composer .bt-heading { font-size: 13px; font-weight: 500; margin-bottom: 8px; }
+been-to-section .bt-input { background: var(--surface); width: 100%; border-radius: 6px; padding: 9px 10px; font-size: 16px; min-width: 0; }
+been-to-section .bt-city-results { max-height: 210px; overflow-y: auto; scrollbar-gutter: stable; margin-top: 8px; }
+been-to-section .bt-city-results button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 7px; text-align: left; border-radius: 5px; font-size: 14px; }
+been-to-section .bt-city-results button:hover { background: var(--surface); }
+been-to-section .bt-city-results button sc-icon { width: 15px; height: 15px; }
+been-to-section .bt-city-results button span { min-width: 0; }
+been-to-section .bt-city-results button small { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; }
+been-to-section .bt-city-results p { font-size: 13px; padding: 10px 4px; }
+been-to-section .bt-place-button { margin-top: 8px; }
+been-to-section .bt-composer-actions { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; font-size: 13px; }
+been-to-section .bt-city-row { border-radius: 6px; padding: 8px 0; }
+been-to-section .bt-city-header { display: flex; align-items: flex-start; gap: 6px; }
+been-to-section .bt-city-header > sc-icon { width: 16px; height: 16px; margin-top: 7px; color: var(--nsc-orange); }
+been-to-section .bt-city-header > been-to-inline { flex: 1; font-weight: 500; }
+been-to-section .bt-city-name { width: 100%; display: flex; align-items: center; gap: 9px; padding: 12px 8px; text-align: left; font-size: 14px; border-radius: 8px; }
+been-to-section .bt-city-name:hover { background: var(--hover); }
+been-to-section .bt-city-name sc-icon { width: 16px; height: 16px; color: var(--nsc-orange); }
+been-to-section .bt-city-row.is-selected { background: var(--hover); }
+been-to-section .bt-city-detail { padding: 6px 0 4px; }
+been-to-section .bt-city-detail .bt-notes { background: var(--surface); min-height: 90px; }
+been-to-section .bt-remove { font-size: 12px; color: var(--nsc-red); padding: 10px 0 0; }
+been-to-section .bt-impressions { display: grid; gap: 10px; margin-top: 12px; font-size: 13px; }
+been-to-section .bt-impressions span { font-weight: 500; }
+been-to-section .bt-impressions p { margin-top: 4px; }
+been-to-section .bt-attribution { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; justify-content: flex-end; padding: 5px 12px; color: var(--muted); font-size: 9px; flex-shrink: 0; }
+been-to-section .bt-attribution a { white-space: nowrap; }
+been-to-section .bt-attribution a:hover { text-decoration: underline; }
+been-to-section .bt-message { display: flex; align-items: center; gap: 10px; padding: 8px 16px; font-size: 13px; flex-shrink: 0; background: var(--hover); }
+been-to-section .bt-message span { flex: 1; }
+been-to-section .bt-message button { color: var(--accent); padding: 5px; }
+been-to-section .bt-error { color: var(--nsc-red); }
+been-to-section .bt-loading { display: grid; place-items: center; flex: 1; font-size: 14px; }
+been-to-section .bt-dialog-cancel, been-to-section .bt-dialog-remove { padding: 8px 12px; font-size: 14px; border-radius: 8px; }
+been-to-section .bt-dialog-remove { background: var(--nsc-red); color: white; }
+been-to-section .bt-sidebar-divider { display: none; }
+@container (min-width: 760px) {
+  been-to-section .bt-body { display: grid; grid-template-columns: clamp(240px,var(--bt-sidebar-width,300px),calc(100cqw - 288px)) 8px minmax(0,1fr); }
+  been-to-section .bt-panel { grid-column: 1; grid-row: 1; }
+  been-to-section .bt-sidebar-divider { display: flex; grid-column: 2; grid-row: 1; }
+  been-to-section .bt-map { grid-column: 3; grid-row: 1; min-height: 0; max-height: none; height: 100%; }
+  been-to-section .bt-map-svg { position: absolute; inset: 0; }
+}
+@container (max-height: 550px) {
+  been-to-section .bt-map { min-height: 145px; flex-basis: 35%; }
+}

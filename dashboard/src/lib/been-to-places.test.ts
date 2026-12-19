@@ -1,0 +1,18 @@
+import assert from "node:assert/strict";
+import { parsePlaceLine, rankPlaces, type Place } from "./been-to-places";
+const line = (name: string, kind: string, population: number, aliases = "") => ["1",name,name,aliases,"47.5833","12.1667",kind,"PPL","AT","","07","","","",String(population),"","","Europe/Vienna","2026-10-21"].join("\t");
+const small = parsePlaceLine(line("Kufstein", "P", 0), "AT")!;
+assert.equal(small.name, "Kufstein");
+assert.equal(small.population, 0);
+assert.equal(parsePlaceLine(line("Kufstein", "A", 20000), "AT"), null);
+assert.equal(parsePlaceLine(line("Kufstein", "P", 20000), "DE"), null);
+assert.equal(parsePlaceLine("invalid", "AT"), null);
+const vienna: Place = { ...small, name: "Wien", aliases: "Vienna,Vienne", population: 2000000 };
+const bigger = { ...small, name: "Kufstein District", population: 100000 };
+assert.equal(rankPlaces([bigger, small, vienna], "Kufstein")[0]?.[0], "Kufstein");
+assert.equal(rankPlaces([vienna], "Vienna")[0]?.[0], "Wien");
+assert.equal(rankPlaces([{ ...small, name: "Küfstein" }], "kufstein")[0]?.[0], "Küfstein");
+assert.equal(rankPlaces([vienna], "missing").length, 0);
+assert.equal(rankPlaces([small, vienna], "")[0]?.[0], "Wien");
+assert.equal(rankPlaces(Array.from({ length: 100 }, (_, i) => ({ ...small, name: `Town ${i}` })), "Town").length, 30);
+console.log("City catalogue: small settlements, country scoping, alternate names, accents, ranking and bounded responses passed.");

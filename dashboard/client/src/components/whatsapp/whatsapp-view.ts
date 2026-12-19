@@ -1,0 +1,222 @@
+// The WhatsApp page's pure logic, apart from its drawing so it can be tested: what the right pane shows (a chat's
+// messages, Settings or Add chat), what's selected in the list, and on a phone which of the two shows; what a text
+// field in a chat's settings shows while it's typed in, and how its change is laid over a newer copy of groups.json;
+// how a voice note reads in its bubble, which messages the chat leaves out, and what a message's menu holds. No
+// imports: the tests run it as it is.
+//
+// The list is the nav. In Settings a Watcher row sits at its top (selected when Settings opens from its button), and a
+// chat's row opens that chat's settings instead of its messages. The Settings button again, or Back to chat, returns
+// to the selected chat's messages; from the Watcher, to the last chat that was open. A phone shows one pane at a time:
+// the list, then the pane with a back at its top.
+
+export type Mode = "chat" | "settings" | "add";
+
+export interface View {
+  mode: Mode;
+  /** The selected chat, "" for none: its messages in chat mode, its settings in Settings (unless the Watcher row is
+   *  selected), and where Back to chat goes. */
+  chat: string;
+  /** Settings: the Watcher row is selected, not a chat. */
+  watcher: boolean;
+  /** A phone shows the right pane (true) or the list. A wide page shows both. */
+  detail: boolean;
+  /** Where the settings were opened from, for a phone's back: the list, or the chat's header (back to its messages). */
+  from: "list" | "chat";
+}
+
+/** A fresh page: the chat open last in this tab, or the list. */
+export function startView(chat: string): View {
+  return { mode: "chat", chat, watcher: false, detail: !!chat, from: "list" };
+}
+
+/** A chat's row: its messages, or in Settings its settings. In Add chat, its messages. */
+export function pickChat(v: View, name: string): View {
+  return { mode: v.mode === "settings" ? "settings" : "chat", chat: name, watcher: false, detail: true, from: "list" };
+}
+
+/** The Watcher row, which only Settings shows. */
+export function pickWatcher(v: View): View {
+  return { ...v, mode: "settings", watcher: true, detail: true, from: "list" };
+}
+
+/** The Settings button: Settings on the Watcher (a phone shows the list first), or back to the chat. */
+export function toggleSettings(v: View): View {
+  if (v.mode === "settings") return backToChat(v);
+  return { mode: "settings", chat: v.chat, watcher: true, detail: false, from: "list" };
+}
+
+/** Back to chat: the selected chat's messages; from the Watcher, the last chat open; the list when there's none. */
+export function backToChat(v: View): View {
+  return { mode: "chat", chat: v.chat, watcher: false, detail: !!v.chat, from: "list" };
+}
+
+/** The chat's name in its header: Settings on that chat. */
+export function chatSettings(v: View): View {
+  return { mode: "settings", chat: v.chat, watcher: false, detail: !!v.chat, from: "chat" };
+}
+
+/** A phone's back at the top of the right pane: to the chat's messages when its settings were opened from its
+ *  header, else to the list (Settings' list in Settings, the chats' from a chat or Add chat). */
+export function back(v: View): View {
+  if (v.mode === "settings" && v.from === "chat") return backToChat(v);
+  if (v.mode === "add") return { ...backToChat(v), detail: false };
+  return { ...v, detail: false };
+}
+
+/** Add chat: the picker in the right pane, opened from the chat list. */
+export function openAdd(v: View): View {
+  return { mode: "add", chat: v.chat, watcher: false, detail: true, from: "list" };
+}
+
+/** A chat's settings, opened from elsewhere on the page: one just added, or one Add chat found already in Mana. */
+export function openSettings(_v: View, name: string): View {
+  return { mode: "settings", chat: name, watcher: false, detail: true, from: "list" };
+}
+
+/** A chat taken out of Mana: when it was the selected one, nothing is open any more. */
+export function removed(v: View, name: string): View {
+  if (!name || v.chat !== name) return v;
+  if (v.mode === "settings" && v.watcher) return { ...v, chat: "" };
+  return { mode: "chat", chat: "", watcher: false, detail: false, from: "list" };
+}
+
+/** A chat renamed in Mana: the page follows it. */
+export function renamed(v: View, from: string, to: string): View {
+  return v.chat === from && to ? { ...v, chat: to } : v;
+}
+
+export function watcherSelected(v: View): boolean {
+  return v.mode === "settings" && v.watcher;
+}
+
+export function chatSelected(v: View, name: string): boolean {
+  return !!name && v.chat === name && (v.mode === "chat" || (v.mode === "settings" && !v.watcher));
+}
+
+/** The chat's messages are on screen, so the list doesn't count them as unread. */
+export function messagesShown(v: View, name: string): boolean {
+  return v.mode === "chat" && v.detail && !!name && v.chat === name;
+}
+
+// ── saving ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** What's typed in a chat's text fields (Project, the knowledge base) and not saved yet, by field. A field saves when
+ *  it's left, and the pane is drawn again meanwhile: the watcher's status every 5 s, Saved fading after a save, a
+ *  newer copy of the chats. Each drawing puts the field's text in the box, so until it's left that's what's typed
+ *  there: the saved text would wipe it a few seconds in, and leaving the field would find nothing to save. */
+export class Typing {
+  private typed = new Map<string, string>();
+
+  /** What the field shows: what's typed in it until it's left, else the saved text. */
+  shown(field: string, saved: string): string {
+    return this.typed.get(field) ?? saved;
+  }
+
+  /** A key typed in the field, or a paste, a cut or an undo. */
+  input(field: string, text: string): void {
+    this.typed.set(field, text);
+  }
+
+  /** The field left with this text in it: the text to save, or null when it's the saved text. */
+  leave(field: string, text: string, saved: string): string | null {
+    this.typed.delete(field);
+    return text === saved ? null : text;
+  }
+
+  /** What's typed dropped: in one field (Escape), or in all of them (another chat's settings). */
+  drop(field?: string): void {
+    if (field === undefined) this.typed.clear();
+    else this.typed.delete(field);
+  }
+}
+
+const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+/** My changes to one entry (mine against base, key by key) laid over a newer copy of it: what the watcher wrote
+ *  meanwhile (a WhatsApp id it learned) stays, unless I changed that key too. A key I removed is removed. */
+export function rebase<T extends object>(base: T | null | undefined, mine: T, fresh: T): T {
+  const out = { ...fresh } as unknown as Record<string, unknown>;
+  const b = (base ?? {}) as unknown as Record<string, unknown>;
+  const m = mine as unknown as Record<string, unknown>;
+  for (const k of new Set([...Object.keys(b), ...Object.keys(m)])) {
+    if (same(b[k], m[k])) continue;
+    if (m[k] === undefined) delete out[k];
+    else out[k] = m[k];
+  }
+  return out as unknown as T;
+}
+
+// ── search ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** The names more than one search result shares, with how many share each, in the results' order. */
+export function sharedNames(results: ReadonlyArray<{ name: string }>): Array<{ name: string; count: number }> {
+  const counts = new Map<string, number>();
+  for (const r of results) counts.set(r.name, (counts.get(r.name) ?? 0) + 1);
+  return [...counts].filter(([, n]) => n > 1).map(([name, count]) => ({ name, count }));
+}
+
+// ── a voice note ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** A transcribed voice note in its bubble. With a summary, the summary shows and the transcript is folded under
+ *  Transcript, one button that opens and closes it (the page says which with aria-expanded). Without one, the
+ *  transcript shows cut to its first two lines, with Show more; the page shows that button only when the two lines
+ *  don't hold all of it, which depends on the bubble's width. */
+export interface VoiceView {
+  /** The summary under the note, "" for none. */
+  summary: string;
+  /** The transcript, "" for none. */
+  transcript: string;
+  /** How the transcript shows: whole, cut to its first two lines, or folded under the summary. */
+  shows: "whole" | "cut" | "folded";
+  /** The button that opens and closes the transcript, "" for none. */
+  toggle: "" | "Transcript" | "Show more" | "Show less";
+}
+
+/** How a voice note reads: open, the transcript was opened (Transcript, Show more). */
+export function voiceView(v: { transcript?: string; summary?: string }, open: boolean): VoiceView {
+  const summary = (v.summary ?? "").trim();
+  const transcript = (v.transcript ?? "").trim();
+  if (!transcript) return { summary, transcript, shows: "folded", toggle: "" };
+  if (summary) return { summary, transcript, shows: open ? "whole" : "folded", toggle: "Transcript" };
+  return { summary, transcript, shows: open ? "whole" : "cut", toggle: open ? "Show less" : "Show more" };
+}
+
+// ── what the chat leaves out ─────────────────────────────────────────────────────────────────────────────────────
+
+/** The draft statuses of a message that never went out: it failed, the queue refused it, it expired, or the owner
+ *  skipped it. */
+const NOT_SENT: ReadonlySet<string> = new Set(["failed", "refused", "expired", "rejected"]);
+
+/** A message of the owner's or Mana's that never reached the chat. The chat shows what's in WhatsApp, so it leaves these
+ *  out, and a send that failed is told in Mana's Notifications, not in the chat (2026-12-09). The one test of
+ *  it, on the draft's status: the watcher keeps a failed send in the chat's data with status "failed", and no field
+ *  of its own (docs/decisions/0044-whatsapp-failures-in-notifications.md). */
+export function notSent(d: { status: string }): boolean {
+  return NOT_SENT.has(d.status);
+}
+
+// ── a message's menu ─────────────────────────────────────────────────────────────────────────────────────────────
+
+/** summary, transcript: posted back into the chat as the owner's own message, quoting the note. copy: text to the
+ *  clipboard. */
+export type MenuAction = "summary" | "transcript" | "copy";
+export interface MenuItem {
+  action: MenuAction;
+  label: "Send summary to chat" | "Send transcript to chat" | "Copy transcript" | "Copy";
+  /** What Copy copies. */
+  text?: string;
+}
+
+/** A voice note can send whichever text is visible and copy its transcript when shown. A text can be copied. */
+export function messageMenu(m: { text?: string; links?: string[]; voice?: { status: string; transcript?: string; summary?: string } }): MenuItem[] {
+  if (m.voice) {
+    if (m.voice.status !== "done") return [];
+    const transcript = (m.voice.transcript ?? "").trim();
+    const items: MenuItem[] = [];
+    if (m.voice.summary?.trim()) items.push({ action: "summary", label: "Send summary to chat" });
+    if (transcript) items.push({ action: "transcript", label: "Send transcript to chat" }, { action: "copy", label: "Copy transcript", text: transcript });
+    return items;
+  }
+  const text = (m.text ?? "").trim() || (m.links?.[0] ?? "").trim();
+  return text ? [{ action: "copy", label: "Copy", text }] : [];
+}

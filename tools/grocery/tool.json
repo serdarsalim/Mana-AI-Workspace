@@ -1,0 +1,19 @@
+{
+  "name": "grocery",
+  "label": "Shopping",
+  "icon": "shopping-cart",
+  "mode": "shared",
+  "persona": "grocery-keeper",
+  "personaPath": "tools/grocery/persona.md",
+  "tables": ["grocery_items"],
+  "mutations": [
+    { "name": "add_grocery",    "args": { "name": "string", "quantity": "string?", "category": "string?", "notes": "string?" }, "description": "Add a new item to the shopping list." },
+    { "name": "mark_bought",    "args": { "id": "number" }, "description": "Move an item from shopping to pantry." },
+    { "name": "mark_used",      "args": { "id": "number" }, "description": "Move an item from pantry to used (consumed)." },
+    { "name": "remove_grocery", "args": { "id": "number" }, "description": "Delete an item entirely." },
+    { "name": "list_shopping",  "args": {}, "description": "Return all items currently on the shopping list." },
+    { "name": "list_pantry",    "args": {}, "description": "Return all items currently in the pantry." }
+  ],
+  "panel": "ui/grocery-section.ts",
+  "ownerOnly": false
+}

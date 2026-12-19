@@ -1,0 +1,239 @@
+/* Lap Book: one big picture and one big word a page, each page on its own
+   colour (from the book's data), ported from the lap-book repo's mock. Ships
+   in the lazy chunk only. The controls use Mana's colours, so light and dark
+   follow Mana's look. */
+lapbook-section { min-width: 0; }
+lapbook-section .lb-root {
+  --lb-ink: #2b1a10; /* the words' warm ink on the light pages, the book's own */
+  position: relative; flex: 1; min-height: 0; overflow: hidden; border-radius: inherit;
+  container: lapbook / size;
+  font-family: ui-rounded, system-ui, sans-serif; color: var(--ink);
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+/* No full screen for a page element (an iPhone): the book is laid over everything. */
+lapbook-section .lb-root.is-over { position: fixed; inset: 0; z-index: 200; border-radius: 0; }
+
+/* The pages: one a screen, side by side; swipe or tap to turn. */
+lapbook-section .lb-book {
+  position: absolute; inset: 0; display: flex;
+  overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain; scrollbar-width: none;
+}
+lapbook-section .lb-book::-webkit-scrollbar { display: none; }
+lapbook-section .lb-pg {
+  flex: 0 0 100%; height: 100%; scroll-snap-align: center; position: relative; cursor: pointer;
+  display: grid; grid-template-rows: minmax(0, 1fr) auto; place-items: center;
+  padding: clamp(56px, 8cqh, 80px) 20px clamp(80px, 14cqh, 140px); /* room under the word */
+  background: var(--lb-bg); color: var(--lb-fg, var(--lb-ink));
+}
+lapbook-section .lb-art { width: min(78cqw, 58cqh, 520px); aspect-ratio: 1; }
+lapbook-section .lb-pic { width: 100%; height: 100%; object-fit: contain; display: block; -webkit-user-drag: none; }
+lapbook-section .lb-word { text-align: center; }
+lapbook-section .lb-word b {
+  display: block; font-weight: 800; font-size: clamp(44px, min(16cqh, 15cqw), 160px); line-height: 1;
+  overflow-wrap: anywhere; hyphens: auto; text-wrap: balance; padding: 0 12px;
+}
+/* A page opens with a bounce (it's a kid's game, 2026-12-06): the picture springs up from
+   small with a little turn, the word drops in after it. A tap squashes and wiggles the picture.
+   No fades: the picture is always there to look at. */
+@keyframes lb-hi {
+  0% { transform: scale(.35) rotate(-14deg) translateY(30px); }
+  45% { transform: scale(1.12) rotate(5deg) translateY(-14px); }
+  65% { transform: scale(.95) rotate(-2deg) translateY(4px); }
+  82% { transform: scale(1.03) rotate(1deg); }
+  100% { transform: none; }
+}
+@keyframes lb-word-in {
+  0% { transform: translateY(-60px) scale(.6); }
+  55% { transform: translateY(8px) scale(1.08, .92); }
+  75% { transform: translateY(-4px) scale(.97, 1.03); }
+  100% { transform: none; }
+}
+@keyframes lb-wig {
+  15% { transform: scale(1.12, .88); }
+  35% { transform: rotate(-8deg) scale(.94, 1.08); }
+  60% { transform: rotate(6deg) scale(1.05); }
+  80% { transform: rotate(-2deg); }
+}
+lapbook-section .lb-pg.on .lb-pic { animation: lb-hi 1s cubic-bezier(.25, .9, .35, 1); }
+lapbook-section .lb-pg.on .lb-word b { animation: lb-word-in .8s .25s cubic-bezier(.25, .9, .35, 1) backwards; }
+lapbook-section .lb-pg.tap .lb-pic { animation: lb-wig .7s ease; }
+
+/* Each card's own move, on the picture's frame so it adds to the bounce (lapbook-fx.ts). */
+lapbook-section .lb-art { position: relative; }
+@keyframes mv-hop { 0%, 100% { transform: none; } 20%, 60% { transform: translateY(-18%) scale(.96, 1.04); } 40%, 80% { transform: translateY(0) scale(1.06, .94); } }
+@keyframes mv-float { 0%, 100% { transform: none; } 25% { transform: translate(4%, -8%) rotate(4deg); } 50% { transform: translate(0, -12%) rotate(-3deg); } 75% { transform: translate(-4%, -6%) rotate(3deg); } }
+@keyframes mv-drive { 0% { transform: translateX(-70cqw); } 70% { transform: translateX(4%); } 85% { transform: translateX(-2%) rotate(-2deg); } 100% { transform: none; } }
+@keyframes mv-spin { from { transform: rotate(0); } to { transform: rotate(360deg); } }
+@keyframes mv-swing { 0%, 100% { transform: none; } 25% { transform: rotate(14deg); } 50% { transform: rotate(-10deg); } 75% { transform: rotate(6deg); } }
+@keyframes mv-glow { 0%, 100% { filter: none; transform: none; } 50% { filter: drop-shadow(0 0 28px #ffd60a) brightness(1.1); transform: scale(1.06); } }
+@keyframes mv-twirl { 0% { transform: none; } 70% { transform: rotate(720deg) scale(1.25); } 100% { transform: rotate(720deg); } }
+lapbook-section .lb-pg.mv-hop .lb-art { animation: mv-hop 1.1s .6s ease-in-out; }
+lapbook-section .lb-pg.mv-float .lb-art { animation: mv-float 3s .4s ease-in-out 2; }
+lapbook-section .lb-pg.mv-drive .lb-art { animation: mv-drive 1.1s cubic-bezier(.2, .8, .3, 1); }
+lapbook-section .lb-pg.mv-spin .lb-art { animation: mv-spin 1.2s .5s ease-in-out; }
+lapbook-section .lb-pg.mv-swing .lb-art { animation: mv-swing 1.6s .5s ease-in-out; transform-origin: 50% 0; }
+lapbook-section .lb-pg.mv-glow .lb-art { animation: mv-glow 2s .4s ease-in-out 2; }
+lapbook-section .lb-pg.mv-twirl .lb-art { animation: mv-twirl 1.4s cubic-bezier(.3, .1, .2, 1); }
+lapbook-section .lb-pg.is-gold .lb-art { animation: mv-glow 1.4s ease-in-out 3; filter: drop-shadow(0 0 24px gold); }
+
+/* What rains over a page: confetti, hearts, snow, stars… (lapbook-fx.ts). */
+lapbook-section .lbfx { position: absolute; inset: 0; z-index: 1; overflow: hidden; pointer-events: none; container-type: size; }
+lapbook-section .lbfx-bit {
+  position: absolute; left: var(--x); top: var(--y); line-height: 1; will-change: transform;
+  animation-timing-function: linear; animation-fill-mode: both;
+}
+lapbook-section .lbfx-bit.is-paper { background: var(--c); border-radius: 2px; }
+lapbook-section .lbfx-bit.is-bubble { border-radius: 50%; border: 2px solid rgb(255 255 255 / .85); background: radial-gradient(circle at 30% 30%, rgb(255 255 255 / .8), rgb(180 225 255 / .25) 45%, transparent 70%); }
+lapbook-section .lbfx-bit.is-svg { background: center / contain no-repeat; }
+@keyframes lbfx-fall { from { transform: translate(0, -60cqh) rotate(0); } to { transform: translate(var(--dx), 70cqh) rotate(var(--r)); } }
+@keyframes lbfx-rise { from { transform: translate(0, 60cqh) scale(.6); } to { transform: translate(var(--dx), -70cqh) scale(1.1); } }
+@keyframes lbfx-burst {
+  0% { transform: translate(-50%, -50%) scale(.2); }
+  60% { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) rotate(calc(var(--r) * .6)); }
+  100% { transform: translate(calc(-50% + var(--dx) * 1.1), calc(-50% + var(--dy) + 40cqh)) rotate(var(--r)); }
+}
+@keyframes lbfx-drift { 0% { transform: scale(0); } 30% { transform: scale(1.2) rotate(20deg); } 100% { transform: translate(var(--dx), 10cqh) scale(.4) rotate(var(--r)); } }
+lapbook-section .lbfx.is-fall .lbfx-bit { animation-name: lbfx-fall; }
+lapbook-section .lbfx.is-rise .lbfx-bit { animation-name: lbfx-rise; animation-timing-function: ease-out; }
+lapbook-section .lbfx.is-burst .lbfx-bit { animation-name: lbfx-burst; animation-timing-function: cubic-bezier(.15, .7, .4, 1); }
+lapbook-section .lbfx.is-drift .lbfx-bit { animation-name: lbfx-drift; animation-timing-function: ease-out; }
+
+/* A speech bubble that grows out of the picture's mouth ("blub blub" for the fish). */
+@keyframes lb-speech {
+  0% { transform: translate(var(--sx), -50%) scale(0); }
+  18% { transform: translate(var(--sx), -130%) scale(1.15); }
+  28%, 80% { transform: translate(var(--sx), -120%) scale(1); }
+  100% { transform: translate(var(--sx), -150%) scale(0); }
+}
+lapbook-section .lb-speech {
+  position: absolute; left: var(--mx); top: var(--my); z-index: 2; pointer-events: none; white-space: nowrap;
+  padding: .35em .8em; border-radius: 999px; background: #fff; color: #1f2a44; box-shadow: 0 4px 14px rgb(0 0 0 / .18);
+  font-weight: 800; font-size: clamp(18px, 4.5cqmin, 34px); animation: lb-speech 2.5s cubic-bezier(.3, 1.4, .5, 1) both;
+}
+lapbook-section .lb-speech.is-right { --sx: 6%; transform-origin: 0 100%; }
+lapbook-section .lb-speech.is-left { --sx: -106%; transform-origin: 100% 100%; }
+lapbook-section .lb-speech::after { content: ""; position: absolute; bottom: -6px; width: 14px; height: 14px; background: inherit; border-radius: 0 0 0 14px; }
+lapbook-section .lb-speech.is-right::after { left: 6px; transform: rotate(-20deg); }
+lapbook-section .lb-speech.is-left::after { right: 6px; transform: scaleX(-1) rotate(-20deg); }
+
+@media (prefers-reduced-motion: reduce) {
+  lapbook-section .lb-pg.on .lb-pic, lapbook-section .lb-pg.on .lb-word b, lapbook-section .lb-pg.tap .lb-pic, lapbook-section .lb-tile.tap,
+  lapbook-section .lb-pg[class*="mv-"] .lb-art { animation: none; }
+}
+
+/* The bar over the page. Only its controls take taps; the rest falls through to the page. */
+lapbook-section .lb-top {
+  position: absolute; top: 0; left: 0; right: 0; z-index: 2; pointer-events: none;
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  padding: 12px max(16px, 3cqw); font-size: 14px;
+}
+lapbook-section .lb-group { display: flex; align-items: center; gap: 8px; min-width: 0; }
+lapbook-section .lb-btn {
+  pointer-events: auto; flex-shrink: 0; white-space: nowrap; cursor: pointer;
+  min-height: 40px; padding: 0 14px; border: 0; border-radius: 999px;
+  font: inherit; font-size: 14px; font-weight: 700; line-height: 1;
+  background-color: var(--popover); color: var(--ink); box-shadow: 0 4px 0 rgba(0, 0, 0, .12);
+}
+@media (hover: hover) { lapbook-section .lb-btn:hover { background-color: color-mix(in srgb, var(--popover) 93%, var(--ink)); } }
+lapbook-section .lb-btn[aria-expanded="true"] { background-color: color-mix(in srgb, var(--popover) 93%, var(--ink)); }
+lapbook-section .lb-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+lapbook-section .lb-icon { display: grid; place-items: center; width: 40px; padding: 0; }
+lapbook-section .lb-icon sc-icon { width: 20px; height: 20px; }
+/* Shuffle and autoplay while on: the button fills in. */
+lapbook-section .lb-icon[aria-pressed="true"], lapbook-section .lb-icon[aria-pressed="true"]:hover { background-color: var(--ink); color: var(--popover); }
+/* The country menu: the open book's flag and name on the button; the list is Mana's own menu,
+   kept inside the book so it shows in full screen, and never taller than the book. */
+lapbook-section .lb-pick { position: relative; display: inline-flex; flex-shrink: 0; }
+lapbook-section .lb-pick-open { display: inline-flex; align-items: center; gap: 8px; }
+lapbook-section .lb-pick-open sc-icon { width: 14px; height: 14px; }
+lapbook-section .lb-flag { width: 20px; height: 20px; flex: none; display: inline-block; vertical-align: middle; }
+lapbook-section .lb-menu { pointer-events: auto; max-height: calc(100cqh - 64px); overflow-y: auto; }
+lapbook-section .lb-menu button { min-height: 40px; font-size: 14px; font-weight: 600; }
+lapbook-section .lb-menu sc-icon { margin-left: auto; }
+lapbook-section .lb-tag { padding: 4px 12px; border-radius: 999px; background: color-mix(in srgb, var(--popover) 78%, transparent); color: var(--ink); font-weight: 500; white-space: nowrap; }
+
+/* How far through the book: a thin bar instead of a hundred dots. */
+lapbook-section .lb-progress { position: absolute; left: 0; right: 0; bottom: 18px; z-index: 2; display: flex; padding: 0 max(24px, 20cqw); pointer-events: none; }
+lapbook-section .lb-progress span { flex: 1; height: 5px; border-radius: 9px; background: color-mix(in srgb, var(--ink) 14%, transparent); overflow: hidden; }
+lapbook-section .lb-progress i { display: block; height: 100%; border-radius: 9px; background: color-mix(in srgb, var(--ink) 55%, transparent); transition: width .4s; }
+lapbook-section .lb-root.is-over .lb-top { padding-top: max(12px, env(safe-area-inset-top)); }
+lapbook-section .lb-root.is-over .lb-progress { bottom: max(18px, env(safe-area-inset-bottom)); }
+
+/* All cards: every card of the book as a tile; type to narrow it. A tap says a tile's card and
+   wiggles it; its corner button or Enter opens its page (a double tap does not). On a wide screen the
+   tiles grow to fit the whole list (fit() sets --cols and --tile); a phone's grid scrolls. */
+lapbook-section .lb-find { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; background: var(--surface); color: var(--ink); }
+/* The country button keeps the spot it has over the pages (same edge, same padding as .lb-top), so
+   opening All cards moves nothing; the search sits centred at up to 560px, Close on the right. */
+lapbook-section .lb-find-bar {
+  display: grid; grid-template-columns: 1fr minmax(0, 560px) 1fr; align-items: center; gap: 12px;
+  padding: 12px max(16px, 3cqw); font-size: 14px;
+}
+lapbook-section .lb-find-bar .lb-pick { grid-column: 1; justify-self: start; align-self: start; } /* top edge, as in .lb-top: the 44px search would push it 2px down */
+lapbook-section .lb-find-bar .lb-find-input { grid-column: 2; width: 100%; }
+lapbook-section .lb-find-bar > .lb-btn { grid-column: 3; justify-self: end; }
+lapbook-section .lb-find-input {
+  flex: 1; min-width: 0; min-height: 44px; padding: 0 16px; border-radius: 999px;
+  border: 2px solid var(--line); background: var(--popover); color: var(--ink);
+  font: inherit; font-size: 18px; font-weight: 500; user-select: text; -webkit-user-select: text;
+}
+lapbook-section .lb-find-input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+lapbook-section .lb-find-grid {
+  flex: 1; overflow-y: auto; scrollbar-gutter: stable; align-content: start;
+  display: grid; grid-template-columns: repeat(var(--cols, 6), 1fr); grid-auto-rows: var(--tile, 120px); gap: 10px;
+  padding: 12px max(12px, 3cqw) 24px;
+}
+lapbook-section .lb-tile { position: relative; min-width: 0; border-radius: 16px; background: var(--lb-bg); color: var(--lb-fg, var(--lb-ink)); }
+lapbook-section .lb-tile.tap { animation: lb-wig .6s ease; }
+lapbook-section .lb-say {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  width: 100%; height: 100%; min-width: 0; padding: 8px 6px 6px; border: 0; border-radius: inherit;
+  background: none; color: inherit; cursor: pointer;
+  font: inherit; font-size: max(12px, calc(var(--tile, 120px) * .12)); font-weight: 700; line-height: 1.1;
+  hyphens: auto; overflow-wrap: break-word; /* a long German word breaks with a hyphen, not anywhere */
+}
+lapbook-section .lb-say img { width: 62%; height: 62%; object-fit: contain; pointer-events: none; -webkit-user-drag: none; }
+/* The corner's open button: a 32 px target drawn as a 24 px dot, so it covers less of a small picture. */
+lapbook-section .lb-open {
+  position: absolute; top: 0; right: 0; display: grid; place-items: center; width: 32px; height: 32px;
+  padding: 0; border: 0; border-radius: 999px; background: none; color: var(--ink); cursor: pointer;
+}
+lapbook-section .lb-open-dot { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 999px; background: color-mix(in srgb, var(--popover) 85%, transparent); }
+@media (hover: hover) { lapbook-section .lb-open:hover .lb-open-dot { background: var(--popover); } }
+/* With a mouse the open button shows only over its tile (or on keyboard focus). A touch screen has
+   no hover, so there it always shows: it's the only way to open a card from the grid. */
+@media (hover: hover) {
+  lapbook-section .lb-open { opacity: 0; transition: opacity 120ms ease; }
+  lapbook-section .lb-tile:hover .lb-open, lapbook-section .lb-open:focus-visible { opacity: 1; }
+}
+lapbook-section .lb-open sc-icon { width: 14px; height: 14px; }
+lapbook-section .lb-say:focus-visible, lapbook-section .lb-open:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+lapbook-section .lb-soon {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  min-width: 0; padding: 8px 6px; border: 2px dashed var(--line); border-radius: 16px;
+  text-align: center; font-size: 14px; font-weight: 700; line-height: 1.15; color: var(--muted);
+}
+lapbook-section .lb-soon span { font-size: 12px; font-weight: 500; }
+lapbook-section .lb-find-grid p { grid-column: 1 / -1; margin: 24px 0; text-align: center; color: var(--muted); }
+
+/* A phone or a narrow pane: short labels, the country as its flag alone, no count. */
+@container lapbook (max-width: 520px) {
+  lapbook-section .lb-top { gap: 6px; padding: 10px; }
+  lapbook-section .lb-find-bar { grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px; padding: 10px; }
+  lapbook-section .lb-group { gap: 4px; }
+  lapbook-section .lb-btn { font-size: 13px; padding: 0 10px; }
+  lapbook-section .lb-icon { padding: 0; width: 34px; }
+  lapbook-section .lb-pick-open { gap: 6px; }
+  lapbook-section .lb-pick-open.has-flag .lb-pick-name { display: none; }
+  lapbook-section .lb-tag { display: none; }
+  lapbook-section .lb-find-grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); grid-auto-rows: auto; }
+  lapbook-section .lb-say { font-size: 14px; line-height: 1.15; }
+  lapbook-section .lb-say img { width: 72px; height: 72px; }
+  lapbook-section .lb-soon { min-height: 110px; }
+}
+
+/* Dark: each page keeps a hint of its colour on near-black, so bedtime reading doesn't light up the room. */
+[data-theme="dark"] lapbook-section .lb-pg { background: color-mix(in srgb, var(--lb-bg) 16%, var(--bg)); color: var(--ink); }
+[data-theme="dark"] lapbook-section .lb-tile { background: color-mix(in srgb, var(--lb-bg) 22%, var(--surface)); color: var(--ink); }

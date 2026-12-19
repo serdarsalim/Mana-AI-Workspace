@@ -1,0 +1,33 @@
+{
+  "name": "finance",
+  "label": "Finance",
+  "icon": "wallet",
+  "mode": "shared",
+  "persona": "finance-keeper",
+  "personaPath": "tools/finance/persona.md",
+  "tables": [
+    "finance_categories",
+    "finance_accounts",
+    "finance_transactions",
+    "finance_budgets",
+    "finance_networth",
+    "finance_recurring",
+    "finance_fx_rates",
+    "finance_settings"
+  ],
+  "mutations": [
+    { "name": "add_transaction", "args": { "type": "string?", "amount": "number", "currency": "string?", "category": "string?", "account": "string?", "date": "string?", "name": "string?", "notes": "string?" }, "description": "Log a transaction. type expense|income (default expense). amount in `currency` (defaults to base) is converted to base at the date's rate on read. category by name for expenses." },
+    { "name": "remove_transaction", "args": { "id": "number" }, "description": "Delete a transaction." },
+    { "name": "set_budget", "args": { "category": "string", "amount": "number", "month": "string?" }, "description": "Set the zero-based budget target for a category in a month (default current)." },
+    { "name": "add_category", "args": { "name": "string", "icon": "string?" }, "description": "Add a budget category. icon is a Lucide key; the keeper picks a fitting one if omitted." },
+    { "name": "archive_category", "args": { "id": "number" }, "description": "Archive a category (or hard-delete it if it has no transactions)." },
+    { "name": "add_account", "args": { "name": "string", "currency": "string", "type": "string?" }, "description": "Add a net-worth account with its native currency. type asset|debt (default asset)." },
+    { "name": "set_balance", "args": { "account": "string", "amount": "number", "month": "string?" }, "description": "Set an account's balance snapshot for a month (default current), in the account's native currency." },
+    { "name": "add_recurring", "args": { "name": "string", "amount": "number", "type": "string?", "frequency": "string?", "category": "string?", "currency": "string?", "start": "string?" }, "description": "Add a recurring cash flow that auto-logs on its due date." },
+    { "name": "remove_recurring", "args": { "id": "number" }, "description": "Delete a recurring template (does not unwind already-logged transactions)." },
+    { "name": "set_base_currency", "args": { "currency": "string" }, "description": "Set the user's base/display currency. All values re-derive; nothing is rewritten." }
+  ],
+  "panel": "components/finance/finance-section.ts",
+  "ownerOnly": false,
+  "notes": "Personal finance: zero-based budget + bidirectional auto-logging recurring + per-account net worth. Private mode, scoped by user_login. Multi-currency via derive-on-read: store originals, convert to base at read time against the finance_fx_rates cache (lib/fx.ts). See 50_Knowledge/finance-tool-spec.md."
+}

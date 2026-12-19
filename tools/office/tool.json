@@ -1,0 +1,18 @@
+{
+  "name": "office",
+  "label": "Projects",
+  "icon": "briefcase",
+  "mode": "private",
+  "persona": "office-keeper",
+  "personaPath": "tools/office/persona.md",
+  "tables": ["office_apps"],
+  "mutations": [
+    { "name": "add_app",    "args": { "name": "string", "path": "string?", "purpose": "string?", "goal": "string?", "stack": "string?", "repo": "string?", "status": "string?" }, "description": "Catalog a new app/project in the office." },
+    { "name": "update_app", "args": { "id": "number", "name": "string?", "path": "string?", "purpose": "string?", "goal": "string?", "stack": "string?", "repo": "string?", "status": "string?" }, "description": "Update fields on a catalogued app." },
+    { "name": "remove_app", "args": { "id": "number" }, "description": "Remove an app from the catalog." },
+    { "name": "list_apps",  "args": { "status": "string?" }, "description": "List catalogued apps, optionally filtered by status." }
+  ],
+  "panel": "ui/office-section.ts",
+  "ownerOnly": true,
+  "notes": "The owner's portfolio catalog. The apps live in ~/my-portfolio on the owner's laptop; this is a catalog Mana holds, not a live filesystem read. Keep it current from the laptop via the MCP add_app/update_app tools or by telling the office-keeper. Private + owner-only — members don't have an office."
+}

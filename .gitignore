@@ -1,0 +1,43 @@
+.DS_Store
+*.tmp
+*.log
+.claude/worktrees/
+
+dashboard/public/twemoji/
+sb-import/
+dashboard/backup.log
+
+# Model binaries — too large for GitHub (>100MB), fetched/provisioned locally
+tools/whisper/models/
+tools/piper/voices/
+*.onnx
+*.bin
+
+# Claude Code session digests written nightly by tools/transcripts/harvest.mjs (private, regenerable)
+.transcripts/
+
+# SQLite files never belong in git (the live DB has its own nightly backup)
+dashboard/*.db
+dashboard/db/*.db*
+
+# The vault's private data, per install and never in git (docs/mana-core.md, "Data folder"): the owner file
+# with the cockpit token, the office's settings, staff memory, shift logs and kill switch, the bus dispatcher's
+# state and staged memory proposals.
+/.mana/
+
+# Private Mem0 store, evidence, history, exports and local embedding cache.
+.memory/
+users/*/.memory/
+
+# The character's memory and the companion's records. Private; backup-db.sh copies it.
+70_Self/
+# Private app data in its old places inside the code folders, until the cockpit's start moves it to /.mana/
+# (dashboard/src/lib/app-data.ts). Ignored so a copy left there is never committed.
+tools/newsroom/.staff/
+tools/newsroom/settings.json
+tools/inbox/dispatch-state.json
+dashboard/client/public/quran-recordings/
+
+# The extensions folder's link to the dashboard's packages (dashboard/scripts/extensions.mjs).
+/extensions/node_modules
+/extensions/*/client/node_modules

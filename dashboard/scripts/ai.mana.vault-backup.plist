@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Vault backup. Fires once a day at 03:10 local on the Pro, after the SQLite
+  backup. Commits the memory folders and pushes the vault repo to GitHub.
+
+  Install:
+    scripts/install-service.sh dashboard/scripts/ai.mana.vault-backup.plist
+
+  Run once manually:
+    launchctl kickstart -k gui/$(id -u)/ai.mana.vault-backup
+
+  Logs go to dashboard/backup.log.
+-->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>ai.mana.vault-backup</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>__MANA_CODE__/dashboard/scripts/backup-vault.sh</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key><integer>3</integer>
+    <key>Minute</key><integer>10</integer>
+  </dict>
+  <key>RunAtLoad</key>
+  <false/>
+  <key>StandardOutPath</key>
+  <string>__MANA_CODE__/dashboard/backup.log</string>
+  <key>StandardErrorPath</key>
+  <string>__MANA_CODE__/dashboard/backup.log</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/usr/local/bin:/usr/bin:/bin</string>
+  </dict>
+</dict>
+</plist>

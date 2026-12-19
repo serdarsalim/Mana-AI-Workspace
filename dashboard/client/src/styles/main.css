@@ -1,0 +1,1430 @@
+@import "tailwindcss";
+@import "./tokens.css";
+
+/* Canvas HTML fragments live in the vault (apps/companion/canvas, the code
+   root in production's one-folder layout) but use cockpit utility classes.
+   Tell Tailwind to scan them so classes aren't tree-shaken. The second line is
+   their place before the cockpit's start moves them there (lib/app-data.ts):
+   a production build runs before that restart. A missing folder scans nothing. */
+@source "../../../../apps/companion/canvas/**/*.html";
+@source "../../../companion/canvas/**/*.html";
+/* The owner's extensions' screens (docs/mana-core.md, "Extensions"): Tailwind scans only this package on its
+   own, so their classes would be missing. The default extensions folder; MANA_EXTENSIONS_DIR elsewhere isn't seen. */
+@source "../../../../extensions";
+
+/* Tailwind v4 CSS-first theme: expose design tokens as utility classes.
+   e.g. bg-surface, text-ink, border-line, bg-accent-soft, text-nsc-blue. */
+@theme {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-pane: var(--pane);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-auto: var(--accent-auto);
+  --color-accent-story: var(--accent-story);
+  --color-warn: var(--warn);
+  --color-hover: var(--hover);
+  --color-active: var(--active);
+  --color-link: var(--link);
+  --color-card-border: var(--card-border);
+  --color-popover: var(--popover);
+
+  --color-nsc-slate: var(--nsc-slate);
+  --color-nsc-red: var(--nsc-red);
+  --color-nsc-orange: var(--nsc-orange);
+  --color-nsc-amber: var(--nsc-amber);
+  --color-nsc-green: var(--nsc-green);
+  --color-nsc-teal: var(--nsc-teal);
+  --color-nsc-blue: var(--nsc-blue);
+  --color-nsc-indigo: var(--nsc-indigo);
+  --color-nsc-violet: var(--nsc-violet);
+  --color-nsc-pink: var(--nsc-pink);
+
+  --font-sans: Inter, system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --shadow-card: var(--card-shadow);
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  /* Lock the page horizontally so the cockpit feels like an installed app on
+     mobile — no accidental side-pan, no rubber-band drag left/right. Vertical
+     scroll inside panes still works normally; horizontally-scrolling tables
+     (.overflow-x-auto regions) still scroll inside themselves. */
+  overflow-x: hidden;
+  overscroll-behavior-x: none;
+  width: 100%;
+}
+
+/* Primary CTA — solid button: padded, rounded, soft shadow,
+   white text on the accent, with a hover-darken and active press. Use the
+   `.btn-primary` class on any primary action instead of ad-hoc bg-accent. */
+.btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  background: var(--accent);
+  color: #fff;
+  padding: 0.5rem 0.9rem;
+  border-radius: 0.625rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1;
+  border: none;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.1);
+  transition: background 0.15s ease, box-shadow 0.15s ease, transform 0.05s ease;
+}
+.btn-primary:hover {
+  background: color-mix(in srgb, var(--accent) 88%, black);
+}
+.btn-primary:active {
+  transform: translateY(0.5px);
+}
+.btn-primary:disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+/* Scrollbar everywhere (chat, ops pane, notes list, dropdowns): a soft grey
+   rail with a darker rounded pill, the look picked on 2026-12-03. The
+   transparent border insets the pill 1.5px inside the 8px rail (background-clip).
+   The @supports guard is load-bearing. Chrome honours both the standard
+   scrollbar-width and the ::-webkit-scrollbar parts, and declaring the
+   standard one switches the webkit ones off, so Chrome painted its own wide
+   bar and every rule below was dead. Only Firefox (no webkit parts) gets it. */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--ink) 25%, transparent) color-mix(in srgb, var(--ink) 4%, transparent);
+  }
+}
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-track {
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+*::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--ink) 25%, transparent);
+  border-radius: 9999px;
+  border: 1.5px solid transparent;
+  background-clip: padding-box;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in srgb, var(--ink) 40%, transparent);
+}
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* ── Chat ─────────────────────────────────────────────────────────────────
+   One centered reading column for messages and composer, like claude.ai:
+   ~736px on a wide window, full width (minus the pane padding) on a phone. */
+.chat-column {
+  width: 100%;
+  max-width: 46rem;
+  margin-inline: auto;
+}
+
+.chat-user-bubble {
+  background: var(--chat-user-bg);
+  color: var(--chat-user-ink);
+  white-space: normal;
+}
+
+/* Assistant markdown. Tailwind's preflight strips list bullets, heading sizes
+   and code styling, so without these a reply rendered as one flat run of text.
+   Values follow .notes-prose, tuned for 16px reading. No left-border bars on
+   quotes (design language rule 4): a soft rounded tint instead. */
+.chat-md > :first-child { margin-top: 0; }
+.chat-md > :last-child { margin-bottom: 0; }
+.chat-md p { margin: 0.75em 0; }
+.chat-md h1, .chat-md h2, .chat-md h3, .chat-md h4 {
+  color: var(--ink);
+  line-height: 1.3;
+  margin: 1.4em 0 0.5em;
+}
+.chat-md h1 { font-size: 1.375rem; font-weight: 700; }
+.chat-md h2 { font-size: 1.2rem; font-weight: 650; }
+.chat-md h3 { font-size: 1.05rem; font-weight: 600; }
+.chat-md h4, .chat-md h5, .chat-md h6 { font-size: 1rem; font-weight: 600; }
+.chat-md strong, .chat-md b { font-weight: 650; color: var(--ink); }
+.chat-md em { font-style: italic; }
+.chat-md ul, .chat-md ol { padding-left: 1.6em; margin: 0.75em 0; }
+.chat-md ul { list-style: disc; }
+.chat-md ol { list-style: decimal; }
+.chat-md ul ul { list-style: circle; }
+.chat-md ul ul ul { list-style: square; }
+.chat-md li { margin: 0.3em 0; padding-left: 0.2em; }
+.chat-md li::marker { color: var(--muted); }
+.chat-md li > ul, .chat-md li > ol { margin: 0.3em 0; }
+.chat-md li > p { margin: 0.3em 0; }
+.chat-md ul:has(> li > input[type="checkbox"]) { list-style: none; padding-left: 0.3em; }
+.chat-md li > input[type="checkbox"] { margin-right: 0.45em; accent-color: var(--accent); }
+.chat-md a { color: var(--link); text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: 1px; }
+.chat-md a:hover { text-decoration-thickness: 2px; }
+/* Suggested replies from the website's scripted Mana ("[label](#ask)"). */
+.chat-md p:has(> a[href="#ask"]) { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.chat-md a[href="#ask"] {
+  display: inline-flex; align-items: center; padding: 0.3rem 0.8rem; border: 1px solid var(--line);
+  border-radius: 999px; background: var(--surface); color: var(--ink); text-decoration: none;
+  font-size: 0.875rem; line-height: 1.4; cursor: pointer;
+}
+.chat-md a[href="#ask"]:hover { background: var(--hover); text-decoration: none; }
+.chat-md code {
+  font-family: var(--font-mono);
+  font-size: 0.875em;
+  background: var(--hover);
+  padding: 0.12em 0.38em;
+  border-radius: 0.375rem;
+  overflow-wrap: anywhere;
+}
+.chat-md pre {
+  background: var(--hover);
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  padding: 0.85em 1em;
+  margin: 1em 0;
+  overflow-x: auto;
+  line-height: 1.5;
+  scrollbar-gutter: stable;
+}
+.chat-md pre code {
+  background: none;
+  padding: 0;
+  font-size: 0.85em;
+  white-space: pre;
+  overflow-wrap: normal;
+}
+.chat-md blockquote {
+  margin: 1em 0;
+  padding: 0.6em 1em;
+  background: var(--hover);
+  border-radius: 0.75rem;
+}
+.chat-md blockquote > :first-child { margin-top: 0; }
+.chat-md blockquote > :last-child { margin-bottom: 0; }
+.chat-md hr { border: none; border-top: 1px solid var(--line); margin: 1.5em 0; }
+.chat-md img { max-width: 100%; border-radius: 0.5rem; }
+/* Tables scroll sideways inside the reply on a phone instead of pushing the
+   page wider (arbitrary model tables can't fold into cards). */
+.chat-md table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  margin: 1em 0;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+.chat-md th, .chat-md td {
+  border: 1px solid var(--line);
+  padding: 0.45em 0.75em;
+  vertical-align: top;
+  text-align: left;
+}
+.chat-md th { background: var(--hover); font-weight: 600; }
+.chat-md th[align="center"], .chat-md td[align="center"] { text-align: center; }
+.chat-md th[align="right"], .chat-md td[align="right"] { text-align: right; }
+
+/* Mentor "thinking" indicator — three staggered pulse dots, shown in an
+   empty mentor bubble while SSE is streaming the reply. */
+.thinking-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: currentColor;
+  display: inline-block;
+  opacity: 0.35;
+  animation: thinking-pulse 1.2s ease-in-out infinite;
+}
+.thinking-dot:nth-child(2) { animation-delay: 0.15s; }
+.thinking-dot:nth-child(3) { animation-delay: 0.3s; }
+@keyframes thinking-pulse {
+  0%, 80%, 100% { opacity: 0.2; transform: scale(0.85); }
+  40% { opacity: 0.9; transform: scale(1); }
+}
+
+/* iOS Safari auto-zooms into any input/textarea/select whose font-size is
+   < 16px. The cockpit uses text-sm (14px) for compact inputs, which makes
+   the page jump on every focus on iPhone — kills the "app-like" feel.
+   Floor input font-size at 16px below the lg breakpoint (matches Tailwind's
+   lg: prefix at 1024px). Desktop keeps the original compact sizing. */
+@media (max-width: 1023px) {
+  input:not([type="checkbox"]):not([type="radio"]),
+  textarea,
+  select,
+  [contenteditable="true"] {
+    font-size: 16px !important;
+  }
+}
+
+/* Notes uses the native Apple system face and compact note/list spacing. */
+companion-notes {
+  --notes-font: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+  font-family: var(--notes-font);
+}
+.notes-group-heading {
+  display: flex; align-items: center;
+  margin: 0; padding: 20px 12px 8px;
+  color: var(--ink); font: 700 16px/1.25 var(--notes-font);
+}
+.notes-list-group:first-child .notes-group-heading { padding-top: 12px; }
+.notes-list-row { padding: 10px 32px 10px 16px; }
+.notes-list-title { color: var(--ink); font-size: 14px; font-weight: 600; line-height: 1.3; }
+.notes-list-preview { margin-top: 2px; color: var(--muted); font-size: 13px; line-height: 1.3; }
+@media (hover: none) { .notes-row-menu { opacity: 1; pointer-events: auto; } }
+/* The article stylesheet: a note looks like its blog article (the public website's
+   post page) whether it's being read or edited. Sizes are the blog's at the
+   default text step (--notes-scale 1.08): 20px body at 1.7, a 40px title. */
+#note-host .ProseMirror {
+  min-height: 100%;
+  padding-block: 24px 96px;
+  outline: none;
+  font-family: Inter, var(--notes-font); font-feature-settings: "cv11", "ss01", "ss03";
+  --reading-scale: var(--notes-scale, 1);
+}
+#note-host .ProseMirror, .reading-prose {
+  box-sizing: border-box; width: 100%;
+  padding-inline: clamp(16px, 4cqi, 32px);
+  max-width: 46rem; margin-inline: auto;
+  color: var(--ink);
+  font-size: calc(18.5px * var(--reading-scale, 1.08)); line-height: 1.7;
+}
+.notes-prose h1, .notes-prose h2, .notes-prose h3 { color: var(--ink); font-weight: 700; letter-spacing: -0.015em; }
+.notes-prose h1 { font-size: calc(28px * var(--notes-scale, 1)); line-height: 1.2; margin: 1.6em 0 0.6em; }
+.notes-prose h2 { font-size: calc(22px * var(--notes-scale, 1)); line-height: 1.3; margin: 1.65em 0 0.65em; }
+.notes-prose h3 { font-size: calc(20px * var(--notes-scale, 1)); line-height: 1.35; margin: 1.6em 0 0.55em; }
+.notes-prose > :first-child { margin-top: 0; }
+.notes-prose p { margin: 0.9em 0; }
+.notes-prose p.notes-lede:not(:first-child) { font-style: italic; color: var(--ink-2); }
+.notes-prose strong, .notes-prose b { color: var(--ink); font-weight: 650; }
+/* Text attached to the chat as a quote stays marked after focus leaves the note. */
+::highlight(chat-quote) { background-color: color-mix(in srgb, var(--accent, #3880ff) 34%, transparent); }
+.chat-md::selection, .chat-md *::selection,
+.chat-user-bubble::selection, .chat-user-bubble *::selection,
+publisher-editor textarea::selection {
+  background: color-mix(in srgb, var(--accent, #3880ff) 42%, transparent);
+  color: var(--ink);
+}
+.chat-draft-ref {
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--accent, #3880ff) 15%, transparent);
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--accent, #3880ff) 55%, transparent);
+  cursor: pointer;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.chat-draft-ref:hover, .chat-draft-ref:focus-visible {
+  background: color-mix(in srgb, var(--accent, #3880ff) 27%, transparent);
+  outline: none;
+}
+/* The first line is the title, a heading or plain text: the blog's article title. */
+.notes-prose > h1:first-child, .notes-prose > h2:first-child, .notes-prose > h3:first-child, .notes-prose > p:first-child {
+  font-size: calc(37px * var(--notes-scale, 1)); font-weight: 700; line-height: 1.15; letter-spacing: -0.025em;
+  color: var(--ink); margin: 0 0 0.7em;
+}
+.notes-prose ul, .notes-prose ol { padding-left: 1.5em; margin: 0.9em 0; }
+.notes-prose ul { list-style: disc; }
+.notes-prose ol { list-style: decimal; }
+.notes-prose li { margin: 0.35em 0; padding-left: 0.2em; }
+.notes-prose li p, .notes-prose td p, .notes-prose th p { margin: 0; }
+.notes-prose li::marker { color: var(--muted); }
+.notes-prose blockquote {
+  border-left: 4px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  padding-left: 1.1em;
+  margin: 1.4em 0;
+  color: var(--ink-2);
+}
+.notes-prose code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.85em;
+  background: var(--hover);
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+}
+.notes-prose pre {
+  background: var(--hover);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.7em 0.9em;
+  margin: 0.6em 0;
+  overflow-x: auto;
+}
+.notes-prose pre code { background: none; padding: 0; }
+.notes-prose hr { border: none; border-top: 1px solid var(--line); margin: 2.2em 0; }
+.notes-prose a { color: var(--link); font-weight: 500; text-decoration: none; cursor: pointer; }
+.notes-prose a:hover { text-decoration: underline; text-underline-offset: 2px; }
+
+/* tables */
+.notes-prose table {
+  border-collapse: collapse;
+  margin: 1.4em 0;
+  width: 100%;
+  font-size: 0.85em;
+  line-height: 1.5;
+}
+.notes-prose th, .notes-prose td {
+  border: 1px solid var(--line);
+  padding: 0.5em 0.75em;
+  vertical-align: top;
+}
+.notes-prose th { background: var(--hover); font-weight: 600; text-align: left; }
+.notes-prose .selectedCell { background: color-mix(in srgb, var(--accent, #6ea8d8) 14%, transparent); }
+
+/* task lists */
+.notes-prose ul[data-type="taskList"] { list-style: none; padding-left: 0.2em; }
+.notes-prose ul[data-type="taskList"] li { display: flex; gap: 0.5em; align-items: baseline; }
+.notes-prose ul[data-type="taskList"] li > label { flex: 0 0 auto; }
+.notes-prose ul[data-type="taskList"] li > div { flex: 1 1 auto; }
+.notes-prose ul[data-type="taskList"] input[type="checkbox"] { accent-color: var(--accent, #6ea8d8); cursor: pointer; }
+.notes-prose li[data-checked="true"] > div { color: var(--muted); text-decoration: line-through; }
+
+/* placeholder */
+.notes-prose p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  color: var(--muted);
+  opacity: 0.6;
+  float: left;
+  height: 0;
+  pointer-events: none;
+}
+
+/* Selected images: square edges and handles on all eight resize points. */
+.notes-img { margin-block: 1.6em; }
+.notes-img-frame { position: relative; }
+.notes-img img { border-radius: 0.5rem; width: 100%; height: auto; display: block; }
+.notes-img-handle {
+  display: none; position: absolute; padding: 0;
+  width: 10px; height: 10px; border-radius: 0;
+  background: var(--accent, #3880ff); border: 1px solid var(--surface);
+  touch-action: none; z-index: 5;
+}
+.notes-img-handle::after { content: ""; position: absolute; inset: -6px; }
+.notes-img-handle-nw { top: -5px; left: -5px; cursor: nwse-resize; }
+.notes-img-handle-n { top: -5px; left: calc(50% - 5px); cursor: ns-resize; }
+.notes-img-handle-ne { top: -5px; right: -5px; cursor: nesw-resize; }
+.notes-img-handle-e { top: calc(50% - 5px); right: -5px; cursor: ew-resize; }
+.notes-img-handle-se { bottom: -5px; right: -5px; cursor: nwse-resize; }
+.notes-img-handle-s { bottom: -5px; left: calc(50% - 5px); cursor: ns-resize; }
+.notes-img-handle-sw { bottom: -5px; left: -5px; cursor: nesw-resize; }
+.notes-img-handle-w { top: calc(50% - 5px); left: -5px; cursor: ew-resize; }
+.notes-img.ProseMirror-selectednode .notes-img-handle { display: block; }
+.notes-img.ProseMirror-selectednode .notes-img-frame { outline: 1px solid var(--accent, #3880ff); }
+.notes-img-controls {
+  position: fixed; z-index: 100; display: flex; flex-wrap: wrap; align-items: center;
+  gap: 4px; width: max-content; max-width: calc(100vw - 16px); padding: 4px 8px;
+  border: 1px solid var(--line); border-radius: 0; background: var(--surface); color: var(--ink);
+  box-shadow: 0 2px 4px #0002; font-size: 12px; line-height: 1.5;
+}
+.notes-img-controls button { border: 0; padding: 0 1px; background: none; color: var(--accent); cursor: pointer; white-space: nowrap; }
+.notes-img-controls button:hover { text-decoration: underline; }
+.notes-img-controls button[aria-pressed="true"] { color: var(--ink); font-weight: 700; }
+.notes-img-controls button:disabled { color: var(--muted); cursor: default; }
+.notes-img-controls button:focus-visible, .notes-img-handle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.notes-img-controls > span { color: var(--muted); }
+.notes-img-alt { min-width: 0; width: 190px; max-width: 100%; padding: 2px 5px; border: 1px solid var(--line); border-radius: 3px; background: var(--surface); color: var(--ink); }
+
+/* Sidebar ported from an AppSidebar (2026-10-04). Adapted 11.5rem/3.25rem
+   widths, 36px rows, 16px/1.5 glyphs, constant weight and neutral 8% wash. */
+.mana-sidebar {
+  --muted-strong: var(--ink-2);
+  display: flex; flex-direction: column; flex-shrink: 0; width: 11.5rem;
+  min-height: 0; overflow: hidden; background: var(--pane); color: var(--ink);
+  border-right: 1px solid var(--line);
+}
+.mana-sidebar.is-collapsed { width: 3.25rem; }
+.mana-sidebar { position: relative; }
+.mana-sidebar-header { height: 48px; display: flex; align-items: center; justify-content: flex-end; gap: 4px; flex-shrink: 0; padding: 0 16px 0 12px; }
+.mana-sidebar-scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }
+.mana-sidebar-resize { position: absolute; top: 0; right: -3px; bottom: 0; width: 6px; cursor: col-resize; z-index: 2; }
+.mana-sidebar-resize:hover { background: color-mix(in srgb, var(--accent) 35%, transparent); }
+.mana-sidebar-toggle { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 6px; color: var(--muted); cursor: pointer; }
+.mana-sidebar-toggle:hover { color: var(--ink); background: var(--hover); }
+.mana-sidebar.is-collapsed .mana-sidebar-header { justify-content: center; padding: 0; }
+.mana-sidebar sc-icon, .mana-account-menu sc-icon { width: 16px; height: 16px; flex-shrink: 0; }
+.mana-sidebar-nav { padding: 12px 8px; }
+.mana-sidebar-item { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; height: 36px; margin-bottom: 2px; padding: 0 12px; border: 0; border-radius: 8px; font-size: 14px; font-weight: 500; text-align: left; cursor: pointer; color: var(--muted-strong); transition: background-color 120ms, color 120ms; }
+.mana-sidebar-item sc-icon { color: var(--nav-hue); opacity: .8; transition: opacity 120ms; }
+.mana-sidebar-item .mana-sidebar-art { width: 20px; height: 20px; flex-shrink: 0; object-fit: contain; pointer-events: none; -webkit-user-drag: none; }
+.mana-sidebar-item:hover { background: var(--hover); color: var(--ink); }
+.mana-sidebar-item:hover sc-icon, .mana-sidebar-item.is-active sc-icon { opacity: 1; }
+.mana-sidebar-item.is-active { color: var(--ink); background: var(--active); }
+.mana-sidebar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mana-sidebar-rule { height: 8px; }
+.mana-sidebar-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--nsc-green); flex-shrink: 0; margin-left: auto; }
+.mana-sidebar.is-collapsed .mana-sidebar-nav { padding-inline: 4px; }
+.mana-sidebar.is-collapsed .mana-sidebar-scroll { scrollbar-gutter: auto; }
+.mana-sidebar.is-collapsed .mana-sidebar-item { width: 32px; height: 32px; margin-inline: auto; justify-content: center; padding: 0; }
+.mana-sidebar.is-collapsed .mana-sidebar-item.is-active { background: color-mix(in srgb, var(--nav-hue) 14%, transparent); }
+.mana-sidebar.is-collapsed .mana-sidebar-rule { margin-inline: auto; }
+.mana-sidebar.is-collapsed .mana-sidebar-dot { position: absolute; right: 2px; top: 2px; }
+.mana-sidebar-account { flex-shrink: 0; padding: 8px 12px 24px; }
+.mana-sidebar.is-collapsed .mana-sidebar-account { padding-inline: 4px; }
+.mana-account { display: flex; align-items: center; justify-content: center; gap: 10px; border: 0; border-radius: 8px; padding: 6px; cursor: pointer; color: var(--ink); }
+.mana-account:hover, .mana-account[aria-expanded="true"] { background: var(--hover); }
+/* The account control: resting ink wash, then a stronger hover/open wash. */
+.mana-account-expanded { width: 100%; justify-content: flex-start; padding-inline: 8px; text-align: left; background: color-mix(in srgb, var(--ink) 4%, transparent); transition: background-color 120ms; }
+.mana-account-expanded:hover, .mana-account-expanded[aria-expanded="true"] { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.mana-account .mana-account-chevrons { width: 14px; height: 14px; color: var(--muted-strong); --sc-icon-stroke-width: 1.75; }
+.mana-avatar { position: relative; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; flex-shrink: 0; background: var(--hover); box-shadow: inset 0 0 0 1px var(--line); font-size: 12px; font-weight: 500; }
+.mana-account-expanded .mana-avatar { width: 32px; height: 32px; }
+.mana-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; z-index: 1; }
+.mana-avatar img[hidden] { display: none; }
+.mana-account-identity { flex: 1; min-width: 0; font-size: 14px; font-weight: 500; }
+.mana-account-identity > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Dev copy only (env: "dev" from /api/me): an orange DEV pill by the name,
+   or an orange ring on the avatar when the rail is collapsed. */
+.mana-dev-pill { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 999px; background: #f97316; color: #1a1a1a; font-size: 10px; font-weight: 600; line-height: 16px; letter-spacing: 0.04em; vertical-align: 1px; }
+.mana-avatar.mana-avatar-dev { box-shadow: 0 0 0 2px #f97316; }
+.mana-account-menu { position: fixed; z-index: 100; width: 224px; max-height: calc(100dvh - 16px); overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; padding: 4px 0 8px; background: var(--surface); color: var(--ink); box-shadow: var(--card-shadow); font-size: 14px; }
+.mana-account-settings { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 12px; border: 0; text-align: left; cursor: pointer; }
+.mana-account-settings:hover { background: var(--hover); }
+.mana-appearance-label { font-size: 11px; font-weight: 500; color: var(--muted); padding: 8px 12px 6px; }
+.mana-appearance { display: flex; margin: 0 12px; padding: 3px; border-radius: 8px; background: var(--hover); }
+.mana-appearance button { display: flex; flex: 1; align-items: center; justify-content: center; flex-direction: column; gap: 4px; padding: 6px 0; border: 0; border-radius: 6px; color: var(--muted); font-size: 11px; cursor: pointer; }
+.mana-appearance.is-inline { width: 240px; max-width: 52vw; margin: 0; }
+.mana-appearance.is-inline sc-icon { width: 16px; height: 16px; }
+.mana-appearance.is-sidebar { margin: 0; }
+.mana-appearance-cycle { display: grid; place-items: center; width: 32px; height: 32px; margin-inline: auto; border: 0; border-radius: 8px; color: var(--muted); cursor: pointer; }
+.mana-appearance-cycle:hover { background: var(--hover); color: var(--ink); }
+.mana-appearance-cycle sc-icon { width: 16px; height: 16px; }
+.mana-appearance button[aria-checked="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--card-shadow); }
+.mana-sidebar button:focus-visible, .mana-account-menu button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Chats in the sidebar (Pinned and Recents) and the ⌘K search window. */
+sidebar-threads { display: block; padding: 0 8px 12px; }
+/* Desktop: the chat list lives in the chat box, so the sidebar keeps only the
+   tools. Phones still reach their chats from the menu drawer. */
+@media (min-width: 1024px) { sidebar-threads.mana-rail-chats { display: none; } }
+.mana-chats-section { margin-top: 8px; }
+.mana-chats-heading { display: flex; align-items: center; gap: 6px; width: 100%; height: 28px; padding: 0 12px; border: 0; border-radius: 6px; font-size: 12px; font-weight: 500; color: var(--muted); cursor: pointer; text-align: left; }
+.mana-chats-heading:hover { color: var(--ink); }
+.mana-chats-heading sc-icon { width: 12px; height: 12px; opacity: 0; transition: opacity 120ms; }
+.mana-chats-heading:hover sc-icon, .mana-chats-heading:focus-visible sc-icon, .mana-chats-heading[aria-expanded="false"] sc-icon { opacity: 1; }
+.mana-chat-row { position: relative; display: flex; align-items: center; border-radius: 8px; }
+.mana-chat-row:hover { background: var(--hover); }
+.mana-chat-row.is-active { background: var(--active); }
+.mana-chat-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 4px 0 12px; border: 0; font-size: 13px; color: var(--muted-strong); text-align: left; cursor: pointer; }
+.mana-chat-row:hover .mana-chat-open, .mana-chat-row.is-active .mana-chat-open { color: var(--ink); }
+.mana-chat-open sc-icon { width: 14px; height: 14px; color: var(--muted); }
+.mana-chat-pin { display: grid; place-items: center; width: 26px; height: 26px; margin-right: 3px; border: 0; border-radius: 6px; color: var(--muted); cursor: pointer; opacity: 0; }
+.mana-chat-row:hover .mana-chat-pin, .mana-chat-pin:focus-visible { opacity: 1; }
+.mana-chat-pin:hover { color: var(--ink); background: var(--hover); }
+.mana-chat-pin sc-icon { width: 13px; height: 13px; }
+.mana-chats-empty { padding: 4px 12px; font-size: 13px; color: var(--muted); }
+.mana-chats-more { padding: 4px 12px; border: 0; font-size: 12px; color: var(--muted); cursor: pointer; }
+.mana-chats-more:hover { color: var(--ink); }
+.mana-chat-row.is-menu { background: var(--hover); }
+.mana-chat-rename { flex: 1; min-width: 0; height: 32px; padding: 0 12px; border: 1px solid var(--accent); border-radius: 8px; background: var(--surface); font-size: 13px; color: var(--ink); outline: none; }
+.mana-chat-menu { position: fixed; z-index: 110; min-width: 168px; padding: 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12), 0 2px 6px rgba(0, 0, 0, 0.08); }
+.mana-chat-menu button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 10px; border: 0; border-radius: 6px; font-size: 13px; text-align: left; cursor: pointer; }
+.mana-chat-menu button:hover, .mana-chat-menu button:focus-visible { background: color-mix(in srgb, var(--ink) 6%, transparent); outline: none; }
+.mana-chat-menu button.is-danger { color: #dc2626; }
+.mana-chat-menu sc-icon { width: 14px; height: 14px; opacity: .75; }
+.mana-chat-menu hr { margin: 4px 6px; border: 0; border-top: 1px solid var(--line); }
+.mana-chat-titlebar { position: relative; display: flex; align-items: center; gap: 4px; min-width: 0; }
+.mana-chat-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 500; color: var(--ink); }
+.mana-chat-title.is-new { color: var(--muted); font-weight: 400; }
+.mana-chat-title-tool { flex-shrink: 0; width: 16px; height: 16px; margin-right: 4px; color: var(--muted); }
+.mana-chat-title-btn { display: grid; place-items: center; flex-shrink: 0; width: 26px; height: 26px; border: 0; border-radius: 6px; color: var(--muted); cursor: pointer; }
+.mana-chat-title-btn:hover, .mana-chat-title-btn[aria-expanded="true"] { color: var(--ink); background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.mana-chat-title-btn sc-icon { width: 15px; height: 15px; }
+/* New chat sits at the right end of the title row. */
+.mana-chat-titlebar { flex: 1; }
+.mana-chat-new-btn { margin-left: auto; width: 30px; height: 30px; }
+.mana-chat-new-btn sc-icon { width: 17px; height: 17px; }
+.mana-chat-title-input { width: min(420px, 100%); height: 30px; padding: 0 10px; border: 1px solid var(--accent); border-radius: 8px; background: var(--surface); font-size: 15px; color: var(--ink); outline: none; }
+/* Opens rightward from the title, so a short title never pushes it off the left edge. */
+.mana-chat-menu.is-anchored { position: absolute; top: calc(100% + 4px); left: 0; }
+.mana-search-backdrop { position: fixed; inset: 0; z-index: 120; display: flex; justify-content: center; align-items: flex-start; padding: 12vh 16px 16px; background: rgba(0, 0, 0, 0.25); }
+.mana-search { width: min(640px, 100%); max-height: 70vh; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink); box-shadow: var(--card-shadow); }
+.mana-search-input { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+.mana-search-input sc-icon { width: 16px; height: 16px; color: var(--muted); }
+.mana-search-input input { flex: 1; min-width: 0; border: 0; background: transparent; font-size: 16px; color: var(--ink); outline: none; }
+.mana-search-heading { padding: 10px 16px 4px; font-size: 12px; color: var(--muted); }
+.mana-search-list { overflow-y: auto; padding: 0 6px 8px; }
+.mana-search-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+.mana-search-row.is-active { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.mana-search-row sc-icon { width: 15px; height: 15px; color: var(--muted); flex-shrink: 0; }
+.mana-search-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.mana-search-title { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mana-search-snippet { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mana-search-tool { flex-shrink: 0; font-size: 12px; color: var(--muted); }
+.mana-search-empty { padding: 12px 10px; font-size: 13px; color: var(--muted); }
+/* Phones: no rail. The sidebar opens as a drawer from the header's menu button. */
+@media (max-width: 1023px) {
+  .mana-sidebar { display: none; }
+  .mana-sidebar.is-drawer-open {
+    display: flex; position: fixed; top: 0; bottom: 0; left: 0; z-index: 120;
+    width: min(300px, 85vw) !important; padding-top: env(safe-area-inset-top);
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.25); animation: mana-drawer-in 180ms ease-out;
+  }
+  .mana-sidebar.is-drawer-open .mana-sidebar-resize { display: none; }
+  .mana-sidebar.is-drawer-open .mana-sidebar-item, .mana-sidebar.is-drawer-open .mana-chat-row { min-height: 40px; }
+  .mana-drawer-backdrop { position: fixed; inset: 0; z-index: 119; background: rgba(0, 0, 0, 0.35); animation: mana-fade-in 180ms ease-out; }
+}
+@keyframes mana-drawer-in { from { transform: translateX(-100%); } to { transform: none; } }
+@keyframes mana-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .mana-sidebar.is-drawer-open, .mana-drawer-backdrop { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .mana-sidebar-item, .mana-sidebar-item sc-icon { transition: none; } }
+
+.mana-sidebar sc-icon { --sc-icon-stroke-width: 1.5; }
+
+/* The ground is the page token; the chat and panel tools sit on card-colored
+   columns. List tools (Goals and friends) scroll on the page itself so their
+   own cards read as cards (.mana-main-card.is-page). Flat: no gradient wash. */
+.mana-shell { --main-ground: var(--bg); --main-card: var(--surface); background: var(--main-ground); }
+.mana-main-plane {
+  --main-inset: 8px;
+  margin: 0; padding: var(--main-inset); border-radius: 0;
+  background: var(--main-ground);
+}
+.mana-main-card { min-width: 0; background: var(--main-card); border: 0; border-radius: 8px; box-shadow: none; }
+.mana-main-card.is-page { background: var(--main-ground); }
+.mana-chat-card { min-width: 0; background: var(--main-ground); }
+.mana-chat-surface { min-width: 0; }
+/* Desktop: the cards run edge to edge, so the only space left is the gap
+   between chat and tool, where the divider sits. Chat is the exception: it
+   is an inset working card so it reads as a companion, not a third app pane. */
+@media (min-width: 1024px) {
+  .mana-main-plane { --main-inset: 0px; }
+  .mana-main-card { border-radius: 0; }
+  /* The chat is a window over the tool, built like a messenger chat box:
+     docked flush on the bottom edge in the right corner (or dragged up and
+     floating, moved and resized by hand, see lib/chat-box), or maximized over
+     the tool area. Minimized, it is the owl's avatar bubble in the same
+     corner. White throughout (2026-11-29); the field is a pill. */
+  .mana-chat-card.is-float {
+    position: fixed; z-index: 50;
+    right: var(--cb-right); bottom: var(--cb-bottom); width: var(--cb-w); height: var(--cb-h);
+    padding: 0; background: transparent; overflow: visible;
+  }
+  .mana-chat-card.is-max { position: absolute; inset: 0; z-index: 40; padding: 12px; }
+  .mana-chat-card .mana-chat-surface { border-radius: 12px; background: var(--surface); }
+  .mana-chat-card.is-float .mana-chat-surface {
+    border: 1px solid color-mix(in srgb, var(--ink) 12%, transparent);
+    box-shadow: 0 12px 40px -8px rgb(0 0 0 / 0.22), 0 2px 8px -2px rgb(0 0 0 / 0.1);
+  }
+  .mana-chat-card.is-docked .mana-chat-surface { border-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+  .mana-chat-windowbar {
+    min-height: 60px; padding: 8px 6px 8px 10px;
+    background: var(--surface); border-bottom: 1px solid var(--line);
+  }
+  .mana-chat-card.is-float .mana-chat-windowbar { cursor: grab; }
+  body.mana-dragging-chat .mana-chat-card.is-float .mana-chat-windowbar { cursor: grabbing; }
+  .mana-chat-card chat-composer .chat-composer-box {
+    border-radius: 22px; padding-top: 6px; padding-bottom: 6px;
+    background: color-mix(in srgb, var(--ink) 4%, var(--surface));
+    border-color: transparent;
+  }
+  .mana-chat-card chat-composer .chat-composer-box:focus-within { border-color: color-mix(in srgb, var(--ink) 14%, transparent); }
+  .mana-chat-winbtn {
+    flex-shrink: 0; width: 32px; height: 32px; display: grid; place-items: center;
+    border-radius: 999px; color: var(--muted); cursor: pointer;
+  }
+  .mana-chat-winbtn:hover { background: var(--hover); color: var(--ink); }
+  .mana-chat-winbtn sc-icon { width: 16px; height: 16px; --sc-icon-stroke-width: 1.75; }
+  .mana-chat-rz { position: absolute; z-index: 1; }
+  .mana-chat-rz.is-n, .mana-chat-rz.is-s { left: 10px; right: 10px; height: 8px; cursor: ns-resize; }
+  .mana-chat-rz.is-e, .mana-chat-rz.is-w { top: 10px; bottom: 10px; width: 8px; cursor: ew-resize; }
+  .mana-chat-rz.is-n { top: -4px; } .mana-chat-rz.is-s { bottom: -4px; }
+  .mana-chat-rz.is-e { right: -4px; } .mana-chat-rz.is-w { left: -4px; }
+  .mana-chat-rz.is-ne, .mana-chat-rz.is-nw, .mana-chat-rz.is-se, .mana-chat-rz.is-sw { width: 14px; height: 14px; }
+  .mana-chat-rz.is-ne { top: -4px; right: -4px; cursor: nesw-resize; }
+  .mana-chat-rz.is-sw { bottom: -4px; left: -4px; cursor: nesw-resize; }
+  .mana-chat-rz.is-nw { top: -4px; left: -4px; cursor: nwse-resize; }
+  .mana-chat-rz.is-se { bottom: -4px; right: -4px; cursor: nwse-resize; }
+  .mana-chat-head {
+    position: absolute; z-index: 50; right: 36px; bottom: 24px;
+    width: 56px; height: 56px; place-items: center; padding: 0;
+    border-radius: 999px; border: 1px solid color-mix(in srgb, var(--ink) 10%, transparent);
+    background: var(--surface);
+    box-shadow: 0 8px 24px -6px rgb(0 0 0 / 0.3), 0 2px 6px -2px rgb(0 0 0 / 0.12);
+    cursor: grab; touch-action: none; user-select: none; transition: transform 120ms ease;
+  }
+  .has-sidebar-owl .mana-chat-head { left: 16px; right: auto; bottom: 16px; }
+  .has-sidebar-owl .wa-scroll { padding-bottom: 84px; }
+  .mana-chat-head.is-positioned {
+    left: calc(8px + (100% - 72px) * var(--owl-x));
+    top: calc(8px + (100% - 72px) * var(--owl-y));
+    right: auto; bottom: auto;
+  }
+  .mana-chat-head.is-dragging { cursor: grabbing; }
+  .mana-chat-head:hover:not(.is-dragging) { transform: scale(1.06); }
+  .mana-chat-head img { width: 46px; height: 46px; }
+  .mana-chat-head-dot {
+    position: absolute; top: 1px; right: 1px; width: 14px; height: 14px; border-radius: 999px;
+    background: #ef4444; box-shadow: 0 0 0 2px var(--surface);
+  }
+  /* Self-contained tools sit on the same quiet inset plane as chat. Their own
+     headers, tabs and sidebars remain inside one bounded workspace surface. */
+  .mana-contained-host { padding: 12px; background: var(--main-ground); }
+  .mana-contained-surface {
+    overflow: hidden;
+    background: var(--surface);
+    border: 1px solid var(--card-border);
+    border-radius: 8px;
+    box-shadow: var(--card-shadow);
+  }
+}
+@media (max-width: 1023px) {
+  .mana-main-plane { padding: 0; }
+  .mana-main-card { border-radius: 0; }
+  .mana-chat-surface.mana-card { border: 0; border-radius: 0; box-shadow: none; }
+}
+
+.mana-nav-tooltip {
+  position: fixed; z-index: 110; pointer-events: none;
+  max-width: min(240px, calc(100vw - 16px));
+  padding: 6px 10px; border-radius: 6px;
+  background: var(--ink); color: var(--surface);
+  font: 12px/1.4 var(--font-ui); overflow-wrap: anywhere;
+}
+
+/* Cards: the one card style (tokens.css has the rules). Light: white with a
+   faint outline. Dark: lighter slate, no outline, no shadow. Never nest. */
+.mana-card { background: var(--surface); border: 1px solid var(--card-border); border-radius: 8px; box-shadow: var(--card-shadow); }
+/* Desktop Goals is one fixed card, centred, 12px from the edges and at most
+   80rem wide, the same frame as Publisher and the contained tools, so switching
+   tools doesn't move the card. The card itself remains the scroller. */
+@media (min-width: 1024px) {
+  #ops-scroll.is-goals {
+    flex: 1 1 0; max-width: min(80rem, calc(100% - 24px)); margin: 12px auto; padding: 0;
+    background: var(--surface); border: 1px solid var(--card-border); border-radius: 8px; box-shadow: var(--card-shadow);
+  }
+  #ops-scroll.is-goals .goals-workspace { border: 0; border-radius: 0; box-shadow: none; background: transparent; }
+  /* The vav (و), drawn faint in the card's bottom-left corner. A background on
+     the scroller stays put while the list scrolls over it. */
+  #ops-scroll.is-goals {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='24 56 672 640'%3E%3Cpath fill='%231b1d21' fill-opacity='0.055' fill-rule='evenodd' d='M82 245C55 290 38 380 32 460C26 560 70 650 170 668C290 690 430 610 560 500C640 430 690 360 690 260C690 150 610 62 520 62C450 62 405 120 405 170C405 225 440 260 500 268C560 275 610 270 650 305C560 400 430 510 310 562C220 600 120 600 85 530C62 485 60 400 70 330C74 300 84 262 82 245ZM458 160C480 135 540 120 575 172C540 172 490 175 458 160Z'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: left 32px bottom 32px; background-size: 168px auto;
+  }
+  [data-theme="dark"] #ops-scroll.is-goals { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='24 56 672 640'%3E%3Cpath fill='%23ffffff' fill-opacity='0.05' fill-rule='evenodd' d='M82 245C55 290 38 380 32 460C26 560 70 650 170 668C290 690 430 610 560 500C640 430 690 360 690 260C690 150 610 62 520 62C450 62 405 120 405 170C405 225 440 260 500 268C560 275 610 270 650 305C560 400 430 510 310 562C220 600 120 600 85 530C62 485 60 400 70 330C74 300 84 262 82 245ZM458 160C480 135 540 120 575 172C540 172 490 175 458 160Z'/%3E%3C/svg%3E"); }
+}
+.publisher-tool-surface { background: var(--surface); }
+.goals-workspace > goals-metrics { display: block; }
+.goals-workspace > planner-tabs { display: flex; flex-direction: column; flex: 1 1 auto; }
+.planner-panel { container: planner / inline-size; }
+.week-nav-date, .week-nav-reset { min-height: 28px; }
+/* The week card (2026-11-29): the agenda on the left, a compact month on
+   the right with the open week on a faint band. Quiet on purpose: a faint ground and no
+   filled rows, so it sits above the tasks without outweighing them. The live
+   meeting shows in accent text. */
+week-meetings { display: block; }
+/* A hairline, no fill (2026-12-07): grey cards on the white page were one ground too many. */
+.week-card { display: flex; align-items: flex-start; gap: 28px; margin-bottom: 20px; padding: 12px 14px 10px 10px; border-radius: 12px; border: 1px solid var(--color-line); }
+.week-card-agenda { flex: 1 1 auto; min-width: 0; align-self: stretch; position: relative; container: agenda / inline-size; }
+/* No scroll box: the agenda shows the next two meetings and "N more" opens the
+   rest in place, so the card grows only when asked (2026-12-01). */
+.week-card-scroll { position: static; }
+.week-card-scroll .meeting-earlier + .meeting-earlier { margin-left: 4px; }
+.week-card-cal { display: block; flex: none; width: 214px; }
+.week-month-head { display: flex; align-items: center; gap: 2px; height: 30px; padding-left: 6px; }
+.week-month-name { flex: 1; color: var(--ink); font-size: 15px; }
+.week-month-arrow { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 999px; color: var(--muted); }
+.week-month-arrow:hover { color: var(--ink); background: var(--hover); }
+.week-month-arrow sc-icon { width: 16px; height: 16px; }
+.week-month-days, .week-month-row { display: grid; grid-template-columns: repeat(7, 1fr); width: 100%; }
+.week-month-days { height: 24px; align-items: center; color: var(--muted); font-size: 11px; font-weight: 500; text-align: center; }
+.week-month-row { height: 28px; align-items: center; border-radius: 999px; }
+.week-month-row:hover { background: var(--hover); }
+.week-month-row.is-open { background: var(--accent-soft); }
+.week-month-row:focus-visible, .week-month-arrow:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.week-month-day { display: grid; place-items: center; justify-self: center; width: 24px; height: 24px; border-radius: 999px; color: var(--ink); font-size: 12px; font-variant-numeric: tabular-nums; }
+.week-month-day.is-out { color: var(--muted); opacity: .7; }
+.week-month-day.is-today { background: var(--accent); color: #fff; font-weight: 600; opacity: 1; }
+[data-theme="dark"] .week-month-day.is-today { color: #0b1526; }
+.meeting-empty, .meeting-error { margin: 0; padding: 7px 8px; color: var(--muted); font-size: 13px; }
+.meeting-list { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0; padding: 0; list-style: none; }
+.meeting-row { display: grid; grid-template-columns: 52px 66px minmax(0, 1fr); align-items: baseline; gap: 10px; padding: 6px 8px; border-radius: 8px; }
+.meeting-row:hover, .meeting-row:focus-within { background: var(--hover); }
+.meeting-time { flex: none; color: var(--muted); font-size: 13px; line-height: 20px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.meeting-details { display: flex; flex: 1 1 auto; align-items: baseline; gap: 6px; min-width: 0; }
+.meeting-title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); font-size: 14px; font-weight: 400; line-height: 20px; }
+.meeting-meta { display: flex; flex: none; gap: 6px; min-width: 0; color: var(--muted); font-size: 12px; line-height: 16px; white-space: nowrap; }
+.meeting-now, .meeting-rsvp { flex: none; }
+.meeting-row-live .meeting-time, .meeting-now { color: var(--accent-story); font-weight: 600; }
+.meeting-row-live .meeting-title { font-weight: 600; }
+.meeting-rsvp { color: var(--nsc-orange); }
+.meeting-row.is-over { opacity: .5; }
+.meeting-earlier { display: inline-flex; align-items: center; gap: 4px; margin: 4px 0 2px; padding: 4px 8px; border-radius: 6px; font-size: 12px; line-height: 16px; color: var(--muted); }
+.meeting-earlier:hover { color: var(--ink); background: var(--hover); }
+.meeting-earlier sc-icon { width: 14px; height: 14px; }
+.meeting-row:not(.is-over) + .meeting-row.is-over { margin-top: 10px; }
+.meeting-title:focus-visible, .week-nav-controls button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+a.meeting-title:hover { color: var(--accent-story); }
+/* Narrow (a phone): the month goes, the week switcher heads the card, and the
+   agenda shows the next few meetings with "Show all" for the rest
+   (2026-11-29). The switcher stays when there are no meetings, so the week can
+   always be changed. */
+.week-card-head { display: none; }
+@container planner (max-width: 600px) {
+  .week-card { flex-direction: column; align-items: stretch; gap: 2px; margin-bottom: 12px; padding: 4px 8px 6px; }
+  .week-card-cal { display: none; }
+  .week-card-head { display: flex; align-items: center; }
+  .planner-header .week-bar { display: none; }
+  .week-card-head week-nav { flex: 1 1 auto; min-width: 0; }
+  .week-card-head .week-nav-controls { justify-content: flex-start; min-height: 44px; }
+  .week-card-head .week-nav-range { order: -1; margin-left: -8px; }
+  .week-card-head .week-nav-reset { margin-left: auto; }
+  .week-card-head week-picker > div { right: auto; left: 0; }
+  .week-card-scroll { position: static; max-height: none; mask-image: none; }
+  .meeting-details { flex-direction: column; align-items: stretch; gap: 0; }
+  .meeting-meta { flex: initial; }
+  .week-card-more { display: grid; place-items: center; flex: none; width: 44px; height: 44px; margin-right: -8px; border-radius: 8px; color: var(--muted); }
+  .week-card-more:hover { color: var(--ink); background: var(--hover); }
+  .week-card-more sc-icon { width: 18px; height: 18px; transition: transform .15s; }
+  .week-card-more.is-open sc-icon { transform: rotate(180deg); }
+}
+/* The public demo has no calendar: wide, the tasks card has its own week switcher,
+   so the empty card goes; narrow, it stays as the switcher (2026-11-30). */
+@container planner (min-width: 601px) {
+  .week-card-agenda { padding-left: 25px; }
+  .planner-week-card.is-demo { display: none; }
+  /* The hidden card made the space under the quote; keep it. */
+  .goals-workspace .planner-week-card.is-demo + .planner-card { margin-top: 20px; }
+}
+@container planner (max-width: 550px) {
+  .week-nav-controls { min-height: 48px; justify-content: space-between; }
+  .week-nav-range { margin-left: auto; }
+  .week-nav-date, .week-nav-reset, .week-nav-arrow, .meeting-earlier { min-height: 44px; }
+  .week-nav-arrow { min-width: 44px; }
+  .meeting-row { padding-inline: 0 4px; }
+}
+/* Weekly footer: pinned to the bottom of the scroll area; a short fade above it
+   so tasks scrolling underneath don't end in a hard edge. */
+/* Weekly progress sits in the header beside the week (2026-11-29: not
+   pinned to the bottom). */
+.week-bar { display: flex; flex: none; align-items: center; gap: 16px; }
+.week-group-toggle { display: grid; place-items: center; flex: none; width: 32px; height: 32px; color: var(--muted); border-radius: 8px; }
+.week-group-toggle:hover, .commit-goal-inline:hover { background: var(--hover); }
+.week-group-toggle[aria-pressed="true"] { color: var(--accent); background: var(--hover); }
+.commit-goal-inline { display: grid; place-items: center; flex: none; width: 20px; height: 22px; border-radius: 6px;
+  color: color-mix(in srgb, var(--goal-color, var(--muted)) 55%, var(--muted));
+}
+.commit-goal-inline:is(:hover, :focus-visible) { color: var(--goal-color, var(--muted)); }
+.commit-goal-inline svg { width: 14px; height: 14px; }
+.week-search {
+  --search-size: 32px;
+  position: relative; z-index: 1; flex: none;
+  width: var(--search-size); height: var(--search-size);
+}
+.week-search-pill {
+  position: absolute; inset-block: 0; right: 0;
+  width: 264px; overflow: hidden;
+  padding-right: var(--search-size); border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 94%, var(--ink));
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.week-search-pill:focus-within {
+  box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.week-search-toggle {
+  position: relative; display: grid; place-items: center;
+  width: 100%; height: 100%; border-radius: 999px; color: var(--muted);
+}
+.week-search-toggle:hover { color: var(--ink); }
+.week-search:not([data-open]) .week-search-toggle:hover { background: var(--hover); }
+.week-search-toggle sc-icon { width: 16px; height: 16px; }
+.week-search-input {
+  display: block; width: 100%; height: 100%; outline: none;
+  padding-inline: 12px 0; background: transparent; font-size: 14px; color: var(--ink);
+}
+.week-search-input::placeholder { color: var(--muted); opacity: 1; }
+.week-search-input::-webkit-search-cancel-button { appearance: none; }
+.week-search-toggle:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
+@container planner (max-width: 600px) {
+  .week-search { --search-size: 44px; }
+  .week-search-pill { width: min(232px, calc(100cqi - 40px)); }
+  .week-search-input { font-size: 16px; }
+}
+.week-done-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
+.week-done-row .fold-toggle { margin-top: 0; }
+
+/* Goals look (2026-11-29: "make it look like a production app"). Calm,
+   like Things: the title on its own line with the day's quote under it, tabs as
+   a segmented control, roomy rows whose checkbox lines up with the first line
+   of a long task. The phone block further down still has the last word. */
+.goals-workspace .goals-metrics { padding: 30px 28px 4px; }
+/* The day's reminder: serif italic, the source on its own line
+   (2026-11-29: a wrapped source started with a stray indent). No left border:
+   no left accent borders anywhere. */
+.goals-quote { max-width: 64ch; }
+.goals-quote-text { display: block; color: color-mix(in srgb, var(--ink) 86%, transparent); font-family: var(--font-display); font-size: 19px; font-style: italic; line-height: 1.45; letter-spacing: -0.005em; }
+.goals-quote-source { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; }
+.goals-quote-source::before { content: "— "; }
+.goals-workspace .planner-header { padding: 16px 28px 8px; }
+/* The week card lines up with the title and tabs, with room under the quote. */
+.goals-workspace .planner-week-card { padding: 20px 28px 0; }
+/* No track: the tabs sit on the card itself and only the open one gets a soft
+   fill, in the card's own grey (2026-12-01: the white pill on a grey
+   track read backwards against the card). */
+.planner-tabs { display: inline-flex; flex: none; gap: 2px; min-width: 0; overflow-x: auto; }
+.planner-list-header .planner-tabs { flex: 0 1 auto; }
+.planner-tab { position: relative; display: inline-flex; align-items: center; gap: 6px; padding: 5px 14px; border-radius: 8px; font-size: 14px; line-height: 20px; white-space: nowrap; transition: background-color .15s, color .15s; }
+.planner-tab:not([aria-current="page"]):hover { background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.planner-tab[aria-current="page"] { color: var(--ink); font-weight: 600; background: #edf3ff; }
+[data-theme="dark"] .planner-tab[aria-current="page"] { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.planner-tab[data-drop="armed"] { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
+.planner-tab[data-drop="over"] { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.planner-tab .tab-count { padding: 0; background: none !important; font-size: 12px; }
+.goals-workspace .planner-panel-body { padding: 10px 28px 20px; }
+/* Keep the eight-point rosettes fixed while the gold rules stretch. */
+.goals-workspace .goals-quote {
+  max-width: none;
+  padding: 34px 46px 32px;
+  position: relative;
+  background: linear-gradient(105deg, #d6a4480d, #d6a44804);
+  background-clip: padding-box;
+  border-radius: 12px;
+}
+.goals-workspace .goals-quote::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border: 36px solid transparent;
+  border-image: url("./quote-frame.svg") 40 stretch;
+}
+.goals-workspace .goals-quote > span { max-width: 64ch; }
+/* The tabs and the list in one block, the same margins and corners as the week card. */
+@media (min-width: 640px) {
+  .goals-workspace .goals-metrics { padding: 24px 28px 0; }
+  .goals-workspace .planner-card { margin: 0 28px 24px; padding: 14px 0 4px; border-radius: 12px; border: 1px solid var(--color-line); }
+  .goals-workspace .planner-card .planner-header { padding: 0 18px 6px; }
+  /* Align the tabs with the checkbox after the drag handle and row spacing. */
+  .goals-workspace .commit-handle { width: 9px; }
+  .goals-workspace key-result-row :is(.kr-date-btn, .kr-chip) {
+    width: 72px;
+    line-height: 22px;
+    padding-block: 0;
+    white-space: nowrap;
+    text-align: center;
+  }
+  .goals-workspace .planner-card .planner-tabs { margin-inline-start: 25px; }
+  .goals-workspace .planner-card .planner-panel-body { padding: 6px 18px 10px; }
+}
+.goals-workspace .planner-panel-body .text-sm { font-size: 15px; line-height: 22px; }
+.goals-workspace :is(.commit-li, .idea-li) { align-items: flex-start; padding-top: 7px; padding-bottom: 7px; }
+.goals-workspace .commit-body { align-items: flex-start; }
+.goals-workspace .row-check { width: 18px !important; height: 18px !important; margin-top: 2px; }
+.goals-workspace :is(.commit-handle, .idea-li > .cursor-grab) { margin-top: 3px; }
+.goals-workspace .commit-body > button { margin-top: -1px; }
+.goals-workspace .goal-title { font-size: 17px; line-height: 24px; letter-spacing: -0.01em; }
+.goals-workspace key-result-row > .kr { align-items: flex-start; padding-top: 5px; padding-bottom: 5px; }
+.goals-workspace key-result-row .row-check { margin-top: 2px; }
+
+/* A task pulled on unfinished: "Pulled 2×" beside it, orange from 3 weeks,
+   and a line above the list naming it (2026-11-29). */
+.commit-pulled { flex: none; align-self: center; padding: 2px 7px; border-radius: 999px; font-size: 11px; line-height: 14px; white-space: nowrap; color: var(--muted); background: color-mix(in srgb, var(--color-muted) 13%, transparent); }
+.commit-pulled.is-stuck { color: color-mix(in srgb, var(--nsc-orange) 62%, var(--ink)); background: color-mix(in srgb, var(--nsc-orange) 14%, transparent); }
+.week-stuck { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 10px; padding: 8px 12px; border-radius: 10px; font-size: 13px; line-height: 1.45; color: var(--ink); background: color-mix(in srgb, var(--nsc-orange) 12%, transparent); }
+.week-stuck > sc-icon { flex: none; width: 16px; height: 16px; margin-top: 2px; color: var(--nsc-orange); }
+.week-stuck > span { flex: 1; min-width: 0; }
+.week-stuck-close { flex: none; display: grid; place-items: center; width: 24px; height: 24px; margin: -2px -6px -2px 0; border-radius: 6px; color: var(--muted); }
+.week-stuck-close:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.week-stuck-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.week-stuck-close sc-icon { width: 15px; height: 15px; }
+.week-stuck-closed { margin: 2px 0 6px; padding: 0; list-style: none; }
+.week-stuck-note { display: flex; align-items: center; gap: 8px; padding: 4px 0 4px 24px; font-size: 13px; line-height: 1.45; color: var(--muted); }
+.week-stuck-note sc-icon { flex: none; width: 14px; height: 14px; }
+.week-stuck-note span { min-width: 0; }
+.week-stuck-note button { flex: none; color: var(--accent-story); font-weight: 500; }
+.week-stuck-note button:hover { text-decoration: underline; }
+.week-stuck-note button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+@media (max-width: 639px) {
+  .week-stuck-close { width: 36px; height: 36px; margin: -8px -10px -8px 0; }
+  .week-stuck-note { padding-left: 0; align-items: flex-start; }
+  .week-stuck-note sc-icon { margin-top: 3px; }
+}
+
+.week-group { margin-top: 16px; }
+.week-group > h3 { margin: 0 8px 4px; line-height: 1.45; }
+.week-group > h3 button { opacity: 0; width: 24px; border-radius: 5px; color: var(--muted); }
+.week-group > h3:hover button, .week-group > h3 button:focus-visible { opacity: 1; }
+.week-group > h3 button:hover { background: var(--hover); }
+.week-add label { padding-block: 7px; border-block: 2px solid transparent; cursor: text; }
+.week-add label:hover, .week-add:focus-within label { background: var(--hover); }
+.week-add-circle {
+  align-self: flex-start;
+  border: 1.5px dashed var(--color-line);
+  border-radius: 50%;
+}
+.week-add input::placeholder { color: var(--muted); opacity: 1; }
+.week-counter { display: inline-flex; align-items: center; flex: none; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--muted); border-radius: 7px; background: var(--hover); }
+.week-counter button { padding: 0 5px; min-width: 25px; line-height: 24px; border-radius: 6px; }
+.week-counter button:enabled:hover { background: var(--hover); color: var(--ink); }
+.week-counter button:disabled { opacity: .35; }
+.week-counter input { width: 54px; padding-left: 5px; color: var(--ink); }
+@media (max-width: 640px) {
+  .week-add, .week-group > h3 button { display: none; }
+  .week-add input { font-size: 16px; }
+  .week-counter button { line-height: 32px; min-width: 30px; }
+}
+
+.goal-marker-col { display: inline-flex; justify-content: center; width: 34px; flex-shrink: 0; }
+/* Goals tab: no row or goal rules (2026-11-19: too many lines). Space
+   separates goals; rows show a soft highlight on hover instead. */
+goal-row:not(:last-child) > .goal { margin-bottom: 12px; }
+/* One faint rule between goals (2026-11-19): starts at the goal title
+   (8px padding + 11px chevron + 10px gap + 34px marker + 10px gap = 73px) and
+   stops 48px short of the right edge, centred in the 12px gap. */
+goal-row:not(:last-child) > .goal::after { content: ""; position: absolute; left: 73px; right: 48px; bottom: -6px; border-bottom: 1px solid var(--line); opacity: 0.6; pointer-events: none; }
+/* Publisher list rows: the rule starts at the row's content and stops 16px short of the card edge. */
+.pub-row { position: relative; }
+.pub-row:not(:last-child)::after { content: ""; position: absolute; left: 12px; right: 16px; bottom: 0; border-bottom: 0.5px solid var(--line); pointer-events: none; }
+/* Publisher's Published columns: the header's labels and every row's cells share these widths, so they line up. Left-aligned, his call. */
+.pub-num { flex-shrink: 0; width: 4.5rem; text-align: left; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--ink); }
+.pub-date { flex-shrink: 0; width: 5rem; text-align: left; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--muted); }
+.pub-num.pub-th { color: var(--muted); }
+/* A rate as a soft green pill (Results, like a stats dashboard). Mixed toward the ink so it reads in both modes. */
+.pub-pill { display: inline-block; min-width: 3.25rem; padding: 2px 8px; border-radius: 6px; text-align: center; font-size: 12px; font-weight: 500;
+  background: color-mix(in srgb, var(--nsc-green) 15%, transparent); color: color-mix(in srgb, var(--nsc-green) 55%, var(--ink)); }
+@container (max-width: 640px) { .pub-num { width: 3rem; } }
+@media (max-width: 640px) { .pub-num { width: 3rem; } }
+
+/* Selected tabs are semibold. The label reserves its semibold width up front,
+   so selecting a tab never shifts its neighbours. */
+.tab-label { display: inline-grid; }
+.tab-label::after { content: attr(data-label); font-weight: 600; visibility: hidden; height: 0; overflow: hidden; pointer-events: none; user-select: none; }
+
+/* Agent change tint. Rows an agent changed (live feed, lib/live-sync.ts) keep
+   a green wash until he clicks the row or leaves the tab (lib/agent-flash.ts).
+   Rows it deleted or parked stay as a struck-through ghost the same way. */
+.agent-flash { border-radius: 6px; background-color: color-mix(in srgb, var(--nsc-green) 14%, transparent); }
+commit-row.agent-flash, key-result-row.agent-flash, goal-row.agent-flash { display: block; }
+.agent-flash-removed { color: var(--color-muted); text-decoration: line-through; cursor: pointer; }
+
+/* A published article's date and read time, above its title in the editor's column. */
+.notes-article-meta {
+  box-sizing: border-box; width: 100%; max-width: 46rem; margin-inline: auto;
+  padding: 28px clamp(16px, 4cqi, 32px) 0;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px;
+  color: var(--muted); font-size: 14px; line-height: 1.4;
+  font-family: Inter, var(--notes-font);
+}
+.notes-article-meta + #note-host .ProseMirror { padding-top: 10px; }
+/* Phone width or a slim pane: the blog's small-screen sizes. */
+@container (max-width: 599px) {
+  #note-host .ProseMirror, .reading-prose { padding-inline: 16px; font-size: calc(16.5px * var(--reading-scale, 1.08)); }
+  .notes-article-meta { padding: 20px 16px 0; }
+  .notes-prose > h1:first-child, .notes-prose > h2:first-child, .notes-prose > h3:first-child, .notes-prose > p:first-child { font-size: calc(29px * var(--notes-scale, 1)); }
+  .notes-prose h1 { font-size: calc(24px * var(--notes-scale, 1)); }
+  .notes-prose h2 { font-size: calc(20px * var(--notes-scale, 1)); }
+  /* A wide table scrolls on its own instead of pushing the page sideways, as on the blog. */
+  .notes-prose table { display: block; overflow-x: auto; }
+}
+
+/* Blog state links sit beside the list toggle; labels expand only in wide note panes. */
+.notes-editor-pane { container-type: inline-size; }
+.notes-content-scroll { scrollbar-gutter: stable; }
+.notes-blog-status { display: flex; align-items: center; justify-content: center; gap: 5px; width: 28px; height: 32px; flex-shrink: 0; border-radius: 6px; }
+.notes-blog-status:hover { background: var(--hover); }
+.notes-blog-status-label { display: none; font-size: 12px; white-space: nowrap; }
+.notes-tags-trigger { display: flex; align-items: center; gap: 4px; min-width: 0; max-width: 220px; height: 32px; padding-inline: 6px; border-radius: 6px; font-size: 12px; color: var(--color-muted); }
+.notes-tags-trigger:hover { background: var(--hover); color: var(--color-ink); }
+/* The bright green "Published" read at 2.5:1 on a light page; a deeper green there. */
+.notes-blog-status.text-nsc-green { color: #047857; }
+[data-theme="dark"] .notes-blog-status.text-nsc-green { color: var(--nsc-green); }
+@container (min-width: 720px) { .notes-blog-status { width: auto; padding-inline: 6px; } .notes-blog-status-label { display: inline; } }
+
+/* The office (components/newsroom/office): the guest chair's tag and the speech bubbles floating over
+   the 3D room. Bubbles are solid, with a tail down to whoever is speaking, the same in either theme. */
+.office-tag {
+  position: absolute; left: 0; top: 0; pointer-events: auto; cursor: pointer; will-change: transform;
+  display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px 2px 6px; border-radius: 999px;
+  background: rgba(12, 16, 30, 0.72); color: #eef1f8; border: 1px solid rgba(255, 255, 255, 0.08);
+  font: 500 11px/1.4 var(--font-ui); white-space: nowrap; backdrop-filter: blur(4px);
+}
+.office-tag:hover { background: rgba(12, 16, 30, 0.9); }
+.office-dot { width: 7px; height: 7px; border-radius: 999px; flex: none; }
+.office-card {
+  position: absolute; left: 0; top: 0; pointer-events: none; will-change: transform;
+  width: max-content; max-width: 240px; padding: 7px 10px 8px; border-radius: 12px;
+  background: #fbfaf6; color: #1d2333; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+  font: 400 12.5px/1.35 var(--font-ui); animation: office-in 0.25s ease-out;
+}
+.office-card::after {
+  content: ""; position: absolute; left: 50%; bottom: -5px; width: 10px; height: 10px;
+  background: inherit; transform: translateX(-50%) rotate(45deg); border-radius: 0 0 2px 0;
+}
+.office-card p { margin: 0; }
+.office-card-head { display: flex; align-items: center; gap: 5px; margin-bottom: 3px; font-size: 11px; font-weight: 600; color: #1d2333; white-space: nowrap; }
+.office-card > p:not(.office-reason) { display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+.office-to, .office-badge { font-weight: 400; color: #6b7280; }
+.office-time { margin-left: auto; padding-left: 8px; font-weight: 400; color: #8b93a3; font-variant-numeric: tabular-nums; }
+.office-caption {
+  max-width: 220px; padding: 4px 9px; border-radius: 9px; box-shadow: none;
+  background: #2b3350; color: #eef1f8; font-size: 11.5px; font-style: italic;
+}
+.office-verdict { max-width: 280px; border-left: 3px solid #9aa3b5; }
+.office-v-pass, .office-v-fix { border-left-color: #10b981; }
+.office-v-cut { border-left-color: #ef4444; }
+.office-v-held, .office-v-revise { border-left-color: #f59e0b; }
+.office-v-select { border-left-color: #10b981; }
+.office-reason { margin-top: 3px !important; font-size: 11px; color: #6b7280; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.office-say { background: #c2566a; color: #fff; }
+.office-say .office-card-head, .office-say .office-to, .office-say .office-time { color: rgba(255, 255, 255, 0.85); }
+.office-reply { box-shadow: 0 0 0 2px rgba(194, 86, 106, 0.85), 0 6px 20px rgba(0, 0, 0, 0.35); }
+.office-stage { background: #0e1322; }
+@keyframes office-in { from { opacity: 0; } to { opacity: 1; } }
+/* phones: smaller cards, no asides, so the room stays visible */
+@media (max-width: 640px) {
+  .office-card { max-width: 200px; padding: 5px 8px 6px; font-size: 11px; border-radius: 10px; }
+  /* A whole line has to fit, on a phone too: three lines cut most of them off (2026-11-03). */
+  .office-card > p:not(.office-reason) { -webkit-line-clamp: 6; }
+  .office-verdict { max-width: 190px; }
+  .office-reason, .office-caption { display: none !important; }
+  .office-tag { font-size: 10px; padding: 1px 6px 1px 5px; }
+}
+
+/* The office's desk chat (<office-chat>) and the agents' chats in the shift log: WhatsApp's own bubble values. */
+office-chat, newsroom-log {
+  --chat-paper: #efeae2; --chat-in: #ffffff; --chat-out: #d9fdd3; --chat-ink: #111b21; --chat-stamp: #667781; --chat-field: #ffffff;
+  --bubble-shadow: 0 1px 0.5px rgba(11, 20, 26, 0.13); --bubble-tail-shadow: rgba(11, 20, 26, 0.13);
+}
+html[data-theme="dark"] office-chat, html[data-theme="dark"] newsroom-log {
+  --chat-paper: #0f0f0f; --chat-in: #242424; --chat-out: #005c4b; --chat-ink: #e9edef; --chat-stamp: #98a4ab; --chat-field: #242424;
+  --bubble-shadow: 0 1px 0.5px rgba(0, 0, 0, 0.4); --bubble-tail-shadow: rgba(0, 0, 0, 0.4);
+}
+office-chat .chat-wallpaper, newsroom-log .chat-wallpaper { background: var(--chat-paper); }
+
+/* Goals on a phone (2026-11-26: "must feel like Todoist", "too much
+   padding left and right"). Text gets the width: the card runs edge to edge,
+   the desktop drag-handle gutter goes, controls that only appear on mouse hover
+   take no space, and a key result's date sits under its title. */
+@media (max-width: 639px) {
+  section:has(> div > div > .goals-workspace) { padding: 0; }
+  .goals-workspace { border-radius: 0; border-left: 0; border-right: 0; border-top: 0; box-shadow: none; }
+  .goals-workspace .goals-metrics { padding: 12px 12px 8px; }
+  .goals-workspace .goals-quote { padding: 24px 28px; }
+  .goals-workspace .goals-quote::before { border-width: 26px; }
+  .goals-workspace .goals-metrics p > span:first-child { font-size: 14px; }
+  .goals-workspace .goals-metrics p > span:last-child { font-size: 12px; }
+  .goals-workspace .planner-tabs .tab-count, .goals-workspace .planner-tabs [data-count] { display: none; }
+  .goals-workspace .goals-add { font-size: 13px; padding: 4px 2px; }
+  .goals-workspace .commit-li, key-result-row > .kr { touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  .goals-workspace .planner-header { padding-left: 12px; padding-right: 12px; gap: 8px; }
+  .goals-workspace .planner-week-card { padding: 12px 12px 0; }
+  .goals-workspace .planner-panel-body { padding-left: 12px; padding-right: 12px; }
+
+  /* Weekly: rows start at the card's content edge. */
+  .goals-workspace .wk-row { padding-left: 0; padding-right: 0; margin-left: 0; margin-right: 0; }
+  .goals-workspace .wk-gutter, .goals-workspace .commit-handle, .goals-workspace .idea-handle { display: none; }
+  .goals-workspace .commit-li { align-items: flex-start; padding-top: 9px; padding-bottom: 9px; gap: 12px; }
+  .goals-workspace .commit-check { position: relative; width: 16px !important; height: 16px !important; margin-top: 3px; }
+  .goals-workspace .commit-check::after { content: ""; position: absolute; inset: -8px; }
+  .goals-workspace .commit-body { position: relative; display: grid; grid-auto-flow: column; grid-template-columns: minmax(0, 1fr); column-gap: 6px; align-items: start; }
+  .goals-workspace commit-row + commit-row .commit-body::before {
+    content: "";
+    position: absolute;
+    inset: -11px 0 auto;
+    height: 1px;
+    background: color-mix(in srgb, var(--color-line) 55%, transparent);
+  }
+  .goals-workspace .commit-body > .commit-title { grid-column: 1; font-size: 15px; line-height: 22px; }
+  .goals-workspace .commit-body > .commit-repeat-btn { pointer-events: none; width: 18px; height: 22px; margin-top: 0; }
+  /* Center the 32px counter on the first line without increasing row height. */
+  .goals-workspace .commit-body > .week-counter { align-self: start; margin-block: -5px; }
+  /* Delete lives in the bottom panel and on swipe left; icons under the title are info, not targets. */
+  .goals-workspace .commit-body > .commit-del, .goals-workspace .commit-body > .opacity-0 { display: none; }
+        /* Progress sits up top beside the week, not pinned to the bottom. */
+
+  /* OKRs: key results tuck in under the goal, one line for the title. */
+  .goals-workspace .kr-list { padding-left: 21px; margin-top: 6px; }
+  .goals-workspace goal-row:not(:last-child) > .goal::after { left: 8px; right: 0; }
+  .goals-workspace .goal-add-kr { font-size: 0; gap: 0; padding: 6px; opacity: .7; }
+  .goals-workspace .goal-add-kr > span { width: 16px; height: 16px; }
+  .goals-workspace .goal-date-btn.empty { display: none; }
+  key-result-row > .kr {
+    display: grid; grid-template-columns: 20px minmax(0, 1fr); column-gap: 12px;
+    align-items: start; padding-top: 7px; padding-bottom: 7px;
+  }
+  key-result-row > .kr > .kr-check { grid-column: 1; grid-row: 1; width: 20px !important; height: 20px !important; }
+  key-result-row > .kr > .kr-title { grid-column: 2; grid-row: 1; font-size: 15px; line-height: 1.35; }
+  key-result-row > .kr > .kr-del { display: none; }
+  key-result-row > .kr > .kr-chip,
+  key-result-row > .kr > .kr-date-btn { grid-column: 2; grid-row: 2; justify-self: start; margin-top: 2px; }
+  key-result-row > .kr > .kr-date-btn.empty, key-result-row > .kr > .kr-chip { display: none; }
+  key-result-row > .kr > mana-date-picker { grid-column: 2; grid-row: 2; }
+}
+
+/* Phone Goals: swipe tint, floating +, bottom panel and undo pop-up (lib/touch-rows.ts, goals/goals-sheet.ts). */
+.is-swiping { position: relative; z-index: 1; border-radius: 8px; }
+.is-swiping.swipe-right { background-color: color-mix(in srgb, var(--nsc-green) 14%, var(--surface)); }
+.is-swiping.swipe-left { background-color: color-mix(in srgb, var(--nsc-red) 12%, var(--surface)); }
+.is-swiping.swipe-right.swipe-armed { background-color: color-mix(in srgb, var(--nsc-green) 30%, var(--surface)); }
+.is-swiping.swipe-left.swipe-armed { background-color: color-mix(in srgb, var(--nsc-red) 26%, var(--surface)); }
+
+.goals-fab { display: none; }
+@media (max-width: 639px) {
+  .goals-fab {
+    display: grid; place-items: center; position: fixed; z-index: 40;
+    right: 18px; bottom: calc(20px + var(--mana-tabbar, env(safe-area-inset-bottom)));
+    width: 56px; height: 56px; border-radius: 999px;
+    background: var(--accent); color: #fff;
+    box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 40%, transparent), 0 2px 6px rgba(0, 0, 0, .15);
+  }
+  .goals-fab > span { display: block; width: 26px; height: 26px; }
+  .goals-fab > span svg { width: 100%; height: 100%; stroke-width: 2.4; }
+  .goals-fab:active { transform: scale(.94); }
+  /* Weekly: a quiet "Add a task" bar by the thumb instead of a floating
+     circle (2026-11-29: the round button was badly designed). Mana
+     files the task under its goal. */
+  .goals-fab--week {
+    left: 12px; right: 12px; bottom: calc(10px + var(--mana-tabbar, env(safe-area-inset-bottom)));
+    width: auto; height: 48px; display: flex; align-items: center; gap: 10px; padding: 0 16px;
+    border-radius: 14px; color: var(--accent); font-size: 16px; font-weight: 500;
+    background: color-mix(in srgb, var(--surface) 82%, transparent);
+    -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4);
+    box-shadow: inset 0 0 0 .5px var(--line), 0 4px 16px rgb(0 0 0 / .1);
+  }
+  .goals-fab--week > span:first-child { width: 22px; height: 22px; padding: 3px; border-radius: 999px; background: var(--accent); color: #fff; }
+  .goals-fab--week > span:first-child svg { stroke-width: 3; }
+  .goals-fab--week > .goals-fab-label { width: auto; height: auto; white-space: nowrap; }
+  .goals-workspace .planner-tabs { display: flex; width: 100%; gap: 2px; }
+  .goals-workspace .planner-tab { flex: 1; justify-content: center; padding-inline: 8px; }
+  .goals-workspace .fold-toggle { padding-left: 0; margin-left: 0; }
+  .goals-workspace .fold-toggle > span[aria-hidden="true"] { display: none; }
+  .goals-sheet-open .goals-fab { display: none; }
+  /* Room under the last row so the + never covers it. */
+  .goals-workspace .planner-panel-body { padding-bottom: 96px; }
+}
+
+goals-sheet { position: fixed; inset: 0; z-index: 120; display: block; }
+.gs-backdrop { position: absolute; inset: 0; background: rgba(0, 0, 0, .32); animation: gs-fade .18s ease-out; }
+.gs-panel {
+  position: absolute; left: 0; right: 0; bottom: 0; max-height: 85dvh; overflow-y: auto;
+  padding: 6px 16px calc(16px + env(safe-area-inset-bottom));
+  background: var(--surface); color: var(--ink); border-radius: 16px 16px 0 0;
+  box-shadow: 0 -8px 30px rgba(0, 0, 0, .18); animation: gs-up .22s cubic-bezier(.2, .8, .2, 1);
+}
+goals-sheet.is-leaving .gs-panel { transform: translateY(100%); transition: transform .18s ease-in; }
+goals-sheet.is-leaving .gs-backdrop { opacity: 0; transition: opacity .18s ease-in; }
+.gs-grip { width: 36px; height: 4px; margin: 4px auto 12px; border-radius: 999px; background: var(--line); }
+.gs-context { margin: 0 0 6px; font-size: 12px; color: var(--color-muted); }
+.gs-title-row { display: flex; align-items: flex-start; gap: 12px; }
+.gs-check {
+  flex: none; width: 22px; height: 22px; margin-top: 3px; border-radius: 999px; display: grid; place-items: center;
+  border: 1.5px solid var(--line); background: transparent;
+}
+.gs-check.is-done { background: var(--accent); border-color: var(--accent); }
+.gs-title {
+  flex: 1; min-width: 0; resize: none; overflow: hidden; border: 0; outline: none; background: transparent;
+  font: 500 17px/1.4 var(--font-ui); color: var(--ink); padding: 2px 0;
+}
+.gs-title.is-done { text-decoration: line-through; color: var(--color-muted); }
+.gs-title::placeholder { color: var(--color-muted); font-weight: 400; }
+.gs-send {
+  flex: none; width: 36px; height: 36px; border-radius: 999px; display: grid; place-items: center;
+  background: var(--accent); color: #fff;
+}
+.gs-send:disabled { opacity: .35; }
+.gs-fields { margin-top: 14px; border-top: 1px solid var(--line); }
+.gs-field { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 50px; border-bottom: 1px solid var(--line); }
+.gs-label { font-size: 15px; color: var(--ink); flex: none; }
+.gs-select, .gs-date { min-width: 0; max-width: 62%; text-align: right; font-size: 15px; color: var(--color-muted); background: transparent; border: 0; outline: none; }
+.gs-switch { width: 20px; height: 20px; accent-color: var(--accent); }
+.gs-action { width: 100%; text-align: left; background: transparent; color: var(--ink); }
+.gs-action:disabled .gs-label { color: var(--color-muted); }
+.gs-chev { font-size: 20px; line-height: 1; color: var(--color-muted); }
+.gs-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.gs-chip {
+  max-width: 100%; height: 34px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line);
+  background: transparent; color: var(--ink); font-size: 14px;
+}
+.gs-added { margin: 10px 0 0; font-size: 12px; color: var(--nsc-green); }
+.gs-empty { margin: 8px 0; font-size: 14px; color: var(--color-muted); }
+.gs-delete { display: block; width: 100%; margin-top: 18px; padding: 12px; border-radius: 10px; font-size: 15px; color: var(--nsc-red); background: color-mix(in srgb, var(--nsc-red) 8%, transparent); }
+@keyframes gs-up { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes gs-fade { from { opacity: 0; } to { opacity: 1; } }
+
+.mana-undo-toast {
+  position: fixed; z-index: 130; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+  display: flex; align-items: center; gap: 18px; padding: 10px 10px 10px 16px; border-radius: 10px;
+  background: var(--ink); color: var(--surface); font: 14px/1.3 var(--font-ui);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .25); animation: gs-fade .16s ease-out; white-space: nowrap;
+}
+.mana-undo-toast button { padding: 4px 8px; border-radius: 6px; font-weight: 600; color: color-mix(in srgb, var(--accent) 70%, var(--surface)); }
+.mana-undo-toast.is-leaving { opacity: 0; transition: opacity .18s ease-in; }
+@media (prefers-reduced-motion: reduce) { .gs-panel, .gs-backdrop, .mana-undo-toast { animation: none; } }
+/* Phone: clear of the weekly footer and the floating +. */
+@media (max-width: 639px) { .mana-undo-toast { bottom: calc(132px + var(--mana-tabbar, env(safe-area-inset-bottom))); } }
+/* Dark: a shadow barely reads on a dark page, so the floating chat gets a deeper one. */
+@media (min-width: 1024px) {
+  html[data-theme="dark"] .mana-chat-card.is-float .mana-chat-surface,
+  html[data-theme="dark"] .mana-chat-head { box-shadow: 0 18px 48px -8px rgb(0 0 0 / 0.7), 0 4px 12px -4px rgb(0 0 0 / 0.5); }
+}
+
+/* The chat box header (chat-title-bar's box variant): Mana's face,
+   the name, and the chat's title under it as the menu. */
+.mana-chat-titlebar.is-box { gap: 10px; }
+.mana-chat-avatar {
+  position: relative; flex-shrink: 0; width: 38px; height: 38px; display: grid; place-items: center;
+  border-radius: 999px; background: var(--surface);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 10%, transparent);
+}
+.mana-chat-avatar img { width: 32px; height: 32px; }
+.mana-chat-who {
+  min-width: 0; display: flex; flex-direction: column; align-items: flex-start;
+  padding: 3px 8px 3px 6px; margin-left: -6px; border: 0; border-radius: 8px; text-align: left; color: var(--ink);
+}
+button.mana-chat-who { cursor: pointer; }
+button.mana-chat-who:hover, button.mana-chat-who[aria-expanded="true"] { background: var(--hover); }
+.mana-chat-who-name { font-size: 15px; font-weight: 600; line-height: 1.25; }
+.mana-chat-who-sub { display: flex; align-items: center; gap: 2px; max-width: 100%; font-size: 12px; line-height: 1.3; color: var(--muted); }
+.mana-chat-who-sub > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mana-chat-who-sub sc-icon { flex-shrink: 0; width: 13px; height: 13px; }
+.mana-chat-titlebar.is-box .mana-chat-new-btn { border-radius: 999px; width: 32px; height: 32px; }
+.mana-chat-titlebar.is-box .mana-chat-new-btn sc-icon { width: 16px; height: 16px; }
+/* In the chat box the start date is a pill on the paper, as in a messenger. */
+@media (min-width: 1024px) {
+  .mana-chat-card .mana-chat-day {
+    display: inline-block; padding: 3px 10px; border-radius: 8px;
+    background: color-mix(in srgb, var(--ink) 5%, var(--surface));
+  }
+}
+/* The chat list as the chat box's left column, after a template picker:
+   search on top with an x that hides the column, then one line per chat. */
+@media (min-width: 1024px) {
+  .mana-chat-list { width: 260px; flex-shrink: 0; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); }
+  .mana-chat-list-search { display: flex; align-items: center; gap: 4px; padding: 10px 6px 6px 10px; }
+  .mana-chat-list-search label {
+    flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px;
+    border-radius: 8px; background: color-mix(in srgb, var(--ink) 4%, var(--surface));
+    border: 1px solid transparent; cursor: text;
+  }
+  .mana-chat-list-search label:focus-within { border-color: var(--accent); background: var(--surface); }
+  .mana-chat-list-search sc-icon { width: 14px; height: 14px; color: var(--muted); flex-shrink: 0; }
+  .mana-chat-list-search input { flex: 1; min-width: 0; border: 0; background: transparent; font-size: 13px; color: var(--ink); outline: none; }
+  .mana-chat-list-body { flex: 1; min-height: 0; overflow-y: auto; padding: 0 6px 8px; }
+  .mana-chat-list-body .mana-chats-section:first-child { margin-top: 2px; }
+}
+/* A chat row: its name, and on the right when you last talked (the pin takes
+   that spot on hover). */
+.mana-chat-open .mana-sidebar-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mana-chat-when { flex-shrink: 0; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.mana-chat-row:hover .mana-chat-when, .mana-chat-row:focus-within .mana-chat-when { display: none; }
+.mana-chat-pin { display: none; }
+.mana-chat-row:hover .mana-chat-pin, .mana-chat-pin:focus-visible { display: grid; }
+/* Bottom left of the chat, on the model row's line: the chat list toggle, and
+   reset (only once the box was moved or resized). */
+@media (min-width: 1024px) {
+  .mana-chat-foot { position: absolute; left: 10px; bottom: 7px; z-index: 1; align-items: center; gap: 2px; }
+  .mana-chat-footbtn {
+    width: 28px; height: 28px; display: grid; place-items: center;
+    border: 0; border-radius: 6px; color: var(--muted); cursor: pointer;
+  }
+  .mana-chat-footbtn:hover, .mana-chat-footbtn[aria-pressed="true"] { color: var(--ink); background: var(--hover); }
+  .mana-chat-footbtn sc-icon { width: 15px; height: 15px; --sc-icon-stroke-width: 1.75; }
+}
+
+/* Phone home screen: the Tools grid, no top bar. */
+@media (max-width: 1023px) {
+  tools-launcher .mana-launcher-scroll { padding-top: calc(52px + env(safe-area-inset-top)); }
+  tools-launcher .mana-launcher-heading { top: calc(6px + env(safe-area-inset-top)); }
+}
+
+/* Phone chat: a sheet over the open app, like a website's chat widget on a
+   phone. The app stays behind it; tap outside or ✕ to close. */
+.mana-chat-sheetbar { display: none; }
+@media (max-width: 1023px) {
+  .mana-chat-card.is-sheet {
+    position: fixed; z-index: 60; left: 0; right: 0; bottom: 0; top: calc(env(safe-area-inset-top) + 40px);
+    animation: mana-sheet-up 220ms cubic-bezier(.2, .8, .2, 1);
+    /* The card's own ground is square; only the surface inside is rounded. */
+    background: transparent;
+  }
+  .mana-chat-card.is-sheet .mana-chat-surface {
+    border-radius: 16px 16px 0 0; background: var(--surface);
+    box-shadow: 0 -8px 32px rgb(0 0 0 / .18);
+    padding-bottom: calc(12px + env(safe-area-inset-bottom));
+  }
+  .mana-chat-sheetbar { display: flex; align-items: center; gap: 4px; min-height: 60px; margin: 0 -4px; border-bottom: 1px solid var(--line); }
+  .mana-chat-sheetbar .mana-chat-winbtn { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 10px; color: var(--muted); }
+  .mana-chat-backdrop { position: fixed; inset: 0; z-index: 55; background: rgb(0 0 0 / .32); animation: mana-fade-in 200ms ease; }
+}
+@keyframes mana-sheet-up { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes mana-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .mana-chat-card.is-sheet, .mana-chat-backdrop { animation: none; } }
+
+/* Phone bottom bar: Tools (home), Chat (the sheet), You (account). Fixed
+   things near the bottom (Goals' +, the undo pop-up) sit above it. */
+.mana-tabbar { display: none; }
+@media (max-width: 1023px) {
+  :root { --mana-tabbar: calc(56px + env(safe-area-inset-bottom)); }
+  .mana-tabbar {
+    display: flex; flex-shrink: 0; height: var(--mana-tabbar); padding-bottom: env(safe-area-inset-bottom);
+    border-top: 1px solid var(--line); background: var(--surface);
+  }
+  .mana-tab {
+    position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    font-size: 11px; font-weight: 500; line-height: 14px; color: var(--muted); -webkit-tap-highlight-color: transparent;
+  }
+  .mana-tab.is-active { color: var(--accent); }
+  .mana-tab sc-icon { width: 24px; height: 24px; }
+  .mana-tab > img { width: 30px; height: 30px; margin-block: -3px; }
+  .mana-tab-dot { position: absolute; top: 6px; left: calc(50% + 8px); width: 9px; height: 9px; border-radius: 50%; background: var(--nsc-red); box-shadow: 0 0 0 2px var(--surface); }
+  /* One owl on phones: the companion steps aside for the Chat tab. */
+  mana-companion { display: none !important; }
+}
+/* Arrange mode on the Tools grid: icons wiggle, like a phone's home screen. */
+tools-launcher .mana-launcher-grid.is-editing .mana-launcher-icon { animation: mana-wiggle .28s ease-in-out infinite alternate; }
+tools-launcher .mana-launcher-grid.is-editing .mana-launcher-tile:nth-child(2n) .mana-launcher-icon { animation-delay: -.14s; }
+@keyframes mana-wiggle { from { transform: rotate(-2deg); } to { transform: rotate(2deg); } }
+@media (prefers-reduced-motion: reduce) { tools-launcher .mana-launcher-grid.is-editing .mana-launcher-icon { animation: none; } }
+
+/* Blur the wallpaper layer only. Overscan keeps its edges opaque. */
+html tools-launcher .mana-launcher-scroll {
+  --launcher-wallpaper: url("../assets/launcher-wallpaper-day.webp");
+  --launcher-wallpaper-small: url("../assets/launcher-wallpaper-day-small.webp");
+  --launcher-wallpaper-color: #574e72;
+  isolation: isolate;
+  background-color: var(--launcher-wallpaper-color);
+}
+html[data-theme="dark"] tools-launcher .mana-launcher-scroll {
+  --launcher-wallpaper: url("../assets/launcher-wallpaper.webp");
+  --launcher-wallpaper-small: url("../assets/launcher-wallpaper-small.webp");
+  --launcher-wallpaper-color: #1c1936;
+}
+html tools-launcher .mana-launcher-scroll::before {
+  content: "";
+  position: absolute;
+  inset: -32px;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--launcher-wallpaper-color) var(--launcher-wallpaper) center / cover no-repeat;
+  filter: blur(14px);
+  clip-path: inset(32px);
+}
+@media (max-width: 767px) {
+  html tools-launcher .mana-launcher-scroll::before { background-image: var(--launcher-wallpaper-small); }
+}
+html tools-launcher .mana-launcher-label { color: #fff; text-shadow: 0 1px 2px rgb(0 0 0 / .5), 0 0 10px rgb(0 0 0 / .3); }
+html tools-launcher .mana-launcher-app:hover { background-color: rgb(255 255 255 / .14); }
+@media (max-width: 1023px) { .mana-main-plane { padding-top: env(safe-area-inset-top); } }
+
+/* Sidebar drag: the item rides under the pointer, its spot stays as a gap. */
+.mana-sidebar-item.is-gap > * { visibility: hidden; }
+.mana-sidebar-item.is-gap { background: transparent; }
+.mana-sidebar-lifted { position: fixed; z-index: 80; pointer-events: none; }
+/* A Tools icon held over the sidebar: the list lights up and a line shows where it lands. */
+.mana-sidebar-nav.is-pin-target { background: color-mix(in srgb, var(--accent) 8%, transparent); border-radius: 12px; transition: background-color 120ms; }
+.mana-sidebar-lifted .mana-sidebar-item { height: 100%; margin: 0; background: var(--surface); color: var(--ink); box-shadow: 0 10px 24px rgb(0 0 0 / .18), 0 0 0 1px var(--line); transform: scale(1.03); }

@@ -1,0 +1,12 @@
+{
+  "name": "lapbook",
+  "label": "Lap Book",
+  "icon": "baby",
+  "mode": "shared",
+  "type": "view",
+  "panel": "components/lapbook/lapbook-loader.ts",
+  "target": "#/tools/lapbook",
+  "defaultPlacement": "standalone",
+  "ownerOnly": false,
+  "order": 15
+}

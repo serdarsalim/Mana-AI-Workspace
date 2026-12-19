@@ -1,0 +1,2624 @@
+{
+ "books": [
+  {
+   "id": "turkey",
+   "name": "Türkiye",
+   "lang": "tr",
+   "cards": [
+    {
+     "k": "merhaba",
+     "w": "Merhaba!",
+     "bg": "#ffe7ad",
+     "snd": "chime",
+     "v": "20f7ac8d7e"
+    },
+    {
+     "k": "simit",
+     "w": "Simit",
+     "bg": "#ffd9a8",
+     "snd": "pop",
+     "v": "f45a1027b8"
+    },
+    {
+     "k": "cay",
+     "w": "Çay",
+     "bg": "#ffd6cf",
+     "snd": "clink",
+     "v": "da4d0d9255"
+    },
+    {
+     "k": "lokum",
+     "w": "Lokum",
+     "bg": "#fde2ec",
+     "snd": "pop",
+     "v": "af8c0034c7"
+    },
+    {
+     "k": "misir",
+     "w": "Mısır",
+     "bg": "#fff0b3",
+     "snd": "pop",
+     "v": "71984d9754"
+    },
+    {
+     "k": "kestane",
+     "w": "Kestane",
+     "bg": "#f3dcc4",
+     "snd": "pop",
+     "v": "525802f13f"
+    },
+    {
+     "k": "nar",
+     "w": "Nar",
+     "bg": "#ffd6d6",
+     "snd": "pop",
+     "v": "8e9997c949"
+    },
+    {
+     "k": "ayran",
+     "w": "Ayran",
+     "bg": "#f6e2cf",
+     "snd": "pop",
+     "v": "ab5feb3951"
+    },
+    {
+     "k": "pide",
+     "w": "Pide",
+     "bg": "#ffe2b8",
+     "snd": "pop",
+     "v": "d11f80de98"
+    },
+    {
+     "k": "kedi",
+     "w": "Kedi",
+     "bg": "#d9efd2",
+     "snd": "meow",
+     "v": "43b5cad275"
+    },
+    {
+     "k": "kopek",
+     "w": "Köpek",
+     "bg": "#e6f0d0",
+     "snd": "pop",
+     "v": "1349a93fde"
+    },
+    {
+     "k": "marti",
+     "w": "Martı",
+     "bg": "#d4ecfb",
+     "snd": "whoosh",
+     "v": "33ccef1c12"
+    },
+    {
+     "k": "leylek",
+     "w": "Leylek",
+     "bg": "#e0eefc",
+     "snd": "whoosh",
+     "v": "06e0e7ed1f"
+    },
+    {
+     "k": "vapur",
+     "w": "Vapur",
+     "bg": "#cfe8fb",
+     "snd": "horn",
+     "v": "c7eafdcc79"
+    },
+    {
+     "k": "kayik",
+     "w": "Kayık",
+     "bg": "#cdeef0",
+     "snd": "whoosh",
+     "v": "4b52701569"
+    },
+    {
+     "k": "kizkulesi",
+     "w": "Kız Kulesi",
+     "bg": "#d6e9fb",
+     "snd": "bell",
+     "v": "7f3c480559"
+    },
+    {
+     "k": "galata",
+     "w": "Galata",
+     "bg": "#dfe5f5",
+     "snd": "bell",
+     "v": "e793009e1d"
+    },
+    {
+     "k": "cami",
+     "w": "Cami",
+     "bg": "#e3ecf7",
+     "snd": "bell",
+     "v": "c4805e70a7"
+    },
+    {
+     "k": "tramvay",
+     "w": "Tramvay",
+     "bg": "#ffe0d6",
+     "snd": "bell",
+     "v": "1f0ba1f311"
+    },
+    {
+     "k": "balon",
+     "w": "Balon",
+     "bg": "#ffe0c2",
+     "snd": "whoosh",
+     "v": "0c525ef8f5"
+    },
+    {
+     "k": "lale",
+     "w": "Lale",
+     "bg": "#ffdfe4",
+     "snd": "chime",
+     "v": "93339c839a"
+    },
+    {
+     "k": "karpuz",
+     "w": "Karpuz",
+     "bg": "#dff3d6",
+     "snd": "pop",
+     "v": "cbcb20e712"
+    },
+    {
+     "k": "balikekmek",
+     "w": "Balık ekmek",
+     "bg": "#d9ecf6",
+     "snd": "pop",
+     "v": "308155f184"
+    },
+    {
+     "k": "gozleme",
+     "w": "Gözleme",
+     "bg": "#fbe8c8",
+     "snd": "pop",
+     "v": "29c0fbbc8f"
+    },
+    {
+     "k": "dondurma",
+     "w": "Dondurma",
+     "bg": "#fde2ec",
+     "snd": "pop",
+     "v": "994dc1dd1d"
+    },
+    {
+     "k": "caydanlik",
+     "w": "Çaydanlık",
+     "bg": "#ffd9d2",
+     "snd": "clink",
+     "v": "892a66be61"
+    },
+    {
+     "k": "cezve",
+     "w": "Cezve",
+     "bg": "#f6dcc6",
+     "snd": "clink",
+     "v": "2ec5773c12"
+    },
+    {
+     "k": "davul",
+     "w": "Davul",
+     "bg": "#ffe3c8",
+     "snd": "drum",
+     "v": "72e1ed9b80"
+    },
+    {
+     "k": "hali",
+     "w": "Halı",
+     "bg": "#f3dde0",
+     "snd": "chime",
+     "v": "e882c49dad"
+    },
+    {
+     "k": "hamsi",
+     "w": "Hamsi",
+     "bg": "#d4ecf6",
+     "snd": "pop",
+     "v": "c462470e11"
+    },
+    {
+     "k": "findik",
+     "w": "Fındık",
+     "bg": "#f3dcc4",
+     "snd": "pop",
+     "v": "1d96d9417f"
+    },
+    {
+     "k": "caytarlasi",
+     "w": "Çay tarlası",
+     "bg": "#d9efd2",
+     "snd": "chime",
+     "v": "e8e84d6184"
+    },
+    {
+     "k": "caykufesi",
+     "w": "Çay küfesi",
+     "bg": "#e6f0d0",
+     "snd": "pop",
+     "v": "08278889f4"
+    },
+    {
+     "k": "kemence",
+     "w": "Kemençe",
+     "bg": "#f6dcc6",
+     "snd": "chime",
+     "v": "4b1947b70f"
+    },
+    {
+     "k": "horon",
+     "w": "Horon",
+     "bg": "#ffe3c8",
+     "snd": "drum",
+     "v": "0b560f562d"
+    },
+    {
+     "k": "tulum",
+     "w": "Tulum",
+     "bg": "#f3dde0",
+     "snd": "chime",
+     "v": "452aa1801c"
+    },
+    {
+     "k": "yayla",
+     "w": "Yayla",
+     "bg": "#d9efd2",
+     "snd": "whoosh",
+     "v": "64e401e49f"
+    },
+    {
+     "k": "uzungol",
+     "w": "Uzungöl",
+     "bg": "#cfe8fb",
+     "snd": "whoosh",
+     "v": "bfd1a2ddef"
+    },
+    {
+     "k": "sis",
+     "w": "Sis",
+     "bg": "#e3ecf7",
+     "snd": "whoosh",
+     "v": "24a8529038"
+    },
+    {
+     "k": "dere",
+     "w": "Dere",
+     "bg": "#d4ecfb",
+     "snd": "whoosh",
+     "v": "9601d98e42"
+    },
+    {
+     "k": "ayi",
+     "w": "Ayı",
+     "bg": "#f3dcc4",
+     "snd": "drum",
+     "v": "95be84e0b3"
+    },
+    {
+     "k": "kuymak",
+     "w": "Kuymak",
+     "bg": "#fff0b3",
+     "snd": "pop",
+     "v": "32db05345e"
+    },
+    {
+     "k": "karalahana",
+     "w": "Karalahana çorbası",
+     "bg": "#dff3d6",
+     "snd": "pop",
+     "v": "c1f3dc29e5"
+    },
+    {
+     "k": "misirekmegi",
+     "w": "Mısır ekmeği",
+     "bg": "#ffe7ad",
+     "snd": "pop",
+     "v": "eeee97c2cd"
+    },
+    {
+     "k": "balikci",
+     "w": "Balıkçı teknesi",
+     "bg": "#cdeef0",
+     "snd": "horn",
+     "v": "a5534c4bb4"
+    },
+    {
+     "k": "karadenizpide",
+     "w": "Karadeniz pidesi",
+     "bg": "#ffe2b8",
+     "snd": "pop",
+     "v": "1b33b7cfdc"
+    },
+    {
+     "k": "ahsapev",
+     "w": "Ahşap ev",
+     "bg": "#f6e2cf",
+     "snd": "chime",
+     "v": "32d343ae36"
+    },
+    {
+     "k": "selale",
+     "w": "Şelale",
+     "bg": "#d6e9fb",
+     "snd": "whoosh",
+     "v": "3cff893aaa"
+    },
+    {
+     "k": "orman",
+     "w": "Orman",
+     "bg": "#d9efd2",
+     "snd": "whoosh",
+     "v": "5000ea1bd9"
+    },
+    {
+     "k": "koyun",
+     "w": "Koyun",
+     "bg": "#eef0e6",
+     "snd": "pop",
+     "v": "1e7400c67e"
+    },
+    {
+     "k": "kuzu",
+     "w": "Kuzu",
+     "bg": "#fbeff2",
+     "snd": "pop",
+     "v": "cbdba2f4d1"
+    },
+    {
+     "k": "inek",
+     "w": "İnek",
+     "bg": "#e6f0d0",
+     "snd": "pop",
+     "v": "92f2ba34c6"
+    },
+    {
+     "k": "keci",
+     "w": "Keçi",
+     "bg": "#efe6d8",
+     "snd": "pop",
+     "v": "43ae88f06a"
+    },
+    {
+     "k": "at",
+     "w": "At",
+     "bg": "#f3dcc4",
+     "snd": "pop",
+     "v": "e7cbef944b"
+    },
+    {
+     "k": "esek",
+     "w": "Eşek",
+     "bg": "#e8e2da",
+     "snd": "pop",
+     "v": "25f910dc70"
+    },
+    {
+     "k": "tavuk",
+     "w": "Tavuk",
+     "bg": "#fff0d0",
+     "snd": "pop",
+     "v": "9cb67a7ad2"
+    },
+    {
+     "k": "horoz",
+     "w": "Horoz",
+     "bg": "#ffe0d6",
+     "snd": "chime",
+     "v": "779fb6be0e"
+    },
+    {
+     "k": "ordek",
+     "w": "Ördek",
+     "bg": "#d4ecf6",
+     "snd": "pop",
+     "v": "2c2a006520"
+    },
+    {
+     "k": "ari",
+     "w": "Arı",
+     "bg": "#fff0b3",
+     "snd": "whoosh",
+     "v": "3ab1a9560f"
+    },
+    {
+     "k": "kelebek",
+     "w": "Kelebek",
+     "bg": "#fde2ec",
+     "snd": "whoosh",
+     "v": "f895918a9e"
+    },
+    {
+     "k": "vankedisi",
+     "w": "Van kedisi",
+     "bg": "#e3ecf7",
+     "snd": "meow",
+     "v": "13647cd877"
+    },
+    {
+     "k": "borek",
+     "w": "Börek",
+     "bg": "#ffe2b8",
+     "snd": "pop",
+     "v": "1432e5ea98"
+    },
+    {
+     "k": "manti",
+     "w": "Mantı",
+     "bg": "#fbe8c8",
+     "snd": "pop",
+     "v": "2e63a9b852"
+    },
+    {
+     "k": "lahmacun",
+     "w": "Lahmacun",
+     "bg": "#ffd9c8",
+     "snd": "pop",
+     "v": "1ebb081340"
+    },
+    {
+     "k": "baklava",
+     "w": "Baklava",
+     "bg": "#fff0b3",
+     "snd": "pop",
+     "v": "b34c7f78cb"
+    },
+    {
+     "k": "dolma",
+     "w": "Dolma",
+     "bg": "#e6f0d0",
+     "snd": "pop",
+     "v": "6e7a54f12e"
+    },
+    {
+     "k": "mercimek",
+     "w": "Mercimek çorbası",
+     "bg": "#ffd9a8",
+     "snd": "pop",
+     "v": "ab8a0d6650"
+    },
+    {
+     "k": "zeytin",
+     "w": "Zeytin",
+     "bg": "#e6f0d0",
+     "snd": "pop",
+     "v": "a5e0dda474"
+    },
+    {
+     "k": "peynir",
+     "w": "Peynir",
+     "bg": "#fff6dc",
+     "snd": "pop",
+     "v": "fb083a38e7"
+    },
+    {
+     "k": "pamuksekeri",
+     "w": "Pamuk şeker",
+     "bg": "#fde2ec",
+     "snd": "pop",
+     "v": "d99c124ac3"
+    },
+    {
+     "k": "kiraz",
+     "w": "Kiraz",
+     "bg": "#ffd6d6",
+     "snd": "pop",
+     "v": "4f95d7b0ef"
+    },
+    {
+     "k": "turkkahvesi",
+     "w": "Türk kahvesi",
+     "bg": "#f6dcc6",
+     "snd": "clink",
+     "v": "aa65bd1d67"
+    },
+    {
+     "k": "caybardagi",
+     "w": "Çay bardağı",
+     "bg": "#ffd6cf",
+     "snd": "clink",
+     "v": "f6fcec6ccd"
+    },
+    {
+     "k": "semaver",
+     "w": "Semaver",
+     "bg": "#f3dcc4",
+     "snd": "clink",
+     "v": "137180f9d5"
+    },
+    {
+     "k": "tespih",
+     "w": "Tespih",
+     "bg": "#e3ecf7",
+     "snd": "chime",
+     "v": "56aa169eb8"
+    },
+    {
+     "k": "seccade",
+     "w": "Seccade",
+     "bg": "#f3dde0",
+     "snd": "chime",
+     "v": "850a244e75"
+    },
+    {
+     "k": "bayrak",
+     "w": "Bayrak",
+     "bg": "#ffe0e0",
+     "snd": "whoosh",
+     "v": "44778a089a"
+    },
+    {
+     "k": "bayramsekeri",
+     "w": "Bayram şekeri",
+     "bg": "#fde2ec",
+     "snd": "pop",
+     "v": "2978884dda"
+    },
+    {
+     "k": "terlik",
+     "w": "Terlik",
+     "bg": "#ffe7ad",
+     "snd": "pop",
+     "v": "c4e3b8df5c"
+    },
+    {
+     "k": "anne",
+     "w": "Anne",
+     "bg": "#fde2ec",
+     "snd": "chime",
+     "v": "8893c8d80f"
+    },
+    {
+     "k": "baba",
+     "w": "Baba",
+     "bg": "#e0eefc",
+     "snd": "chime",
+     "v": "7d0ff2951f"
+    },
+    {
+     "k": "dede",
+     "w": "Dede",
+     "bg": "#e6f0d0",
+     "snd": "chime",
+     "v": "a0b75b2e4a"
+    },
+    {
+     "k": "nine",
+     "w": "Nine",
+     "bg": "#f3dde0",
+     "snd": "chime",
+     "v": "99ffb43201"
+    },
+    {
+     "k": "abla",
+     "w": "Abla",
+     "bg": "#ffe7ad",
+     "snd": "chime",
+     "v": "fd1174083e"
+    },
+    {
+     "k": "bebek",
+     "w": "Bebek",
+     "bg": "#fbeff2",
+     "snd": "lull",
+     "v": "d9e2bcfc1c"
+    },
+    {
+     "k": "ayasofya",
+     "w": "Ayasofya",
+     "bg": "#e3ecf7",
+     "snd": "bell",
+     "v": "a6b38a63c8"
+    },
+    {
+     "k": "kapadokya",
+     "w": "Kapadokya",
+     "bg": "#ffe0c2",
+     "snd": "whoosh",
+     "v": "1aa98fb551"
+    },
+    {
+     "k": "pamukkale",
+     "w": "Pamukkale",
+     "bg": "#d4ecfb",
+     "snd": "whoosh",
+     "v": "68a8f23e68"
+    },
+    {
+     "k": "bogazkoprusu",
+     "w": "Boğaz Köprüsü",
+     "bg": "#cfe8fb",
+     "snd": "horn",
+     "v": "0d5422931a"
+    },
+    {
+     "k": "deniz",
+     "w": "Deniz",
+     "bg": "#cdeef0",
+     "snd": "whoosh",
+     "v": "9be5284338"
+    },
+    {
+     "k": "saz",
+     "w": "Saz",
+     "bg": "#f6dcc6",
+     "snd": "chime",
+     "v": "83e6fc3a2b"
+    },
+    {
+     "k": "darbuka",
+     "w": "Darbuka",
+     "bg": "#ffe3c8",
+     "snd": "drum",
+     "v": "07e4cc5759"
+    },
+    {
+     "k": "karagoz",
+     "w": "Karagöz",
+     "bg": "#ffe7ad",
+     "snd": "chime",
+     "v": "d055b3d42c"
+    },
+    {
+     "k": "ucurtma",
+     "w": "Uçurtma",
+     "bg": "#d6e9fb",
+     "snd": "whoosh",
+     "v": "05232c9d4f"
+    },
+    {
+     "k": "salincak",
+     "w": "Salıncak",
+     "bg": "#d9efd2",
+     "snd": "whoosh",
+     "v": "972adf0136"
+    },
+    {
+     "k": "gunes",
+     "w": "Güneş",
+     "bg": "#ffe7ad",
+     "snd": "chime",
+     "v": "a2b0e29af6"
+    },
+    {
+     "k": "yagmur",
+     "w": "Yağmur",
+     "bg": "#e0eefc",
+     "snd": "whoosh",
+     "v": "a325fd40ed"
+    },
+    {
+     "k": "kar",
+     "w": "Kar",
+     "bg": "#e3ecf7",
+     "snd": "chime",
+     "v": "1c987a9f1b"
+    },
+    {
+     "k": "kardanadam",
+     "w": "Kardan adam",
+     "bg": "#e0eefc",
+     "snd": "chime",
+     "v": "809c326002"
+    },
+    {
+     "k": "yogurt",
+     "w": "Yoğurt",
+     "bg": "#f6f3ea",
+     "snd": "pop",
+     "v": "a20be2ebf5"
+    },
+    {
+     "k": "ekmek",
+     "w": "Ekmek",
+     "bg": "#ffe2b8",
+     "snd": "pop",
+     "v": "905f3781c4"
+    },
+    {
+     "k": "kabe",
+     "w": "Kâbe",
+     "bg": "#e3ecf7",
+     "snd": "chime",
+     "v": "bc77c39598"
+    },
+    {
+     "k": "kuran",
+     "w": "Kur'an",
+     "bg": "#e6f0d0",
+     "snd": "chime",
+     "v": "665f9379a3"
+    },
+    {
+     "k": "minare",
+     "w": "Minare",
+     "bg": "#e0eefc",
+     "snd": "bell",
+     "v": "9a1cad7dd6"
+    },
+    {
+     "k": "hurma",
+     "w": "Hurma",
+     "bg": "#f3dcc4",
+     "snd": "pop",
+     "v": "a77e0242e1"
+    },
+    {
+     "k": "iftar",
+     "w": "İftar sofrası",
+     "bg": "#ffe2b8",
+     "snd": "chime",
+     "v": "e761d271a8"
+    },
+    {
+     "k": "takke",
+     "w": "Takke",
+     "bg": "#fff6dc",
+     "snd": "chime",
+     "v": "b9fbb816d6"
+    },
+    {
+     "k": "hilal",
+     "w": "Hilal",
+     "bg": "#26285a",
+     "snd": "lull",
+     "v": "b247d0d90c",
+     "fg": "#fff4d6"
+    },
+    {
+     "k": "ramazanpidesi",
+     "w": "Ramazan pidesi",
+     "bg": "#ffe7ad",
+     "snd": "pop",
+     "v": "2e1473c744"
+    },
+    {
+     "k": "gece",
+     "w": "İyi geceler",
+     "bg": "#26285a",
+     "snd": "lull",
+     "v": "13e476b95b",
+     "fg": "#fff4d6"
+    }
+   ],
+   "todo": []
+  },
+  {
+   "id": "malaysia",
+   "name": "Malaysia",
+   "lang": "ms",
+   "cards": [
+    {
+     "k": "selamatpagi",
+     "w": "Selamat pagi!",
+     "bg": "#ffe7ad",
+     "snd": "chime",
+     "v": "acd2552786"
+    },
+    {
+     "k": "hariraya",
+     "w": "Selamat Hari Raya",
+     "bg": "#d9efd2",
+     "snd": "chime",
+     "v": "4015ee8325"
+    },
+    {
+     "k": "rendang",
+     "w": "Rendang",
+     "bg": "#f3dcc4",
+     "snd": "pop",
+     "v": "b988fc8f34"
+    },
+    {
+     "k": "lemang",
+     "w": "Lemang",
+     "bg": "#e6f0d0",
+     "snd": "pop",
+     "v": "83cf7a7830"
+    },
+    {
+     "k": "dodol",
+     "w": "Dodol",
+     "bg": "#f6dcc6",
+     "snd": "pop",
+     "v": "4d49d5271e"
+    },
+    {
+     "k": "kuihlapis",
+     "w": "Kuih lapis",
+     "bg": "#fde2ec",
+     "snd": "pop",
+     "v": "6279746263"
+    },
+    {
+     "k": "kuihkeria",
+     "w": "Kuih keria",
+     "bg": "#ffe2b8",
+     "snd": "pop",
+     "v": "c3b36cb214"
+    },
+    {
+     "k": "masjidbiru",
+     "w": "Masjid Biru",
+     "bg": "#d6e9fb",
+     "snd": "bell",
+     "v": "b52c285d4e"
+    },
+    {
+     "k": "kelipkelip",
+     "w": "Kelip-kelip",
+     "bg": "#26285a",
+     "snd": "lull",
+     "v": "c562dcbde8",
+     "fg": "#fff4d6"
+    },
+    {
+     "k": "perahu",
+     "w": "Perahu",
+     "bg": "#cdeef0",
+     "snd": "whoosh",
+     "v": "c25fd2ca01"
+    },
+    {
+     "k": "lotong",
+     "w": "Lotong",
+     "bg": "#e3ecf7",
+     "snd": "pop",
+     "v": "67d04ca167"
+    },
+    {
+     "k": "sawahpadi",
+     "w": "Sawah padi",
+     "bg": "#d9efd2",
+     "snd": "chime",
+     "v": "e63d3f12e8"
+    },
+    {
+     "k": "bangau",
+     "w": "Bangau",
+     "bg": "#e6f0d0",
+     "snd": "whoosh",
+     "v": "62334d0ebf"
+    },
+    {
+     "k": "sataykajang",
+     "w": "Satay",
+     "bg": "#ffd9a8",
+     "snd": "pop",
+     "v": "720e8f2aa2"
+    },
+    {
+     "k": "ikanbakar",
+     "w": "Ikan bakar",
+     "bg": "#ffd9c8",
+     "snd": "pop",
+     "v": "d9d73a6b53"
+    },
+    {
+     "k": "kerang",
+     "w": "Kerang",
+     "bg": "#f3dde0",
+     "snd": "pop",
+     "v": "0c54304861"
+    },
+    {
+     "k": "nasiambeng",
+     "w": "Nasi ambeng",
+     "bg": "#e6f0d0",
+     "snd": "pop",
+     "v": "d8ae10a920"
+    },
+    {
+     "k": "tempe",
+     "w": "Tempe",
+     "bg": "#fff0d0",
+     "snd": "pop",
+     "v": "58fced77e8"
+    },
+    {
+     "k": "kelapasawit",
+     "w": "Kelapa sawit",
+     "bg": "#dff3d6",
+     "snd": "whoosh",
+     "v": "79de8a5ada"
+    },
+    {
+     "k": "kapal",
+     "w": "Kapal",
+     "bg": "#cfe8fb",
+     "snd": "horn",
+     "v": "87e070a7ac"
+    },
+    {
+     "k": "keretalumba",
+     "w": "Kereta lumba",
+     "bg": "#ffe0d6",
+     "snd": "whoosh",
+     "v": "c6d5d0acf6"
+    },
+    {
+     "k": "nasilemak",
+     "w": "Nasi lemak",
+     "bg": "#e6f0d0",
+     "snd": "pop",
+     "v": "d048e9f57b"
+    },
+    {
+     "k": "roticanai",
+     "w": "Roti canai",
+     "bg": "#ffe7ad",
+     "snd": "pop",
+     "v": "351e6c43f7"
+    },
+    {
+     "k": "tehtarik",
+     "w": "Teh tarik",
+     "bg": "#f6dcc6",
+     "snd": "clink",
+     "v": "aa4ff7417e"
+    },
+    {
+     "k": "nasigoreng",
+     "w": "Nasi goreng",
+     "bg": "#ffd9a8",
+     "snd": "pop",
+     "v": "bf068d1953"
+    },
+    {
+     "k": "meegoreng",
+     "w": "Mee goreng",
+     "bg": "#ffd9c8",
+     "snd": "pop",
+     "v": "21a5aae68e"
+    },
+    {
+     "k": "laksa",
+     "w": "Laksa",
+     "bg": "#ffd9a8",
+     "snd": "pop",
+     "v": "82be34df51"
+    },
+    {
+     "k": "nasikerabu",
+     "w": "Nasi kerabu",
+     "bg": "#d6e9fb",
+     "snd": "pop",
+     "v": "9c47d9ed38"
+    },
+    {
+     "k": "ayamgoreng",
+     "w": "Ayam goreng",
+     "bg": "#ffe2b8",
+     "snd": "pop",
+     "v": "cc89a18fd9"
+    },
+    {
+     "k": "karipap",
+     "w": "Karipap",
+     "bg": "#ffe7ad",
+     "snd": "pop",
+     "v": "9e19974346"
+    },
+    {
+     "k": "apambalik",
+     "w": "Apam balik",
+     "bg": "#fff0b3",
+     "snd": "pop",
+     "v": "c73474433e"
+    },
+    {
+     "k": "cendol",
+     "w": "Cendol",
+     "bg": "#d9efd2",
+     "snd": "pop",
+     "v": "4fc1628af0"
+    },
+    {
+     "k": "aiskacang",
+     "w": "Ais kacang",
+     "bg": "#fde2ec",
+     "snd": "pop",
+     "v": "181b8bacf5"
+    },
+    {
+     "k": "sirapbandung",
+     "w": "Sirap bandung",
+     "bg": "#fde2ec",
+     "snd": "clink",
+     "v": "d8291333e5"
+    },
+    {
+     "k": "durian",
+     "w": "Durian",
+     "bg": "#e6f0d0",
+     "snd": "pop",
+     "v": "81b54dd3dc"
+    },
+    {
+     "k": "rambutan",
+     "w": "Rambutan",
+     "bg": "#ffd6d6",
+     "snd": "pop",
+     "v": "bccbe3c664"
+    },
+    {
+     "k": "mangga",
+     "w": "Mangga",
+     "bg": "#fff0b3",
+     "snd": "pop",
+     "v": "befec08c9a"
+    },
+    {
+     "k": "manggis",
+     "w": "Manggis",
+     "bg": "#f3dde0",
+     "snd": "pop",
+     "v": "94528bd9ca"
+    },
+    {
+     "k": "pisang",
+     "w": "Pisang",
+     "bg": "#fff0b3",
+     "snd": "pop",
+     "v": "2ba73117e4"
+    },
+    {
+     "k": "kelapa",
+     "w": "Air kelapa",
+     "bg": "#dff3d6",
+     "snd": "pop",
+     "v": "5b6eee076f"
+    },
+    {
+     "k": "nangka",
+     "w": "Nangka",
+     "bg": "#e6f0d0",
+     "snd": "pop",
+     "v": "75809d4aa7"
+    },
+    {
+     "k": "kucing",
+     "w": "Kucing",
+     "bg": "#d9efd2",
+     "snd": "meow",
+     "v": "f79d9940b8"
+    },
+    {
+     "k": "gajah",
+     "w": "Gajah",
+     "bg": "#e3ecf7",
+     "snd": "horn",
+     "v": "c2bd124f9d"
+    },
+    {
+     "k": "harimau",
+     "w": "Harimau",
+     "bg": "#ffe0c2",
+     "snd": "drum",
+     "v": "2e0bf20109"
+    },
+    {
+     "k": "orangutan",
+     "w": "Orang utan",
+     "bg": "#ffe0d6",
+     "snd": "pop",
+     "v": "34eb899b18"
+    },
+    {
+     "k": "monyetbelanda",
+     "w": "Monyet belanda",
+     "bg": "#f3dcc4",
+     "snd": "pop",
+     "v": "d30f44711f"
+    },
+    {
+     "k": "kancil",
+     "w": "Kancil",
+     "bg": "#e6f0d0",
+     "snd": "pop",
+     "v": "3dc266c3ce"
+    },
+    {
+     "k": "tapir",
+     "w": "Tapir",
+     "bg": "#e3ecf7",
+     "snd": "pop",
+     "v": "9a23cd404f"
+    },
+    {
+     "k": "penyu",
+     "w": "Penyu",
+     "bg": "#cdeef0",
+     "snd": "whoosh",
+     "v": "ad015cde2e"
+    },
+    {
+     "k": "kenyalang",
+     "w": "Burung kenyalang",
+     "bg": "#fff0b3",
+     "snd": "whoosh",
+     "v": "472a28666e"
+    },
+    {
+     "k": "rajaudang",
+     "w": "Burung raja udang",
+     "bg": "#d4ecfb",
+     "snd": "whoosh",
+     "v": "379aaba9e5"
+    },
+    {
+     "k": "kerbau",
+     "w": "Kerbau",
+     "bg": "#e8e2da",
+     "snd": "pop",
+     "v": "5a3ff3f836"
+    },
+    {
+     "k": "kambing",
+     "w": "Kambing",
+     "bg": "#efe6d8",
+     "snd": "pop",
+     "v": "2e1eaeaca4"
+    },
+    {
+     "k": "ayam",
+     "w": "Ayam",
+     "bg": "#ffe0d6",
+     "snd": "chime",
+     "v": "ce76bad247"
+    },
+    {
+     "k": "itik",
+     "w": "Itik",
+     "bg": "#d4ecf6",
+     "snd": "pop",
+     "v": "5a41e7a6da"
+    },
+    {
+     "k": "cicak",
+     "w": "Cicak",
+     "bg": "#fff6dc",
+     "snd": "pop",
+     "v": "8fb23e1df3"
+    },
+    {
+     "k": "ramarama",
+     "w": "Rama-rama",
+     "bg": "#fde2ec",
+     "snd": "whoosh",
+     "v": "2571bbeb21"
+    },
+    {
+     "k": "ikan",
+     "w": "Ikan",
+     "bg": "#d4ecfb",
+     "snd": "whoosh",
+     "v": "fb53444aec"
+    },
+    {
+     "k": "wau",
+     "w": "Wau",
+     "bg": "#d6e9fb",
+     "snd": "whoosh",
+     "v": "0f53776937"
+    },
+    {
+     "k": "gasing",
+     "w": "Gasing",
+     "bg": "#ffe3c8",
+     "snd": "pop",
+     "v": "800d1c6da8"
+    },
+    {
+     "k": "congkak",
+     "w": "Congkak",
+     "bg": "#f6dcc6",
+     "snd": "pop",
+     "v": "304c049ffc"
+    },
+    {
+     "k": "batik",
+     "w": "Batik",
+     "bg": "#fde2ec",
+     "snd": "chime",
+     "v": "62b1eefcf1"
+    },
+    {
+     "k": "songkok",
+     "w": "Songkok",
+     "bg": "#e3ecf7",
+     "snd": "chime",
+     "v": "0609217847"
+    },
+    {
+     "k": "bajukurung",
+     "w": "Baju kurung",
+     "bg": "#fde2ec",
+     "snd": "chime",
+     "v": "7f43613b33"
+    },
+    {
+     "k": "bajumelayu",
+     "w": "Baju Melayu",
+     "bg": "#d6e9fb",
+     "snd": "chime",
+     "v": "8d42648903"
+    },
+    {
+     "k": "kainpelikat",
+     "w": "Kain pelikat",
+     "bg": "#e0eefc",
+     "snd": "chime",
+     "v": "f8beefea59"
+    },
+    {
+     "k": "rumahkampung",
+     "w": "Rumah kampung",
+     "bg": "#f6e2cf",
+     "snd": "chime",
+     "v": "6bafec8dc7"
+    },
+    {
+     "k": "buaian",
+     "w": "Buaian",
+     "bg": "#fbeff2",
+     "snd": "lull",
+     "v": "ffb51154e1"
+    },
+    {
+     "k": "tudungsaji",
+     "w": "Tudung saji",
+     "bg": "#ffe7ad",
+     "snd": "pop",
+     "v": "5cb9e37e8c"
+    },
+    {
+     "k": "tikarmengkuang",
+     "w": "Tikar mengkuang",
+     "bg": "#fff0d0",
+     "snd": "chime",
+     "v": "03f98f5ef8"
+    },
+    {
+     "k": "masjid",
+     "w": "Masjid",
+     "bg": "#e3ecf7",
+     "snd": "bell",
+     "v": "a31cde6bcc"
+    },
+    {
+     "k": "alquran",
+     "w": "Al-Quran",
+     "bg": "#e6f0d0",
+     "snd": "chime",
+     "v": "ebb2148520"
+    },
+    {
+     "k": "sejadah",
+     "w": "Sejadah",
+     "bg": "#f3dde0",
+     "snd": "chime",
+     "v": "a4b1019e84"
+    },
+    {
+     "k": "tasbih",
+     "w": "Tasbih",
+     "bg": "#e3ecf7",
+     "snd": "chime",
+     "v": "a4c43640c8"
+    },
+    {
+     "k": "telekung",
+     "w": "Telekung",
+     "bg": "#fbeff2",
+     "snd": "chime",
+     "v": "6cc06061eb"
+    },
+    {
+     "k": "kurma",
+     "w": "Kurma",
+     "bg": "#f3dcc4",
+     "snd": "pop",
+     "v": "68f47c01f8"
+    },
+    {
+     "k": "bulansabit",
+     "w": "Bulan sabit",
+     "bg": "#26285a",
+     "snd": "lull",
+     "v": "b9b9172159",
+     "fg": "#fff4d6"
+    },
+    {
+     "k": "matahari",
+     "w": "Matahari",
+     "bg": "#ffe7ad",
+     "snd": "chime",
+     "v": "927166f9e2"
+    },
+    {
+     "k": "bulan",
+     "w": "Bulan",
+     "bg": "#26285a",
+     "snd": "lull",
+     "v": "28abed5ba8",
+     "fg": "#fff4d6"
+    },
+    {
+     "k": "hujan",
+     "w": "Hujan",
+     "bg": "#e0eefc",
+     "snd": "whoosh",
+     "v": "d2211ab74e"
+    },
+    {
+     "k": "pelangi",
+     "w": "Pelangi",
+     "bg": "#e0eefc",
+     "snd": "chime",
+     "v": "b2763ff1fd"
+    },
+    {
+     "k": "bungaraya",
+     "w": "Bunga raya",
+     "bg": "#ffd6d6",
+     "snd": "chime",
+     "v": "f46628e217"
+    },
+    {
+     "k": "rafflesia",
+     "w": "Bunga rafflesia",
+     "bg": "#f3dde0",
+     "snd": "chime",
+     "v": "83121a7b0d"
+    },
+    {
+     "k": "pokokkelapa",
+     "w": "Pokok kelapa",
+     "bg": "#dff3d6",
+     "snd": "whoosh",
+     "v": "9d986b8353"
+    },
+    {
+     "k": "hutan",
+     "w": "Hutan",
+     "bg": "#d9efd2",
+     "snd": "whoosh",
+     "v": "66c9242636"
+    },
+    {
+     "k": "klcc",
+     "w": "KLCC",
+     "bg": "#e0eefc",
+     "snd": "bell",
+     "v": "a1625eaa7e"
+    },
+    {
+     "k": "menarakl",
+     "w": "Menara KL",
+     "bg": "#d6e9fb",
+     "snd": "bell",
+     "v": "7d84ebd2e4"
+    },
+    {
+     "k": "masjidputra",
+     "w": "Masjid Putra",
+     "bg": "#fde2ec",
+     "snd": "bell",
+     "v": "40220e2d4a"
+    },
+    {
+     "k": "pantai",
+     "w": "Pantai",
+     "bg": "#fff0d0",
+     "snd": "whoosh",
+     "v": "851b00291b"
+    },
+    {
+     "k": "pulau",
+     "w": "Pulau",
+     "bg": "#cdeef0",
+     "snd": "whoosh",
+     "v": "87c64dd01b"
+    },
+    {
+     "k": "kinabalu",
+     "w": "Gunung Kinabalu",
+     "bg": "#e3ecf7",
+     "snd": "whoosh",
+     "v": "ff59557046"
+    },
+    {
+     "k": "ibu",
+     "w": "Ibu",
+     "bg": "#fde2ec",
+     "snd": "chime",
+     "v": "9a40ea63ce"
+    },
+    {
+     "k": "ayah",
+     "w": "Ayah",
+     "bg": "#e0eefc",
+     "snd": "chime",
+     "v": "ae72fac1d4"
+    },
+    {
+     "k": "atuk",
+     "w": "Atuk",
+     "bg": "#e6f0d0",
+     "snd": "chime",
+     "v": "5017420767"
+    },
+    {
+     "k": "nenek",
+     "w": "Nenek",
+     "bg": "#f3dde0",
+     "snd": "chime",
+     "v": "5a123fad87"
+    },
+    {
+     "k": "kakak",
+     "w": "Kakak",
+     "bg": "#ffe7ad",
+     "snd": "chime",
+     "v": "ceb3136cf9"
+    },
+    {
+     "k": "bayi",
+     "w": "Bayi",
+     "bg": "#fbeff2",
+     "snd": "lull",
+     "v": "ecd17a3235"
+    },
+    {
+     "k": "beca",
+     "w": "Beca",
+     "bg": "#ffe0d6",
+     "snd": "bell",
+     "v": "3ff9a6d8f5"
+    },
+    {
+     "k": "bas",
+     "w": "Bas",
+     "bg": "#fff0b3",
+     "snd": "horn",
+     "v": "4313e0b56c"
+    },
+    {
+     "k": "selamatmalam",
+     "w": "Selamat malam",
+     "bg": "#26285a",
+     "snd": "lull",
+     "v": "a25434bff4",
+     "fg": "#fff4d6"
+    }
+   ],
+   "todo": []
+  },
+  {
+   "id": "austria",
+   "name": "Österreich",
+   "lang": "de",
+   "cards": [
+    {
+     "k": "servus",
+     "w": "Servus!",
+     "bg": "#ffe7ad",
+     "snd": "chime",
+     "v": "7bf5af5972"
+    },
+    {
+     "k": "semmel",
+     "w": "Semmel",
+     "bg": "#ffe2b8",
+     "snd": "pop",
+     "v": "3e05bf6d61"
+    },
+    {
+     "k": "brezel",
+     "w": "Brezel",
+     "bg": "#f3dcc4",
+     "snd": "pop",
+     "v": "a97c91514e"
+    },
+    {
+     "k": "kipferl",
+     "w": "Kipferl",
+     "bg": "#fff0d0",
+     "snd": "pop",
+     "v": "0aff760e29"
+    },
+    {
+     "k": "krapfen",
+     "w": "Krapfen",
+     "bg": "#ffe7ad",
+     "snd": "pop",
+     "v": "b71962eecf"
+    },
+    {
+     "k": "kaiserschmarrn",
+     "w": "Kaiserschmarrn",
+     "bg": "#fff0b3",
+     "snd": "pop",
+     "v": "7c23c106cf"
+    },
+    {
+     "k": "apfelstrudel",
+     "w": "Apfelstrudel",
+     "bg": "#f6e2cf",
+     "snd": "pop",
+     "v": "0df79ff5ea"
+    },
+    {
+     "k": "sachertorte",
+     "w": "Sachertorte",
+     "bg": "#f3dcc4",
+     "snd": "pop",
+     "v": "228bfb0be9"
+    },
+    {
+     "k": "palatschinken",
+     "w": "Palatschinken",
+     "bg": "#ffe7ad",
+     "snd": "pop",
+     "v": "0bfb17423a"
+    },
+    {
+     "k": "germknodel",
+     "w": "Germknödel",
+     "bg": "#e8e2da",
+     "snd": "pop",
+     "v": "ce6917ba09"
+    },
+    {
+     "k": "marillenknodel",
+     "w": "Marillenknödel",
+     "bg": "#ffe2b8",
+     "snd": "pop",
+     "v": "f1bfcc388b"
+    },
+    {
+     "k": "mozartkugel",
+     "w": "Mozartkugel",
+     "bg": "#e0eefc",
+     "snd": "pop",
+     "v": "53c0359915"
+    },
+    {
+     "k": "schnitzel",
+     "w": "Schnitzel",
+     "bg": "#fff0b3",
+     "snd": "pop",
+     "v": "cc27dc8bfe"
+    },
+    {
+     "k": "kase",
+     "w": "Käse",
+     "bg": "#fff0b3",
+     "snd": "pop",
+     "v": "2e58b2c6fe"
+    },
+    {
+     "k": "milch",
+     "w": "Milch",
+     "bg": "#e0eefc",
+     "snd": "pop",
+     "v": "3470179e78"
+    },
+    {
+     "k": "kakao",
+     "w": "Kakao",
+     "bg": "#f6dcc6",
+     "snd": "clink",
+     "v": "20a8bf5a70"
+    },
+    {
+     "k": "marille",
+     "w": "Marille",
+     "bg": "#ffe2b8",
+     "snd": "pop",
+     "v": "f8375f799d"
+    },
+    {
+     "k": "apfel",
+     "w": "Apfel",
+     "bg": "#dff3d6",
+     "snd": "pop",
+     "v": "9497b99236"
+    },
+    {
+     "k": "erdapfel",
+     "w": "Erdäpfel",
+     "bg": "#f3dcc4",
+     "snd": "pop",
+     "v": "d1ebc6bbfd"
+    },
+    {
+     "k": "kuh",
+     "w": "Kuh",
+     "bg": "#e6f0d0",
+     "snd": "pop",
+     "v": "749dd649bb"
+    },
+    {
+     "k": "pferd",
+     "w": "Pferd",
+     "bg": "#e3ecf7",
+     "snd": "pop",
+     "v": "bb6107da6e"
+    },
+    {
+     "k": "schaf",
+     "w": "Schaf",
+     "bg": "#eef0e6",
+     "snd": "pop",
+     "v": "4e3cf4d078"
+    },
+    {
+     "k": "ziege",
+     "w": "Ziege",
+     "bg": "#efe6d8",
+     "snd": "pop",
+     "v": "c01a60dbf9"
+    },
+    {
+     "k": "huhn",
+     "w": "Huhn",
+     "bg": "#fff0d0",
+     "snd": "pop",
+     "v": "fca9a69753"
+    },
+    {
+     "k": "hahn",
+     "w": "Hahn",
+     "bg": "#ffe0d6",
+     "snd": "chime",
+     "v": "8bf7072832"
+    },
+    {
+     "k": "ente",
+     "w": "Ente",
+     "bg": "#d4ecf6",
+     "snd": "pop",
+     "v": "679ce836d9"
+    },
+    {
+     "k": "hund",
+     "w": "Hund",
+     "bg": "#e6f0d0",
+     "snd": "pop",
+     "v": "b8fad0dd65"
+    },
+    {
+     "k": "katze",
+     "w": "Katze",
+     "bg": "#d9efd2",
+     "snd": "meow",
+     "v": "2ec5acb1c0"
+    },
+    {
+     "k": "murmeltier",
+     "w": "Murmeltier",
+     "bg": "#f3dcc4",
+     "snd": "pop",
+     "v": "719630be43"
+    },
+    {
+     "k": "steinbock",
+     "w": "Steinbock",
+     "bg": "#e8e2da",
+     "snd": "pop",
+     "v": "898f4cb392"
+    },
+    {
+     "k": "reh",
+     "w": "Reh",
+     "bg": "#e6f0d0",
+     "snd": "pop",
+     "v": "42c13636a8"
+    },
+    {
+     "k": "fuchs",
+     "w": "Fuchs",
+     "bg": "#ffe0c2",
+     "snd": "pop",
+     "v": "94adb656c2"
+    },
+    {
+     "k": "igel",
+     "w": "Igel",
+     "bg": "#efe6d8",
+     "snd": "pop",
+     "v": "cbeb472937"
+    },
+    {
+     "k": "eichhornchen",
+     "w": "Eichhörnchen",
+     "bg": "#ffe0c2",
+     "snd": "pop",
+     "v": "a952c5fa6b"
+    },
+    {
+     "k": "adler",
+     "w": "Adler",
+     "bg": "#e0eefc",
+     "snd": "whoosh",
+     "v": "e8f2e0c993"
+    },
+    {
+     "k": "berg",
+     "w": "Berg",
+     "bg": "#e3ecf7",
+     "snd": "whoosh",
+     "v": "1b1709a82d"
+    },
+    {
+     "k": "schnee",
+     "w": "Schnee",
+     "bg": "#e3ecf7",
+     "snd": "chime",
+     "v": "52d9f974d9"
+    },
+    {
+     "k": "schneemann",
+     "w": "Schneemann",
+     "bg": "#e0eefc",
+     "snd": "chime",
+     "v": "3c3a22bccb"
+    },
+    {
+     "k": "ski",
+     "w": "Ski",
+     "bg": "#d6e9fb",
+     "snd": "whoosh",
+     "v": "4c3d563eae"
+    },
+    {
+     "k": "schlitten",
+     "w": "Schlitten",
+     "bg": "#ffe0d6",
+     "snd": "whoosh",
+     "v": "059cfc8a9d"
+    },
+    {
+     "k": "seilbahn",
+     "w": "Seilbahn",
+     "bg": "#d6e9fb",
+     "snd": "whoosh",
+     "v": "97c55cfbf4"
+    },
+    {
+     "k": "hutte",
+     "w": "Hütte",
+     "bg": "#f6e2cf",
+     "snd": "chime",
+     "v": "d0949d9fa4"
+    },
+    {
+     "k": "edelweiss",
+     "w": "Edelweiß",
+     "bg": "#eef0e6",
+     "snd": "chime",
+     "v": "f88b9e64ad"
+    },
+    {
+     "k": "tanne",
+     "w": "Tanne",
+     "bg": "#d9efd2",
+     "snd": "whoosh",
+     "v": "6673bd7b06"
+    },
+    {
+     "k": "kuhglocke",
+     "w": "Kuhglocke",
+     "bg": "#ffe7ad",
+     "snd": "bell",
+     "v": "510f4bb647"
+    },
+    {
+     "k": "riesenrad",
+     "w": "Riesenrad",
+     "bg": "#ffe0d6",
+     "snd": "whoosh",
+     "v": "d340cf7ea8"
+    },
+    {
+     "k": "schonbrunn",
+     "w": "Schönbrunn",
+     "bg": "#fff0b3",
+     "snd": "bell",
+     "v": "e4ddf74c62"
+    },
+    {
+     "k": "grossglockner",
+     "w": "Großglockner",
+     "bg": "#e3ecf7",
+     "snd": "whoosh",
+     "v": "5baf7e4b15"
+    },
+    {
+     "k": "hallstatt",
+     "w": "Hallstatt",
+     "bg": "#cfe8fb",
+     "snd": "whoosh",
+     "v": "9a9c359ca6"
+    },
+    {
+     "k": "donau",
+     "w": "Donau",
+     "bg": "#d4ecfb",
+     "snd": "whoosh",
+     "v": "c5184cbf75"
+    },
+    {
+     "k": "see",
+     "w": "See",
+     "bg": "#cdeef0",
+     "snd": "whoosh",
+     "v": "e4f057711b"
+    },
+    {
+     "k": "alm",
+     "w": "Alm",
+     "bg": "#d9efd2",
+     "snd": "chime",
+     "v": "346fc5987c"
+    },
+    {
+     "k": "dirndl",
+     "w": "Dirndl",
+     "bg": "#fde2ec",
+     "snd": "chime",
+     "v": "062e704e5f"
+    },
+    {
+     "k": "lederhose",
+     "w": "Lederhose",
+     "bg": "#f3dcc4",
+     "snd": "chime",
+     "v": "127a802821"
+    },
+    {
+     "k": "kachelofen",
+     "w": "Kachelofen",
+     "bg": "#ffe3c8",
+     "snd": "chime",
+     "v": "68b31d2f0b"
+    },
+    {
+     "k": "geige",
+     "w": "Geige",
+     "bg": "#f6dcc6",
+     "snd": "chime",
+     "v": "19f539e77e"
+    },
+    {
+     "k": "ziehharmonika",
+     "w": "Ziehharmonika",
+     "bg": "#ffd6d6",
+     "snd": "chime",
+     "v": "12e1bbdbe4"
+    },
+    {
+     "k": "fahne",
+     "w": "Fahne",
+     "bg": "#ffe0e0",
+     "snd": "whoosh",
+     "v": "9319ee7f7d"
+    },
+    {
+     "k": "kaffeehaus",
+     "w": "Kaffeehaus",
+     "bg": "#f6dcc6",
+     "snd": "clink",
+     "v": "ea54598fae"
+    },
+    {
+     "k": "bim",
+     "w": "Bim",
+     "bg": "#ffe0d6",
+     "snd": "bell",
+     "v": "b77b7101dd"
+    },
+    {
+     "k": "zug",
+     "w": "Zug",
+     "bg": "#ffd6d6",
+     "snd": "horn",
+     "v": "249041b411"
+    },
+    {
+     "k": "fiaker",
+     "w": "Fiaker",
+     "bg": "#efe6d8",
+     "snd": "pop",
+     "v": "cf72660efe"
+    },
+    {
+     "k": "traktor",
+     "w": "Traktor",
+     "bg": "#dff3d6",
+     "snd": "horn",
+     "v": "67442691b7"
+    },
+    {
+     "k": "fahrrad",
+     "w": "Fahrrad",
+     "bg": "#d6e9fb",
+     "snd": "bell",
+     "v": "765b99e6bc"
+    },
+    {
+     "k": "sonne",
+     "w": "Sonne",
+     "bg": "#ffe7ad",
+     "snd": "chime",
+     "v": "2352a2c7a7"
+    },
+    {
+     "k": "regen",
+     "w": "Regen",
+     "bg": "#e0eefc",
+     "snd": "whoosh",
+     "v": "16c0fe4fdc"
+    },
+    {
+     "k": "wolke",
+     "w": "Wolke",
+     "bg": "#e0eefc",
+     "snd": "whoosh",
+     "v": "d6d63211ba"
+    },
+    {
+     "k": "mond",
+     "w": "Mond",
+     "bg": "#26285a",
+     "snd": "lull",
+     "v": "52b7394de4",
+     "fg": "#fff4d6"
+    },
+    {
+     "k": "blume",
+     "w": "Blume",
+     "bg": "#fde2ec",
+     "snd": "chime",
+     "v": "5e46b97c98"
+    },
+    {
+     "k": "wald",
+     "w": "Wald",
+     "bg": "#d9efd2",
+     "snd": "whoosh",
+     "v": "ae1a1104a2"
+    },
+    {
+     "k": "regenbogen",
+     "w": "Regenbogen",
+     "bg": "#e0eefc",
+     "snd": "chime",
+     "v": "097ddbdc88"
+    },
+    {
+     "k": "mama",
+     "w": "Mama",
+     "bg": "#fde2ec",
+     "snd": "chime",
+     "v": "bc85398225"
+    },
+    {
+     "k": "papa",
+     "w": "Papa",
+     "bg": "#e0eefc",
+     "snd": "chime",
+     "v": "a08d10eb90"
+    },
+    {
+     "k": "opa",
+     "w": "Opa",
+     "bg": "#e6f0d0",
+     "snd": "chime",
+     "v": "2420856304"
+    },
+    {
+     "k": "oma",
+     "w": "Oma",
+     "bg": "#f3dde0",
+     "snd": "chime",
+     "v": "ef5bfac1c5"
+    },
+    {
+     "k": "schwester",
+     "w": "Schwester",
+     "bg": "#ffe7ad",
+     "snd": "chime",
+     "v": "cabf5f45f2"
+    },
+    {
+     "k": "baby",
+     "w": "Baby",
+     "bg": "#fbeff2",
+     "snd": "lull",
+     "v": "213db85f8b"
+    },
+    {
+     "k": "gutenacht",
+     "w": "Gute Nacht",
+     "bg": "#26285a",
+     "snd": "lull",
+     "v": "f3f6b8b6a8",
+     "fg": "#fff4d6"
+    }
+   ],
+   "todo": []
+  },
+  {
+   "id": "english",
+   "name": "English",
+   "lang": "en",
+   "cards": [
+    {
+     "k": "goodmorning",
+     "w": "Good morning!",
+     "bg": "#ffe7ad",
+     "snd": "chime",
+     "v": "b2da65d361"
+    },
+    {
+     "k": "bed",
+     "w": "Bed",
+     "bg": "#e3ecf7",
+     "snd": "lull",
+     "v": "a70daefc92"
+    },
+    {
+     "k": "chair",
+     "w": "Chair",
+     "bg": "#ffe2b8",
+     "snd": "pop",
+     "v": "5d2f9a6fa8"
+    },
+    {
+     "k": "table",
+     "w": "Table",
+     "bg": "#f3dcc4",
+     "snd": "pop",
+     "v": "c63982ddc9"
+    },
+    {
+     "k": "door",
+     "w": "Door",
+     "bg": "#ffe0c2",
+     "snd": "pop",
+     "v": "a90f2ba550"
+    },
+    {
+     "k": "window",
+     "w": "Window",
+     "bg": "#e0eefc",
+     "snd": "pop",
+     "v": "20cd3af55a"
+    },
+    {
+     "k": "cup",
+     "w": "Cup",
+     "bg": "#d4ecf6",
+     "snd": "pop",
+     "v": "f4f3b7e920"
+    },
+    {
+     "k": "spoon",
+     "w": "Spoon",
+     "bg": "#fff0d0",
+     "snd": "pop",
+     "v": "2a2b1837cd"
+    },
+    {
+     "k": "bowl",
+     "w": "Bowl",
+     "bg": "#fde2ec",
+     "snd": "pop",
+     "v": "b477d3323d"
+    },
+    {
+     "k": "ball",
+     "w": "Ball",
+     "bg": "#ffd6d6",
+     "snd": "pop",
+     "v": "2ca666e68c"
+    },
+    {
+     "k": "book",
+     "w": "Book",
+     "bg": "#dff3d6",
+     "snd": "pop",
+     "v": "b5b7b9d151"
+    },
+    {
+     "k": "teddy",
+     "w": "Teddy",
+     "bg": "#f3dcc4",
+     "snd": "lull",
+     "v": "7e9c8e4610"
+    },
+    {
+     "k": "bath",
+     "w": "Bath",
+     "bg": "#d4ecf6",
+     "snd": "whoosh",
+     "v": "67ed16abe2"
+    },
+    {
+     "k": "hands",
+     "w": "Hands",
+     "bg": "#fde2ec",
+     "snd": "pop",
+     "v": "9810cf6c8b"
+    },
+    {
+     "k": "feet",
+     "w": "Feet",
+     "bg": "#fbeff2",
+     "snd": "pop",
+     "v": "ca16551617"
+    },
+    {
+     "k": "eyes",
+     "w": "Eyes",
+     "bg": "#e0eefc",
+     "snd": "pop",
+     "v": "a7180745b7"
+    },
+    {
+     "k": "nose",
+     "w": "Nose",
+     "bg": "#ffe2b8",
+     "snd": "pop",
+     "v": "f1280dde37"
+    },
+    {
+     "k": "shoes",
+     "w": "Shoes",
+     "bg": "#ffd6d6",
+     "snd": "pop",
+     "v": "a020acd67b"
+    },
+    {
+     "k": "hat",
+     "w": "Hat",
+     "bg": "#ffe7ad",
+     "snd": "pop",
+     "v": "409d51809f"
+    },
+    {
+     "k": "coat",
+     "w": "Coat",
+     "bg": "#d6e9fb",
+     "snd": "pop",
+     "v": "564afc218c"
+    },
+    {
+     "k": "socks",
+     "w": "Socks",
+     "bg": "#fde2ec",
+     "snd": "pop",
+     "v": "dbb281c097"
+    },
+    {
+     "k": "wellies",
+     "w": "Wellies",
+     "bg": "#e6f0d0",
+     "snd": "whoosh",
+     "v": "da0c9d4abc"
+    },
+    {
+     "k": "jumper",
+     "w": "Jumper",
+     "bg": "#ffe0c2",
+     "snd": "pop",
+     "v": "13f8eaaf4e"
+    },
+    {
+     "k": "apple",
+     "w": "Apple",
+     "bg": "#dff3d6",
+     "snd": "pop",
+     "v": "688dc6904f"
+    },
+    {
+     "k": "banana",
+     "w": "Banana",
+     "bg": "#fff0b3",
+     "snd": "pop",
+     "v": "eda2ddc20b"
+    },
+    {
+     "k": "orange",
+     "w": "Orange",
+     "bg": "#ffe0c2",
+     "snd": "pop",
+     "v": "b47f396729"
+    },
+    {
+     "k": "bread",
+     "w": "Bread",
+     "bg": "#ffe2b8",
+     "snd": "pop",
+     "v": "4375a682a8"
+    },
+    {
+     "k": "milk",
+     "w": "Milk",
+     "bg": "#e0eefc",
+     "snd": "pop",
+     "v": "e3d55238ac"
+    },
+    {
+     "k": "egg",
+     "w": "Egg",
+     "bg": "#fff0d0",
+     "snd": "pop",
+     "v": "bca792db50"
+    },
+    {
+     "k": "cheese",
+     "w": "Cheese",
+     "bg": "#fff0b3",
+     "snd": "pop",
+     "v": "fbff62fbcd"
+    },
+    {
+     "k": "carrot",
+     "w": "Carrot",
+     "bg": "#ffe0c2",
+     "snd": "pop",
+     "v": "a211eee51a"
+    },
+    {
+     "k": "potato",
+     "w": "Potato",
+     "bg": "#f3dcc4",
+     "snd": "pop",
+     "v": "b281fcf9fd"
+    },
+    {
+     "k": "porridge",
+     "w": "Porridge",
+     "bg": "#fff0d0",
+     "snd": "pop",
+     "v": "b93a8db347"
+    },
+    {
+     "k": "biscuit",
+     "w": "Biscuit",
+     "bg": "#ffe2b8",
+     "snd": "pop",
+     "v": "9a1e3d590d"
+    },
+    {
+     "k": "water",
+     "w": "Water",
+     "bg": "#d4ecf6",
+     "snd": "whoosh",
+     "v": "ef9a9419e5"
+    },
+    {
+     "k": "cat",
+     "w": "Cat",
+     "bg": "#d9efd2",
+     "snd": "meow",
+     "v": "f94a5c59e6"
+    },
+    {
+     "k": "dog",
+     "w": "Dog",
+     "bg": "#e6f0d0",
+     "snd": "pop",
+     "v": "3fc062729c"
+    },
+    {
+     "k": "duck",
+     "w": "Duck",
+     "bg": "#d4ecf6",
+     "snd": "pop",
+     "v": "db57e9ab75"
+    },
+    {
+     "k": "cow",
+     "w": "Cow",
+     "bg": "#e6f0d0",
+     "snd": "pop",
+     "v": "c7dea18ab6"
+    },
+    {
+     "k": "sheep",
+     "w": "Sheep",
+     "bg": "#eef0e6",
+     "snd": "pop",
+     "v": "fcb93c7e72"
+    },
+    {
+     "k": "horse",
+     "w": "Horse",
+     "bg": "#e3ecf7",
+     "snd": "pop",
+     "v": "87b7cab7a7"
+    },
+    {
+     "k": "chicken",
+     "w": "Chicken",
+     "bg": "#fff0d0",
+     "snd": "pop",
+     "v": "5f7db33732"
+    },
+    {
+     "k": "rabbit",
+     "w": "Rabbit",
+     "bg": "#fbeff2",
+     "snd": "pop",
+     "v": "6ca5578cb2"
+    },
+    {
+     "k": "bird",
+     "w": "Bird",
+     "bg": "#d6e9fb",
+     "snd": "chime",
+     "v": "f6d9946e4e"
+    },
+    {
+     "k": "fish",
+     "w": "Fish",
+     "bg": "#d4ecfb",
+     "snd": "whoosh",
+     "v": "aaa0397f93"
+    },
+    {
+     "k": "bee",
+     "w": "Bee",
+     "bg": "#fff0b3",
+     "snd": "whoosh",
+     "v": "b54fe9d499"
+    },
+    {
+     "k": "butterfly",
+     "w": "Butterfly",
+     "bg": "#fde2ec",
+     "snd": "whoosh",
+     "v": "1f6cedda8c"
+    },
+    {
+     "k": "frog",
+     "w": "Frog",
+     "bg": "#dff3d6",
+     "snd": "pop",
+     "v": "80c65cbd5d"
+    },
+    {
+     "k": "fox",
+     "w": "Fox",
+     "bg": "#ffe0c2",
+     "snd": "pop",
+     "v": "5f05d591d0"
+    },
+    {
+     "k": "hedgehog",
+     "w": "Hedgehog",
+     "bg": "#efe6d8",
+     "snd": "pop",
+     "v": "3b27013b17"
+    },
+    {
+     "k": "robin",
+     "w": "Robin",
+     "bg": "#e6f0d0",
+     "snd": "chime",
+     "v": "1cdf1f3711"
+    },
+    {
+     "k": "sun",
+     "w": "Sun",
+     "bg": "#ffe7ad",
+     "snd": "chime",
+     "v": "3fc1175ad4"
+    },
+    {
+     "k": "moon",
+     "w": "Moon",
+     "bg": "#26285a",
+     "snd": "lull",
+     "v": "8d8632a618",
+     "fg": "#fff4d6"
+    },
+    {
+     "k": "star",
+     "w": "Star",
+     "bg": "#26285a",
+     "snd": "chime",
+     "v": "7eea3f9c9f",
+     "fg": "#fff4d6"
+    },
+    {
+     "k": "rain",
+     "w": "Rain",
+     "bg": "#e0eefc",
+     "snd": "whoosh",
+     "v": "ae2bec4023"
+    },
+    {
+     "k": "cloud",
+     "w": "Cloud",
+     "bg": "#e0eefc",
+     "snd": "whoosh",
+     "v": "d040c163fd"
+    },
+    {
+     "k": "rainbow",
+     "w": "Rainbow",
+     "bg": "#e0eefc",
+     "snd": "chime",
+     "v": "f8a828af30"
+    },
+    {
+     "k": "tree",
+     "w": "Tree",
+     "bg": "#dff3d6",
+     "snd": "pop",
+     "v": "0aa697e718"
+    },
+    {
+     "k": "flower",
+     "w": "Flower",
+     "bg": "#fde2ec",
+     "snd": "chime",
+     "v": "e75ffbbe0c"
+    },
+    {
+     "k": "sea",
+     "w": "Sea",
+     "bg": "#cdeef0",
+     "snd": "whoosh",
+     "v": "34f32ee326"
+    },
+    {
+     "k": "puddle",
+     "w": "Puddle",
+     "bg": "#e0eefc",
+     "snd": "whoosh",
+     "v": "28bb68200a"
+    },
+    {
+     "k": "car",
+     "w": "Car",
+     "bg": "#ffd6d6",
+     "snd": "horn",
+     "v": "e1e138e80c"
+    },
+    {
+     "k": "bus",
+     "w": "Bus",
+     "bg": "#fff0b3",
+     "snd": "horn",
+     "v": "6d2aa12acd"
+    },
+    {
+     "k": "train",
+     "w": "Train",
+     "bg": "#ffd6d6",
+     "snd": "horn",
+     "v": "b7cf88b3c6"
+    },
+    {
+     "k": "boat",
+     "w": "Boat",
+     "bg": "#cfe8fb",
+     "snd": "horn",
+     "v": "4490b29a2d"
+    },
+    {
+     "k": "plane",
+     "w": "Plane",
+     "bg": "#d6e9fb",
+     "snd": "whoosh",
+     "v": "97eebd1f76"
+    },
+    {
+     "k": "bicycle",
+     "w": "Bicycle",
+     "bg": "#d6e9fb",
+     "snd": "bell",
+     "v": "c286bbc983"
+    },
+    {
+     "k": "mummy",
+     "w": "Mummy",
+     "bg": "#fde2ec",
+     "snd": "chime",
+     "v": "9c98999282"
+    },
+    {
+     "k": "daddy",
+     "w": "Daddy",
+     "bg": "#d6e9fb",
+     "snd": "chime",
+     "v": "5aa8dc64a4"
+    },
+    {
+     "k": "granny",
+     "w": "Granny",
+     "bg": "#fbeff2",
+     "snd": "chime",
+     "v": "197843d7ec"
+    },
+    {
+     "k": "grandad",
+     "w": "Grandad",
+     "bg": "#e6f0d0",
+     "snd": "chime",
+     "v": "8140d3a913"
+    },
+    {
+     "k": "baby",
+     "w": "Baby",
+     "bg": "#fbeff2",
+     "snd": "lull",
+     "v": "10c2c23633"
+    },
+    {
+     "k": "friend",
+     "w": "Friend",
+     "bg": "#ffe7ad",
+     "snd": "chime",
+     "v": "88329f2028"
+    },
+    {
+     "k": "byebye",
+     "w": "Bye-bye!",
+     "bg": "#ffe7ad",
+     "snd": "chime",
+     "v": "1217e3a698"
+    },
+    {
+     "k": "hug",
+     "w": "Hug",
+     "bg": "#fde2ec",
+     "snd": "lull",
+     "v": "6865267d46"
+    },
+    {
+     "k": "brushteeth",
+     "w": "Brush teeth",
+     "bg": "#d4ecf6",
+     "snd": "whoosh",
+     "v": "a5c949c51e"
+    },
+    {
+     "k": "eat",
+     "w": "Eat",
+     "bg": "#fff0d0",
+     "snd": "pop",
+     "v": "461ccfc594"
+    },
+    {
+     "k": "sleep",
+     "w": "Sleep",
+     "bg": "#26285a",
+     "snd": "lull",
+     "v": "6153f7cffe",
+     "fg": "#fff4d6"
+    },
+    {
+     "k": "washhands",
+     "w": "Wash hands",
+     "bg": "#d4ecf6",
+     "snd": "whoosh",
+     "v": "77cfd737a1"
+    },
+    {
+     "k": "goodnight",
+     "w": "Good night",
+     "bg": "#26285a",
+     "snd": "lull",
+     "v": "c1105756a5",
+     "fg": "#fff4d6"
+    }
+   ],
+   "todo": []
+  }
+ ]
+}

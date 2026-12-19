@@ -1,0 +1,518 @@
+/* KFGQPC Hafs, the King Fahd Complex's Uthmanic script (the one tanzil.net
+   uses; free to use and share unchanged, see assets/quran/KFGQPC-Hafs-LICENSE.txt).
+   This file ships only in the reader's lazy chunk, so the font loads when the
+   Quran opens, never with Mana's first page. */
+@font-face {
+  font-family: "KFGQPC Hafs";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../../assets/quran/KFGQPC-Hafs.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Roboto Serif";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../../assets/quran/RobotoSerif-Regular.woff2") format("woff2");
+}
+@font-face {
+  font-family: Lato;
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("../../assets/quran/Lato-Bold.woff2") format("woff2");
+}
+
+quran-section { min-width: 0; }
+quran-section .qr-root {
+  display: flex; flex: 1; flex-direction: column; min-height: 0; min-width: 0;
+  color: var(--ink); container: quran-root / size; position: relative;
+  --qr-gold: color-mix(in srgb, var(--nsc-amber) 70%, var(--ink));
+}
+quran-section .qr-root, .qr-search-popover { --qr-arabic: "KFGQPC Hafs", "Geeza Pro", serif; }
+quran-section button, quran-section input, quran-section textarea { font: inherit; }
+quran-section button { cursor: pointer; }
+quran-section button:focus-visible, quran-section input:focus-visible, quran-section textarea:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
+quran-section sc-icon { width: 18px; height: 18px; flex-shrink: 0; }
+quran-section .qr-message { display: flex; align-items: center; gap: 10px; padding: 8px 16px; font-size: 13px; flex-shrink: 0; background: var(--hover); color: var(--nsc-red); }
+quran-section .qr-message span { flex: 1; }
+quran-section .qr-message button { color: var(--accent); padding: 5px; }
+quran-section .qr-loading { display: grid; place-items: center; flex: 1; font-size: 14px; color: var(--muted); }
+quran-section .qr-scroll { overflow-y: auto; scrollbar-gutter: stable; min-height: 0; }
+quran-section .qr-icon-button.qr-list-toggle { display: none; }
+quran-section .qr-icon-button { display: inline-flex; align-items: center; justify-content: center; height: 36px; width: 36px; flex-shrink: 0; border-radius: 8px; }
+quran-section .qr-icon-button:hover, quran-section .qr-icon-button.is-open { background: var(--hover); }
+quran-section .qr-icon-button.is-on { color: var(--nsc-green); }
+
+/* One tooltip for all icon buttons, shown at once on hover (inverted colours). */
+quran-section .qr-tip {
+  position: absolute; z-index: 120; transform: translate(-50%, -100%); pointer-events: none;
+  padding: 4px 8px; border-radius: 6px; font-size: 12px; line-height: 1.35; white-space: nowrap;
+  background: var(--ink); color: var(--surface); box-shadow: 0 2px 8px rgba(0, 0, 0, .18);
+}
+quran-section .qr-tip.is-below { transform: translate(-50%, 0); }
+/* A verse's right-click menu. */
+quran-section .qr-menu { position: absolute; z-index: 130; min-width: 200px; padding: 6px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0, 0, 0, .16); }
+quran-section .qr-menu button { display: flex; align-items: center; gap: 10px; width: 100%; height: 36px; padding: 0 10px; border-radius: 6px; font-size: 14px; color: var(--ink); text-align: left; white-space: nowrap; outline: none; }
+quran-section .qr-menu button:hover, quran-section .qr-menu button:focus-visible { background: var(--hover); }
+quran-section .qr-menu sc-icon { width: 16px; height: 16px; color: var(--muted); }
+quran-section .qr-menu-label { margin: 6px 0 2px; padding: 6px 10px 2px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+quran-section .qr-reciter-menu { width: min(270px, calc(100% - 16px)); min-width: 0; max-height: min(300px, calc(100% - 16px)); overflow: auto; overscroll-behavior: contain; }
+quran-section .qr-reciter-menu .qr-menu-label:first-child { margin-top: 0; border-top: 0; }
+quran-section .qr-reciter-menu button { height: auto; min-height: 36px; padding-block: 6px; white-space: normal; }
+quran-section .qr-reciter-menu button small { margin-left: auto; color: var(--muted); white-space: nowrap; }
+quran-section .qr-reciter-menu button[aria-checked="true"] sc-icon { color: var(--accent); }
+quran-section .qr-surah-menu { width: 280px; }
+quran-section .qr-menu .qr-menu-note { height: auto; min-height: 40px; padding: 6px 10px; gap: 8px; align-items: baseline; }
+quran-section .qr-menu-note-ref { flex-shrink: 0; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+quran-section .qr-menu-note-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Segmented control (the list's Surahs and Notes tabs). */
+
+/* Body: list or reader on phones, both side by side when there's room. */
+/* Room above the search and surah bars: with no title row they sat on the card's top edge. */
+quran-section .qr-body { flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: hidden; padding-top: 12px; box-sizing: border-box; }
+quran-section .qr-body[data-view="list"] .qr-reader, quran-section .qr-body[data-view="reader"] .qr-list-pane { display: none; }
+quran-section .qr-divider { display: none; }
+quran-section .qr-list-pane, quran-section .qr-reader { display: flex; flex: 1; flex-direction: column; min-height: 0; min-width: 0; }
+
+/* Surah list */
+quran-section .qr-list-head { display: flex; flex-direction: column; gap: 8px; padding: 2px 16px 8px; flex-shrink: 0; }
+/* The search sits centred in the sidebar; the panel button keeps the right edge. */
+quran-section .qr-search-row { display: grid; grid-template-columns: 1fr minmax(0, 200px) 1fr; align-items: center; gap: 6px; }
+quran-section .qr-search-row .qr-search { grid-column: 2; min-width: 0; }
+quran-section .qr-search-row .qr-list-back { grid-column: 1; justify-self: start; }
+quran-section .qr-search-row .qr-list-toggle { grid-column: 3; justify-self: end; }
+quran-section .qr-search-row .qr-list-toggle { width: 32px; height: 32px; }
+/* His notes in the verse column: a search and the list, closed by the cross
+   or the notes button. */
+quran-section .qr-notes-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-shrink: 0; }
+quran-section .qr-notes-head .qr-search { flex: 0 1 240px; min-width: 0; }
+quran-section .qr-notes-head .qr-close { margin-left: auto; }
+quran-section .qr-notes-panel .qr-sheet-text { display: flex; flex-direction: column; gap: 2px; }
+quran-section .qr-notes-toggle.is-on { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+/* A pill like the planner's search: the page's own white with a hairline ring, the icon and text
+   starting in line with the surah numbers, an accent ring while typing.
+   Short and no wider than it needs, so it doesn't fill the column. */
+:is(quran-section, .qr-search-popover) .qr-search { display: flex; align-items: center; gap: 8px; border-radius: 999px; padding: 0 14px 0 13px; min-height: 32px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+:is(quran-section, .qr-search-popover) .qr-search:focus-within { box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent); }
+:is(quran-section, .qr-search-popover) .qr-search sc-icon { width: 15px; height: 15px; color: var(--muted); }
+:is(quran-section, .qr-search-popover) .qr-search input { outline: none; min-width: 0; width: 100%; height: 32px; background: transparent; font-size: 14px; }
+/* Phones zoom into a field under 16px, so there it keeps 16px. */
+@media (pointer: coarse) { :is(quran-section, .qr-search-popover) .qr-search input { font-size: 16px; } }
+:is(quran-section, .qr-search-popover) .qr-search input::placeholder { color: var(--muted); opacity: 1; }
+quran-section .qr-list { flex: 1; padding: 0 8px 24px; }
+:is(quran-section, .qr-search-popover) .qr-continue { width: 100%; display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin-bottom: 6px; border-radius: 8px; font-size: 14px; text-align: left; background: color-mix(in srgb, var(--nsc-green) 11%, transparent); }
+:is(quran-section, .qr-search-popover) .qr-continue:hover { background: color-mix(in srgb, var(--nsc-green) 17%, transparent); }
+:is(quran-section, .qr-search-popover) .qr-continue sc-icon { width: 16px; height: 16px; color: var(--nsc-green); }
+:is(quran-section, .qr-search-popover) .qr-continue strong { font-weight: 600; }
+/* One line whatever the surah's name, so the list under it never moves. */
+:is(quran-section, .qr-search-popover) .qr-continue > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:is(quran-section, .qr-search-popover) .qr-continue sc-icon { flex-shrink: 0; }
+:is(quran-section, .qr-search-popover) .qr-surah-row { width: 100%; min-height: 52px; display: flex; gap: 12px; align-items: center; padding: 8px 10px; border-radius: 8px; text-align: left; }
+:is(quran-section, .qr-search-popover) .qr-surah-row:hover { background: var(--hover); }
+:is(quran-section, .qr-search-popover) .qr-surah-row.is-active { background: color-mix(in srgb, var(--nsc-green) 12%, transparent); }
+:is(quran-section, .qr-search-popover) .qr-surah-row.is-active .qr-num { color: var(--nsc-green); font-weight: 600; }
+/* The number reads with the surah's name, on its line, like a numbered list. */
+:is(quran-section, .qr-search-popover) .qr-num { align-self: flex-start; width: 24px; flex-shrink: 0; font-size: 13px; line-height: 21px; color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
+:is(quran-section, .qr-search-popover) .qr-names { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+:is(quran-section, .qr-search-popover) .qr-name { font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:is(quran-section, .qr-search-popover) .qr-meaning { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:is(quran-section, .qr-search-popover) .qr-count { padding: 3px 6px; border-radius: 999px; font-size: 11px; line-height: 1; color: var(--muted); background: color-mix(in srgb, var(--color-muted) 13%, transparent); font-variant-numeric: tabular-nums; }
+:is(quran-section, .qr-search-popover) .qr-arabic-name { font-family: var(--qr-arabic); font-size: 20px; line-height: 1.2; flex-shrink: 0; }
+:is(quran-section, .qr-search-popover) .qr-empty { padding: 12px; font-size: 14px; color: var(--muted); }
+.qr-search-popover {
+  position: fixed; z-index: 1000; display: grid; gap: 6px; padding: 10px;
+  overflow-y: auto; border: 1px solid var(--line); border-radius: 12px;
+  background: var(--surface); color: var(--ink); box-shadow: 0 8px 24px rgba(0, 0, 0, .16);
+}
+.qr-search-popover .qr-continue { margin-bottom: 0; }
+.qr-search-popover button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+quran-section .qr-note-row { width: 100%; display: flex; flex-direction: column; gap: 2px; padding: 9px 12px; border-radius: 8px; text-align: left; }
+quran-section .qr-note-row:hover { background: var(--hover); }
+quran-section .qr-note-row.is-active { background: color-mix(in srgb, var(--nsc-green) 12%, transparent); }
+quran-section .qr-note-ref { font-size: 13px; font-weight: 500; }
+quran-section .qr-note-ref span { margin-left: 4px; font-size: 12px; font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
+quran-section .qr-note-text { font-size: 14px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+/* A favourite recording in the notes list: the reciter under the range, a play button on the right. */
+quran-section .qr-rec-row { position: relative; padding-right: 44px; }
+quran-section .qr-rec-who { display: inline-flex; align-items: center; gap: 5px; font-size: 14px; color: var(--nsc-green); }
+quran-section .qr-rec-who sc-icon { width: 14px; height: 14px; }
+quran-section .qr-rec-play { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); width: 26px; height: 26px; padding: 6px; border-radius: 999px; color: var(--nsc-green); background: color-mix(in srgb, var(--nsc-green) 12%, transparent); }
+quran-section .qr-rec-row:hover .qr-rec-play { background: color-mix(in srgb, var(--nsc-green) 22%, transparent); }
+
+/* Reader */
+quran-section .qr-reader-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 0 16px 6px 8px; flex-shrink: 0; }
+quran-section .qr-reader-title { flex: 1; min-width: min-content; display: flex; align-items: center; gap: 8px; }
+quran-section .qr-reader-title .qr-play { flex-shrink: 0; outline-offset: -2px; }
+/* The triangle as tall as the surah name's capitals (Inter's cap height,
+   .727em of 16px), so it sits level with the name instead of over it. */
+quran-section .qr-reader-title .qr-play sc-icon { width: 15.5px; height: 15.5px; }
+/* Recite to find: the mic swells with his voice while it listens, and breathes while it finds the ayah. */
+quran-section .qr-mic { position: relative; }
+quran-section .qr-mic.is-listening, quran-section .qr-mic.is-following { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); box-shadow: inset 0 0 0 calc(1.5px + var(--level, 0) * 3.5px) color-mix(in srgb, var(--accent) 45%, transparent); outline: none; transition: box-shadow .08s linear; }
+/* The voice ring grows inward, inside the button, so nothing around it (the header's edge, a tooltip) cuts it off. */
+quran-section .qr-mic.is-hearing { color: var(--accent); animation: qr-mic-breathe 1s ease-in-out infinite; }
+@keyframes qr-mic-breathe { 50% { opacity: .4; } }
+@media (prefers-reduced-motion: reduce) { quran-section .qr-mic.is-hearing { animation: none; opacity: .6; } }
+/* Under the mic, at the reader's top right. */
+quran-section .qr-found { position: absolute; z-index: 120; top: 8px; right: 8px; width: min(420px, calc(100% - 16px)); padding: 6px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0, 0, 0, .16); }
+/* A one-line status sizes to its words; only the pick list takes the full 420px. */
+quran-section .qr-found.is-note { display: flex; align-items: center; gap: 4px; width: max-content; max-width: min(340px, calc(100% - 16px)); padding: 4px 4px 4px 12px; border-radius: 12px; font-size: 13.5px; line-height: 1.35; color: var(--ink); }
+quran-section .qr-found.is-note .qr-icon-button { width: 28px; height: 28px; border-radius: 50%; }
+quran-section .qr-found.is-note .qr-icon-button sc-icon { width: 15px; height: 15px; }
+/* The mic's focus ring sits inside it, so the header's edge never cuts it, and a click leaves none. */
+quran-section .qr-mic { outline-offset: -2px; }
+quran-section .qr-mic:focus:not(:focus-visible) { outline: none; }
+quran-section .qr-found.is-note > span { flex: 1; min-width: 0; }
+quran-section .qr-found-head { display: flex; align-items: center; justify-content: space-between; padding-left: 10px; font-size: 13px; color: var(--muted); }
+quran-section .qr-found-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 6px 10px; border-radius: 6px; text-align: left; color: var(--ink); }
+quran-section .qr-found-row:hover, quran-section .qr-found-row:focus-visible { background: var(--hover); outline: none; }
+quran-section .qr-found-ref { flex-shrink: 0; font-size: 13px; font-variant-numeric: tabular-nums; }
+quran-section .qr-found-ar { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--qr-arabic); font-size: 18px; color: var(--muted); }
+quran-section .qr-reader-title h2 { flex: 0 1 auto; min-width: 0; margin: 0; font-size: 16px; font-weight: 600; overflow-wrap: break-word; }
+quran-section .qr-title-search { display: block; max-width: 100%; border-radius: 4px; text-align: left; }
+quran-section .qr-title-search:hover, quran-section .qr-title-search[aria-expanded="true"] { background: var(--hover); }
+quran-section .qr-reader-title > span { flex: 0 1000 auto; min-width: 0; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+quran-section .qr-pager { display: inline-flex; align-items: center; gap: 2px; }
+quran-section .qr-pager .qr-icon-button:disabled { opacity: .35; cursor: default; background: none; }
+quran-section .qr-page-input { width: 46px; height: 32px; border-radius: 6px; text-align: center; font-size: 14px; font-variant-numeric: tabular-nums; background: var(--hover); color: var(--ink); outline: none; }
+quran-section .qr-page-input:focus { box-shadow: inset 0 0 0 1px var(--accent); }
+/* A phone turns pages, switches Arabic and the translation, and pins under
+   the page: the text switch on the left, the page turner centred, the bookmark on
+   the right, all in thumb reach. Wider readers keep them in the header. */
+quran-section .qr-page-foot { display: none; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; margin-top: 8px; padding-inline: 12px; }
+quran-section .qr-page-foot > .qr-lang { grid-column: 1; justify-self: start; }
+quran-section .qr-page-foot > .qr-pager { grid-column: 2; }
+quran-section .qr-page-foot > .qr-bookmark-group { grid-column: 3; justify-self: end; }
+quran-section .qr-unchecked { visibility: hidden; }
+/* Arabic or the translation, one tap in the header. */
+quran-section .qr-icon-button.qr-lang { width: auto; min-width: 44px; height: 32px; padding: 0 6px 0 8px; gap: 2px; font-size: 12px; font-weight: 500; line-height: 1; }
+quran-section .qr-lang sc-icon { width: 12px; height: 12px; color: var(--muted); }
+quran-section .qr-lang-menu { min-width: 240px; }
+quran-section .qr-lang-menu button { height: 44px; }
+quran-section .qr-lang-badge { flex: 0 0 26px; font-size: 12px; font-weight: 600; color: var(--muted); text-align: center; }
+quran-section .qr-lang-badge span:lang(ar) { font-size: 16px; }
+quran-section .qr-lang-name { display: flex; flex-direction: column; flex: 1; min-width: 0; line-height: 1.25; }
+quran-section .qr-lang-detail { font-size: 12px; color: var(--muted); }
+quran-section .qr-en-joined { color: var(--muted); font-style: italic; }
+quran-section .qr-english-verses > p.is-joined { height: 0; overflow: hidden; }
+quran-section .qr-reader-title .qr-lang { margin-right: 4px; }
+quran-section .qr-lang span:lang(ar) { font-size: 14px; line-height: 1.5; }
+quran-section .qr-bookmark { -webkit-touch-callout: none; user-select: none; }
+quran-section .qr-bookmark.is-on { color: var(--accent); }
+quran-section .qr-bookmark sc-icon { width: 24px; height: 24px; }
+quran-section .qr-bookmark.is-on sc-icon { --sc-icon-fill: color-mix(in srgb, currentColor 18%, transparent); }
+/* The bookmarked page sits beside Continue in the same row. */
+quran-section .qr-bookmark-group { flex-shrink: 0; display: inline-flex; align-items: center; border-radius: 8px; }
+quran-section .qr-bookmark-group.has-bookmark { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+quran-section .qr-bookmark-group.has-bookmark .qr-bookmark { color: var(--accent); }
+quran-section .qr-bookmark-go { height: 32px; padding: 0 10px 0 2px; border-radius: 0 8px 8px 0; font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--ink); }
+quran-section .qr-bookmark-go:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+quran-section .qr-bookmark[aria-expanded="true"] { background: var(--hover); }
+/* Reading settings: a page over the reader, not a menu. */
+quran-section .qr-reader-main { position: relative; flex: 1; display: flex; flex-direction: column; min-height: 0; }
+quran-section .qr-settings { position: absolute; inset: 0; z-index: 3; overflow: auto; background: var(--surface); }
+quran-section .qr-settings-inner { max-width: 520px; margin: 0 auto; padding: 14px 20px 24px; display: flex; flex-direction: column; gap: 18px; }
+quran-section .qr-settings-head { display: flex; align-items: center; justify-content: space-between; }
+quran-section .qr-settings-head h3 { margin: 0; font-size: 16px; font-weight: 600; }
+quran-section .qr-settings-group { display: flex; flex-direction: column; gap: 2px; }
+quran-section .qr-settings-group h4 { margin: 0 0 4px; padding: 0 12px; font-size: 12px; font-weight: 500; color: var(--muted); }
+quran-section .qr-option { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 8px; font-size: 14px; text-align: left; }
+quran-section .qr-option:hover { background: var(--hover); }
+quran-section .qr-option sc-icon { width: 16px; height: 16px; color: var(--accent); }
+quran-section .qr-settings .qr-credits { padding: 0 12px; font-size: 12px; }
+quran-section .qr-settings-foot { display: flex; justify-content: flex-end; }
+quran-section .qr-done { padding: 8px 20px; border-radius: 8px; font-size: 14px; font-weight: 500; background: var(--ink); color: var(--surface); }
+quran-section .qr-reader-scroll { flex: 1; }
+quran-section .qr-page { max-width: 760px; margin: 0 auto; padding: 8px 20px 32px; }
+/* The border-image keeps the floral ends proportional while the centre stretches. */
+quran-section .qr-surah-head {
+  display: grid; place-items: center; box-sizing: border-box; height: 2.35em; margin: 14px auto 4px; max-width: 560px; padding: .14em 3.25em 0;
+  font-size: calc(26px * var(--qr-fit, 1)); text-align: center; color: #7a5a17;
+  border: 0 solid transparent; border-image: url("../../assets/quran/surah-cartouche-light.svg") 24 64 fill / 50% 3.13em stretch;
+}
+:root[data-theme="dark"] quran-section .qr-surah-head { border-image-source: url("../../assets/quran/surah-cartouche-dark.svg"); color: #e9cd7e; }
+quran-section .qr-surah-head p { font-family: var(--qr-arabic); font-size: .84em; line-height: 1; margin: 0; white-space: nowrap; transform: translateY(-.06em); }
+quran-section .qr-bismillah { font-family: var(--qr-arabic); font-size: calc(26px * var(--qr-fit, 1)); line-height: 2.1; text-align: center; margin: 6px 0 4px; }
+quran-section .qr-ayah { padding: 14px 12px 10px; margin: 0 -12px; border-radius: 10px; border-bottom: 1px solid var(--line); scroll-margin-top: 8px; }
+quran-section .qr-ayah:last-of-type { border-bottom: 0; }
+quran-section .qr-ayah.is-playing { background: color-mix(in srgb, var(--nsc-green) 9%, transparent); border-bottom-color: transparent; }
+quran-section .qr-ar { font-family: var(--qr-arabic); font-size: 30px; line-height: 2.15; text-align: right; margin: 0 0 6px; overflow-wrap: anywhere; }
+/* The ayah's number in a small gold medallion, as in print; the number keeps
+   the Hafs digits at a size that stays easy to read. The medallion is about
+   1.35 times the letters' size; three-digit numbers sit a little tighter. */
+quran-section .qr-end {
+  display: inline-grid; place-items: center; width: 2.6em; height: 2.6em; margin-inline: .2em; vertical-align: -.24em;
+  font-size: .52em; font-weight: 600; line-height: 1; white-space: nowrap; color: #3a2f1c;
+  background: url("../../assets/quran/ayah-medallion-light.svg") center / contain no-repeat;
+}
+quran-section .qr-end.is-long { width: 2.9em; height: 2.9em; font-size: .47em; letter-spacing: -.08em; }
+:root[data-theme="dark"] quran-section .qr-end { color: #f3e2a6; background-image: url("../../assets/quran/ayah-medallion-dark.svg"); }
+quran-section .qr-en { font-size: 15px; line-height: 1.65; margin: 0; color: var(--ink); }
+quran-section .qr-ref { font-size: 11px; color: var(--muted); margin-right: 8px; font-variant-numeric: tabular-nums; }
+quran-section .qr-note, quran-section .qr-note-editor {
+  display: block; width: 100%; margin: 10px 0 0; padding: 9px 12px; border-radius: 8px; border: 0;
+  background: var(--surface); color: var(--ink); text-align: left; font-size: 15px; line-height: 1.55;
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
+quran-section .qr-note:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+/* One quiet line around the editor, nothing more, focused or not. */
+quran-section .qr-note-editor { box-sizing: border-box; resize: none; overflow: hidden; min-height: 64px; outline: none; box-shadow: inset 0 0 0 1px var(--line); font-size: 16px; }
+quran-section .qr-note-editor:focus, quran-section .qr-note-editor:focus-visible { outline: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 28%, transparent); }
+quran-section .qr-note-editor::placeholder { color: var(--muted); }
+quran-section .qr-actions { display: flex; gap: 2px; margin: 6px 0 0 -7px; }
+quran-section .qr-action { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 6px; color: var(--muted); }
+quran-section .qr-action:hover { background: var(--hover); color: var(--ink); }
+quran-section .qr-action.is-on { color: var(--nsc-green); }
+quran-section .qr-action sc-icon { width: 15px; height: 15px; }
+quran-section .qr-next { display: flex; justify-content: space-between; gap: 12px; padding-top: 20px; }
+quran-section .qr-next button { display: inline-flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 8px; font-size: 13px; color: var(--muted); }
+quran-section .qr-next button:hover { background: var(--hover); color: var(--ink); }
+quran-section .qr-next sc-icon { width: 15px; height: 15px; }
+
+/* Mushaf pages: one page inside the illuminated frame (a gold vine of roses,
+   leaves and lapis buds, rosettes at the corners), the Arabic justified like
+   print, the last line of a passage starting at the right. The band is the background under the border and the two
+   gold rules are the ::before and ::after boxes, each one piece, so the frame
+   has no joins; the drawing adds only the medallions and corner rosettes.
+   The reader and its scroll area are size containers, so the ayah panel never
+   changes the page's size. Every page has one height, as in print: the
+   scroll area's, so a whole page fits the screen. A short page starts at the
+   top and leaves its spare room at the foot, as in print (a printed-script
+   page is always full, but for the first two, which print centres);
+   a denser one shrinks its text and tightens its lines just enough to fit
+   (the reader sets --qr-fit, 70% to 150%, and a lighter page grows up to
+   20% to fill its frame); past 70% the page grows and
+   scrolls. The page turner lives in the header, and under the page only on
+   a phone. */
+quran-section .qr-reader { container-type: size; --qr-sheet-width: 320px; --qr-page-top: 4px; --qr-page-bottom: 8px; }
+quran-section .qr-reader-scroll { container-type: size; }
+/* A page keeps a book-like shape (about 6 wide to 7 tall) however wide the
+   screen is; it never gets narrower than 620px. */
+quran-section .qr-page.is-mushaf {
+  max-width: min(820px, max(620px, calc((100cqh - var(--qr-page-top) - var(--qr-page-bottom)) * .85 + 40px)));
+  padding-top: var(--qr-page-top); padding-bottom: var(--qr-page-bottom);
+}
+quran-section .qr-mushaf {
+  --qr-frame: 30px; --qr-paper: color-mix(in srgb, var(--nsc-amber) 4%, var(--surface));
+  position: relative; display: flex; flex-direction: column; justify-content: flex-start;
+  min-height: max(420px, calc(100cqh - var(--qr-page-top) - var(--qr-page-bottom)));
+  border: var(--qr-frame) solid transparent; border-image: url("../../assets/quran/tazhib-frame.svg") 50 round;
+  background: linear-gradient(var(--qr-paper), var(--qr-paper)) padding-box, var(--qr-band) border-box;
+}
+quran-section .qr-mushaf::before, quran-section .qr-mushaf::after { content: ""; position: absolute; border: 1.25px solid var(--qr-rule); pointer-events: none; }
+/* The band is lapis on the dark page and a pale lapis on the light one; the
+   drawn ornaments keep their colours on both. */
+quran-section { --qr-band: #d6e0f0; --qr-rule: #c09526; }
+:root[data-theme="dark"] quran-section { --qr-band: #1d3466; --qr-rule: #d4af37; }
+quran-section .qr-mushaf::before { inset: calc(var(--qr-frame) * -0.93); }
+quran-section .qr-mushaf::after { inset: calc(var(--qr-frame) * -0.1); }
+quran-section .qr-mushaf-text { padding: 24px 26px 20px; }
+quran-section .qr-mushaf.is-waiting .qr-mushaf-text { visibility: hidden; }
+/* On the page a heading takes about two lines, title and bismillah, as in
+   print, so pages that open surahs don't force a smaller size on every page. */
+quran-section .qr-mushaf .qr-surah-head { margin: 8px auto 2px; }
+quran-section .qr-mushaf .qr-bismillah { line-height: 1.8; margin: 2px 0; }
+quran-section .qr-mushaf .qr-surah-head:first-child { margin-top: 4px; }
+quran-section .qr-flow { font-family: var(--qr-arabic); font-size: calc(28px * var(--qr-fit, 1)); line-height: min(2.15, calc(2.15 - (1 - var(--qr-fit, 1)) * 1.2)); text-align: justify; text-align-last: start; margin: 0; overflow-wrap: anywhere; }
+quran-section .qr-flow-ayah { cursor: pointer; border-radius: 6px; -webkit-box-decoration-break: clone; box-decoration-break: clone; outline: none; }
+/* The first two pages as printed mushafs set them (Al-Fatiha, then Al-Baqarah
+   1-5): a narrow justified block in larger text, filling the page. On
+   Al-Fatiha the bismillah, its first ayah, stands alone and centred. */
+quran-section .qr-flow.is-opening { font-size: calc(36px * var(--qr-fit, 1) * var(--qr-fatiha, 1)); max-inline-size: 10.5em; margin-inline: auto; text-align: justify; text-align-last: center; }
+quran-section .qr-flow.is-fatiha > .qr-flow-ayah:first-child { display: block; width: fit-content; margin-inline: auto; }
+quran-section .qr-flow-ayah:hover { background: color-mix(in srgb, var(--nsc-green) 9%, transparent); }
+quran-section .qr-flow-ayah:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+quran-section .qr-flow-ayah.is-selected { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+quran-section .qr-flow-ayah.is-playing { background: color-mix(in srgb, var(--nsc-green) 16%, transparent); }
+quran-section .qr-flow-ayah .qr-end { position: relative; }
+/* The translation uses the Notes reading width with more compact type. */
+quran-section .qr-english-prose, quran-section .qr-sheet .qr-en { font-family: "Roboto Serif", Georgia, serif; }
+quran-section .qr-english-prose {
+  padding-block: 16px;
+  font-size: var(--qr-english-size, 18px); line-height: 1.55;
+}
+quran-section .qr-english-prose .qr-surah-head { height: auto; margin-block: 1.25em .3em; padding: 0; border-image-width: 0; font-size: 1.3em; }
+quran-section .qr-english-prose .qr-surah-head p { white-space: normal; }
+quran-section .qr-english-prose .qr-bismillah { margin-block: 0 .1em; font-size: 1.15em; }
+quran-section .qr-surah-meaning { margin: -.1em 0 .5em; text-align: center; font-size: .8em; color: var(--muted); }
+quran-section .qr-bismillah-meaning { margin: 0 0 .9em; text-align: center; font-style: italic; font-size: .9em; color: var(--muted); }
+quran-section .qr-english-verses { display: block; }
+quran-section .qr-english-verses > p { margin: 0; min-width: 0; overflow-wrap: break-word; }
+quran-section .qr-english-verses > p + p:not(.is-joined) { margin-top: .55em; }
+quran-section .qr-english-verses .qr-flow-ayah { display: block; }
+quran-section .qr-en-num {
+  display: inline-block; min-width: 1.4em; margin-inline-end: .35em; color: var(--nsc-green);
+  font: 700 15px/1.3 Lato, var(--font-sans); font-variant-numeric: tabular-nums;
+}
+@container (max-width: 599px) { quran-section .qr-english-prose { font-size: var(--qr-english-size, 16px); } }
+quran-section .qr-sheet-ar { font-family: var(--qr-arabic); font-size: 24px; line-height: 2; margin: 0; }
+quran-section .qr-flow-ayah.has-note .qr-end::after, quran-section .qr-qcf-w.has-note::after {
+  content: ""; position: absolute; top: 0; inset-inline-start: 0; width: 6px; height: 6px; border-radius: 50%; background: var(--accent);
+}
+/* The printed mushaf: fifteen lines of one width in the page's own King Fahd
+   font, each word a glyph spread across the line as print justifies it; the
+   frame hugs the text like a page. The reader sets --qcf-size to fit. */
+quran-section .qr-mushaf.is-printed { --qcf-size: 30px; justify-content: center; width: fit-content; max-width: 100%; margin-inline: auto; }
+quran-section .qr-qcf { font-size: var(--qcf-size); padding: .3em .45em; display: flex; flex-direction: column; align-items: center; }
+quran-section .qr-qcf-line { box-sizing: border-box; width: 15.4em; height: 1.65em; display: flex; align-items: center; justify-content: space-between; font-family: var(--qcf-font), var(--qr-arabic); line-height: 1; white-space: nowrap; color: var(--ink); }
+quran-section .qr-qcf-line.is-centred { justify-content: center; gap: .28em; }
+quran-section .qr-qcf-line.is-head { justify-content: center; font-family: var(--qr-arabic); }
+quran-section .qr-qcf .qr-surah-head { margin: 0; width: 82%; max-width: none; font-size: .7em; }
+quran-section .qr-qcf .qr-bismillah { margin: 0; font-size: .74em; line-height: 1; }
+quran-section .qr-qcf-w { position: relative; cursor: pointer; border-radius: 4px; padding: .12em 0; }
+quran-section .qr-qcf-w.is-selected { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+quran-section .qr-qcf-w.is-playing { background: color-mix(in srgb, var(--nsc-green) 16%, transparent); }
+quran-section .qr-settings-note { margin: 0; padding: 0 12px; font-size: 12px; color: var(--muted); }
+/* The ayah panel keeps one height whatever the ayah, so tapping from a short
+   ayah to a long one moves nothing; a long translation scrolls inside it. */
+quran-section .qr-sheet { flex-shrink: 0; height: min(196px, 42%); display: flex; border-top: 1px solid var(--line); }
+quran-section .qr-sheet-inner { width: 100%; max-width: 760px; margin: 0 auto; padding: 10px 20px 6px; display: flex; flex-direction: column; min-height: 0; }
+/* The text area takes all the room above the switch row, so the row stays at
+   the panel's foot whichever side is showing and however long it is. */
+quran-section .qr-sheet-text { flex: 1; min-height: 0; }
+quran-section .qr-sheet .qr-close { margin-left: auto; }
+quran-section .qr-sheet-bar { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; }
+quran-section .qr-sheet-bar .qr-actions { margin: 0; flex: 1; }
+quran-section .qr-sheet-verse-actions { display: none; }
+quran-section .qr-sheet-ref { display: block; margin: 0 0 6px; }
+/* On a phone the verse's name sits in the bar, left of play, so the panel
+   spends no row on it; wider readers keep it over the text. */
+quran-section .qr-sheet-bar-ref { display: none; flex-shrink: 0; margin: 0; white-space: nowrap; }
+quran-section .qr-note.is-empty { color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
+quran-section .qr-note.is-empty sc-icon { width: 15px; height: 15px; margin-right: 6px; }
+/* The verse panel is one stack: the meaning, then his note under a line. */
+quran-section .qr-sheet-note { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+quran-section .qr-sheet.is-empty { display: none; }
+quran-section .qr-head-controls { display: contents; }
+/* The ribbon hangs from the upper-right edge of the frame. */
+quran-section .qr-ribbon { position: absolute; z-index: 1; top: calc(-1 * var(--qr-frame)); right: 12px; width: 22px; height: calc(var(--qr-frame) + 4px); background: var(--qr-rule); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%); }
+/* A wide reader puts the panel in a column beside the page, the full height,
+   so the page never loses room to it. A line separates them, no scrollbar;
+   the switch row sits on top, by the text. */
+@container (min-width: 900px) {
+  quran-section .qr-reader-main { flex-direction: row; }
+  quran-section .qr-reader-main > .qr-reader-scroll, quran-section .qr-sheet .qr-sheet-text { scrollbar-width: none; scrollbar-gutter: auto; }
+  quran-section .qr-reader-main > .qr-reader-scroll::-webkit-scrollbar, quran-section .qr-sheet .qr-sheet-text::-webkit-scrollbar { display: none; }
+  quran-section .qr-reader-main > .qr-reader-scroll { flex: 1; min-width: 0; }
+  quran-section .qr-sheet { width: var(--qr-sheet-width); height: auto; margin-block: var(--qr-page-top) var(--qr-page-bottom); flex-direction: column; border-top: 0; border-left: 1px solid var(--line); }
+  quran-section .qr-sheet.is-empty { display: flex; }
+  /* The page turner and bookmark sit over the page's top right corner; settings
+     over the verse column's right edge. */
+  quran-section .qr-reader:has(.qr-sheet) .qr-head-controls { display: flex; flex: 0 0 calc(var(--qr-sheet-width) - 6px); align-items: center; justify-content: flex-end; gap: 4px; padding-left: 26px; }
+  /* Folded list with the verse column beside the page: the free room is the
+     page's column minus the page, and the bookmark ends at the page's right edge
+     while settings stays over the verse column. */
+  quran-section .qr-body[data-list="hidden"] .qr-reader:has(.qr-sheet) { --qr-side: var(--qr-sheet-width); }
+  quran-section .qr-body[data-list="hidden"] .qr-reader:has(.qr-sheet) .qr-reader-head { padding-right: 16px; }
+  quran-section .qr-body[data-list="hidden"] .qr-reader:has(.qr-sheet) .qr-reader-head > .qr-bookmark-group { margin-right: var(--qr-gap); }
+  quran-section .qr-sheet-inner { flex: 1; min-height: 0; }
+  quran-section .qr-sheet-bar { display: none; }
+  quran-section .qr-sheet-verse-actions { display: block; }
+  /* Beside the page the column stays open anyway; tapping the verse again or
+     Escape clears it, so the cross is only for the phone's panel. */
+  quran-section .qr-sheet .qr-close { display: none; }
+  quran-section .qr-sheet-inner { max-width: none; padding: 14px 16px 10px; }
+}
+
+quran-section .qr-credits { display: flex; flex-direction: column; gap: 3px; padding: 4px 10px 6px; font-size: 11px; line-height: 1.4; color: var(--muted); }
+quran-section .qr-credits a { color: var(--ink); }
+quran-section .qr-credits a:hover { text-decoration: underline; }
+
+@container (max-width: 520px) {
+  quran-section .qr-page { padding: 4px 16px 28px; }
+  quran-section .qr-flow { font-size: 23px; line-height: 2.1; }
+  quran-section .qr-flow.is-opening { font-size: 28px; }
+  quran-section .qr-mushaf-text { padding: 14px 10px 12px; }
+  quran-section .qr-mushaf { --qr-frame: 20px; }
+  /* The frame runs to the screen's edges, as Quran apps do on a phone. */
+  quran-section .qr-page.is-mushaf { padding: 4px 0 28px; }
+  quran-section .qr-reader-scroll:has(.qr-page.is-mushaf) { scrollbar-gutter: auto; scrollbar-width: none; }
+  quran-section .qr-reader-head { flex-wrap: nowrap; gap: 6px; padding-right: 10px; }
+  quran-section .qr-reader-title { min-width: 0; }
+  quran-section .qr-reader-head > .qr-pager, quran-section .qr-reader-head > .qr-bookmark-group { display: none; }
+  quran-section .qr-page-foot { display: grid; }
+  quran-section .qr-reader:has(.qr-page.is-mushaf) .qr-reader-head .qr-lang { display: none; }
+  quran-section .qr-sheet-bar-ref { display: inline; }
+  /* Sideways drags turn the page, so the browser only scrolls up and down. */
+  quran-section .qr-reader-scroll:has(.qr-page.is-mushaf) { touch-action: pan-y pinch-zoom; }
+  quran-section .qr-sheet-text .qr-sheet-ref { display: none; }
+  quran-section .qr-sheet-inner { padding: 10px 16px 6px; }
+  quran-section .qr-ar { font-size: 26px; line-height: 2.1; }
+  quran-section .qr-surah-head { font-size: clamp(18px, 6.5cqw, 26px); }
+  quran-section .qr-bismillah { font-size: 23px; }
+}
+/* Wide or not is the whole tool's width; the narrow rules above follow the
+   reader's own width, the nearest container to everything they style. */
+@container quran-root (width < 760px) {
+  quran-section .qr-search-row {
+    order: 1; padding-block: 8px;
+    grid-template-columns: minmax(36px, 1fr) minmax(0, 200px) minmax(36px, 1fr);
+  }
+}
+@container quran-root (min-width: 760px) {
+  /* Folding the list slides it away: its column narrows to nothing while
+     its content keeps its width and is clipped, so nothing squeezes. */
+  quran-section .qr-body { display: grid; grid-template-columns: 304px 1px minmax(0, 1fr); transition: grid-template-columns 160ms ease-out; }
+  quran-section .qr-list-pane { overflow: hidden; }
+  quran-section .qr-list-pane > * { width: 304px; }
+  quran-section .qr-body[data-view] .qr-list-pane, quran-section .qr-body[data-view] .qr-reader { display: flex; }
+  quran-section .qr-divider { display: block; background: var(--line); }
+  quran-section .qr-back { display: none; }
+  quran-section .qr-reader-head { padding-left: 12px; }
+  quran-section .qr-icon-button.qr-list-toggle { display: inline-flex; }
+  quran-section .qr-body[data-list="hidden"] { grid-template-columns: 0px 0px minmax(0, 1fr); }
+  quran-section .qr-body[data-list="hidden"] .qr-list-pane { visibility: hidden; transition: visibility 0s 160ms; }
+  /* With the list folded the page sits centred with room either side; the
+     header lines up with the page's edges instead of the reader's, and only
+     the list button stays at the far left. --qr-gap is the room beside the
+     page: half the free width, plus the page's own 20px padding. */
+  quran-section .qr-body[data-list="hidden"] .qr-reader { --qr-pw: 760px; --qr-side: 0px; --qr-sheet-width: 368px; }
+  quran-section .qr-body[data-list="hidden"] .qr-reader:has(.qr-page.is-mushaf) { --qr-pw: 820px; }
+  quran-section .qr-body[data-list="hidden"] .qr-reader-head { --qr-gap: max(0px, calc((100cqw - var(--qr-side) - var(--qr-pw)) / 2)); padding-right: max(16px, calc(var(--qr-gap) + 20px)); }
+  quran-section .qr-body[data-list="hidden"] .qr-reader-title { margin-left: max(0px, calc(var(--qr-gap) - 38px)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  quran-section .qr-body { transition: none; }
+}
+
+/* Tajweed colours, after the common tajweed mushaf scheme: blues for madd,
+   greens for idghaam, purples for ikhfa, red for qalqalah, grey for letters
+   not pronounced. The dark theme lifts each so it reads on the dark page. */
+quran-section {
+  --tj-grey: #9b9b9b; --tj-ghunnah: #e2640b; --tj-idghaam-ghunnah: #138a6c; --tj-idghaam: #2e8b00; --tj-idghaam-shafawi: #5a9e00;
+  --tj-ikhfa: #8e1ea8; --tj-ikhfa-shafawi: #c2009c; --tj-iqlab: #0a95cf; --tj-qalqalah: #cf0011;
+  --tj-madd-2: #4b72ee; --tj-madd-jaiz: #3a45df; --tj-madd-muttasil: #1f3aa8; --tj-madd-6: #0b1696;
+}
+:root[data-theme="dark"] quran-section {
+  --tj-grey: #80858d; --tj-ghunnah: #ff9a4a; --tj-idghaam-ghunnah: #3fcaa5; --tj-idghaam: #72d23c; --tj-idghaam-shafawi: #a6e05a;
+  --tj-ikhfa: #c986ff; --tj-ikhfa-shafawi: #ff75d8; --tj-iqlab: #4fc8ff; --tj-qalqalah: #ff5a5f;
+  --tj-madd-2: #a3bcff; --tj-madd-jaiz: #8296ff; --tj-madd-muttasil: #6b7dff; --tj-madd-6: #5b63f5;
+}
+quran-section .tj-hamzat_wasl, quran-section .tj-lam_shamsiyyah, quran-section .tj-silent,
+quran-section .tj-idghaam_mutajanisayn, quran-section .tj-idghaam_mutaqaribayn { color: var(--tj-grey); }
+quran-section .tj-ghunnah { color: var(--tj-ghunnah); }
+quran-section .tj-idghaam_ghunnah { color: var(--tj-idghaam-ghunnah); }
+quran-section .tj-idghaam_no_ghunnah { color: var(--tj-idghaam); }
+quran-section .tj-idghaam_shafawi { color: var(--tj-idghaam-shafawi); }
+quran-section .tj-ikhfa { color: var(--tj-ikhfa); }
+quran-section .tj-ikhfa_shafawi { color: var(--tj-ikhfa-shafawi); }
+quran-section .tj-iqlab { color: var(--tj-iqlab); }
+quran-section .tj-qalqalah { color: var(--tj-qalqalah); }
+quran-section .tj-madd_2 { color: var(--tj-madd-2); }
+quran-section .tj-madd_246, quran-section .tj-madd_munfasil { color: var(--tj-madd-jaiz); }
+quran-section .tj-madd_muttasil { color: var(--tj-madd-muttasil); }
+quran-section .tj-madd_6 { color: var(--tj-madd-6); }
+quran-section .qr-legend { list-style: none; margin: 4px 0 0; padding: 0 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px 14px; font-size: 13px; }
+quran-section .qr-legend li { display: flex; align-items: center; gap: 8px; }
+quran-section .qr-swatch { flex-shrink: 0; width: 10px; height: 10px; border-radius: 50%; background: currentColor; }
+quran-section .qr-toasts { position: absolute; z-index: 140; right: 16px; bottom: 16px; max-width: calc(100% - 32px); display: flex; flex-direction: column; align-items: flex-end; gap: 6px; pointer-events: none; }
+quran-section .qr-toasts > :empty { position: absolute; }
+quran-section .qr-toast { display: flex; align-items: center; gap: 14px; padding: 9px 16px; border-radius: 12px; background: var(--ink); color: var(--surface); font-size: 14px; box-shadow: 0 8px 24px rgba(0, 0, 0, .2); }
+quran-section .qr-toast button { flex-shrink: 0; padding: 3px 8px; border-radius: 6px; font-weight: 600; color: inherit; pointer-events: auto; }
+quran-section .qr-toast button:hover, quran-section .qr-toast button:focus-visible { background: color-mix(in srgb, var(--surface) 16%, transparent); outline: none; }

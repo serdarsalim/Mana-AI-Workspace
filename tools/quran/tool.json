@@ -1,0 +1,13 @@
+{
+  "name": "quran",
+  "label": "Quran",
+  "icon": "book",
+  "mode": "private",
+  "tables": ["quran_notes", "quran_reader", "quran_pins", "quran_pin_history"],
+  "type": "view",
+  "panel": "components/quran/quran-section.ts",
+  "target": "#/tools/quran",
+  "defaultPlacement": "standalone",
+  "ownerOnly": false,
+  "order": 12
+}

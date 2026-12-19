@@ -1,0 +1,16 @@
+/* The recitation's row outside the Quran: above the account in the sidebar,
+   above the tab bar on a phone. */
+quran-now-playing { display: block; }
+quran-now-playing .qnp { display: flex; align-items: center; gap: 2px; margin: 0 12px 6px; padding: 3px 3px 3px 10px; border-radius: 10px; background: color-mix(in srgb, var(--nsc-green) 10%, var(--surface)); border: 1px solid color-mix(in srgb, var(--nsc-green) 22%, transparent); }
+quran-now-playing .qnp.is-compact { justify-content: center; margin: 0 4px 6px; padding: 2px; }
+quran-now-playing .qnp-label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; color: var(--ink); }
+quran-now-playing .qnp-label img { flex-shrink: 0; width: 18px; height: 18px; object-fit: contain; }
+quran-now-playing .qnp-label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+quran-now-playing .qnp-button { flex-shrink: 0; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; color: var(--ink); }
+quran-now-playing .qnp-button:hover { background: var(--hover); }
+quran-now-playing .qnp-button sc-icon { width: 16px; height: 16px; }
+quran-now-playing.is-phone { display: none; }
+@media (max-width: 1023px) {
+  quran-now-playing.is-phone { display: block; flex-shrink: 0; }
+  quran-now-playing.is-phone .qnp { margin: 6px 10px; }
+}

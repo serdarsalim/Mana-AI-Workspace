@@ -1,0 +1,16 @@
+{
+  "name": "publisher",
+  "label": "Publisher",
+  "icon": "megaphone",
+  "mode": "private",
+  "persona": "publisher",
+  "personaPath": "tools/publisher/persona.md",
+  "tables": ["publisher_config", "publisher_drafts"],
+  "mutations": [
+    { "name": "draft_post",    "args": { "pillar": "string?", "topic": "string?" }, "description": "Generate a draft now (async, ~1 min) — optionally for a given pillar or topic." },
+    { "name": "approve_draft", "args": { "draft": "number" }, "description": "Approve and publish a draft (n8n → LinkedIn, or mark ready-to-copy)." },
+    { "name": "discard_draft", "args": { "draft": "number" }, "description": "Kill a draft." }
+  ],
+  "panel": "ui/publisher-section.ts",
+  "ownerOnly": true
+}

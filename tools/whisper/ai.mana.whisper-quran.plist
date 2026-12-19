@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Mana's Quran speech server: whisper.cpp with Tarteel's Quran-trained Whisper,
+  for the Quran reader's recite to find. Runs on the Pro beside ai.mana.whisper
+  (dictation, port 8910), always warm. The cockpit's POST /api/quran/listen
+  relays each take here; nothing leaves the box.
+
+  Model and install: tools/quran/build-quran-whisper.sh --install-pro (from the Mac).
+  Restart after a model change:
+    launchctl kickstart -k gui/$(id -u)/ai.mana.whisper-quran
+  Health: curl 127.0.0.1:8911/ should answer; launchd log at the path below.
+-->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>ai.mana.whisper-quran</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/local/bin/whisper-server</string>
+    <string>-m</string>
+    <string>__MANA_CODE__/tools/whisper/models/ggml-quran-base-q8_0.bin</string>
+    <string>--host</string>
+    <string>127.0.0.1</string>
+    <string>--port</string>
+    <string>8911</string>
+    <string>-nt</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>__HOME__/Library/Logs/mana-whisper-quran.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/Library/Logs/mana-whisper-quran.log</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/usr/local/bin:/usr/bin:/bin</string>
+    <key>HOME</key>
+    <string>__HOME__</string>
+  </dict>
+</dict>
+</plist>

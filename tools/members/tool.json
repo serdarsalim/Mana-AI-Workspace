@@ -1,0 +1,12 @@
+{
+  "name": "members",
+  "label": "Members",
+  "icon": "users",
+  "mode": "private",
+  "tables": ["members"],
+  "mutations": [
+    { "name": "add_member", "args": { "email": "string", "name": "string?", "ai": "on|off?" }, "description": "Let someone into Mana. They sign in with the Google account behind that email. Owner only." }
+  ],
+  "panel": "ui/members-section.ts",
+  "ownerOnly": true
+}

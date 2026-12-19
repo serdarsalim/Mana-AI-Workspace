@@ -1,0 +1,46 @@
+{
+  "Automation Check": [
+    {
+      "id": "fixture-1",
+      "ts": 1796608920000,
+      "sender": "Elif",
+      "text": "Merhaba Alex, bu kişiye randevu onayı WhatsApp'tan gitmemiş, e-posta gelmiş ama. Randevu yarın 14:00, danışman Selin.",
+      "links": ["https://app.hubspot.com/contacts/00000000/record/0-1/10000000001"],
+      "out": false
+    },
+    {
+      "id": "fixture-2",
+      "ts": 1796609040000,
+      "sender": "Murat",
+      "text": "Dün bir öğrencide de aynısı oldu, GX tarafında",
+      "links": ["https://app.hubspot.com/contacts/00000000/record/0-1/10000000002"],
+      "out": false
+    },
+    {
+      "id": "fixture-voice",
+      "ts": 1796609160000,
+      "sender": "Murat",
+      "text": "[voice, transcribed] Alex bu sabah iki kişide daha oldu, e-posta gidiyor ama WhatsApp onayı gitmiyor. Şablon onaylı mı bir bakar mısın?",
+      "links": [],
+      "out": false,
+      "voice": { "status": "done" },
+      "duration": "0:21"
+    },
+    {
+      "id": "fixture-3",
+      "ts": 1796609340000,
+      "sender": "Alex",
+      "text": "Bakıyorum",
+      "links": [],
+      "out": true
+    },
+    {
+      "id": "fixture-4",
+      "ts": 1796609460000,
+      "sender": "Deniz",
+      "text": "Teşekkürler 🙏",
+      "links": [],
+      "out": false
+    }
+  ]
+}

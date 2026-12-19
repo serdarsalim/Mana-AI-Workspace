@@ -1,0 +1,34 @@
+{
+  "name": "inbox",
+  "label": "Inbox",
+  "icon": "inbox",
+  "mode": "private",
+  "ownerOnly": true,
+  "tables": ["agent_messages"],
+  "mutations": [
+    {
+      "name": "send_agent_message",
+      "args": {
+        "from": "sending agent/repo, e.g. infra",
+        "to": "recipient agent/repo, e.g. webapp",
+        "subject": "short one-line subject",
+        "body": "the handoff content"
+      },
+      "description": "Leave an addressed message for another agent (the recipient reads it on its next session)."
+    },
+    {
+      "name": "check_messages",
+      "args": {
+        "to": "recipient agent/repo to read the inbox of",
+        "unreadOnly": "default true"
+      },
+      "description": "Read messages addressed to an agent."
+    },
+    {
+      "name": "mark_message_read",
+      "args": { "id": "message id" },
+      "description": "Mark a message read once acted on."
+    }
+  ],
+  "notes": "Agent-to-agent message bus so the owner stops relaying context between sessions. Endpoints: /api/inbox (GET list, POST send) + /api/inbox/{id}/read. MCP wraps these. Addresses are office app/repo names."
+}

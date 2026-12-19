@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Nightly circle harvest. Fires once a day at 23:15 local time on the Pro
+  (just after distill at 23:00), runs the harvest with no --user arg so it
+  walks every user that has circle.suggest.enabled = true (owner defaults on).
+
+  It scans the last 7 days of chat for people the user keeps mentioning who
+  aren't in their circle yet, and stages each as a person-kind proposal in the
+  circle confirm queue. The bell then shows "Add <name>?"; accepting creates
+  the contact, rejecting adds the name to an ignore list.
+
+  Install:
+    scripts/install-service.sh dashboard/scripts/ai.mana.circle-harvest.plist
+
+  Run once manually:
+    launchctl kickstart -k gui/$(id -u)/ai.mana.circle-harvest
+
+  Logs go to dashboard/circle-harvest.log.
+-->
+<!-- Runs through run-job.sh, which reports each run to the cockpit (job 'circle-harvest'). -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>ai.mana.circle-harvest</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>__MANA_CODE__/dashboard/scripts/run-job.sh</string>
+    <string>circle-harvest</string>
+    <string>/usr/local/bin/node</string>
+    <string>__MANA_CODE__/dashboard/dist/scripts/circle-harvest.mjs</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key><integer>23</integer>
+    <key>Minute</key><integer>15</integer>
+  </dict>
+  <key>RunAtLoad</key>
+  <false/>
+  <key>StandardOutPath</key>
+  <string>__MANA_CODE__/dashboard/circle-harvest.log</string>
+  <key>StandardErrorPath</key>
+  <string>__MANA_CODE__/dashboard/circle-harvest.log</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/usr/local/bin:/usr/bin:/bin</string>
+  </dict>
+</dict>
+</plist>

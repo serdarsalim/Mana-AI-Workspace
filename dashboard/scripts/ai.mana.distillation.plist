@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Nightly memory distillation. Fires once a day at 23:00 local time on
+  the Pro, runs the distill script with no --user arg so it walks every
+  user that has distillation.enabled = true.
+
+  Install:
+    scripts/install-service.sh dashboard/scripts/ai.mana.distillation.plist
+
+  Run once manually:
+    launchctl kickstart -k gui/$(id -u)/ai.mana.distillation
+
+  Logs go to dashboard/distillation.log.
+-->
+<!-- Runs through run-job.sh, which reports each run to the cockpit (job 'distill'). -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>ai.mana.distillation</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>__MANA_CODE__/dashboard/scripts/run-job.sh</string>
+    <string>distill</string>
+    <string>/usr/local/bin/node</string>
+    <string>__MANA_CODE__/dashboard/dist/scripts/distill.mjs</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key><integer>23</integer>
+    <key>Minute</key><integer>0</integer>
+  </dict>
+  <key>RunAtLoad</key>
+  <false/>
+  <key>StandardOutPath</key>
+  <string>__MANA_CODE__/dashboard/distillation.log</string>
+  <key>StandardErrorPath</key>
+  <string>__MANA_CODE__/dashboard/distillation.log</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/usr/local/bin:/usr/bin:/bin</string>
+  </dict>
+</dict>
+</plist>

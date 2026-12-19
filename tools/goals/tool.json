@@ -1,0 +1,20 @@
+{
+  "name": "goals",
+  "label": "Goals",
+  "icon": "target",
+  "mode": "private",
+  "persona": "goals-advisor",
+  "personaPath": "60_Agent-System/goals-advisor.md",
+  "tables": ["goals", "key_results", "weekly_commitments"],
+  "mutations": [
+    { "name": "add_goal",        "args": { "text": "string", "by": "string?" }, "description": "Add a new long-term goal." },
+    { "name": "add_kr",          "args": { "goalId": "number", "text": "string", "by": "string?" }, "description": "Add a key result to an existing goal." },
+    { "name": "add_commitment",  "args": { "text": "string", "goalId": "number?", "keyResultId": "number?", "week": "string?" }, "description": "Add a commitment to this week (or a specific ISO week)." },
+    { "name": "mark_done",       "args": { "kind": "string", "id": "number" }, "description": "Mark a commit or KR as done." },
+    { "name": "set_goal_status", "args": { "goalId": "number", "status": "string" }, "description": "Set a goal's status: active / shipped / paused / killed." },
+    { "name": "get_goals",       "args": {}, "description": "Read active goals + KRs + this week's commits." }
+  ],
+  "panel": "components/goals/goals-section.ts",
+  "ownerOnly": false,
+  "notes": "Goals predates the tools framework. Its tables live in dashboard/db/schema.sql (not tools/goals/schema.sql) — see README.md. Code in dashboard/src/server.ts (/api/goals, /api/commitments, etc.) is the source of truth for behavior; this manifest is the registry-side declaration so /api/tools reports Goals as a first-class tool."
+}

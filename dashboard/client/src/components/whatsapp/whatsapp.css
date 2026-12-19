@@ -1,0 +1,315 @@
+/* ManaMeet uses the shared message components with Mana's own theme tokens.
+   The chat list, conversation and settings follow the width of the tool. */
+whatsapp-section {
+  position: relative;
+  display: flex;
+  min-height: 0;
+  container-type: inline-size;
+  --vc-paper: var(--bg);
+  --vc-in: var(--surface);
+  --vc-out: #d9fdd2;
+  --wa-out-stamp: #3a5947;
+  --vc-ink: var(--ink);
+  --vc-stamp: var(--muted);
+  --vc-field: var(--surface);
+  --vc-send: #2563eb;
+  --vc-send-hover: #1d4ed8;
+  --vc-shadow: none;
+  --wa-pane-divider: rgb(0 0 0 / 10%);
+  --wa-row-divider: rgb(0 0 0 / 6%);
+  --wa-header-shadow: 0 1px 4px rgb(10 10 10 / 12%);
+}
+[data-theme="dark"] whatsapp-section {
+  --vc-in: color-mix(in srgb, var(--ink) 5%, var(--surface));
+  --vc-out: #1a5943;
+  --wa-out-stamp: #bfd7ca;
+  --wa-pane-divider: color-mix(in srgb, var(--line) 50%, transparent);
+  --wa-row-divider: rgb(255 255 255 / 7%);
+  --wa-header-shadow: 0 1px 3px rgb(0 0 0 / 40%);
+}
+.wa { display: grid; grid-template-columns: clamp(280px, 28%, 400px) minmax(0, 1fr); flex: 1; min-width: 0; min-height: 0; }
+
+/* The chat list's search and actions, with a status line when the watcher needs attention. */
+.wa-side { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-inline-end: 1px solid var(--wa-pane-divider); background: var(--surface); }
+.wa-top { display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 8px 12px; box-sizing: border-box; }
+.wa-top-actions { display: flex; align-items: center; gap: 2px; flex: none; margin-inline-start: auto; }
+.wa-side-status:not(:empty) { display: flex; min-width: 0; padding: 0 12px 6px; }
+.wa-state { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-size: 13px; line-height: 18px; color: var(--muted); white-space: nowrap; }
+.wa-cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.wa-state i { flex: none; width: 8px; height: 8px; border-radius: 999px; background: var(--muted); }
+.wa-state.is-ok i { background: var(--nsc-green); }
+.wa-state.is-warn i { background: var(--warn); }
+.wa-state.is-bad i { background: var(--nsc-red); }
+.wa-state.is-bad { color: var(--nsc-red); }
+/* Settings: a quiet button, filled like a selected tab while Settings is open. */
+.wa-set-btn { display: inline-flex; align-items: center; gap: 6px; flex: none; height: 32px; padding: 0 12px 0 10px; border: 0; border-radius: 999px; background: none; font: inherit; font-size: 14px; line-height: 20px; font-weight: 500; color: var(--ink-2); white-space: nowrap; cursor: pointer; }
+.wa-set-btn:hover { background: var(--hover); color: var(--ink); }
+.wa-set-btn[aria-pressed="true"] { background: color-mix(in srgb, var(--ink) 9%, transparent); color: var(--ink); font-weight: 600; }
+.wa-set-btn sc-icon { width: 16px; height: 16px; }
+.wa-icon { display: grid; place-items: center; flex: none; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer; }
+.wa-icon:hover, .wa-icon[aria-pressed="true"] { background: var(--hover); color: var(--ink); }
+.wa-icon sc-icon { width: 18px; height: 18px; }
+.wa-scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; padding-bottom: 16px; }
+.wa-group { margin: 14px 18px 4px; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--muted); }
+.wa-side .vci-list { padding-bottom: 0; overflow: visible; }
+.wa-side .vci-thread { padding: 11px 10px; }
+.wa-side .wa-thread { position: relative; flex-direction: row; align-items: center; gap: 12px; min-height: 68px; }
+/* The list rules start at the name and disappear around the selected row. */
+.wa-side li:not(:last-child):not(:has(+ li .is-open)) > .wa-thread:not(.is-open)::after { content: ""; position: absolute; inset-inline: 66px 10px; bottom: 0; height: 1px; background: var(--wa-row-divider); }
+.wa-thread-copy { display: grid; flex: 1; min-width: 0; gap: 3px; }
+.wa-avatar { position: relative; display: block; flex: none; width: 44px; height: 44px; border-radius: 50%; overflow: hidden; background-color: var(--surface); }
+.wa-pixel-avatar { background-image: url("./chat-avatars.png"); background-size: 800% 500%; image-rendering: pixelated; }
+.wa-pixel-avatar > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background-color: var(--surface); image-rendering: auto; opacity: 0; }
+.wa-pixel-avatar > img[data-loaded] { opacity: 1; }
+.wa-side .vci-thread.is-open { background: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
+/* Settings' Watcher row, a hairline apart from the chats. */
+.wa-side .wa-watcher-row { margin-bottom: 4px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
+.wa-watcher-icon { margin-right: 6px; color: var(--muted); }
+.wa-project { flex: none; max-width: 40%; padding: 0 7px; border-radius: 999px; background: var(--hover); color: var(--ink-2); font-size: 11.5px; line-height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vci-thread.is-open .wa-project { background: var(--surface); }
+.wa-badge { flex: none; min-width: 20px; height: 20px; padding: 0 6px; box-sizing: border-box; border-radius: 999px; background: var(--warn); color: var(--surface); font-size: 12px; line-height: 20px; text-align: center; }
+.wa-flag { color: var(--nsc-red); }
+.wa-add sc-icon { width: 21px; height: 21px; --sc-icon-stroke-width: 3; }
+.wa-add:disabled { opacity: .5; cursor: default; background: none; }
+.wa-mini { width: 14px; height: 14px; vertical-align: -2px; }
+.wa-empty { margin: 0; padding: 10px 18px; font-size: 14px; line-height: 20px; color: var(--muted); }
+.wa-side-error { margin: 4px 18px 8px; font-size: 13px; line-height: 18px; color: var(--nsc-red); }
+
+/* The open chat: a messenger header (its name opens the chat's settings), the messages on the paper, what Mana did
+   under them, the composer. */
+.wa-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--vc-paper); }
+.wa-assistant { background: var(--surface); }
+.wa-assistant[hidden] { display: none; }
+.wa-head { position: relative; z-index: 1; display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 8px 10px 8px 8px; box-sizing: border-box; background: var(--vc-field); box-shadow: var(--wa-header-shadow); }
+.wa-head-text { display: flex; flex-direction: column; flex: 0 1 auto; min-width: 0; max-width: 100%; padding: 2px 8px; border: 0; border-radius: 8px; background: none; font: inherit; text-align: left; cursor: pointer; }
+.wa-head-text:hover { background: color-mix(in srgb, var(--vc-ink) 6%, transparent); }
+.wa-head-text strong { font-size: 15px; line-height: 20px; font-weight: 600; color: var(--vc-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wa-head-text span { font-size: 12.5px; line-height: 17px; color: var(--vc-stamp); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wa-head-text span.wa-flag { color: var(--nsc-red); }
+.wa-head .wa-icon { color: var(--vc-stamp); }
+.wa-head .wa-icon:hover { color: var(--vc-ink); }
+.wa-head .wa-avatar { width: 36px; height: 36px; margin-left: 6px; }
+.wa-back { display: none; }
+.wa-log { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 2px; overflow-y: auto; overscroll-behavior: contain; padding: 10px 14px 6px; }
+.wa-log > :first-child { margin-top: auto; }
+.wa-older { align-self: center; margin: 2px 0 8px; }
+.wa-day { align-self: center; margin: 10px 0 6px; padding: 4px 10px; border-radius: 8px; background: var(--vc-field); box-shadow: var(--vc-shadow); color: var(--vc-stamp); font-size: 12px; line-height: 16px; }
+.wa-foot { display: flex; flex-direction: column; gap: 6px; padding: 10px 14px; }
+.wa-foot .vc-compose { gap: 8px; padding: 0; background: none; box-shadow: none; }
+.wa-foot .vc-input { min-height: 40px; padding: 10px 16px; border-radius: 20px; background: var(--surface); }
+.wa-foot .vc-input:focus-visible { outline: 1px solid var(--accent); }
+.wa-foot .vc-send { width: 40px; height: 40px; }
+.wa-pick { flex: 1; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 24px; color: var(--muted); font-size: 15px; text-align: center; }
+.wa-pick p { margin: 0; }
+.wa-pick sc-icon { width: 30px; height: 30px; color: var(--accent); }
+.wa-log .vc-row:is(.is-in, .is-out) .vc-bubble { padding: 8px 12px; border-radius: 14px; font-size: 15.5px; line-height: 22px; }
+.wa-log .vc-stamp { font-variant-numeric: tabular-nums; }
+.wa-log .is-out .vc-bubble { --vc-stamp: var(--wa-out-stamp); }
+.wa-group-message { position: relative; padding-inline-start: 38px; }
+.wa-group-message > .wa-avatar { position: absolute; left: 0; width: 28px; height: 28px; margin-top: 18px; }
+.wa-reactions { padding: 2px 6px; margin-top: 3px; border-radius: 999px; background: var(--surface); font-size: 12px; line-height: 18px; }
+.wa-attachment { display: block; margin: 2px 0 5px; }
+.wa-attachment :is(img, video) { max-width: min(100%, 320px); max-height: 280px; border-radius: 8px; object-fit: contain; }
+.wa-attachment audio { max-width: 100%; }
+.wa-attachment :is(audio, video, a, span)[hidden] { display: none; }
+.wa-attachment-label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+a.wa-attachment-label { color: var(--ink); text-decoration: underline; }
+
+/* Inside a bubble: the message it replies to (tinted, no bar down its side), a voice note, a draft's label, and the
+   dev copy's mark on what it only pretended to send. */
+.wa-quote { display: -webkit-box; margin: 0 0 4px; padding: 4px 8px; border-radius: 6px; background: color-mix(in srgb, var(--vc-ink) 7%, transparent); color: var(--vc-stamp); font-size: 13px; line-height: 18px; overflow: hidden; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+.wa-voice { display: inline-flex; align-items: center; gap: 6px; color: var(--vc-stamp); font-size: 13px; line-height: 18px; }
+.wa-voice sc-icon { width: 15px; height: 15px; }
+/* A voice note's text under its head: its summary, with the transcript folded under Transcript; else the
+   transcript cut to two lines, with Show more only when the lines don't hold it all (data-more, measured by
+   whatsapp-conversation). The button reads in the accent blue, as WhatsApp's Read more does, a little deeper (mixed
+   with the bubble's ink) so it reads on the white and the green bubble in both modes; it's 24px tall, for a thumb. */
+.wa-voice-summary, .wa-voice-text { display: block; margin-top: 2px; }
+.wa-voice-text.is-cut { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+.wa-voice-text[hidden], .wa-voice-text.is-cut:not([data-more]) + .wa-voice-toggle { display: none; }
+.wa-voice-toggle + .wa-voice-text { margin-top: 4px; padding-top: 6px; border-top: 1px solid color-mix(in srgb, var(--vc-stamp) 30%, transparent); }
+.wa-voice-toggle { display: inline-block; padding: 3px 0; border: 0; background: none; font: inherit; font-size: 13px; line-height: 18px; font-weight: 500; color: color-mix(in srgb, var(--accent) 80%, var(--vc-ink)); cursor: pointer; }
+.wa-voice-toggle:hover { text-decoration: underline; text-underline-offset: 2px; }
+.wa-voice-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+.wa-label { display: block; margin-bottom: 2px; font-size: 12px; line-height: 16px; color: var(--vc-stamp); }
+/* A draft's label takes a line of its own over its text (Settings' labels with an (i) share the class, inline). */
+.vc-bubble .wa-label { display: block; }
+.wa-dev { display: inline-block; padding: 0 5px; border-radius: 4px; background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--vc-ink); font-size: 10.5px; line-height: 15px; }
+
+/* A bubble's footer, bottom right as in WhatsApp: Mana's tags for the message (what it did about the batch, who sent
+   it), then the time. Tags that don't fit beside the last line take a line of their own, and wrap whole. Their text
+   is a shade deeper than the time's so it reads on the tint; one that opens something (a row, a plan) or shows a
+   reason darkens on hover. */
+.wa-log .vc-stamp { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 3px 6px; max-width: 100%; white-space: normal; }
+.wa-tag { display: inline-block; padding: 0 6px; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--vc-stamp) 14%, transparent); font: inherit; font-size: 11px; line-height: 16px; color: color-mix(in srgb, var(--vc-stamp) 75%, var(--vc-ink)); white-space: nowrap; text-decoration: none; }
+a.wa-tag, button.wa-tag { cursor: pointer; }
+a.wa-tag:hover, button.wa-tag:hover, button.wa-tag[aria-expanded="true"] { background: color-mix(in srgb, var(--vc-stamp) 26%, transparent); color: var(--vc-ink); }
+.wa-tag:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* A tag's reason, under its bubble once the tag is clicked: the one thing that sits under a bubble. */
+.wa-why { max-width: min(85%, 36rem); margin: 3px 4px 4px; padding: 0; list-style: none; font-size: 12.5px; line-height: 17px; color: var(--vc-stamp); overflow-wrap: anywhere; }
+.vc-row.is-out .wa-why { text-align: right; }
+.wa-why[hidden] { display: none; }
+
+/* A message's menu (whatsapp-menu.ts): a chevron in its bubble's top-right corner, shown on hover, on keyboard focus
+   and while its menu is open, the bubble fading under it as in WhatsApp. A touch screen has no hover: there the
+   chevron always shows, and takes its own room at the top of the bubble so it never covers the text. */
+.wa-log .vc-bubble { position: relative; }
+.wa-log .vc-row.is-in .vc-bubble { --wa-bubble: var(--vc-in); }
+.wa-log .vc-row.is-out .vc-bubble { --wa-bubble: var(--vc-out); }
+.wa-log .wa-draft .vc-bubble { --wa-bubble: var(--vc-field); }
+.wa-menu-btn { position: absolute; top: 2px; right: 2px; display: flex; align-items: center; justify-content: flex-end; width: 34px; height: 24px; padding: 0 3px 0 0; border: 0; border-radius: 0 6px 0 0; background: linear-gradient(to right, transparent, var(--wa-bubble) 45%); color: var(--vc-stamp); cursor: pointer; opacity: 0; }
+.vc-bubble:hover > .wa-menu-btn, .wa-menu-btn:focus-visible, .wa-menu-btn[aria-expanded="true"] { opacity: 1; }
+.wa-menu-btn:hover, .wa-menu-btn[aria-expanded="true"] { color: var(--vc-ink); }
+.wa-menu-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.wa-menu-btn sc-icon { width: 18px; height: 18px; }
+@media (hover: none) {
+  .wa-menu-btn { position: static; float: right; justify-content: center; width: 24px; height: 22px; margin: -3px -6px 0 4px; padding: 0; background: none; opacity: 1; }
+}
+/* The menu itself, on <body> in the chat list's menu look: over the page's own layers, rows a thumb can hit. */
+.wa-menu { z-index: 1000; }
+.wa-menu button:disabled { opacity: .5; cursor: default; background: none; }
+@media (pointer: coarse) {
+  .wa-menu button { min-height: 40px; font-size: 14px; }
+}
+
+/* A draft waiting for the owner: an outline instead of the sent green, Skip and Send under it. A message that didn't go
+   out is left out of the chat; were one let in, it shows muted. */
+.wa-draft .vc-bubble { background: var(--vc-field); box-shadow: none; outline: 1.5px dashed color-mix(in srgb, var(--vc-stamp) 60%, transparent); outline-offset: -1.5px; }
+.wa-draft-actions { display: flex; justify-content: flex-end; gap: 6px; margin: 6px 0 8px; }
+.vc-row.is-muted .vc-bubble { opacity: .6; }
+
+/* The right pane in Settings and Add chat: Back to chat and the title on top, the settings under it in one readable
+   column. */
+.wa-pane { background: var(--surface); }
+.wa-pane-head { position: relative; z-index: 1; display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 8px 16px 8px 10px; box-sizing: border-box; box-shadow: var(--wa-header-shadow); }
+.wa-crumb { display: inline-flex; align-items: center; gap: 2px; flex: none; height: 32px; padding: 0 12px 0 6px; border: 0; border-radius: 999px; background: none; font: inherit; font-size: 14px; line-height: 20px; color: var(--ink-2); white-space: nowrap; cursor: pointer; }
+.wa-crumb:hover { background: var(--hover); color: var(--ink); }
+.wa-crumb sc-icon { width: 18px; height: 18px; }
+.wa-pane-title { flex: 1; min-width: 0; margin: 0 0 0 4px; font-size: 15px; line-height: 20px; font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wa-saved { flex: none; font-size: 13px; color: var(--muted); }
+.wa-saved.is-error { color: var(--nsc-red); }
+.wa-pane-body { flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }
+.wa-pane-inner { max-width: 44rem; padding: 20px 24px 48px; box-sizing: border-box; }
+.wa-sec + .wa-sec { margin-top: 28px; }
+.wa-sec h3 { display: flex; align-items: center; gap: 4px; margin: 0 0 10px; font-size: 14px; line-height: 20px; font-weight: 600; color: var(--ink); }
+.wa-field { display: block; }
+.wa-field + .wa-field, .wa-row + .wa-field, .wa-field + .wa-row, .wa-row + .wa-row { margin-top: 12px; }
+.wa-field > span:first-child { display: flex; align-items: center; gap: 4px; margin-bottom: 6px; font-size: 13px; line-height: 18px; color: var(--ink-2); white-space: nowrap; }
+.wa-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; font-size: 14px; color: var(--ink); }
+.wa-note { margin: 8px 0 0; font-size: 13px; line-height: 18px; color: var(--muted); }
+.wa-problem { margin: 8px 0 0; font-size: 13px; line-height: 18px; color: var(--nsc-red); }
+.wa-say { margin: 14px 0 0; font-size: 14px; line-height: 20px; color: var(--ink); }
+.wa-say .wa-info-btn { vertical-align: middle; }
+.wa-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+.wa-link { display: inline; padding: 0; border: 0; background: none; font: inherit; color: var(--ink-2); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.wa-link:hover { color: var(--ink); }
+.wa-seg { width: 100% !important; max-width: none !important; }
+.wa-seg button { font-size: 12.5px !important; white-space: nowrap; }
+.wa-kb { min-height: 300px; resize: vertical; line-height: 1.45; }
+.wa-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
+.wa-cols > .wa-field { margin-top: 0; }
+/* What Mana knows of a chat in WhatsApp: a muted label, the value. */
+.wa-facts { display: grid; gap: 6px; margin: 12px 0 0; font-size: 13px; line-height: 18px; }
+.wa-facts > div { display: flex; gap: 12px; min-width: 0; }
+.wa-facts dt { flex: none; width: 7.5rem; color: var(--muted); }
+.wa-facts dd { flex: 1; min-width: 0; margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+/* A pairing code scans on white, in dark mode too. */
+.wa-qr { display: block; width: 100%; max-width: 16.5rem; aspect-ratio: 1; padding: 8px; box-sizing: border-box; border-radius: 8px; background: white; }
+.wa-log-lines { max-height: 22rem; margin: 0; padding: 12px; overflow-y: auto; scrollbar-gutter: stable; border-radius: 8px; background: var(--hover); font: 11px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink-2); white-space: pre-wrap; word-break: break-all; }
+
+/* Picking a chat in WhatsApp: the box with its Search, then WhatsApp's results as rows like the chat list's. */
+.wa-search { display: flex; align-items: center; gap: 8px; }
+.wa-search-box { position: relative; flex: 1; min-width: 0; }
+.wa-search-box sc-icon { position: absolute; left: 11px; top: 50%; width: 16px; height: 16px; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+.wa-search-box input { padding-left: 34px; }
+.wa-search-box input::-webkit-search-cancel-button { cursor: pointer; }
+.wa-filter { display: block; }
+.wa-filter sc-icon { left: auto; right: 14px; }
+.wa-filter input { width: 100%; height: 40px; padding: 0 40px 0 16px; border: 0; border-radius: 999px; background: var(--hover); color: var(--ink); font: inherit; font-size: 16px; }
+.wa-filter input:focus-visible { outline: 1px solid var(--accent); }
+.wa-results { margin: 10px -10px 0; padding: 0; overflow: visible; }
+.wa-results .vci-thread { padding: 9px 10px; }
+.wa-results .wa-pick-row { flex-direction: row; align-items: center; gap: 10px; min-height: 56px; }
+.wa-pick-row .wa-avatar { width: 38px; height: 38px; }
+.wa-results li + li .wa-pick-row { position: relative; }
+.wa-results li + li .wa-pick-row::before { position: absolute; inset: 0 10px auto 58px; height: 1px; background: var(--wa-row-divider); content: ""; pointer-events: none; }
+.wa-recent-title { margin: 18px 0 0; font-size: 13px; font-weight: 600; color: var(--muted); }
+.wa-results .vci-thread:disabled { cursor: default; }
+.wa-results .vci-thread:disabled:not(.is-open) { opacity: .55; }
+.wa-results .vci-thread:disabled:hover:not(.is-open) { background: none; }
+.wa-picked { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.wa-picked h3 { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; font-size: 15px; }
+.wa-repick { margin-top: 14px; }
+
+/* (i): the note on hover, and by the button on tap. */
+.wa-info-btn { display: inline-grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
+.wa-info-btn:hover, .wa-info-btn:focus-visible { background: var(--hover); color: var(--ink); }
+.wa-info-btn sc-icon { width: 13px; height: 13px; }
+.wa-info-pop { position: fixed; inset: 0 auto auto 0; margin: 0; max-width: min(320px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); height: fit-content; padding: 16px; border: 0; border-radius: 10px; overflow-y: auto; overscroll-behavior: contain; visibility: hidden; background: var(--popover); color: var(--ink); box-shadow: var(--popover-shadow); font-size: 14px; line-height: 20px; font-weight: 400; white-space: normal; }
+.wa-info-pop[data-positioned] { visibility: visible; }
+/* A note with an example to copy (the sheet block) has room for longer lines. */
+.wa-info-pop.is-wide { max-width: min(480px, calc(100vw - 16px)); }
+.wa-info-pop p { margin: 0; }
+.wa-info-pop p + p, .wa-info-pop p + pre, .wa-info-pop pre + p { margin-top: 10px; }
+.wa-info-pop pre { margin: 0; padding: 10px 12px; overflow-x: auto; border-radius: 8px; background: var(--hover); font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink); white-space: pre; }
+.wa-info-pop code { font: 12.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.wa-email { font-weight: 500; overflow-wrap: anywhere; user-select: all; }
+.wa-label { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+
+/* Narrow: one pane at a time, the list or the right pane, with a back at the pane's top instead of Back to chat. */
+@container (max-width: 720px) {
+  .wa { grid-template-columns: minmax(0, 1fr); }
+  .wa-side { border-inline-end: 0; }
+  .wa.is-detail .wa-side, .wa:not(.is-detail) .wa-main { display: none; }
+  .wa-back { display: grid; }
+  .wa-crumb { display: none; }
+  .wa-pane-head { padding-left: 8px; }
+  .wa-pane-title { margin-left: 0; }
+  .wa-pane-inner { padding: 16px 16px 40px; }
+  .wa-log { padding-inline: 8px; }
+  .wa-foot { padding: 4px 8px 8px; }
+  .wa-cols { grid-template-columns: minmax(0, 1fr); }
+}
+
+.wa-side .vci-thread.wa-public { background: color-mix(in srgb, var(--nsc-orange) 12%, var(--surface)); }
+.wa-side .vci-thread.wa-public:hover, .wa-side .vci-thread.wa-public.is-open { background: color-mix(in srgb, var(--nsc-orange) 21%, var(--surface)); }
+img.wa-avatar { object-fit: cover; }
+.wa-visitor .wa-head h2 { margin: 0; color: var(--ink); font-size: 15px; font-weight: 600; }
+.wa-dashboard { max-width: 72rem; container-type: inline-size; }
+.wa-dashboard .wa-sec + .wa-sec { margin-top: 22px; }
+.wa-dashboard .wa-sec h3 { margin-bottom: 10px; }
+.wa-dash-connection { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 12px; background: var(--hover); color: var(--ink-2); font-size: 13px; }
+.wa-dash-connection p { margin: 0; }
+.wa-dash-connection sc-icon { flex: none; color: var(--accent); }
+.wa-dash-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.wa-dash-card { display: grid; align-content: start; justify-items: start; gap: 5px; padding: 14px; border-radius: 14px; background: color-mix(in srgb, var(--accent) 8%, var(--surface)); }
+.wa-dash-card strong { color: var(--ink); font-size: 30px; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.wa-dash-icon { width: 18px; height: 18px; margin-bottom: 4px; color: var(--accent); }
+.wa-dash-label { display: inline-flex; align-items: center; gap: 3px; font-size: 13px; font-weight: 500; }
+.wa-dash-week { color: var(--muted); font-size: 12px; }
+.wa-dash-sends { margin: 10px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--hover); color: var(--ink-2); font-size: 13px; }
+.wa-dash-sends summary { cursor: pointer; }
+.wa-dash-sends summary span { margin-left: 8px; }
+.wa-dash-sends dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 10px 0 0; }
+.wa-dash-sends dd { margin: 0; }
+.wa-dash-table { margin-top: 12px; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; }
+.wa-dash-table table { width: 100%; border-collapse: collapse; text-align: left; font-size: 13px; }
+.wa-dash-table thead { background: var(--hover); }
+.wa-dash-table th, .wa-dash-table td { padding: 8px 12px; }
+.wa-dash-table td, .wa-dash-table th:not(:first-child) { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.wa-dash-table tbody tr { border-top: 1px solid var(--line); }
+.wa-chat-settings .wa-kb { min-height: 132px; }
+.wa-chat-settings .wa-row { padding-block: 7px; }
+.wa-chat-settings .wa-row .wa-note { margin-top: 2px; }
+.wa-settings-details { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: var(--hover); }
+.wa-settings-details > summary { cursor: pointer; font-size: 13px; font-weight: 600; }
+.wa-settings-details > summary span { margin-inline-start: 8px; color: var(--muted); font-weight: 400; }
+.wa-settings-details[open] > summary { margin-bottom: 12px; }
+.wa-settings-details .wa-rule-code { margin-top: 8px; font-family: ui-monospace, monospace; }
+@container (max-width: 360px) {
+  .wa-dash-summary { gap: 6px; }
+  .wa-dash-card { padding: 9px; }
+  .wa-dash-card strong { font-size: 24px; }
+  .wa-dash-card .wa-label, .wa-dash-card .wa-dash-label { line-height: 1.15; }
+  .wa-dash-table th, .wa-dash-table td { padding-inline: 8px; }
+}

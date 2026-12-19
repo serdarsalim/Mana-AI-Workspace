@@ -1,0 +1,649 @@
+{
+ "bytes": 660144,
+ "brotliBytes": 449443,
+ "triangles": 15574,
+ "drawCalls": 7,
+ "bones": 66,
+ "clips": [
+  "sit",
+  "sit-enter",
+  "sit-exit",
+  "sit-talk",
+  "idle-talk",
+  "idle-listen",
+  "idle",
+  "walk",
+  "type",
+  "type-high",
+  "type-mid",
+  "type-mid-high",
+  "type-far",
+  "type-far-high",
+  "sip",
+  "cup-hold",
+  "walk-cup"
+ ],
+ "materials": [
+  "Hair",
+  "Eyes",
+  "Skin",
+  "Shirtdetail",
+  "Outfit",
+  "Shirtbutton",
+  "Wire"
+ ],
+ "textures": [
+  {
+   "name": "receipts-kit-hair-normal",
+   "mime": "image/webp",
+   "size": [
+    512,
+    512
+   ],
+   "bytes": 46074
+  },
+  {
+   "name": "receipts-kit-hair",
+   "mime": "image/webp",
+   "size": [
+    512,
+    512
+   ],
+   "bytes": 16756
+  },
+  {
+   "name": "T_Eye_Brown",
+   "mime": "image/webp",
+   "size": [
+    256,
+    256
+   ],
+   "bytes": 1720
+  },
+  {
+   "name": "receipts-kit-skin-normal",
+   "mime": "image/webp",
+   "size": [
+    512,
+    512
+   ],
+   "bytes": 35104
+  },
+  {
+   "name": "receipts-kit-skin",
+   "mime": "image/webp",
+   "size": [
+    1024,
+    1024
+   ],
+   "bytes": 29966
+  },
+  {
+   "name": "receipts-kit-outfit-normal",
+   "mime": "image/webp",
+   "size": [
+    512,
+    512
+   ],
+   "bytes": 42070
+  },
+  {
+   "name": "receipts-kit-outfit",
+   "mime": "image/webp",
+   "size": [
+    1024,
+    1024
+   ],
+   "bytes": 41600
+  }
+ ],
+ "walkSpeed": 1.329,
+ "source": {
+  "recipe": "extensions/newsroom/tool/assets/kit-cast/recipes/receipts-kit.json",
+  "kits": [
+   {
+    "pack": "Universal Base Characters (Standard, free)",
+    "author": "Quaternius",
+    "page": "https://quaternius.com/packs/universalbasecharacters.html",
+    "licence": "CC0-1.0",
+    "archiveSha256": "fdbf1804c90dfc1ea03e992bff7da2dfd1a79318e13270a660180f9308455f40",
+    "provenance": "extensions/newsroom/tool/assets/kit-cast/provenance/quaternius-universal-base-characters.json"
+   },
+   {
+    "pack": "Modular Character Outfits - Fantasy (Standard, free)",
+    "author": "Quaternius",
+    "page": "https://quaternius.com/packs/modularcharacteroutfitsfantasy.html",
+    "licence": "CC0-1.0",
+    "archiveSha256": "c3468b18871cc8c8f05ab14df7712baf22cb9f389cbd870babf130e595187f70",
+    "provenance": "extensions/newsroom/tool/assets/kit-cast/provenance/quaternius-modular-character-outfits-fantasy.json"
+   }
+  ],
+  "inputs": {
+   "authoring/source/kits/quaternius-modular-character-outfits-fantasy/extracted/Modular Character Outfits - Fantasy[Standard]/Exports/glTF (Godot-Unreal)/Outfits/Male_Peasant.gltf": "8f5a6cf6c1cf96e0a0f8e1a861b4245d42b7f88d44e5076da3d48f3fc52f4e76",
+   "authoring/source/kits/quaternius-modular-character-outfits-fantasy/extracted/Modular Character Outfits - Fantasy[Standard]/Exports/glTF (Godot-Unreal)/Outfits/Male_Peasant.bin": "e46bde795f7b69b351d322d7a5628e07131cfb48ed0afe366293f1b3f530433c",
+   "authoring/source/kits/quaternius-universal-base-characters/extracted/Universal Base Characters[Standard]/Base Characters/Godot - UE/Superhero_Male_FullBody.gltf": "e7fcea214ecf8855afbf910b50de6f9c7d1decfb71ca28bad8a4481452dafeb4",
+   "authoring/source/kits/quaternius-universal-base-characters/extracted/Universal Base Characters[Standard]/Base Characters/Godot - UE/Superhero_Male_FullBody.bin": "459003f9745853ae562a85506a2b94dd56515c1f37728f9fa3d2ce1a3e4cd92f",
+   "authoring/source/kits/quaternius-universal-base-characters/extracted/Universal Base Characters[Standard]/Hairstyles/Rigged to Head Bone/glTF (Godot -Unreal)/Hair_Buzzed.gltf": "6e709c691d4feccda9788df917bf9604e751f02da21cee2bc81bcc3d26b3b580",
+   "authoring/source/kits/quaternius-universal-base-characters/extracted/Universal Base Characters[Standard]/Hairstyles/Rigged to Head Bone/glTF (Godot -Unreal)/Hair_Buzzed.bin": "5d4b5452ff879ed1d516694be57d1106c070c7133e747a8c9432b01ebf20e908",
+   "authoring/source/kits/quaternius-universal-base-characters/extracted/Universal Base Characters[Standard]/Hairstyles/Rigged to Head Bone/glTF (Godot -Unreal)/Hair_Beard.gltf": "80013b9791ce12c65fbe693cf669b02ef5c38091c653bf13b9415d2d8380e0ce",
+   "authoring/source/kits/quaternius-universal-base-characters/extracted/Universal Base Characters[Standard]/Hairstyles/Rigged to Head Bone/glTF (Godot -Unreal)/Hair_Beard.bin": "bf2f46ef5808665ef31082f787bc68c51ff063e81b76ca1a51ac86a9ae723be7",
+   "authoring/source/kits/quaternius-modular-character-outfits-fantasy/extracted/Modular Character Outfits - Fantasy[Standard]/Exports/glTF (Godot-Unreal)/Modular Parts/Male_Peasant_Legs.gltf": "207933393b7a2ef436c0ffea65b70e35feaee084992e798c3eb31e0c771fabb0",
+   "authoring/source/kits/quaternius-modular-character-outfits-fantasy/extracted/Modular Character Outfits - Fantasy[Standard]/Exports/glTF (Godot-Unreal)/Modular Parts/Male_Peasant_Legs.bin": "529bfc210a2de7e7ef6e704b59a11f88704068726cdda7d3b8db8e705273d5dc",
+   "authoring/source/kits/quaternius-modular-character-outfits-fantasy/extracted/Modular Character Outfits - Fantasy[Standard]/Exports/glTF (Godot-Unreal)/Modular Parts/Male_Peasant_Feet.gltf": "191a2d70d6c2e550669bb7b1fc1c07be650d7168512e18eb2acb0e55d0535c52",
+   "authoring/source/kits/quaternius-modular-character-outfits-fantasy/extracted/Modular Character Outfits - Fantasy[Standard]/Exports/glTF (Godot-Unreal)/Modular Parts/Male_Peasant_Feet.bin": "cb35f50fb3e784cac5e3193ed82034454af550a9e7f33d01345ce615d7b05add",
+   "authoring/source/kits/quaternius-modular-character-outfits-fantasy/extracted/Modular Character Outfits - Fantasy[Standard]/Exports/glTF (Godot-Unreal)/Modular Parts/T_Peasant_BaseColor.png": "a43635628d95571cd62fd4db0cc3a6ea32778b2bc02f242dda224c89d07f1ade",
+   "authoring/source/kits/quaternius-universal-base-characters/extracted/Universal Base Characters[Standard]/Base Characters/Godot - UE/T_Superhero_Male_Dark.png": "df680cbc1967a61e85998bfafb8f7bc0a36dd604bb3266486c4b06b1a184bb45",
+   "authoring/source/kits/quaternius-universal-base-characters/extracted/Universal Base Characters[Standard]/Base Characters/Godot - UE/T_Hair_1_BaseColor.png": "bc7aa863bd22ab0a995cd838cceb4d3a5186ee54ee2fb0108fad85d20c057e6e",
+   "authoring/source/kits/quaternius-modular-character-outfits-fantasy/extracted/Modular Character Outfits - Fantasy[Standard]/Exports/glTF (Godot-Unreal)/Modular Parts/T_Peasant_Normal.png": "7598fa7b63e46fd4dac29708bf5a81e05eb9a67280f7b13c61e28a9110eeb679",
+   "authoring/source/kits/quaternius-universal-base-characters/extracted/Universal Base Characters[Standard]/Base Characters/Godot - UE/T_Superhero_Male_Normal.png": "9b25cf9200216eb754b79cf4c63b5380c419780788322f3c57cdd2b3e02679a6",
+   "authoring/source/kits/quaternius-universal-base-characters/extracted/Universal Base Characters[Standard]/Base Characters/Godot - UE/T_Hair_1_Normal.png": "57fd0ad8c96a4d01b38769637e066cecaa285b456f6e48ce00863754a457affb"
+  },
+  "rigAndClips": "extensions/newsroom/tool/assets/classic-motion/build-reference.py (Mesh2Motion CC0 rig/library clips, CMU recorded walk/type/sip)"
+ },
+ "approximations": [
+  "Face and neck come from the free superhero base: a strong young face; age is carried by grey hair, a grey beard and glasses.",
+  "The modern office shirt body and sleeves are generated from the clean rigged base form, with a raised placket, six buttons, spread collar, chest pocket and rolled cuffs; no fantasy garment geometry remains.",
+  "Brown shoes are the peasant boots cut down at the ankle; the trousers are the peasant breeches lengthened into straight legs.",
+  "Glasses are a simple generated prop."
+ ],
+ "calibration": {
+  "fixture": {
+   "seatTop": 0.46,
+   "deskTop": 0.71,
+   "keyTop": 0.74,
+   "note": "proof-stage seat/desk/keyboard; root .31 m ahead of the seat centre"
+  },
+  "seatLiftM": 0.037934242852309244,
+  "legRatio": 0.9900912812252887,
+  "typing": {
+   "keyTop": 0.74,
+   "keyForward": 0.060000000000000005,
+   "high": 0.08,
+   "far": 0.24,
+   "seatTop": 0.4639,
+   "seatBack": 0.31,
+   "profileStep": 0.02
+  },
+  "contacts": {
+   "idle-a": {
+    "ground": [
+     0.002,
+     0.002
+    ]
+   },
+   "walk-library": {
+    "ground": [
+     0.002,
+     0.002
+    ]
+   },
+   "walk-carry": {
+    "ground": [
+     0.002,
+     0.002
+    ]
+   },
+   "sit": {
+    "feet": [
+     0,
+     0
+    ],
+    "thigh_hand_l": [
+     -0.0131,
+     -0.0131
+    ],
+    "thigh_hand_r": [
+     -0.0363,
+     -0.033
+    ],
+    "ground": [
+     0.002,
+     0.002
+    ],
+    "seat": [
+     0.0039,
+     0.0039
+    ]
+   },
+   "sit-enter": {
+    "feet": [
+     0,
+     0
+    ],
+    "thigh_hand_l": [
+     -0.162,
+     0.2181
+    ],
+    "thigh_hand_r": [
+     -0.0623,
+     0.2712
+    ],
+    "ground": [
+     0.002,
+     0.002
+    ],
+    "seat": [
+     0.0037,
+     0.0099
+    ]
+   },
+   "sit-exit": {
+    "feet": [
+     0,
+     0
+    ],
+    "thigh_hand_l": [
+     -0.074,
+     0.2425
+    ],
+    "thigh_hand_r": [
+     -0.0437,
+     0.2712
+    ],
+    "ground": [
+     0.002,
+     0.002
+    ],
+    "seat": [
+     0.0039,
+     0.0119
+    ]
+   },
+   "sit-talk": {
+    "feet": [
+     0,
+     0
+    ],
+    "ground": [
+     0.002,
+     0.002
+    ],
+    "seat": [
+     0.0039,
+     0.0039
+    ]
+   },
+   "idle-talk": {
+    "ground": [
+     0.002,
+     0.002
+    ]
+   },
+   "consume": {
+    "ground": [
+     0.002,
+     0.002
+    ]
+   },
+   "pickup": {
+    "ground": [
+     0.002,
+     0.002
+    ]
+   },
+   "idle-variation": {
+    "ground": [
+     0.002,
+     0.002
+    ]
+   },
+   "idle-listen": {
+    "ground": [
+     0.002,
+     0.002
+    ]
+   },
+   "rest-pose": {
+    "ground": [
+     0.002,
+     0.002
+    ]
+   },
+   "turn-left": {
+    "ground": [
+     0.002,
+     0.002
+    ]
+   },
+   "turn-right": {
+    "ground": [
+     0.002,
+     0.002
+    ]
+   },
+   "idle": {
+    "ground": [
+     0.002,
+     0.002
+    ]
+   },
+   "walk": {
+    "ground": [
+     0.002,
+     0.002
+    ],
+    "strideSpeedRatio": 1.0386,
+    "walkSpeed": 1.329
+   },
+   "type": {
+    "feet": [
+     0,
+     0
+    ],
+    "reach_l": [
+     0,
+     0
+    ],
+    "reach_r": [
+     0,
+     0
+    ],
+    "keys_l": [
+     0.002,
+     0.002
+    ],
+    "desk_l": [
+     0.0356,
+     0.0444
+    ],
+    "keys_r": [
+     0.002,
+     0.002
+    ],
+    "desk_r": [
+     0.0286,
+     0.0422
+    ],
+    "hand_gap": [
+     0.015,
+     0.015
+    ],
+    "ground": [
+     0.002,
+     0.002
+    ],
+    "seat": [
+     0.0039,
+     0.0039
+    ]
+   },
+   "type-high": {
+    "feet": [
+     0,
+     0
+    ],
+    "reach_l": [
+     0,
+     0
+    ],
+    "reach_r": [
+     0,
+     0
+    ],
+    "keys_l": [
+     0.002,
+     0.002
+    ],
+    "desk_l": [
+     0.0366,
+     0.0491
+    ],
+    "keys_r": [
+     0.002,
+     0.002
+    ],
+    "desk_r": [
+     0.0286,
+     0.0461
+    ],
+    "hand_gap": [
+     0.015,
+     0.015
+    ],
+    "ground": [
+     0.002,
+     0.002
+    ],
+    "seat": [
+     0.0039,
+     0.0039
+    ]
+   },
+   "type-mid": {
+    "feet": [
+     0,
+     0
+    ],
+    "reach_l": [
+     0,
+     0
+    ],
+    "reach_r": [
+     0,
+     0
+    ],
+    "keys_l": [
+     0.002,
+     0.002
+    ],
+    "desk_l": [
+     0.0351,
+     0.0423
+    ],
+    "keys_r": [
+     0.002,
+     0.002
+    ],
+    "desk_r": [
+     0.0286,
+     0.0406
+    ],
+    "hand_gap": [
+     0.015,
+     0.015
+    ],
+    "ground": [
+     0.002,
+     0.002
+    ],
+    "seat": [
+     0.0039,
+     0.0039
+    ]
+   },
+   "type-mid-high": {
+    "feet": [
+     0,
+     0
+    ],
+    "reach_l": [
+     0,
+     0
+    ],
+    "reach_r": [
+     0,
+     0
+    ],
+    "keys_l": [
+     0.002,
+     0.002
+    ],
+    "desk_l": [
+     0.0362,
+     0.0466
+    ],
+    "keys_r": [
+     0.002,
+     0.002
+    ],
+    "desk_r": [
+     0.0286,
+     0.0436
+    ],
+    "hand_gap": [
+     0.015,
+     0.015
+    ],
+    "ground": [
+     0.002,
+     0.002
+    ],
+    "seat": [
+     0.0039,
+     0.0039
+    ]
+   },
+   "type-far": {
+    "feet": [
+     0,
+     0
+    ],
+    "reach_l": [
+     0.03,
+     0.0457
+    ],
+    "reach_r": [
+     0,
+     0.0435
+    ],
+    "keys_l": [
+     0.0176,
+     0.0248
+    ],
+    "desk_l": [
+     0.0496,
+     0.0602
+    ],
+    "keys_r": [
+     0.002,
+     0.026
+    ],
+    "desk_r": [
+     0.0286,
+     0.0536
+    ],
+    "hand_gap": [
+     0.0153,
+     0.0179
+    ],
+    "ground": [
+     0.002,
+     0.002
+    ],
+    "seat": [
+     0.0039,
+     0.0039
+    ]
+   },
+   "type-far-high": {
+    "feet": [
+     0,
+     0
+    ],
+    "reach_l": [
+     0,
+     0.0109
+    ],
+    "reach_r": [
+     0,
+     0.0089
+    ],
+    "keys_l": [
+     0.002,
+     0.006
+    ],
+    "desk_l": [
+     0.0349,
+     0.0437
+    ],
+    "keys_r": [
+     0.002,
+     0.0052
+    ],
+    "desk_r": [
+     0.0286,
+     0.0414
+    ],
+    "hand_gap": [
+     0.015,
+     0.0158
+    ],
+    "ground": [
+     0.002,
+     0.002
+    ],
+    "seat": [
+     0.0039,
+     0.0039
+    ]
+   },
+   "sip": {
+    "feet": [
+     0,
+     0
+    ],
+    "thigh_hand_l": [
+     0.003,
+     0.003
+    ],
+    "rim_mouth": {
+     "atPeaksMaxM": 0.0013,
+     "peakFrames": 35,
+     "tiltDegAtPeaks": [
+      29.2,
+      56.4
+     ]
+    },
+    "cup_body": [
+     0,
+     0
+    ],
+    "hand_in_cup": [
+     0,
+     0
+    ],
+    "ground": [
+     0.002,
+     0.002
+    ],
+    "seat": [
+     0.0039,
+     0.0039
+    ]
+   },
+   "cup-hold": {
+    "cup_body": [
+     0,
+     0
+    ],
+    "hand_in_cup": [
+     0,
+     0
+    ],
+    "ground": [
+     0.002,
+     0.002
+    ]
+   },
+   "walk-cup": {
+    "cup_body": [
+     0,
+     0
+    ],
+    "hand_in_cup": [
+     0,
+     0
+    ],
+    "ground": [
+     0.002,
+     0.002
+    ]
+   }
+  }
+ },
+ "status": "office cast: contacts baked against the proof-stage fixture; at real desks the office seats the body from the typing calibration in the asset (scene extras)",
+ "authoring": "extensions/newsroom/tool/assets/kit-cast/assemble-kit.py, adapt-kit.py, pack-kit.mjs",
+ "receipts-kit-motion.glb": {
+  "sha256": "0f29c9340afad3778efeedb0b077ecda52bbe76e5c3756cff391bce4bddee9af"
+ }
+}

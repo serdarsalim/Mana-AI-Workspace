@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Morning brief. A headless claude run (dashboard/scripts/run-agent.sh) that
+  reads this week's goals and tasks, last night's backups and the agent inbox,
+  then posts one card to the cockpit's Notifications at 07:00 Malaysia time.
+  Prompt: dashboard/agents/morning-brief.md. Context: morning-brief.context.sh.
+  Tools it may call: dashboard/agents/morning-brief.tools (ships with the
+  prompt, so this plist needn't change when they do).
+
+  The Pro's clock is Europe (CET/CEST) and launchd fires in that zone. 07:00
+  MYT is 01:00 CEST in summer and 00:00 CET in winter, so this fires at both
+  and run-agent.sh skips the one that is not 07:00 in the owner's zone.
+
+  Install:
+    scripts/install-service.sh dashboard/scripts/ai.mana.morning-brief.plist
+
+  Run once manually (runs at any hour except 06:00 MYT, see run-agent.sh):
+    launchctl kickstart -k gui/$(id -u)/ai.mana.morning-brief
+
+  One line per run goes to dashboard/agents.log. Full output of the last run:
+  ~/.cache/mana-agents/morning-brief/. Failures post an "agent-run-failed" card.
+-->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>ai.mana.morning-brief</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>__MANA_CODE__/dashboard/scripts/run-agent.sh</string>
+    <string>morning-brief</string>
+    <string>__MANA_CODE__/dashboard/agents/morning-brief.md</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <array>
+    <dict>
+      <key>Hour</key><integer>0</integer>
+      <key>Minute</key><integer>0</integer>
+    </dict>
+    <dict>
+      <key>Hour</key><integer>1</integer>
+      <key>Minute</key><integer>0</integer>
+    </dict>
+  </array>
+  <key>RunAtLoad</key>
+  <false/>
+  <key>StandardOutPath</key>
+  <string>__MANA_CODE__/dashboard/agents.log</string>
+  <key>StandardErrorPath</key>
+  <string>__MANA_CODE__/dashboard/agents.log</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/usr/local/bin:/usr/bin:/bin</string>
+    <key>MANA_AGENT_MODEL</key>
+    <string>claude-haiku-5-5</string>
+    <key>MANA_AGENT_TITLE</key>
+    <string>Morning brief</string>
+    <key>MANA_AGENT_EXPECT</key>
+    <string>^(POSTED [0-9]+|DUPLICATE)</string>
+    <key>AGENT_HOUR</key>
+    <string>7</string>
+  </dict>
+</dict>
+</plist>

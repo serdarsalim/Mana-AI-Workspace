@@ -1,0 +1,14 @@
+{
+  "name": "whatsapp",
+  "label": "ManaMeet",
+  "icon": "messages-square",
+  "mode": "private",
+  "type": "view",
+  "panel": "components/whatsapp/whatsapp-loader.ts",
+  "target": "#/tools/whatsapp",
+  "defaultPlacement": "standalone",
+  "ownerOnly": true,
+  "tables": [],
+  "order": 95,
+  "notes": "The owner's personal WhatsApp, read through WhatsApp Web in a headless Chrome on the Pro (the Pro is a linked device). The watcher (tools/whatsapp/watcher.mjs, launchd ai.mana.whatsapp) reads the chats in ~/.mana/whatsapp/groups.json, and 15 minutes after a thread goes quiet writes one sheet row per issue with Claude's resolution steps, then pings Telegram. It sends only the drafts the owner approves, and the voice-note transcripts a chat is set to post back. The cockpit's WhatsApp app (dashboard/client/src/components/whatsapp, owner only, its routes in dashboard/src/lib/whatsapp.ts) shows the watcher's status and pairing code, the drafts to approve, the watched chats to add and edit, what the triage filed and cost, and the log; it proxies the watcher's loopback port 8846 and keeps /api/whatsapp/pair."
+}

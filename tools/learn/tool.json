@@ -1,0 +1,27 @@
+{
+  "name": "learn",
+  "label": "Learn",
+  "icon": "graduation-cap",
+  "mode": "private",
+  "persona": "learn-coach",
+  "personaPath": "tools/learn/persona.md",
+  "tables": ["learn_skills", "learn_lessons", "learn_journal", "learn_checks", "learn_reviews", "learn_badges"],
+  "mutations": [
+    { "name": "add_quest",    "args": { "topic": "string", "outcome": "string", "known": "string?", "gate": "string", "weeks": "number?" }, "description": "Start a quest: a real outcome someone else can see, with a gate and a 1-12 week appetite. One quest at a time. Triggers async step generation." },
+    { "name": "add_step",     "args": { "quest": "number", "title": "string", "action": "string", "bar": "string?", "proof": "string?" }, "description": "Append a step that ends in proof." },
+    { "name": "set_step",     "args": { "step": "number", "title": "string?", "action": "string?", "bar": "string?" }, "description": "Rewrite a step, usually to make it smaller." },
+    { "name": "prove_step",   "args": { "step": "number", "proof": "string", "url": "string?" }, "description": "Attach proof to a step; the judge compares it with the bar." },
+    { "name": "pass_step",    "args": { "step": "number", "note": "string?" }, "description": "The proof cleared the bar (coach's call). A passed gate ships the quest." },
+    { "name": "miss_step",    "args": { "step": "number", "why": "string" }, "description": "The proof missed the bar; say exactly what is missing." },
+    { "name": "skip_step",    "args": { "step": "number" }, "description": "Skip a step already covered." },
+    { "name": "reopen_step",  "args": { "step": "number" }, "description": "Undo a pass or skip." },
+    { "name": "remove_step",  "args": { "step": "number" }, "description": "Delete a step." },
+    { "name": "unblock",      "args": { "step": "number", "stuck": "string?" }, "description": "Write a 10-minute scroll for a stuck step: the idea, a tiny example, a write-it-from-scratch probe." },
+    { "name": "ship_quest",   "args": { "quest": "number", "note": "string?" }, "description": "Mark the quest shipped (the gate passed)." },
+    { "name": "shelve_quest", "args": { "quest": "number", "why": "string" }, "description": "Time's up and it didn't ship: shelve it with a one-line why." },
+    { "name": "remove_quest", "args": { "quest": "number" }, "description": "Delete a quest, its steps and its journal." },
+    { "name": "regen_steps",  "args": { "quest": "number" }, "description": "Throw the steps away and regenerate them." }
+  ],
+  "panel": "ui/learn-section.ts",
+  "ownerOnly": false
+}
