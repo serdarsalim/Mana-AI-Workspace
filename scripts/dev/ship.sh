@@ -5,7 +5,8 @@
 #   scripts/dev/ship.sh --yes      the same without the typed prompt: an agent ships after the owner said "ship it"
 #                                  (or a clear yes) in chat for these changes (his call, 2026-11-22: "chat counts")
 #   scripts/dev/ship.sh --check    the checks and the list only; no push, no deploy
-#   scripts/dev/ship.sh --no-demo  ship production only
+#   scripts/dev/ship.sh --no-demo  skip the public demo
+#   scripts/dev/ship.sh --no-core  skip the Core release
 #
 #   0. copy dev's office (floor plan, wall pictures, outfits) into the demo and commit it
 #   1. this checkout: on main, clean, not behind origin/main
@@ -18,6 +19,9 @@
 #   6. the deploy loop from CLAUDE.md: client build, then deploy-server.sh
 #      (which restarts the cockpit detached), then a health check
 #   6b. reinstall the office runtime on the server (its own copy, plus the characters repo's prompt files)
+#   6c. Core (asked for 2026-12-20: every ship releases it): copy it into the Core repo's checkout
+#      with scripts/core/export.sh (refused while the privacy scan finds a private marker), push, and
+#      tag a release (vYYYY.MM.DD, then .2, .3 the same day) that owners' Macs update to overnight
 #   7. the public demo (asked for 2026-10-30: every ship updates it): rebuild it from
 #      origin/main with ../mana-public/publish.sh, commit the bundle, push, and check it went live
 set -euo pipefail
@@ -38,10 +42,11 @@ if [ -S "$master_sock" ] && ssh -o ControlPath="$master_sock" -O check x 2>/dev/
 else
   ssh_opts+=(-o ConnectTimeout=45)
 fi
-check_only=false demo=true
+check_only=false demo=true core=true
 yes=false
-for arg in "$@"; do case "$arg" in --check) check_only=true ;; --no-demo) demo=false ;; --yes) yes=true ;; *) echo "ship: unknown option $arg" >&2; exit 2 ;; esac; done
+for arg in "$@"; do case "$arg" in --check) check_only=true ;; --no-demo) demo=false ;; --no-core) core=false ;; --yes) yes=true ;; *) echo "ship: unknown option $arg" >&2; exit 2 ;; esac; done
 demo_repo="${MANA_DEMO_REPO:-$(cd "$MANA_DEV_REPO/../.." && pwd)/mana-public}"
+core_repo="${MANA_CORE_REPO:-}"
 
 die() { echo "ship: $*" >&2; exit 1; }
 cd "$MANA_DEV_REPO"
@@ -172,6 +177,25 @@ if [ -f "$voice_src/house/style.md" ] && [ -f "$voice_src/house/cast.md" ] && [ 
 else echo "ship: no prompt files at $voice_src; the office keeps the ones it has." >&2; voice_args=""; fi
 ssh "${ssh_opts[@]}" "$prod" "export PATH=/usr/local/bin:\$PATH; load=''; [ -f ~/.mana/newsroom/running.json ] && load=--no-load; bash '$root/extensions/newsroom/tool/install.sh' $voice_args \$load | tail -3" \
   || echo "ship: production is live, but the office didn't update. Run extensions/newsroom/tool/install.sh on the server." >&2
+# 6c. Core. Production is live, so a failure here warns and goes on to the demo.
+if $core; then
+  if [ -z "$core_repo" ] || [ ! -d "$core_repo/.git" ]; then
+    echo "ship: no Core checkout (MANA_CORE_REPO); Core wasn't released." >&2
+  elif ! out=$("$MANA_DEV_REPO/scripts/core/export.sh" "$core_repo" 2>&1); then
+    echo "$out" >&2; echo "ship: production is live, but Core wasn't released (above). Nothing went out." >&2
+  elif [[ "$out" == *"already up to date"* ]]; then
+    echo "ship: Core had no changes; no new release."
+  else
+    tag="v$(date +%Y.%m.%d)" n=2
+    while git -C "$core_repo" rev-parse -q --verify "refs/tags/$tag" >/dev/null || git -C "$core_repo" ls-remote --exit-code --tags origin "$tag" >/dev/null 2>&1; do
+      tag="v$(date +%Y.%m.%d).$n"; n=$((n + 1))
+    done
+    if git -C "$core_repo" tag -a "$tag" -m "Mana Core from $(git rev-parse --short HEAD)" \
+      && git -C "$core_repo" push -q origin main "$tag"; then echo "ship: Core released as $tag."
+    else echo "ship: production is live, but Core's push failed; push $core_repo and its tag $tag by hand." >&2; fi
+  fi
+fi
+
 $demo || exit 0
 
 # 7. the public demo. Production is already live, so a failure here only leaves the demo behind.
