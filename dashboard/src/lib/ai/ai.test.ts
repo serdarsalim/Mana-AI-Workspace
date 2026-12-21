@@ -213,6 +213,19 @@ try {
   ai.setAiConfig(cfg("off", "off"));
   assert.deepEqual(await names(), []);
   await assert.rejects(memory.generateMemoryResponse([{ role: "user", content: "hi" }]), /No AI provider is on for memory extraction/);
+  // A failed Codex call falls back to Claude's structured review. One invalid
+  // batch must leave Claude available for the rest of the run.
+  ai.setAiConfig(cfg("subscription", "chatgpt-login"));
+  const { GROUP_CONTRACT } = await import("../memory-judge");
+  const review = () => memory.generateMemoryResponse([{ role: "user", content: "Review the groups" }], GROUP_CONTRACT);
+  set(envelope("missing required fields", { structured_output: { groups: [{}] } }));
+  await assert.rejects(review(), /No AI provider completed extraction/);
+  assert.equal((await memory.extractionStatus()).providers.find(p => p.name === "claude")?.cooldown, false);
+  const groups = { groups: [{ group: "g1", merges: [], supersedes: [], unsure: [] }] };
+  set(envelope("human-readable response", { structured_output: groups }));
+  assert.equal(await review(), JSON.stringify(groups));
+  const reviewArgs = fs.readFileSync(path.join(tmp, "args.txt"), "utf8").split("\n");
+  assert.deepEqual(JSON.parse(reviewArgs[reviewArgs.indexOf("--json-schema") + 1]!), GROUP_CONTRACT.schema);
   // On a key: the public Responses API, with the same contract as a strict schema.
   ai.setAiConfig(cfg("off", "api-key"));
   const extraction = JSON.stringify({ memory: [{ id: "1", text: "Likes tea", attributed_to: "user", linked_memory_ids: [] }] });

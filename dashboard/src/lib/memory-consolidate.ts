@@ -42,10 +42,24 @@ const PASSAGE_FLOOR = 0.85;
 const FIRST_LOOKBACK_DAYS = 180;
 
 const dir = (vault: string) => path.join(vault, ".memory", "consolidation");
-interface State { lastRun: string | null; lastReport: string | null; classified: string[]; suggested: string[] }
+interface State { lastRun: string | null; lastReport: string | null; reviewedThrough?: string | null; classified: string[]; suggested: string[] }
+
+// Older state advanced lastRun even on partial failures. Recover the last
+// completed review from its reports before using that date as a cursor.
+async function legacyReviewedThrough(vault: string, lastRun: string): Promise<string | null> {
+  let latest: string | null = null;
+  for (const file of await fs.readdir(dir(vault))) {
+    if (!/^\d{4}-\d{2}-\d{2}-[a-f0-9]{8}\.json$/.test(file)) continue;
+    const report = await fs.readFile(path.join(dir(vault), file), "utf8").then(JSON.parse).catch(() => null);
+    if (report?.dryRun === false && Array.isArray(report.errors) && report.errors.length === 0
+      && typeof report.at === "string" && report.at <= lastRun && (!latest || report.at > latest)) latest = report.at;
+  }
+  return latest;
+}
+
 async function readState(vault: string): Promise<State> {
   const s = await fs.readFile(path.join(dir(vault), "state.json"), "utf8").then(JSON.parse).catch(() => ({}));
-  return { lastRun: s.lastRun ?? null, lastReport: s.lastReport ?? null, classified: s.classified ?? [], suggested: s.suggested ?? [] };
+  return { lastRun: s.lastRun ?? null, lastReport: s.lastReport ?? null, reviewedThrough: s.reviewedThrough, classified: s.classified ?? [], suggested: s.suggested ?? [] };
 }
 async function writeFile(file: string, data: string): Promise<void> {
   await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
@@ -92,7 +106,9 @@ async function consolidate(vault: string, dryRun: boolean, now: number): Promise
   const errors: string[] = [];
   if (!isIndexReady(vault)) await reconcileIndex(vault);
   const state = await readState(vault);
-  const since = state.lastRun ? Date.parse(state.lastRun) : now - FIRST_LOOKBACK_DAYS * 86_400_000;
+  let reviewedThrough = state.reviewedThrough;
+  if (reviewedThrough === undefined) reviewedThrough = state.lastRun ? await legacyReviewedThrough(vault, state.lastRun) : null;
+  const since = reviewedThrough ? Date.parse(reviewedThrough) : now - FIRST_LOOKBACK_DAYS * 86_400_000;
   // Working copies: later steps see the kinds and flags earlier steps chose,
   // even in a dry run where nothing is written.
   const active = new Map((await readAllFacts(vault)).filter(f => f.status === "active").map(f => [f.id, toKnown(f)]));
@@ -120,10 +136,10 @@ async function consolidate(vault: string, dryRun: boolean, now: number): Promise
     counts.classified += r.seen.length;
   }
 
-  // 2. review what changed since the last run against its nearest older facts
+  // 2. review what changed since the last complete run against its nearest older facts
   // The first run reviews everything; later runs only what was recorded or
   // confirmed since, because older pairs were already reviewed.
-  const fresh = (f: Known) => !state.lastRun || Math.max(Date.parse(f.recorded_at || "") || 0, Date.parse(f.last_confirmed_at || "") || 0) > since;
+  const fresh = (f: Known) => !reviewedThrough || Math.max(Date.parse(f.recorded_at || "") || 0, Date.parse(f.last_confirmed_at || "") || 0) > since;
   const anchors = [...active.values()].filter(f => !retired.has(f.id) && fresh(f)).sort((a, b) => when(b) - when(a));
   counts.reviewed = anchors.length;
   const near = new Map<string, Array<{ id: string; score: number }>>();
@@ -160,7 +176,7 @@ async function consolidate(vault: string, dryRun: boolean, now: number): Promise
       for (const n of await neighbours(vault, e.id, chunkFilter, 5)) pairs.push({ evidence: e, passage: { id: n.id, text: n.payload.text, source: n.payload.source, observed_at: n.payload.observed_at }, score: n.score });
     } catch (error) { errors.push(`passages near ${e.id}: ${error instanceof Error ? error.message : String(error)}`); }
   }
-  const picked = pickPassagePairs(pairs, { minScore: PASSAGE_FLOOR, max: state.lastRun ? PASSAGE_MAX : FIRST_PASSAGE_MAX, skip: new Set(state.suggested) });
+  const picked = pickPassagePairs(pairs, { minScore: PASSAGE_FLOOR, max: reviewedThrough ? PASSAGE_MAX : FIRST_PASSAGE_MAX, skip: new Set(state.suggested) });
   counts.passagePairs = picked.length;
   const suggestions: PassageSuggestion[] = [];
   for (const batch of batches(picked, PASSAGE_BATCH)) {
@@ -185,6 +201,7 @@ async function consolidate(vault: string, dryRun: boolean, now: number): Promise
   if (!dryRun) {
     await writeFile(path.join(dir(vault), "state.json"), JSON.stringify({
       lastRun: at, lastReport: report.report, classified: [...classified],
+      reviewedThrough: errors.length ? reviewedThrough : at,
       suggested: [...new Set([...state.suggested, ...report.suggestions.map(s => s.chunk)])],
     } satisfies State, null, 1) + "\n");
   }
