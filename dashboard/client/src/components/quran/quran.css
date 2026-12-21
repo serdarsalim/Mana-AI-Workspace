@@ -538,7 +538,8 @@ quran-section .qr-seek {
   background: transparent;
   cursor: pointer;
 }
-quran-section .qr-reader-title .qr-seek { max-width: 104px; }
+quran-section .qr-reader-title > .qr-playing-ref { flex: 0 0 auto; font-variant-numeric: tabular-nums; }
+quran-section .qr-reader-title .qr-seek { max-width: 104px; margin-left: 0; }
 quran-section .qr-seek:disabled { opacity: .45; cursor: default; }
 quran-section .qr-seek:focus-visible { outline: 2px solid var(--accent); border-radius: 4px; }
 quran-section .qr-seek::-webkit-slider-runnable-track {

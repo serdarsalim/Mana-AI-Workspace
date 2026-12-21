@@ -1977,7 +1977,7 @@ export class QuranSection extends TailwindElement {
   private audioSeek(ref: Ref) {
     const getInput = (e: Event) => e.currentTarget as HTMLInputElement;
     return html`<input class="qr-seek" type="range" min="0" max="1" step="any" value="0" dir="ltr"
-      aria-label="Recitation position" data-seek-ayah=${keyOf(ref.s, ref.a)}
+      aria-label=${`Recitation position for ${keyOf(ref.s, ref.a)}`} data-seek-ayah=${keyOf(ref.s, ref.a)}
       @contextmenu=${(e: Event) => e.stopPropagation()}
       @pointerdown=${(e: Event) => {
         const tag = this.recitation?.now;
@@ -2008,7 +2008,11 @@ export class QuranSection extends TailwindElement {
     // view; with neither changed it pauses and resumes what is playing.
     const sel = this.selected ? this.selected.split(":").map(Number) : null;
     const from: Ref = sel ? { s: sel[0]!, a: sel[1]! } : isPage && this.layout ? { s: this.layout.pages[this.page - 1]![0], a: this.layout.pages[this.page - 1]![1] } : this.current;
-    const p = this.playing, resumes = p !== null && (sel ? p.s === from.s && p.a === from.a : !isPage || this.pageOf(p) === this.page);
+    const p = this.playing;
+    // With a different ayah selected, the pane plays that ayah and the header
+    // keeps control of the recitation already in progress.
+    const headerSeek = p !== null && sel !== null && (p.s !== from.s || p.a !== from.a);
+    const resumes = p !== null && (sel !== null || !isPage || this.pageOf(p) === this.page);
     const playLabel = resumes ? (playingNow ? "Pause recitation" : "Resume recitation") : sel ? `Play from ${from.s}:${from.a}` : isPage ? "Play this page" : "Play recitation";
     const current = QURAN_TRANSLATIONS.find(t => t.id === this.textMode);
     const langLabel = `${current ? `${current.language}, ${current.name}` : "Arabic"}. Change language`;
@@ -2022,7 +2026,7 @@ export class QuranSection extends TailwindElement {
         @contextmenu=${(e: MouseEvent) => { const ref = resumes && p ? p : from; this.openMenu(e, keyOf(ref.s, ref.a), true); }} @click=${() => {
         if (resumes) this.toggle(p); else this.play(from);
       }}><sc-icon name=${resumes && playingNow ? "lucide-pause" : "lucide-play"}></sc-icon></button>
-      ${resumes ? this.audioSeek(p) : nothing}`,
+      ${headerSeek ? html`<span class="qr-playing-ref" aria-label=${`Playing ayah ${keyOf(p.s, p.a)}`}>${keyOf(p.s, p.a)}</span>${this.audioSeek(p)}` : nothing}`,
       mic: CAN_LISTEN ? this.micButton() : nothing,
       notes: isPage ? html`<button class="qr-icon-button qr-notes-toggle ${this.notesOpen ? "is-on" : ""}" aria-pressed=${this.notesOpen ? "true" : "false"} aria-label="Your notes" data-tip="Your notes" @click=${() => this.toggleNotes()}><sc-icon name="lucide-file-text"></sc-icon></button>` : nothing,
       gear: html`<button class="qr-icon-button ${this.settingsOpen ? "is-open" : ""}" aria-label="Reading settings" aria-expanded=${this.settingsOpen ? "true" : "false"} data-tip="Reading settings" @click=${() => { this.settingsOpen = !this.settingsOpen; this.tip = null; }}><sc-icon name="lucide-settings"></sc-icon></button>`,
