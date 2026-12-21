@@ -104,10 +104,46 @@ ensureColumn("ideas", "sort_order", "INTEGER DEFAULT 0");
 ensureColumn("weekly_commitments", "owner", "TEXT NOT NULL DEFAULT 'you'");
 // Weekly repeat: a recurring task gets a fresh unticked copy each new week.
 // series_id ties the copies together (the first row's id).
+// Preserve previously recognized Publisher tasks once when introducing explicit tracking.
+const hadPublisherSource = (db.prepare("PRAGMA table_info(weekly_commitments)").all() as PragmaColumn[]).some(c => c.name === "progress_source");
+ensureColumn("weekly_commitments", "progress_source", "TEXT");
+ensureColumn("key_results", "progress_source", "TEXT");
+ensureColumn("key_results", "publisher_target", "INTEGER NOT NULL DEFAULT 1");
 ensureColumn("weekly_commitments", "weekly_target", "INTEGER");
 ensureColumn("weekly_commitments", "weekly_count", "INTEGER NOT NULL DEFAULT 0");
 ensureColumn("weekly_commitments", "recurring", "INTEGER NOT NULL DEFAULT 0");
 ensureColumn("weekly_commitments", "series_id", "INTEGER");
+if (!hadPublisherSource) {
+  // This one-time conversion preserves the old title-based behavior. Future
+  // tasks and key results use the selected source regardless of their names.
+  const legacyTarget = (value: string): number | null => {
+    const title = value.trim().toLowerCase().replace(/[.!]+$/, "").replace(/\s+/g, " ");
+    const action = title.replace(/(?:[ /](?:this week|a week|per week|weekly|week))$/, "");
+    const quantity = action.match(/\b(\d{1,3})\s*(?:times|x|×)?(?= |$)/);
+    const base = action.replace(quantity?.[0] ?? "", "").replace(/ +/g, " ").trim();
+    return /^(?:post (?:on|to) linkedin|(?:publish |make )?(?:a )?linkedin posts?|publish (?:a )?posts? on linkedin)$/.test(base)
+      ? Number(quantity?.[1]) || 1 : null;
+  };
+  const results = db.prepare("SELECT id, title FROM key_results").all() as { id: number; title: string }[];
+  const markResult = db.prepare("UPDATE key_results SET progress_source = 'publisher', publisher_target = ? WHERE id = ?");
+  for (const row of results) {
+    const target = legacyTarget(row.title);
+    if (target !== null) markResult.run(target, row.id);
+  }
+  const tasks = db.prepare("SELECT id, title, key_result_id FROM weekly_commitments").all() as { id: number; title: string; key_result_id: number | null }[];
+  const markTask = db.prepare("UPDATE weekly_commitments SET progress_source = 'publisher', weekly_target = COALESCE(weekly_target, ?) WHERE id = ?");
+  for (const row of tasks) {
+    const target = legacyTarget(row.title);
+    if (target === null) continue;
+    const linked = row.key_result_id == null ? null : db.prepare("SELECT progress_source, publisher_target FROM key_results WHERE id = ?")
+      .get(row.key_result_id) as { progress_source: string | null; publisher_target: number } | undefined;
+    if (linked?.progress_source !== "publisher") markTask.run(target, row.id);
+    else if (target > 1 && target !== linked.publisher_target) {
+      db.prepare("UPDATE weekly_commitments SET weekly_target = COALESCE(weekly_target, ?) WHERE id = ?").run(target, row.id);
+    }
+  }
+}
+
 // How many times the task was moved on to a later week unfinished, so the week
 // can call out one that keeps getting pulled and never done.
 ensureColumn("weekly_commitments", "carried", "INTEGER NOT NULL DEFAULT 0");
@@ -801,6 +837,12 @@ export function renameKeyResult(id: number | bigint, title: string): void {
 const setKRDate = db.prepare<{ id: number | bigint; target_date: string | null; user_login: string }>(
   `UPDATE key_results SET target_date = @target_date WHERE id = @id AND user_login = @user_login`
 );
+export function setKeyResultSource(id: number | bigint, source: "publisher" | null, target?: number): void {
+  if (target !== undefined && (!Number.isInteger(target) || target < 1 || target > 999)) return;
+  db.prepare("UPDATE key_results SET progress_source = ?, publisher_target = COALESCE(?, publisher_target) WHERE id = ? AND user_login = ?")
+    .run(source, target ?? null, id, currentUser());
+}
+
 export function setKeyResultTargetDate(id: number | bigint, date: string | null): void {
   const v = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null;
   setKRDate.run({ id, target_date: v, user_login: currentUser() });
@@ -930,15 +972,17 @@ export function weeklyCommitments(week: IsoWeek, opts: { includeHidden?: boolean
   return opts.includeHidden ? rows : rows.filter((c) => !c.hidden);
 }
 
-// Only generic posting targets. Writing a draft, replying to a post and
-// publishing a particular article must never be completed by an unrelated post.
+// Tracking is explicitly selected on a task or its key result. A task can
+// override an inherited source with "manual". Titles only supply the target.
 function linkedInTarget(task: WeeklyCommitmentRow): number | null {
-  const title = task.title.trim().toLowerCase().replace(/[.!]+$/, "").replace(/\s+/g, " ");
-  const action = title.replace(/(?:[ /](?:this week|a week|per week|weekly|week))$/, "");
-  const quantity = action.match(/\b(\d{1,3})\s*(?:times|x|×)?(?= |$)/);
-  const base = action.replace(quantity?.[0] ?? "", "").replace(/ +/g, " ").trim();
-  if (!/^(?:post (?:on|to) linkedin|(?:publish |make )?(?:a )?linkedin posts?|publish (?:a )?posts? on linkedin)$/.test(base)) return null;
-  return task.weekly_target ?? (Number(quantity?.[1]) || 1);
+  const source = task.progress_source ?? (task.key_result_id == null ? null :
+    (db.prepare("SELECT progress_source FROM key_results WHERE id = ? AND user_login = ?")
+      .get(task.key_result_id, currentUser()) as { progress_source: string | null } | undefined)?.progress_source);
+  if (source !== "publisher") return null;
+  if (task.weekly_target != null || task.progress_source != null || task.key_result_id == null) return taskTarget(task);
+  const kr = db.prepare("SELECT publisher_target FROM key_results WHERE id = ? AND user_login = ?")
+    .get(task.key_result_id, currentUser()) as { publisher_target: number } | undefined;
+  return kr?.publisher_target ?? 1;
 }
 
 /** Reconcile once per week read or Publisher change. Count posted rows by
@@ -1177,7 +1221,7 @@ export function setCommitmentRecurring(id: number | bigint, on: boolean): void {
       );
       const [source] = matching;
       if (matching.length === 1 && source!.week < row.week) {
-        attachCommitSeries.run({ id: row.id, weekly_target: source!.weekly_target ?? null, series_id: source!.series_id!, user_login });
+        attachCommitSeries.run({ id: row.id, weekly_target: source!.weekly_target ?? null, progress_source: source!.progress_source ?? null, series_id: source!.series_id!, user_login });
         return;
       }
     }
@@ -1209,14 +1253,14 @@ const plannedRecurringMatches = db.prepare<RecurringMatch & { week_start: UnixSe
     AND title = @title AND goal_id IS @goal_id AND key_result_id IS @key_result_id AND owner = @owner
   LIMIT 2
 `);
-const attachCommitSeries = db.prepare<{ id: number; weekly_target: number | null; series_id: number; user_login: string }>(
-  `UPDATE weekly_commitments SET recurring = 1, weekly_target = @weekly_target, series_id = @series_id
+const attachCommitSeries = db.prepare<{ id: number; weekly_target: number | null; progress_source: string | null; series_id: number; user_login: string }>(
+  `UPDATE weekly_commitments SET recurring = 1, weekly_target = @weekly_target, progress_source = @progress_source, series_id = @series_id
    WHERE id = @id AND user_login = @user_login AND series_id IS NULL`,
 );
-const insertRecurringCommit = db.prepare<InsCommitParams & { series_id: number; weekly_target: number | null }>(`
+const insertRecurringCommit = db.prepare<InsCommitParams & { series_id: number; weekly_target: number | null; progress_source: string | null }>(`
   INSERT INTO weekly_commitments
-    (week, title, goal_id, key_result_id, created_at, user_login, sort_order, owner, recurring, series_id, weekly_target)
-  VALUES (@week, @title, @goal_id, @key_result_id, @ts, @user_login, @sort_order, @owner, 1, @series_id, @weekly_target)
+    (week, title, goal_id, key_result_id, created_at, user_login, sort_order, owner, recurring, series_id, weekly_target, progress_source)
+  VALUES (@week, @title, @goal_id, @key_result_id, @ts, @user_login, @sort_order, @owner, 1, @series_id, @weekly_target, @progress_source)
   ON CONFLICT(user_login, series_id, week) DO NOTHING
 `);
 
@@ -1245,12 +1289,12 @@ export function spawnRecurring(week: IsoWeek): number {
       if (matchCounts.get(recurringMatchKey(c)) === 1) {
         const candidates = plannedRecurringMatches.all({ ...match, week_start });
         if (candidates.length === 1) {
-          materialized += attachCommitSeries.run({ id: candidates[0]!.id, weekly_target: c.weekly_target ?? null, series_id, user_login }).changes;
+          materialized += attachCommitSeries.run({ id: candidates[0]!.id, weekly_target: c.weekly_target ?? null, progress_source: c.progress_source ?? null, series_id, user_login }).changes;
           continue;
         }
       }
       const sort_order = (maxSortOrderStmt.get({ week, user_login })?.max_sort ?? -1) + 1;
-      materialized += insertRecurringCommit.run({ ...match, series_id, weekly_target: c.weekly_target ?? null, sort_order, ts: now() }).changes;
+      materialized += insertRecurringCommit.run({ ...match, series_id, weekly_target: c.weekly_target ?? null, progress_source: c.progress_source ?? null, sort_order, ts: now() }).changes;
     }
     return materialized;
   }).immediate();
@@ -1308,6 +1352,7 @@ const updateCommitFull = db.prepare<UpdateCommitFullParams>(`
 `);
 
 export interface PatchCommitmentFields {
+  progressSource?: "publisher" | "manual" | null;
   title?: string | null;
   goalId?: number | bigint | null;
   keyResultId?: number | bigint | null;
@@ -1315,6 +1360,10 @@ export interface PatchCommitmentFields {
 }
 export function patchCommitment(id: number | bigint, fields: PatchCommitmentFields): void {
   const user_login = currentUser();
+  if (fields.progressSource !== undefined) {
+    db.prepare("UPDATE weekly_commitments SET progress_source = ? WHERE id = ? AND user_login = ?")
+      .run(fields.progressSource, id, user_login);
+  }
   // If a KR is being set, auto-derive the parent goal (overrides any
   // explicit goalId in the same call — KR identity wins).
   let goalId = fields.goalId;

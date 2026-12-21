@@ -122,6 +122,8 @@ export interface KeyResultRow {
   completed_at: UnixSeconds | null;
   /** Optional milestone date for this KR. ISO YYYY-MM-DD. */
   target_date: string | null;
+  progress_source?: "publisher" | null;
+  publisher_target?: number;
 }
 
 // Who does a weekly task: the owner ("you", the default) or an agent. Agents
@@ -144,6 +146,7 @@ export interface WeeklyCommitmentRow {
   weekly_count?: number;
   /** Actual posts, including any beyond the target. Present only for Publisher-linked tasks. */
   publisher_count?: number;
+  progress_source?: "publisher" | "manual" | null;
   series_id: number | null;
   /** How many times a pull moved it on to the next week unfinished. */
   carried?: number;

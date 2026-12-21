@@ -153,7 +153,7 @@ export interface ManaState {
   updateGoal: (id: number, body: Partial<{ title: string; status: GoalStatus; northStar: string | null; targetDate: string | null; color: string | null; symbol: string | null }>) => Promise<void>;
   deleteGoal: (id: number, permanent?: boolean) => Promise<void>;
   addKeyResult: (goalId: number, title: string, targetDate?: string | null) => Promise<number>;
-  updateKeyResult: (id: number, body: { title?: string; done?: boolean; targetDate?: string | null }) => Promise<void>;
+  updateKeyResult: (id: number, body: { title?: string; done?: boolean; targetDate?: string | null; progressSource?: "publisher" | null; publisherTarget?: number }) => Promise<void>;
   deleteKeyResult: (id: number) => Promise<void>;
   moveKeyResult: (id: number, direction: "up" | "down") => Promise<void>;
   reorderKeyResult: (id: number, targetIndex: number) => Promise<void>;
@@ -164,7 +164,7 @@ export interface ManaState {
   setWeek: (week: IsoWeek) => Promise<void>;
   loadCommitments: (week?: IsoWeek) => Promise<void>;
   createCommitment: (body: { title: string; keepOther?: boolean; goalId?: number | null; keyResultId?: number | null; week?: IsoWeek }) => Promise<number | undefined>;
-  updateCommitment: (id: number, body: Partial<{ title: string | null; done: boolean; goalId: number | null; keyResultId: number | null; recurring: boolean; weeklyDelta: number; weeklyTarget: number; hidden: boolean }>) => Promise<void>;
+  updateCommitment: (id: number, body: Partial<{ title: string | null; done: boolean; goalId: number | null; keyResultId: number | null; recurring: boolean; weeklyDelta: number; weeklyTarget: number; progressSource: "publisher" | "manual" | null; hidden: boolean }>) => Promise<void>;
   deleteCommitment: (id: number) => Promise<void>;
   reorderCommitment: (id: number, targetIndex: number) => Promise<void>;
 
@@ -373,6 +373,8 @@ export const manaStore = createStore<ManaState>((set, get) => ({
       ...(body.title !== undefined ? { title: body.title } : {}),
       ...(body.done !== undefined ? { done: body.done ? 1 : 0 } : {}),
       ...(body.targetDate !== undefined ? { target_date: body.targetDate } : {}),
+      ...(body.progressSource !== undefined ? { progress_source: body.progressSource } : {}),
+      ...(body.publisherTarget !== undefined ? { publisher_target: body.publisherTarget } : {}),
     });
     set({ goals: get().goals.map((g) => g.keyResults.some((k) => k.id === id) ? { ...g, keyResults: g.keyResults.map((k) => (k.id === id ? patch(k) : k)) } : g) });
     try {

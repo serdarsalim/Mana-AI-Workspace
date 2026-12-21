@@ -320,6 +320,17 @@ export class GoalsSheet extends TailwindElement {
                 else input.value = String(taskTarget(c));
               }} />
           </label>
+          <label class="gs-field">
+            <span class="gs-label">Progress source</span>
+            <select class="gs-chip" @change=${(e: Event) => {
+              const value = (e.target as HTMLSelectElement).value;
+              void s.updateCommitment(c.id, { progressSource: value === "inherit" ? null : value as "publisher" | "manual" });
+            }}>
+              <option value="inherit" ?selected=${c.progress_source == null}>From key result</option>
+              <option value="publisher" ?selected=${c.progress_source === "publisher"}>Publisher</option>
+              <option value="manual" ?selected=${c.progress_source === "manual"}>Manual</option>
+            </select>
+          </label>
           ${this.renderTextActions()}
         </div>
         <button type="button" class="gs-delete" @click=${this.remove_}>${c.hidden ? "Delete task" : "Hide task"}</button>`;
@@ -347,6 +358,19 @@ export class GoalsSheet extends TailwindElement {
         <p class="gs-context">${goal.title}</p>
         ${this.renderTitle("Key result", { done: kr.done === 1 })}
         <div class="gs-fields">
+          <label class="gs-field">
+            <span class="gs-label">Count posts from Publisher</span>
+            <input type="checkbox" class="gs-switch" .checked=${kr.progress_source === "publisher"}
+              @change=${(e: Event) => void s.updateKeyResult(kr.id, { progressSource: (e.target as HTMLInputElement).checked ? "publisher" : null })} />
+          </label>
+          ${kr.progress_source === "publisher" ? html`<label class="gs-field">
+            <span class="gs-label">Weekly post target</span>
+            <input class="gs-chip" type="number" min="1" max="999" .value=${String(kr.publisher_target ?? 1)}
+              @change=${(e: Event) => {
+                const input = e.target as HTMLInputElement;
+                if (input.value && input.validity.valid) void s.updateKeyResult(kr.id, { progressSource: "publisher", publisherTarget: input.valueAsNumber });
+              }} />
+          </label>` : nothing}
           <label class="gs-field">
             <span class="gs-label">Due</span>
             <input type="date" class="gs-date" .value=${kr.target_date ?? ""} @change=${(e: Event) => void s.updateKeyResult(kr.id, { targetDate: (e.target as HTMLInputElement).value || null })} />

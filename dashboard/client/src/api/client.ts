@@ -193,7 +193,7 @@ export const api = {
   keyResults: {
     create: (goalId: number, title: string, historyGroup?: string) =>
       post<{ id: number }>(`/api/goals/${goalId}/key-results`, { title }, historyGroup),
-    update: (id: number, body: { title?: string; done?: boolean; targetDate?: string | null }, historyGroup?: string) =>
+    update: (id: number, body: { title?: string; done?: boolean; targetDate?: string | null; progressSource?: "publisher" | null; publisherTarget?: number }, historyGroup?: string) =>
       patch<{ ok: true }>(`/api/key-results/${id}`, body, historyGroup),
     move: (id: number, direction: "up" | "down") =>
       post<{ ok: true }>(`/api/key-results/${id}/move`, { direction }),
@@ -206,7 +206,7 @@ export const api = {
       get<WeekResult>(`/api/week${week ? `?week=${encodeURIComponent(week)}` : ""}`),
     create: (body: { week?: IsoWeek; title: string; keepOther?: boolean; goalId?: number | null; keyResultId?: number | null; owner?: CommitmentOwner; recurring?: boolean }) =>
       post<{ id: number }>("/api/commitments", body),
-    update: (id: number, body: Partial<{ title: string | null; done: boolean; goalId: number | null; keyResultId: number | null; owner: CommitmentOwner; week: IsoWeek; recurring: boolean; weeklyDelta: number; weeklyTarget: number; hidden: boolean }>) =>
+    update: (id: number, body: Partial<{ title: string | null; done: boolean; goalId: number | null; keyResultId: number | null; owner: CommitmentOwner; week: IsoWeek; recurring: boolean; weeklyDelta: number; weeklyTarget: number; progressSource: "publisher" | "manual" | null; hidden: boolean }>) =>
       patch<{ ok: true }>(`/api/commitments/${id}`, body),
     remove: (id: number) => del(`/api/commitments/${id}`),
     reorder: (id: number, targetIndex: number) =>

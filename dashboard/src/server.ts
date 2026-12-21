@@ -25,7 +25,7 @@ import {
   db, createThread, readThread, listThreads, searchThreads, setThreadPinned, deleteThread, renameThread, retitleThread, getMessages, addMessage, patchMessageContent, logAudit, mentorMessageCount,
   bumpThread,
   createGoal, activeGoals, archivedGoals, patchGoal, restoreGoalFields, goalEvents, destroyGoal,
-  createKeyResult, keyResults, setKeyResultDone, deleteKeyResult, renameKeyResult, setKeyResultTargetDate, moveKeyResult, reorderKeyResult,
+  createKeyResult, keyResults, setKeyResultDone, deleteKeyResult, renameKeyResult, setKeyResultTargetDate, setKeyResultSource, moveKeyResult, reorderKeyResult,
   createWeeklyCommitment, weeklyCommitments, setCommitmentDone, deleteCommitment, deleteCommitmentAndFuture, patchCommitment, setCommitmentHidden, carryCommitment, carryOverUndone, carryableUndone, reorderCommitment, getCommitment, setCommitmentRecurring, changeTaskProgress, spawnRecurring,
   allSettings, setSetting, getSetting, setToolPlacement,
   northStars, createNorthStar, renameNorthStar, archiveNorthStar, setNorthStarSymbol, setNorthStarColor, northStarSummary, goalSummary,
@@ -4174,6 +4174,11 @@ async function route(req: http.IncomingMessage, res: http.ServerResponse): Promi
         const v = body.targetDate;
         write(() => setKeyResultTargetDate(Number(krpm[1]), typeof v === "string" && v ? v : null));
       }
+      if (body.progressSource === "publisher" || body.progressSource === null) {
+        const source = body.progressSource;
+        const target = typeof body.publisherTarget === "number" ? body.publisherTarget : undefined;
+        write(() => setKeyResultSource(Number(krpm[1]), source, target));
+      }
       return sendJson(res, 200, { ok: true });
     }
     if (req.method === "DELETE" && krpm && krpm[1]) {
@@ -6781,6 +6786,9 @@ async function route(req: http.IncomingMessage, res: http.ServerResponse): Promi
       // Forward any of title / goalId / keyResultId that came in the body,
       // including explicit null (means clear the link).
       const patch: { title?: string | null; goalId?: number | null; keyResultId?: number | null; owner?: "you" | "agent" } = {};
+      if (body.progressSource === "publisher" || body.progressSource === "manual" || body.progressSource === null) {
+        write(() => patchCommitment(Number(cm[1]), { progressSource: body.progressSource as "publisher" | "manual" | null }));
+      }
       if (body.title !== undefined) patch.title = body.title as string | null;
       if (body.goalId !== undefined) patch.goalId = body.goalId ? Number(body.goalId) : null;
       if (body.keyResultId !== undefined) patch.keyResultId = body.keyResultId ? Number(body.keyResultId) : null;

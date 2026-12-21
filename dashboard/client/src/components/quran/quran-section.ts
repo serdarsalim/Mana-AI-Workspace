@@ -267,6 +267,9 @@ export class QuranSection extends TailwindElement {
   @state() private showList = false;
   @state() private playing: Ref | null = null;
   @state() private paused = false;
+  private seekTimer?: ReturnType<typeof setInterval>;
+  private seekDrag = new WeakMap<HTMLInputElement, Recited>();
+
   // The ayah tapped in the page view, shown with its translation below.
   @state() private selected: string | null = null;
   @state() private settingsOpen = false;
@@ -346,6 +349,8 @@ export class QuranSection extends TailwindElement {
     }
   }
   override disconnectedCallback(): void {
+    clearInterval(this.seekTimer);
+    this.seekTimer = undefined;
     document.removeEventListener("keydown", this.onPageKey);
     this.closeMenu();
     this.closeBookmarkHistory?.();
@@ -690,6 +695,13 @@ export class QuranSection extends TailwindElement {
   }
 
   override updated(changed: Map<PropertyKey, unknown>): void {
+    this.refreshSeek();
+    if (this.playing && this.isConnected) {
+      this.seekTimer ??= setInterval(() => this.refreshSeek(), 100);
+    } else {
+      clearInterval(this.seekTimer);
+      this.seekTimer = undefined;
+    }
     this.loadTajweed();
     this.loadTranslations();
     if (this.view === "page" && this.printed) this.loadQcf();
@@ -1733,6 +1745,7 @@ export class QuranSection extends TailwindElement {
     return html`<div class="qr-actions">
       <button class="qr-action ${isPlaying ? "is-on" : ""}" aria-label=${pausable ? `Pause ${k}` : `Play from ${k}`} data-tip=${pausable ? "Pause" : "Play from here"} @click=${() => this.toggle({ s, a: ayah.n })} @contextmenu=${(e: MouseEvent) => this.openMenu(e, k, true)}>
         <sc-icon name=${pausable ? "lucide-pause" : "lucide-play"}></sc-icon></button>
+      ${isPlaying ? this.audioSeek({ s, a: ayah.n }) : nothing}
       ${hasNote || !notePen ? nothing : html`<button class="qr-action" aria-label=${`Add a note on ${k}`} data-tip="Add a note" @click=${() => this.startNote(k)}><sc-icon name="lucide-square-pen"></sc-icon></button>`}
       <button class="qr-action" aria-label=${`Ask Mana about ${k}`} data-tip="Ask Mana" @click=${() => this.ask(s, ayah)}><sc-icon name="lucide-message-circle"></sc-icon></button>
       ${closable ? html`<button class="qr-action qr-close" aria-label="Close" data-tip="Close" @click=${() => { this.commitNote(); this.selected = null; }}><sc-icon name="lucide-x"></sc-icon></button>` : nothing}
@@ -1939,6 +1952,51 @@ export class QuranSection extends TailwindElement {
     </div></section>`;
   }
 
+  private refreshSeek(): void {
+    const progress = this.recitation?.progress;
+    for (const input of this.querySelectorAll<HTMLInputElement>(".qr-seek")) {
+      if (!progress || input.dataset.seekAyah !== keyOf(progress.tag.ref.s, progress.tag.ref.a)) {
+        input.disabled = true;
+        continue;
+      }
+      input.disabled = false;
+      if (this.seekDrag.has(input)) continue;
+      input.max = String(progress.duration);
+      input.value = String(progress.elapsed);
+      this.paintSeek(input);
+    }
+  }
+
+  private paintSeek(input: HTMLInputElement): void {
+    const seconds = input.valueAsNumber;
+    const whole = Math.floor(seconds);
+    input.style.setProperty("--qr-progress", `${100 * seconds / Number(input.max)}%`);
+    input.setAttribute("aria-valuetext", `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`);
+  }
+
+  private audioSeek(ref: Ref) {
+    const getInput = (e: Event) => e.currentTarget as HTMLInputElement;
+    return html`<input class="qr-seek" type="range" min="0" max="1" step="any" value="0" dir="ltr"
+      aria-label="Recitation position" data-seek-ayah=${keyOf(ref.s, ref.a)}
+      @contextmenu=${(e: Event) => e.stopPropagation()}
+      @pointerdown=${(e: Event) => {
+        const tag = this.recitation?.now;
+        if (tag) this.seekDrag.set(getInput(e), tag);
+      }}
+      @pointercancel=${(e: Event) => { this.seekDrag.delete(getInput(e)); this.refreshSeek(); }}
+      @pointerup=${(e: Event) => {
+        const input = getInput(e);
+        setTimeout(() => { this.seekDrag.delete(input); this.refreshSeek(); }, 0);
+      }}
+      @input=${(e: Event) => this.paintSeek(getInput(e))}
+      @change=${(e: Event) => {
+        const input = getInput(e), tag = this.seekDrag.get(input) ?? this.recitation?.now;
+        this.seekDrag.delete(input);
+        if (tag && keyOf(tag.ref.s, tag.ref.a) === input.dataset.seekAyah) this.recitation?.seek(tag, input.valueAsNumber);
+        this.refreshSeek();
+      }} />`;
+  }
+
   // The reader's controls: page turner, Arabic/English, bookmark, play, settings.
   // ع / EN sits before the surah name and play after it, since both act on
   // the page; the page turner and bookmark by the page's top right; settings at
@@ -1963,7 +2021,8 @@ export class QuranSection extends TailwindElement {
       play: html`<button class="qr-icon-button qr-play ${this.playing !== null ? "is-on" : ""}" aria-label=${playLabel} data-tip=${playLabel}
         @contextmenu=${(e: MouseEvent) => { const ref = resumes && p ? p : from; this.openMenu(e, keyOf(ref.s, ref.a), true); }} @click=${() => {
         if (resumes) this.toggle(p); else this.play(from);
-      }}><sc-icon name=${resumes && playingNow ? "lucide-pause" : "lucide-play"}></sc-icon></button>`,
+      }}><sc-icon name=${resumes && playingNow ? "lucide-pause" : "lucide-play"}></sc-icon></button>
+      ${resumes ? this.audioSeek(p) : nothing}`,
       mic: CAN_LISTEN ? this.micButton() : nothing,
       notes: isPage ? html`<button class="qr-icon-button qr-notes-toggle ${this.notesOpen ? "is-on" : ""}" aria-pressed=${this.notesOpen ? "true" : "false"} aria-label="Your notes" data-tip="Your notes" @click=${() => this.toggleNotes()}><sc-icon name="lucide-file-text"></sc-icon></button>` : nothing,
       gear: html`<button class="qr-icon-button ${this.settingsOpen ? "is-open" : ""}" aria-label="Reading settings" aria-expanded=${this.settingsOpen ? "true" : "false"} data-tip="Reading settings" @click=${() => { this.settingsOpen = !this.settingsOpen; this.tip = null; }}><sc-icon name="lucide-settings"></sc-icon></button>`,
@@ -2041,7 +2100,8 @@ export class QuranSection extends TailwindElement {
           <h2 title=${isPage ? names.join(", ") : nothing}><button type="button" class="qr-title-search" aria-haspopup="dialog"
             aria-expanded="false" @click=${(event: MouseEvent) => this.openHeaderSearch(event.currentTarget as HTMLButtonElement)}>
             ${isPage ? shown : `${meta.n}. ${meta.name}`}</button></h2>
-          ${isPage ? nothing : html`<span>· ${meta.english} · ${meta.type}</span>`}${this.controls(c => c.play)}</div>
+          ${isPage ? nothing : html`<span>· ${meta.english} · ${meta.type}</span>`}${this.controls(c => c.play)}
+        </div>
         ${this.controls(c => html`${c.pager}${c.bookmark}<div class="qr-head-controls">${c.mic}${c.notes}${c.gear}</div>`)}
       </div>
       <div class="qr-reader-main">

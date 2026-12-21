@@ -110,7 +110,9 @@ export function openRowTextMenu(options: {
   const panel = document.createElement("div");
   panel.className = "fixed z-[1000] rounded-xl border border-line bg-surface text-ink p-1.5 shadow-lg";
   panel.style.fontFamily = getComputedStyle(anchor).fontFamily;
-  panel.style.width = "200px";
+  panel.style.width = "max-content";
+  panel.style.minWidth = "250px";
+  panel.style.maxWidth = "calc(100vw - 16px)";
   panel.setAttribute("role", "menu");
   panel.setAttribute("aria-label", `Actions for ${options.label}`);
   document.body.appendChild(panel);
@@ -147,7 +149,7 @@ export function openRowTextMenu(options: {
     try { await options.onFix(); } finally { close(); }
   };
   const item = (label: string, run: () => void) => html`<button type="button" role="menuitem"
-    class="flex w-full items-center rounded px-3 py-2 text-left text-sm hover:bg-hover focus-visible:bg-hover outline-none disabled:text-muted"
+    class="flex w-full items-center rounded px-3 py-2 text-left text-sm whitespace-nowrap hover:bg-hover focus-visible:bg-hover outline-none disabled:text-muted"
     ?disabled=${busy} @click=${run}>${label}</button>`;
   const paint = () => {
     panel.setAttribute("aria-busy", String(busy));

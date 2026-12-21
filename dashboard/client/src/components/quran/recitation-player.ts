@@ -15,7 +15,7 @@ export interface Clip<T> { url: string; tag: T }
 
 class MissingClip extends Error {}
 
-interface Scheduled<T> { tag: T; source: AudioBufferSourceNode; end: number }
+interface Scheduled<T> { tag: T; source: AudioBufferSourceNode; start: number; offset: number; end: number }
 
 export class RecitationPlayer<T> {
   private ctx?: AudioContext;
@@ -51,6 +51,32 @@ export class RecitationPlayer<T> {
   get active(): boolean { return this.queue.length > 0 || this.pending > 0; }
   /** The clip sounding now. */
   get now(): T | null { return this.queue[0]?.tag ?? null; }
+
+  get progress(): { tag: T; elapsed: number; duration: number } | null {
+    const item = this.queue[0], ctx = this.ctx;
+    if (!item?.source.buffer || !ctx) return null;
+    const duration = item.source.buffer.duration;
+    const elapsed = Math.min(duration, item.offset + Math.max(0, ctx.currentTime - item.start));
+    return { tag: item.tag, elapsed, duration };
+  }
+
+  seek(tag: T, seconds: number): void {
+    const item = this.queue[0], ctx = this.ctx, buffer = item?.source.buffer;
+    if (!item || item.tag !== tag || !ctx || !buffer || !Number.isFinite(seconds)) return;
+    // Leave one sample at the right edge so the normal end handler advances.
+    const offset = Math.max(0, Math.min(buffer.duration - 1 / buffer.sampleRate, seconds));
+    const running = ctx.state === "running";
+    const at = running && !this.paused ? this.fadeTo(0, FADE_OUT) : ctx.currentTime;
+    this.halt(at);
+    // A paused clock may still be finishing its fade before suspension.
+    const start = at + (this.paused && running ? FADE_OUT + 0.04 : 0.02);
+    if (running && !this.paused) {
+      this.gain!.gain.setValueAtTime(0, start);
+      this.gain!.gain.linearRampToValueAtTime(1, start + FADE_IN);
+    }
+    const next = this.enqueue(tag, buffer, start, offset, this.run);
+    this.ahead(next, this.run);
+  }
 
   start(clip: Clip<T>): void {
     const ctx = this.ensure();
@@ -166,13 +192,7 @@ export class RecitationPlayer<T> {
       const ctx = this.ctx!;
       const late = !this.queue.length;
       const start = Math.max(at, ctx.currentTime + 0.02);
-      const source = ctx.createBufferSource();
-      source.buffer = buffer;
-      source.connect(this.gain!);
-      source.start(start);
-      const item: Scheduled<T> = { tag: clip.tag, source, end: start + buffer.duration };
-      source.onended = () => this.finished(item, run);
-      this.queue.push(item);
+      const item = this.enqueue(clip.tag, buffer, start, 0, run);
       if (late) this.hooks.started(clip.tag);
       if (this.queue.length < 2) this.ahead(item, run);
     }, error => {
@@ -186,6 +206,17 @@ export class RecitationPlayer<T> {
       this.stop();
       this.hooks.failed();
     });
+  }
+
+  private enqueue(tag: T, buffer: AudioBuffer, start: number, offset: number, run: number): Scheduled<T> {
+    const source = this.ctx!.createBufferSource();
+    source.buffer = buffer;
+    source.connect(this.gain!);
+    source.start(start, offset);
+    const item = { tag, source, start, offset, end: start + buffer.duration - offset };
+    source.onended = () => this.finished(item, run);
+    this.queue.push(item);
+    return item;
   }
 
   private ahead(item: Scheduled<T>, run: number): void {

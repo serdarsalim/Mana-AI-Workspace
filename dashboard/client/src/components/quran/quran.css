@@ -395,6 +395,13 @@ quran-section .qr-ribbon { position: absolute; z-index: 1; top: calc(-1 * var(--
    so the page never loses room to it. A line separates them, no scrollbar;
    the switch row sits on top, by the text. */
 @container (min-width: 900px) {
+  /* Give the verse column the spare space beside the printed page. */
+  quran-section .qr-reader:has(.qr-sheet) {
+    --qr-sheet-width: clamp(320px, calc(100cqw - 840px), 540px);
+  }
+  quran-section .qr-reader:has(.qr-sheet) .qr-page {
+    margin-left: auto; margin-right: 0; padding-right: 8px;
+  }
   quran-section .qr-reader-main { flex-direction: row; }
   quran-section .qr-reader-main > .qr-reader-scroll, quran-section .qr-sheet .qr-sheet-text { scrollbar-width: none; scrollbar-gutter: auto; }
   quran-section .qr-reader-main > .qr-reader-scroll::-webkit-scrollbar, quran-section .qr-sheet .qr-sheet-text::-webkit-scrollbar { display: none; }
@@ -409,7 +416,7 @@ quran-section .qr-ribbon { position: absolute; z-index: 1; top: calc(-1 * var(--
      while settings stays over the verse column. */
   quran-section .qr-body[data-list="hidden"] .qr-reader:has(.qr-sheet) { --qr-side: var(--qr-sheet-width); }
   quran-section .qr-body[data-list="hidden"] .qr-reader:has(.qr-sheet) .qr-reader-head { padding-right: 16px; }
-  quran-section .qr-body[data-list="hidden"] .qr-reader:has(.qr-sheet) .qr-reader-head > .qr-bookmark-group { margin-right: var(--qr-gap); }
+  quran-section .qr-body[data-list="hidden"] .qr-reader:has(.qr-sheet) .qr-reader-head > .qr-bookmark-group { margin-right: 0; }
   quran-section .qr-sheet-inner { flex: 1; min-height: 0; }
   quran-section .qr-sheet-bar { display: none; }
   quran-section .qr-sheet-verse-actions { display: block; }
@@ -472,6 +479,7 @@ quran-section .qr-credits a:hover { text-decoration: underline; }
      the list button stays at the far left. --qr-gap is the room beside the
      page: half the free width, plus the page's own 20px padding. */
   quran-section .qr-body[data-list="hidden"] .qr-reader { --qr-pw: 760px; --qr-side: 0px; --qr-sheet-width: 368px; }
+  quran-section .qr-body[data-list="hidden"] .qr-reader:has(.qr-sheet) { --qr-sheet-width: clamp(368px, calc(100cqw - 840px), 560px); }
   quran-section .qr-body[data-list="hidden"] .qr-reader:has(.qr-page.is-mushaf) { --qr-pw: 820px; }
   quran-section .qr-body[data-list="hidden"] .qr-reader-head { --qr-gap: max(0px, calc((100cqw - var(--qr-side) - var(--qr-pw)) / 2)); padding-right: max(16px, calc(var(--qr-gap) + 20px)); }
   quran-section .qr-body[data-list="hidden"] .qr-reader-title { margin-left: max(0px, calc(var(--qr-gap) - 38px)); }
@@ -516,3 +524,42 @@ quran-section .qr-toasts > :empty { position: absolute; }
 quran-section .qr-toast { display: flex; align-items: center; gap: 14px; padding: 9px 16px; border-radius: 12px; background: var(--ink); color: var(--surface); font-size: 14px; box-shadow: 0 8px 24px rgba(0, 0, 0, .2); }
 quran-section .qr-toast button { flex-shrink: 0; padding: 3px 8px; border-radius: 6px; font-weight: 600; color: inherit; pointer-events: auto; }
 quran-section .qr-toast button:hover, quran-section .qr-toast button:focus-visible { background: color-mix(in srgb, var(--surface) 16%, transparent); outline: none; }
+
+quran-section .qr-actions { align-items: center; min-width: 0; }
+quran-section .qr-actions .qr-action { flex-shrink: 0; }
+quran-section .qr-seek {
+  --qr-progress: 0%;
+  appearance: none;
+  flex: 1;
+  min-width: 32px;
+  height: 28px;
+  margin: 0 8px;
+  color: var(--nsc-green);
+  background: transparent;
+  cursor: pointer;
+}
+quran-section .qr-reader-title .qr-seek { max-width: 104px; }
+quran-section .qr-seek:disabled { opacity: .45; cursor: default; }
+quran-section .qr-seek:focus-visible { outline: 2px solid var(--accent); border-radius: 4px; }
+quran-section .qr-seek::-webkit-slider-runnable-track {
+  height: 3px; border-radius: 4px;
+  background: linear-gradient(to right, currentColor var(--qr-progress), var(--line) var(--qr-progress));
+}
+quran-section .qr-seek::-moz-range-track {
+  height: 3px; border-radius: 4px;
+  background: linear-gradient(to right, currentColor var(--qr-progress), var(--line) var(--qr-progress));
+}
+quran-section .qr-seek::-webkit-slider-thumb {
+  appearance: none; width: 10px; height: 10px; margin-top: -3.5px;
+  border-radius: 50%; background: currentColor;
+}
+quran-section .qr-seek::-moz-range-thumb {
+  width: 10px; height: 10px; border: 0; border-radius: 50%; background: currentColor;
+}
+
+@container (min-width: 900px) {
+  quran-section .qr-body[data-list="hidden"] .qr-reader:has(.qr-sheet) .qr-reader-head { padding-right: 16px; }
+  quran-section .qr-body[data-list="hidden"] .qr-reader:has(.qr-sheet) .qr-reader-title {
+    margin-left: max(0px, calc(100cqw - var(--qr-side) - var(--qr-pw) - 38px));
+  }
+}
