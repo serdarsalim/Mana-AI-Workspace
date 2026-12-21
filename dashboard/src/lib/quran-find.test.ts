@@ -28,6 +28,9 @@ r = text.find("يس وَالْقُرْآنِ الْحَكِيمِ");
 assert.equal(r.status, "found"); assert.deepEqual(refs(r), ["36:1"]);
 r = text.find("طه مَا أَنْزَلْنَا عَلَيْكَ الْقُرْآنَ لِتَشْقَى");
 assert.equal(r.status, "found"); assert.deepEqual(refs(r), ["20:1"]);
+// A take can span four short ayahs, away from the current reading location.
+r = text.find("وَالْقُرْآنِ الْحَكِيمِ إِنَّكَ لَمِنَ الْمُرْسَلِينَ عَلَى سِرَاطٍ مُسْتَقِيمٍ تَنْزِيلُ الْعَزِيزِ الرَّحِيمِ", { surah: 11, ayah: 110 });
+assert.equal(r.status, "found"); assert.deepEqual(refs(r), ["36:2"]);
 // Following along: the ayah the words end in, from where he is, never back.
 r = text.follow("وَالْقُرْآنِ الْحَكِيمِ إِنَّكَ لَمِنَ الْمُرْسَلِينَ", { surah: 36, ayah: 1 });
 assert.equal(r.status, "found"); assert.deepEqual(refs(r), ["36:3"]);

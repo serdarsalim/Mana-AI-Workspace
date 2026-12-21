@@ -4,8 +4,8 @@
 // a long vowel its own way, and mishears a word in a slow recital. So the
 // match is on letters, not words: both sides lose their diacritics and the
 // spellings Uthmani script and Whisper disagree on, lose their spaces, and
-// the recited letters are fitted anywhere inside an ayah (and on into the
-// next one, since a recitation runs across the end of an ayah) at the
+// the recited letters are fitted anywhere inside an ayah and across the
+// following ayahs in the same surah at the
 // fewest letter edits. A trigram index picks the candidates first, so a
 // search reads a few dozen ayahs, not 6,236.
 
@@ -48,7 +48,7 @@ export const FOLLOW_MIN_SCORE = 0.5;
 
 export type { QuranFind as FindResult } from "../types";
 
-interface Entry { surah: number; ayah: number; text: string; next: string }
+interface Entry { surah: number; ayah: number; text: string }
 
 export class AyahFinder {
   private entries: Entry[] = [];
@@ -62,11 +62,9 @@ export class AyahFinder {
       // Tanzil's first ayah carries the bismillah that opens the surah; it
       // isn't that ayah's words, and would match 112 ayahs at once.
       if (ayah === 1 && surah !== 1 && text.startsWith(BASMALA)) text = text.slice(BASMALA.length);
-      this.entries.push({ surah, ayah, text, next: "" });
+      this.entries.push({ surah, ayah, text });
     }
     this.entries.forEach((e, i) => {
-      const after = this.entries[i + 1];
-      if (after?.surah === e.surah) e.next = after.text;
       for (const g of trigrams(e.text)) {
         const list = this.index.get(g);
         if (list) { if (list[list.length - 1] !== i) list.push(i); } else this.index.set(g, [i]);
@@ -90,22 +88,34 @@ export class AyahFinder {
   /** `opening`: a bismillah came first, so a surah's first ayah wins anything close to it. */
   private match(q: string, near?: { surah: number; ayah: number }, opening = false): FindResult {
     if (q.length < MIN_LETTERS) return { status: "short", matches: [] };
-    // Candidates: the ayahs (with the start of the next) sharing the most trigrams.
+    // Each window has enough letters after its first ayah to fit a take
+    // starting near the end of that ayah, including room for missed letters.
+    const budget = q.length + Math.ceil(q.length * (1 - MIN_SCORE));
     const hits = new Uint16Array(this.entries.length);
     for (const g of trigrams(q)) for (const i of this.index.get(g) ?? []) hits[i]!++;
-    const windowHits = (i: number) => hits[i]! + (this.entries[i + 1]?.surah === this.entries[i]!.surah ? hits[i + 1]! : 0);
-    const order = [...hits.keys()].filter(i => windowHits(i) > 0).sort((a, b) => windowHits(b) - windowHits(a)).slice(0, 60);
-    // Each candidate fitted letter by letter. A fit that begins at the ayah's
-    // first letter is where he started reciting, however short the ayah
-    // (Ya-Sin 36:1 is two letters); any other fit that runs on into the next
-    // ayah belongs to whichever ayah holds most of it.
+    const order = this.entries.map((e, i) => {
+      let end = i + 1, letters = 0, shared = hits[i]!;
+      while (letters < budget && this.entries[end]?.surah === e.surah) {
+        letters += this.entries[end]!.text.length;
+        shared += hits[end++]!;
+      }
+      return { i, end, shared };
+    }).filter(w => w.shared > 0).sort((a, b) => b.shared - a.shared).slice(0, 60);
+    // Anchor the match where the take began. For a fit across just two ayahs,
+    // keep the existing preference for the second if it carries most of a
+    // fragment that didn't begin at the first ayah's opening.
     const best = new Map<number, number>();
-    for (const i of order) {
-      const e = this.entries[i]!;
-      const { cost, start, end } = fit(q, e.text + e.next);
-      const owner = e.next && start > 1 && end - e.text.length > e.text.length - start ? i + 1 : i;
+    for (const w of order) {
+      const ayahs = this.entries.slice(w.i, w.end);
+      const { cost, start, end } = fit(q, ayahs.map(e => e.text).join(""));
+      let owner = 0, offset = 0;
+      while (owner + 1 < ayahs.length && start >= offset + ayahs[owner]!.text.length) offset += ayahs[owner++]!.text.length;
+      const boundary = offset + ayahs[owner]!.text.length;
+      const next = ayahs[owner + 1];
+      if (next && start - offset > 1 && end <= boundary + next.text.length && end - boundary > boundary - start) owner++;
       const score = 1 - cost / q.length;
-      if (score > (best.get(owner) ?? -1)) best.set(owner, score);
+      const index = w.i + owner;
+      if (score > (best.get(index) ?? -1)) best.set(index, score);
     }
     const ranked = [...best].map(([i, score]) => ({ surah: this.entries[i]!.surah, ayah: this.entries[i]!.ayah, score: Math.round(score * 100) / 100 }))
       .sort((a, b) => b.score - a.score || distance(a, near) - distance(b, near));
