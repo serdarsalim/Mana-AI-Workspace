@@ -163,6 +163,13 @@ export class GrocerySection extends TailwindElement {
     if (this.settingsOpen) this.settingsOpen = false;
   };
 
+  private readonly refreshLiveList = (): void => {
+    // Keep the current rows while editing or dragging.
+    if (document.hidden || this.editingId !== null || this.editingExpiryId !== null
+      || this.emojiPickerFor !== null || this.draftActive || this.drag.active) return;
+    void this.refresh({ cache: "no-store" });
+  };
+
   // The owl's successful action (and Undo) refreshes the same live list.
   // An explicit view action uses these same controls and saved preferences.
   private readonly onShoppingChanged = (event: Event): void => {
@@ -188,26 +195,25 @@ export class GrocerySection extends TailwindElement {
     super.connectedCallback();
     void this.refresh();
     document.addEventListener("click", this._closeMenus);
+    document.addEventListener("visibilitychange", this.refreshLiveList);
     window.addEventListener("mana:shopping-changed", this.onShoppingChanged);
     this.phoneLayout?.addEventListener("change", this.onPhoneLayoutChange);
-    // Pause the background refresh while editing or dragging so it can't
-    // stomp the in-progress interaction (this was why rename felt broken).
-    this.poll = setInterval(() => {
-      if (this.editingId === null && this.editingExpiryId === null && this.emojiPickerFor === null && !this.draftActive && !this.drag.active) void this.refresh();
-    }, 4000);
+    // Check for writes from Fox or another device while this pane is visible.
+    this.poll = setInterval(this.refreshLiveList, 4000);
   }
   override disconnectedCallback(): void {
     super.disconnectedCallback();
     document.removeEventListener("click", this._closeMenus);
+    document.removeEventListener("visibilitychange", this.refreshLiveList);
     window.removeEventListener("mana:shopping-changed", this.onShoppingChanged);
     this.phoneLayout?.removeEventListener("change", this.onPhoneLayoutChange);
     if (this.poll) clearInterval(this.poll);
   }
 
-  private async refresh(): Promise<void> {
+  private async refresh(options?: RequestInit): Promise<void> {
     const list = this.list;
     try {
-      const r = await fetch(`/api/grocery?list=${list}`);
+      const r = await fetch(`/api/grocery?list=${list}`, options);
       if (!r.ok) throw new Error();
       const data = (await r.json()) as { items: GroceryItem[] };
       if (this.list !== list) return;

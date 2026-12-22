@@ -2535,6 +2535,11 @@ export function listGrocery(status?: GroceryStatus, list: GroceryList = "grocery
   ).all(list) as GroceryItemRow[];
 }
 
+export function groceryLastEditedAt(list: GroceryList): string | null {
+  const row = db.prepare("SELECT edited_at FROM grocery_list_edits WHERE list = ?").get(list) as { edited_at: string } | undefined;
+  return row?.edited_at ?? null;
+}
+
 /** Drop an item at targetIndex within its own status group, renumbering the
  * group 0..N so order stays stable. Shared list — no user scoping. */
 export function reorderGrocery(id: number, targetIndex: number): void {

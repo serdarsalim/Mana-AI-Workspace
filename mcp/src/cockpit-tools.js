@@ -253,11 +253,14 @@ export const cockpitTools = [
   // ── Grocery (shared household list) ────────────────────────────────────
   {
     name: "grocery_list",
-    description: "The household grocery list by status. Default returns both shopping and pantry. status 'shopping' is the active shopping list, 'pantry' what's at home, 'used' the consumption history. Shared by " + OWNER.household + ": everyone sees and edits the same items.",
+    description: "The household grocery list by status. Default returns both shopping and pantry. status 'shopping' is the active shopping list, 'pantry' what's at home, 'used' the consumption history. Set includeLastEdited when asked about freshness or when the list last changed. Shared by " + OWNER.household + ": everyone sees and edits the same items.",
     annotations: RO,
     inputSchema: {
       type: "object",
-      properties: { status: { type: "string", enum: ["shopping", "pantry", "used"], description: "Filter by status. Omit for all current items (shopping + pantry)." } },
+      properties: {
+        status: { type: "string", enum: ["shopping", "pantry", "used"], description: "Filter by status. Omit for all current items (shopping + pantry)." },
+        includeLastEdited: { type: "boolean", description: "Return items and lastEditedAt, the UTC time the shared Grocery list content last changed across all statuses. Null means no change has been recorded yet." },
+      },
       additionalProperties: false
     }
   },
@@ -896,7 +899,9 @@ export async function callCockpitTool(name, args = {}, deps) {
 
     case "grocery_list": {
       const q = a.status ? `?status=${encodeURIComponent(a.status)}` : "";
-      return (await cockpitFetch("GET", `/api/grocery${q}`)).items || [];
+      const result = await cockpitFetch("GET", `/api/grocery${q}`);
+      const items = result.items || [];
+      return a.includeLastEdited ? { items, lastEditedAt: result.lastEditedAt ?? null } : items;
     }
     case "grocery_add": {
       const { name: item, quantity = null, category = null, notes = null } = a;

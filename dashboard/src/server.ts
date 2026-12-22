@@ -100,7 +100,7 @@ import { syncLinkedInPosts } from "./lib/publisher-linkedin-sync";
 import { listProjects, projectDetail, watchProjectNotes } from "./lib/projects";
 import { openLiveStream, publishLive, liveScopeForPath, parseAgentEvent, parseOpenEvent, parseUiRequest, requestUi, answerUi } from "./lib/live";
 import {
-  getGroceryItem, restoreGroceryItem, listGrocery, createGroceryItem, setGroceryStatus, patchGroceryItem, deleteGroceryItem, reorderGrocery, backfillGroceryEmojis,
+  getGroceryItem, restoreGroceryItem, listGrocery, groceryLastEditedAt, createGroceryItem, setGroceryStatus, patchGroceryItem, deleteGroceryItem, reorderGrocery, backfillGroceryEmojis,
 } from "./lib/db";
 import {
   listOfficeApps, getOfficeAppIcon, createOfficeApp, patchOfficeApp, deleteOfficeApp, isOfficeStatus,
@@ -5403,7 +5403,7 @@ async function route(req: http.IncomingMessage, res: http.ServerResponse): Promi
       const listParam = url.searchParams.get("list");
       const list: "grocery" | "buy" = listParam === "buy" ? "buy" : "grocery";
       const items = valid ? listGrocery(status as "shopping" | "pantry" | "used", list) : listGrocery(undefined, list);
-      return sendJson(res, 200, { items });
+      return sendJson(res, 200, { items, lastEditedAt: groceryLastEditedAt(list) });
     }
     if (req.method === "POST" && p === "/api/grocery") {
       const body = await readBody(req);

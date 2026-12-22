@@ -60,6 +60,11 @@ test("descriptions name the owner from the owner config", async () => {
 test("a tool runs against the cockpit; memory tools point to the memory connection", async () => {
   const r = (await client.call("grocery_list")).result;
   assert.deepEqual(JSON.parse(r.content[0].text), [{ id: 1, name: "milk", status: "needed" }]);
+  const dated = (await client.call("grocery_list", { includeLastEdited: true })).result;
+  assert.deepEqual(JSON.parse(dated.content[0].text), {
+    items: [{ id: 1, name: "milk", status: "needed" }],
+    lastEditedAt: "2026-12-22T06:00:00.000Z",
+  });
   const recall = await client.call("recall", { query: "x" });
   assert.match(recall.error.message, /It's on the mana connection/);
   assert.match((await client.call("get_goals")).error.message, /goals_get on the mana-cockpit connection/);

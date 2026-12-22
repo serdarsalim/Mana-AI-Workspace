@@ -92,7 +92,7 @@ export async function startCockpit(state) {
       if (req.method === "GET" && p === "/api/goals") return send(200, { goals: [{ title: "Ship Mana v2", target_date: null, keyResults: [{ title: "1 call to start", done: false }] }] });
       if (req.method === "GET" && p === "/api/week") return send(200, { commitments: [{ title: "Write the tests", done: true }] });
       if (req.method === "GET" && p === "/api/ideas") return send(200, { ideas: [] });
-      if (req.method === "GET" && p === "/api/grocery") return send(200, { items: [{ id: 1, name: "milk", status: "needed" }] });
+      if (req.method === "GET" && p === "/api/grocery") return send(200, { items: [{ id: 1, name: "milk", status: "needed" }], lastEditedAt: "2026-12-22T06:00:00.000Z" });
       return send(404, { error: `fake cockpit has no ${req.method} ${p}` });
     } catch (error) {
       return send(500, { error: String(error) });
