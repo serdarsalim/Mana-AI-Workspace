@@ -658,9 +658,9 @@ test("summarizer: Claude with no tools and its own role, the answer cleaned to t
   assert.ok(calls[0].prompt.endsWith("Transkript metni"));
   // The note's chat picks its Claude: claude(group) decides the model and effort of that call.
   const seen = [];
-  const claude = (g) => { seen.push(g?.name); return { model: "claude-sonnet-5-5", effort: "high" }; };
+  const claude = (g) => { seen.push(g?.name); return { model: "claude-sonnet-5-6", effort: "high" }; };
   await voice.summarizer({ run, claudeBin: "claude", model: "haiku", claude })("Transkript", { name: "Ops" });
-  assert.deepEqual([seen, calls[1].model, calls[1].effort], [["Ops"], "claude-sonnet-5-5", "high"]);
+  assert.deepEqual([seen, calls[1].model, calls[1].effort], [["Ops"], "claude-sonnet-5-6", "high"]);
   await assert.rejects(voice.summarizer({ run: async () => ({ answer: "", error: "claude reached the $0.15 cap before answering" }), claudeBin: "c", model: "m" })("t"), /cap/);
   await assert.rejects(voice.summarizer({ run: async () => ({ answer: "  \n " }), claudeBin: "c", model: "m" })("t"), /came back empty/);
   assert.equal(voice.cleanSummary("x".repeat(700)).length, voice.SUMMARY_MAX_CHARS);

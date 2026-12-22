@@ -85,7 +85,7 @@ test("a fixture dry run asks Claude and logs the rows and the Telegram message i
     assert.equal(r.code, 0, r.out);
     assert.match(r.out, /poll \(fixture\): Automation Check \+5 \(5 in the fixture\)/);
     assert.match(r.out, /voice: notes won't be transcribed: whisper not installed \(no .*no-whisper-cli\)/);
-    assert.match(r.out, /dry run Automation Check: 5 messages → 1 issue\(s\), 1 skip\(s\), \$0\.012 on claude-opus-5-5; nothing written, nothing marked/);
+    assert.match(r.out, /dry run Automation Check: 5 messages → 1 issue\(s\), 1 skip\(s\), \$0\.012 on claude-opus-5-6; nothing written, nothing marked/);
     assert.match(r.out, /would append to Issues!B:K: "07\.12\.2026" \| "ES" \| "Elif" \| "Onay WhatsApp'tan gitmemiş, e-posta gitmiş" \| "https:\/\/app\.hubspot\.com\/contacts\/00000000\/record\/0-1\/10000000001" \| "Bekliyor" \| "" \| "\(No from the sheet\)" \| "1\. Acme/);
     assert.match(r.out, /would tell Alex in Telegram:\n\*Elif · Automation Check\*: Onay WhatsApp'tan gitmemiş, e-posta gitmiş\n\[Sheet → https:\/\/docs\.google\.com\//);
     const call = JSON.parse(readFileSync(join(dir, "claude-call.json"), "utf8"));
@@ -111,31 +111,31 @@ test("which Claude: Alex's default for all chats from claude.json, a chat's own 
   const call = () => JSON.parse(readFileSync(join(dir, "claude-call.json"), "utf8")).args;
   try {
     // No claude.json: WA_MODEL, the CLI's own effort.
-    const env = envFor(dir, { WA_MODEL: "claude-opus-5-5" });
+    const env = envFor(dir, { WA_MODEL: "claude-opus-5-6" });
     let r = await run(["--once", "--no-chrome"], env);
     assert.equal(r.code, 0, r.out);
-    assert.match(r.out, /claude-opus-5-5 unless a chat picks its own, capped at \$0\.6/);
-    assert.deepEqual([after(call(), "--model"), after(call(), "--effort")], ["claude-opus-5-5", null]);
+    assert.match(r.out, /claude-opus-5-6 unless a chat picks its own, capped at \$0\.6/);
+    assert.deepEqual([after(call(), "--model"), after(call(), "--effort")], ["claude-opus-5-6", null]);
     // The default for all chats, as the cockpit writes it; a fresh state so Claude is asked again.
     rmSync(join(dir, "state.json"));
-    writeFileSync(join(dir, "claude.json"), JSON.stringify({ model: "claude-fable-5-1", effort: "high" }));
+    writeFileSync(join(dir, "claude.json"), JSON.stringify({ model: "claude-fable-5-2", effort: "high" }));
     r = await run(["--once", "--no-chrome"], env);
-    assert.match(r.out, /claude-fable-5-1 at high effort unless a chat picks its own/);
-    assert.match(r.out, /dry run Automation Check: .*\$0\.012 on claude-fable-5-1 at high effort;/);
-    assert.deepEqual([after(call(), "--model"), after(call(), "--effort"), after(call(), "--max-budget-usd")], ["claude-fable-5-1", "high", "1.5"], "Fable's guard is 2.5 times Opus's");
+    assert.match(r.out, /claude-fable-5-2 at high effort unless a chat picks its own/);
+    assert.match(r.out, /dry run Automation Check: .*\$0\.012 on claude-fable-5-2 at high effort;/);
+    assert.deepEqual([after(call(), "--model"), after(call(), "--effort"), after(call(), "--max-budget-usd")], ["claude-fable-5-2", "high", "1.5"], "Fable's guard is 2.5 times Opus's");
     // The chat picks only its effort: the model stays the default's.
     rmSync(join(dir, "state.json"));
     const groups = JSON.parse(readFileSync(join(dir, "groups.json"), "utf8"));
     groups.groups[0].effort = "low";
     writeFileSync(join(dir, "groups.json"), JSON.stringify(groups));
     r = await run(["--once", "--no-chrome"], env);
-    assert.deepEqual([after(call(), "--model"), after(call(), "--effort")], ["claude-fable-5-1", "low"]);
+    assert.deepEqual([after(call(), "--model"), after(call(), "--effort")], ["claude-fable-5-2", "low"]);
     // A claude.json that doesn't read is said in the log and left out.
     rmSync(join(dir, "state.json"));
     writeFileSync(join(dir, "claude.json"), "{ nope");
     r = await run(["--once", "--no-chrome"], env);
     assert.match(r.out, /error claude: .*claude\.json doesn't parse/);
-    assert.deepEqual([after(call(), "--model"), after(call(), "--effort")], ["claude-opus-5-5", "low"]);
+    assert.deepEqual([after(call(), "--model"), after(call(), "--effort")], ["claude-opus-5-6", "low"]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

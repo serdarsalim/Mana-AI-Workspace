@@ -169,7 +169,7 @@ try {
   const env = JSON.parse(drafted.out);
   assert.deepEqual([drafted.code, env.is_error, env.structured_output], [0, false, { title: "Three words here" }]);
   req = sent.at(-1)!;
-  assert.deepEqual([req.body.model, req.body.reasoning, req.body.text], ["gpt-6.1-sol", { effort: "high" }, { format: { type: "json_schema", name: "answer", strict: false, schema } }]);
+  assert.deepEqual([req.body.model, req.body.reasoning, req.body.text], ["gpt-6.2-sol", { effort: "high" }, { format: { type: "json_schema", name: "answer", strict: false, schema } }]);
   // Web search carries over; a prompt on stdin is read once stdin ends; a plain-text call answers in text.
   reply = () => new Response(answerWith("searched"));
   await ai.runClaude(["-p", "--tools", "WebSearch", "--allowedTools", "WebSearch", "find it"]);
@@ -194,7 +194,7 @@ try {
   req = sent.at(-1)!;
   assert.equal(req.url, "https://chatgpt.com/backend-api/codex/responses");
   assert.deepEqual([req.headers.Authorization, req.headers["chatgpt-account-id"], req.headers.originator], [`Bearer ${LOGIN_TOKEN}`, "acct-test", "pi"]);
-  assert.equal(req.body.model, "gpt-6.1-sol");
+  assert.equal(req.body.model, "gpt-6.2-sol");
 
   // ── codex: the ChatGPT login only, with no OpenAI key in its env ─────────
   assert.deepEqual(ai.codexChildEnv({ PATH: "/bin", OPENAI_API_KEY: "sk-x", MANA_OPENAI_API_KEY: "sk-y", HOME: "/h" }), { PATH: "/bin", HOME: "/h" });

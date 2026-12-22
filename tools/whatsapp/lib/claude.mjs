@@ -34,9 +34,24 @@ export const EFFORTS = ["normal", "low", "medium", "high"];
 export const validModel = (v) => typeof v === "string" && /^claude-[a-z0-9][a-z0-9-]*$/i.test(v.trim()) && v.trim().length <= 100;
 export const validEffort = (v) => EFFORTS.includes(v);
 
+/** Claude ids that left the cockpit's pickers, and what a chat or default saved on one runs now (WA_RETIRED in
+ *  dashboard/src/lib/whatsapp-model.ts; the tests check they agree). */
+export const RETIRED = {
+  "claude-opus-4-8": "claude-opus-5-6",
+  "claude-opus-5": "claude-opus-5-6",
+  "claude-opus-5-5": "claude-opus-5-6",
+  "claude-sonnet-5": "claude-sonnet-5-6",
+  "claude-sonnet-5-5": "claude-sonnet-5-6",
+  "claude-fable-5": "claude-fable-5-2",
+  "claude-fable-5-1": "claude-fable-5-2",
+  "claude-haiku-4-5": "claude-haiku-5-5",
+  "claude-haiku-4-5-20251001": "claude-haiku-5-5",
+};
+
 /** → { model, effort } for a chat: its own pick, else account's (readAccountClaude), else envModel and normal. */
-export function claudeFor(group, account = {}, envModel = "claude-opus-5-5") {
-  const model = [group?.model, account?.model].find(validModel)?.trim() || envModel;
+export function claudeFor(group, account = {}, envModel = "claude-opus-5-6") {
+  const picked = [group?.model, account?.model].find(validModel)?.trim() || envModel;
+  const model = RETIRED[picked] ?? picked;
   const effort = [group?.effort, account?.effort].find(validEffort) || "normal";
   return { model, effort };
 }
@@ -74,8 +89,8 @@ export function effortArgs(model, effort) {
 }
 
 /** The dollar caps (WA_TRIAGE_CAP_USD, WA_NOTES_CAP_USD, WA_REPLY_CAP_USD, a summary's $0.15) are runaway guards sized
- *  for Opus 5.5, at $4 and $20 per million tokens in and out; a triage there costs about $0.03. Fable (and Mythos) cost
- *  2.5 times as much per token, so their guard is 2.5 times higher and trips on the same amount of work. A cheaper
+ *  for Opus, at $4 and $20 per million tokens in and out; a triage there costs about $0.03. Fable (and Mythos) cost 2
+ *  to 2.5 times as much per token (5.2: $8 and $40), so their guard is 2.5 times higher. A cheaper
  *  model keeps the cap as set. Effort doesn't move it: the guard has room for a chat that thinks harder. */
 export function capFor(model, usd) {
   return /fable|mythos/i.test(String(model)) ? usd * 2.5 : usd;

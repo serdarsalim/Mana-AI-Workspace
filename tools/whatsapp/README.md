@@ -31,7 +31,7 @@ The Telegram message has a line under each issue for what was added ("+ Task: �
 
 Every Claude call (a triage, a draft answer, an @mana's answer, a voice note's summary) runs on the chat's own model and effort when its settings pick them (`model`, `effort`; a chat's settings, Model), else on the default for every chat (Settings › General › WhatsApp, which the cockpit writes to `claude.json` here), else on `WA_MODEL` at normal effort. Each of the two is picked on its own. The watcher reads `claude.json` before each call, so a change counts from the next one without a restart; a part that doesn't read is left out, and the log says so once. Effort reaches the CLI as `--effort` the way the cockpit's chat panel passes it: nothing at Normal, and nothing on Haiku 4.5, which has no effort setting. Claude models only, since the watcher runs the claude CLI. The triage's log line and `triage.jsonl` say which model answered.
 
-The dollar caps are runaway guards sized for Opus 5.5, never shown on the page. Fable costs 2.5 times as much per token, so on Fable each cap is 2.5 times higher; a cheaper model keeps the cap as set, and effort doesn't move it. (why: docs/decisions/0041-whatsapp-which-claude.md)
+The dollar caps are runaway guards sized for Opus, never shown on the page. Fable costs 2 to 2.5 times as much per token, so on Fable each cap is 2.5 times higher; a cheaper model keeps the cap as set, and effort doesn't move it. (why: docs/decisions/0041-whatsapp-which-claude.md)
 
 ## Listening
 
@@ -305,7 +305,7 @@ An entry from before may still hold `language`, `businesses` and the sheet in ke
 | `WA_GOOGLE_KEY` | `~/.mana/whatsapp/google-service-account.json` | The service account key. |
 | `WA_MCP_CONFIG` | none | An MCP config naming Mana's memory server as the owner file's `memoryServer` (default `mana`). With it, Claude can look things up in Mana's memory (`recall`, `get_project_context`, at most 8 turns). Without it, Claude gets no tools. `/status` says which as `triageTools` (`memory` or `none`), and the cockpit's chat settings say it under the knowledge base. |
 | `WA_CLAUDE_BIN` | the first that exists of `/usr/local/bin/claude`, `/opt/homebrew/bin/claude`, `~/.npm-global/bin/claude`, `~/.local/bin/claude`; else `claude` on the PATH | The CLI, on this machine's own Claude login. |
-| `WA_MODEL` | `claude-opus-5-5` | The model when neither the chat nor Settings › General › WhatsApp picks one (see "Which Claude"). |
+| `WA_MODEL` | `claude-opus-5-6` | The model when neither the chat nor Settings › General › WhatsApp picks one (see "Which Claude"). |
 | `WA_TRIAGE_CAP_USD` | `0.60` | The most one triage may spend (at least 0.05). |
 | `WA_NOTES_CAP_USD` | `1.20` | The most one triage may spend in a chat with Write a plan in my notes on: a plan per issue is a longer answer. The higher of the two caps counts. |
 | `WA_REPLY_CAP_USD` | `0.25` | The most one reply call may spend, for a draft answer or an @mana's answer (at least 0.05). |

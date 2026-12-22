@@ -49,7 +49,7 @@ import { closeSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, rena
 import { homedir } from "node:os";
 import { join } from "node:path";
 import {
-  WA_EFFORTS, WA_MODEL_DEFAULT, buildActivity, foldChat, problemsText, sendToEntry, sendToList, validWaEffort, validWaModel, validateChats,
+  WA_EFFORTS, WA_MODEL_DEFAULT, buildActivity, currentWaModel, foldChat, problemsText, sendToEntry, sendToList, validWaEffort, validWaModel, validateChats,
   type SendToChat, type WaClaude, type WatchedChat,
 } from "./whatsapp-model";
 
@@ -126,7 +126,7 @@ export function cockpitSecret(home: string, env: NodeJS.ProcessEnv = process.env
   return parseEnvFile(text).WA_COCKPIT_SECRET || env.WA_COCKPIT_SECRET?.trim() || "";
 }
 
-/** WA_MODEL as the watcher has it (tools/whatsapp/lib/env.mjs): its env file's, else Opus 5.5. The watcher's launchd
+/** WA_MODEL as the watcher has it (tools/whatsapp/lib/env.mjs): its env file's, else Opus 5.6. The watcher's launchd
  * job sets no WA_MODEL of its own (ai.mana.whatsapp.plist), so the file is what counts. */
 export function envModel(home: string): string {
   let text = "";
@@ -139,7 +139,7 @@ export function envModel(home: string): string {
  * that doesn't read is left out, as there, and problem says what didn't. saved: what the file holds as an object (the
  * next write keeps its other keys). */
 export function accountClaude(home: string): { claude: WaClaude; problem: string | null; saved: Record<string, unknown> } {
-  const fallback: WaClaude = { model: envModel(home), effort: "normal" };
+  const fallback: WaClaude = { model: currentWaModel(envModel(home)), effort: "normal" };
   let text: string;
   try { text = readFileSync(join(home, "claude.json"), "utf8"); } catch (e) {
     const missing = (e as NodeJS.ErrnoException).code === "ENOENT";
@@ -155,7 +155,7 @@ export function accountClaude(home: string): { claude: WaClaude; problem: string
   if (d.model != null && !validWaModel(d.model)) bad.push(`its model ${JSON.stringify(d.model).slice(0, 60)} isn't a Claude model id`);
   if (d.effort != null && !validWaEffort(d.effort)) bad.push(`its effort ${JSON.stringify(d.effort).slice(0, 30)} isn't one of ${WA_EFFORTS.join(", ")}`);
   return {
-    claude: { model: validWaModel(d.model) ? d.model.trim() : fallback.model, effort: validWaEffort(d.effort) ? d.effort : fallback.effort },
+    claude: { model: validWaModel(d.model) ? currentWaModel(d.model) : fallback.model, effort: validWaEffort(d.effort) ? d.effort : fallback.effort },
     problem: bad.length ? `claude.json: ${bad.join("; ")}` : null,
     saved: d,
   };
@@ -404,7 +404,7 @@ async function routeDisk(req: http.IncomingMessage, res: http.ServerResponse, ur
     if (!body || typeof body !== "object" || Array.isArray(body)) return done(400, { error: "send the model and effort as JSON" });
     const change: Partial<WaClaude> = {};
     if (body.model !== undefined) {
-      if (!validWaModel(body.model)) return done(400, { error: "the model must be a Claude model id, like claude-opus-5-5" });
+      if (!validWaModel(body.model)) return done(400, { error: "the model must be a Claude model id, like claude-opus-5-6" });
       change.model = body.model.trim();
     }
     if (body.effort !== undefined) {

@@ -326,7 +326,7 @@ export function checkGroup(g) {
   // paused: the owner paused the chat (lib/state.mjs notePause); draftAnswers and manaAnswers: its Replies (lib/replies.mjs).
   for (const k of ["sheetEnabled", "tasksEnabled", "notesEnabled", "paused", "draftAnswers", "manaAnswers"]) if (g[k] !== undefined && typeof g[k] !== "boolean") problems.push(`${k} must be true or false`);
   // model and effort: the chat's own Claude (lib/claude.mjs claudeFor); absent, the owner's default for all chats.
-  if (g.model != null && !validModel(g.model)) problems.push("model must be a Claude model id, like claude-opus-5-5");
+  if (g.model != null && !validModel(g.model)) problems.push("model must be a Claude model id, like claude-opus-5-6");
   if (g.effort != null && !validEffort(g.effort)) problems.push(`effort must be one of ${EFFORTS.join(", ")}`);
   problems.push(...checkTranscribe(g.transcribe));
   if (!sheetOn(g)) return problems;

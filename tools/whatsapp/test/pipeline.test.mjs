@@ -146,21 +146,21 @@ test("a quiet thread becomes numbered rows from column B, a Telegram message and
 test("the chat's Claude runs its triage, and the log and triage.jsonl say which", async () => {
   const w = world();
   const asked = [];
-  w.ctx.claude = (g) => { asked.push(g.name); return { model: "claude-sonnet-5-5", effort: "high" }; };
+  w.ctx.claude = (g) => { asked.push(g.name); return { model: "claude-sonnet-5-6", effort: "high" }; };
   read(w, [["m1", 2], ["m2", 4]]);
   await triageReady([GROUP], w.ctx);
   assert.deepEqual(asked, [GROUP.name]);
-  assert.deepEqual([w.calls[0].model, w.calls[0].effort], ["claude-sonnet-5-5", "high"]);
-  assert.deepEqual([w.records[0].line.model, w.records[0].line.effort], ["claude-sonnet-5-5", "high"]);
-  assert.match(w.logs.at(-1), /, \$0\.020 on claude-sonnet-5-5 at high effort$/);
+  assert.deepEqual([w.calls[0].model, w.calls[0].effort], ["claude-sonnet-5-6", "high"]);
+  assert.deepEqual([w.records[0].line.model, w.records[0].line.effort], ["claude-sonnet-5-6", "high"]);
+  assert.match(w.logs.at(-1), /, \$0\.020 on claude-sonnet-5-6 at high effort$/);
   // Normal effort isn't written down: the CLI's own.
   const n = world();
-  n.ctx.claude = () => ({ model: "claude-opus-5-5", effort: "normal" });
+  n.ctx.claude = () => ({ model: "claude-opus-5-6", effort: "normal" });
   read(n, [["m1", 2]]);
   await triageReady([GROUP], n.ctx);
   assert.equal(n.calls[0].effort, "normal");
-  assert.deepEqual([n.records[0].line.model, "effort" in n.records[0].line], ["claude-opus-5-5", false]);
-  assert.match(n.logs.at(-1), /, \$0\.020 on claude-opus-5-5$/);
+  assert.deepEqual([n.records[0].line.model, "effort" in n.records[0].line], ["claude-opus-5-6", false]);
+  assert.match(n.logs.at(-1), /, \$0\.020 on claude-opus-5-6$/);
 });
 
 test("Claude sees the open rows and the others filed in the last two weeks, and can say an issue goes on", async () => {

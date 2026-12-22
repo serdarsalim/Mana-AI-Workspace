@@ -571,18 +571,18 @@ export class ChatComposer extends TailwindElement {
       }
       case "model": {
         const alias = (arg || "").toLowerCase();
-        // Short aliases → shared list. Old names (terra, gpt-mini) map to the
-        // nearest current model so muscle memory still works.
+        // Short aliases → shared list. gpt and gpt-mini are older names, kept
+        // so muscle memory still works.
         const aliasIds: Record<string, string> = {
-          opus: "claude-opus-5-5",
-          fable: "claude-fable-5-1",
-          sonnet: "claude-sonnet-5-5",
-          haiku: "claude-haiku-4-5-20251001",
-          gpt: "gpt-6.1-sol",
-          sol: "gpt-6.1-sol",
-          astra: "gpt-6-astra",
+          opus: "claude-opus-5-6",
+          fable: "claude-fable-5-2",
+          sonnet: "claude-sonnet-5-6",
+          haiku: "claude-haiku-5-5",
+          astra: "gpt-6.3-astra",
+          sol: "gpt-6.2-sol",
+          terra: "gpt-6.1-terra",
           luna: "gpt-6-luna",
-          terra: "gpt-6-luna",
+          gpt: "gpt-6.2-sol",
           "gpt-mini": "gpt-6-luna",
         };
         const pickId = aliasIds[alias];
@@ -591,7 +591,7 @@ export class ChatComposer extends TailwindElement {
         const pick = map[alias];
         const runnable = new Set(availableChatModels().map((m) => m.id));
         if (!pick) {
-          const aliases = Object.keys(aliasIds).filter((a) => !["gpt", "terra", "gpt-mini"].includes(a) && runnable.has(aliasIds[a]!));
+          const aliases = Object.keys(aliasIds).filter((a) => !["gpt", "gpt-mini"].includes(a) && runnable.has(aliasIds[a]!));
           emit(`Usage: \`/model ${aliases.join("|")}\` (current: ${runningChatModel(manaStore.getState().settings["cockpit.mentor_model"])}).`);
           return true;
         }
@@ -920,27 +920,31 @@ export class ChatComposer extends TailwindElement {
         @click=${() => { this.showUsage = false; }}
       ></div>
       <!-- panel anchored above the pill, like a dropdown -->
-      <div class="absolute bottom-full right-0 mb-2 z-50 w-72 rounded-xl border border-line bg-surface shadow-xl p-4 text-sm">
+      <div class="absolute bottom-full right-0 mb-2 z-50 w-72 max-h-[70vh] overflow-y-auto rounded-xl border border-line bg-surface shadow-xl p-4 text-sm">
           <div class="flex items-center justify-between mb-3">
-            <span class="font-semibold text-ink">Context usage</span>
+            <span class="font-semibold text-ink">Model</span>
             <button
               class="text-muted hover:text-ink"
               @click=${() => { this.showUsage = false; }}
             >✕</button>
           </div>
 
-          <!-- model picker — lives here, not in a separate place -->
-          <div class="mb-3">
-            <label class="block text-xs text-muted mb-1">Model</label>
-            <select
-              class="w-full rounded-lg border border-line bg-subtle px-2.5 py-1.5 text-sm text-ink"
-              .value=${this.model}
-              @change=${(e: Event) => void this.onModelChange((e.target as HTMLSelectElement).value)}
-            >
-              ${chatModelOptions(this.model).map(
-                (m) => html`<option value=${m.id} ?selected=${m.id === this.model}>${m.label}</option>`,
-              )}
-            </select>
+          <!-- model picker: every model in view as the panel opens, so a pick is one click -->
+          <div class="mb-3 -mx-2 flex flex-col" role="group" aria-label="Model">
+            ${chatModelOptions(this.model).map((m) => {
+              const on = m.id === this.model;
+              return html`
+                <button
+                  type="button"
+                  aria-pressed=${on ? "true" : "false"}
+                  class="flex items-center justify-between rounded-md px-2 py-1.5 text-left text-sm text-ink hover:bg-hover ${on ? "font-medium" : ""}"
+                  @click=${() => { this.showUsage = false; if (!on) void this.onModelChange(m.id); }}
+                >
+                  <span>${m.label}</span>
+                  ${on ? html`<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 text-accent" aria-hidden="true"><polyline points="5 12.5 10 17.5 19 7"/></svg>` : nothing}
+                </button>
+              `;
+            })}
           </div>
 
           ${hasData ? html`

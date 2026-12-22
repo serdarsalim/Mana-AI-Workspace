@@ -61,7 +61,7 @@ export function settings(env = process.env, file = readEnvFile()) {
     pollMs: num("WA_POLL_SECONDS", 90, 15) * 1000,
     quietMs: num("WA_QUIET_MINUTES", 15, 0) * 60 * 1000,
     claudeBin: expand(get("WA_CLAUDE_BIN", "")) || findClaude(),
-    model: get("WA_MODEL", "claude-opus-5-5"),
+    model: get("WA_MODEL", "claude-opus-5-6"),
     capUsd: num("WA_TRIAGE_CAP_USD", 0.6, 0.05),
     // A chat with notes on asks Claude for a plan per issue, a longer answer: its triage may spend up to this instead.
     notesCapUsd: num("WA_NOTES_CAP_USD", 1.2, 0.05),

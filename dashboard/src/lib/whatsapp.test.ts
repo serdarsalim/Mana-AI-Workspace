@@ -11,11 +11,11 @@ import {
   timeoutFor, watcherHome, watcherPort,
 } from "./whatsapp";
 import {
-  SHEET_EXAMPLE, WA_EFFORTS, buildActivity, chatClaude, chatProblems, chatType, cleanChat, cleanJid, cleanPhone, dayKey, editKnowledge, foldChat, foldLanguage, foldVoice,
+  WA_RETIRED, SHEET_EXAMPLE, WA_EFFORTS, buildActivity, chatClaude, chatProblems, chatType, cleanChat, cleanJid, cleanPhone, dayKey, editKnowledge, foldChat, foldLanguage, foldVoice,
   kbStarter, phoneOf, rowLink, sendToList, sheetBlockText, sheetLink, sheetOf, switchSheet, takesEffort, transcribeOf, validateChats, waTitle, writtenRange,
   type WatchedChat,
 } from "./whatsapp-model";
-import { CLAUDE_MODELS, COMPANION_EFFORTS, modelName } from "./models";
+import { CLAUDE_MODELS, COMPANION_EFFORTS, modelName, normalizeModelId } from "./models";
 
 const SIGNED_IN = { "tailscale-user-login": "alex@example.com" };
 const FRIEND = { "tailscale-user-login": "friend@example.com" };
@@ -629,36 +629,36 @@ assert.deepEqual(JSON.parse(readFileSync(join(HOME, "groups.json"), "utf8")).sen
 {
   const envBefore = readFileSync(join(HOME, "env"), "utf8");
   const CLAUDE = join(HOME, "claude.json");
-  // Nothing set anywhere: Opus 5.5, as the watcher's own WA_MODEL default.
+  // Nothing set anywhere: Opus 5.6, as the watcher's own WA_MODEL default.
   writeFileSync(join(HOME, "env"), "TELEGRAM_CHAT_ID=1\n");
-  assert.equal(envModel(HOME), "claude-opus-5-5");
-  assert.equal(envModel(join(HOME, "nowhere")), "claude-opus-5-5", "no env file");
+  assert.equal(envModel(HOME), "claude-opus-5-6");
+  assert.equal(envModel(join(HOME, "nowhere")), "claude-opus-5-6", "no env file");
   const none = await call("GET", "/api/whatsapp/claude");
-  assert.deepEqual([none.status, none.json], [200, { model: "claude-opus-5-5", effort: "normal", problem: null }]);
+  assert.deepEqual([none.status, none.json], [200, { model: "claude-opus-5-6", effort: "normal", problem: null }]);
   // WA_MODEL in the watcher's env file, as the watcher reads it.
-  writeFileSync(join(HOME, "env"), "WA_MODEL='claude-sonnet-5-5'\n");
-  assert.deepEqual((await call("GET", "/api/whatsapp/claude")).json, { model: "claude-sonnet-5-5", effort: "normal", problem: null });
-  assert.deepEqual((await call("GET", "/api/whatsapp/groups")).json.claude, { model: "claude-sonnet-5-5", effort: "normal" }, "the chats' page gets it too");
+  writeFileSync(join(HOME, "env"), "WA_MODEL='claude-sonnet-5-6'\n");
+  assert.deepEqual((await call("GET", "/api/whatsapp/claude")).json, { model: "claude-sonnet-5-6", effort: "normal", problem: null });
+  assert.deepEqual((await call("GET", "/api/whatsapp/groups")).json.claude, { model: "claude-sonnet-5-6", effort: "normal" }, "the chats' page gets it too");
 
   // Saved from Account settings › WhatsApp: over WA_MODEL; each of the two on its own.
   const NOW = Date.parse("2026-12-09T10:00:00Z");
-  const fable = await call("PATCH", "/api/whatsapp/claude", { body: JSON.stringify({ model: "claude-fable-5-1" }), now: NOW });
-  assert.deepEqual([fable.status, fable.json], [200, { ok: true, model: "claude-fable-5-1", effort: "normal", problem: null }]);
-  assert.deepEqual(JSON.parse(readFileSync(CLAUDE, "utf8")), { model: "claude-fable-5-1", updatedAt: "2026-12-09T10:00:00.000Z" });
+  const fable = await call("PATCH", "/api/whatsapp/claude", { body: JSON.stringify({ model: "claude-fable-5-2" }), now: NOW });
+  assert.deepEqual([fable.status, fable.json], [200, { ok: true, model: "claude-fable-5-2", effort: "normal", problem: null }]);
+  assert.deepEqual(JSON.parse(readFileSync(CLAUDE, "utf8")), { model: "claude-fable-5-2", updatedAt: "2026-12-09T10:00:00.000Z" });
   const high = await call("PATCH", "/api/whatsapp/claude", { body: JSON.stringify({ effort: "high" }), now: NOW + 1000 });
-  assert.deepEqual(high.json, { ok: true, model: "claude-fable-5-1", effort: "high", problem: null }, "the model stays");
-  assert.deepEqual((await call("GET", "/api/whatsapp/groups")).json.claude, { model: "claude-fable-5-1", effort: "high" });
+  assert.deepEqual(high.json, { ok: true, model: "claude-fable-5-2", effort: "high", problem: null }, "the model stays");
+  assert.deepEqual((await call("GET", "/api/whatsapp/groups")).json.claude, { model: "claude-fable-5-2", effort: "high" });
 
   // Refused, and nothing written: a model the claude CLI can't run, an effort the chat panel doesn't offer, nothing to
   // change, another site, another method.
   const kept = readFileSync(CLAUDE, "utf8");
   for (const [body, error] of [
-    [{ model: "gpt-6-luna" }, "the model must be a Claude model id, like claude-opus-5-5"],
-    [{ model: "claude-opus-5-5; rm -rf" }, "the model must be a Claude model id, like claude-opus-5-5"],
+    [{ model: "gpt-6-luna" }, "the model must be a Claude model id, like claude-opus-5-6"],
+    [{ model: "claude-opus-5-6; rm -rf" }, "the model must be a Claude model id, like claude-opus-5-6"],
     [{ effort: "max" }, "the effort must be one of normal, low, medium, high"],
-    [{ model: "claude-opus-5-5", effort: "loud" }, "the effort must be one of normal, low, medium, high"],
+    [{ model: "claude-opus-5-6", effort: "loud" }, "the effort must be one of normal, low, medium, high"],
     [{}, "send a model or an effort"],
-    [["claude-opus-5-5"], "send the model and effort as JSON"],
+    [["claude-opus-5-6"], "send the model and effort as JSON"],
   ] as const) {
     const r = await call("PATCH", "/api/whatsapp/claude", { body: JSON.stringify(body) });
     assert.deepEqual([r.status, r.json.error], [400, error], JSON.stringify(body));
@@ -672,45 +672,47 @@ assert.deepEqual(JSON.parse(readFileSync(join(HOME, "groups.json"), "utf8")).sen
   // file that doesn't parse reads as no default, and the next save replaces it.
   writeFileSync(CLAUDE, JSON.stringify({ model: "gpt-6-luna", effort: "low", note: "by hand" }));
   const half = await call("GET", "/api/whatsapp/claude");
-  assert.deepEqual([half.json.model, half.json.effort], ["claude-sonnet-5-5", "low"]);
+  assert.deepEqual([half.json.model, half.json.effort], ["claude-sonnet-5-6", "low"]);
   assert.match(half.json.problem, /its model "gpt-6-luna" isn't a Claude model id/);
-  const fixed = await call("PATCH", "/api/whatsapp/claude", { body: JSON.stringify({ model: " claude-haiku-4-5-20251001 " }), now: NOW });
-  assert.deepEqual(fixed.json, { ok: true, model: "claude-haiku-4-5-20251001", effort: "low", problem: null });
+  const fixed = await call("PATCH", "/api/whatsapp/claude", { body: JSON.stringify({ model: " claude-haiku-5-5 " }), now: NOW });
+  assert.deepEqual(fixed.json, { ok: true, model: "claude-haiku-5-5", effort: "low", problem: null });
   assert.equal(JSON.parse(readFileSync(CLAUDE, "utf8")).note, "by hand");
   writeFileSync(CLAUDE, "{ nope");
   const torn = await call("GET", "/api/whatsapp/claude");
-  assert.deepEqual([torn.json.model, torn.json.effort], ["claude-sonnet-5-5", "normal"]);
+  assert.deepEqual([torn.json.model, torn.json.effort], ["claude-sonnet-5-6", "normal"]);
   assert.match(torn.json.problem, /claude\.json doesn't parse/);
   assert.equal((await call("PATCH", "/api/whatsapp/claude", { body: JSON.stringify({ effort: "medium" }), now: NOW })).status, 200);
   assert.deepEqual(JSON.parse(readFileSync(CLAUDE, "utf8")), { effort: "medium", updatedAt: "2026-12-09T10:00:00.000Z" });
 
   // A chat's own pick wins over the default, each of the two on its own (claudeFor in tools/whatsapp/lib/claude.mjs).
-  const dflt = { model: "claude-sonnet-5-5", effort: "high" } as const;
+  const dflt = { model: "claude-sonnet-5-6", effort: "high" } as const;
   assert.deepEqual(chatClaude({}, dflt), dflt);
-  assert.deepEqual(chatClaude({ model: "claude-fable-5-1", effort: "low" }, dflt), { model: "claude-fable-5-1", effort: "low" });
-  assert.deepEqual(chatClaude({ effort: "normal" }, dflt), { model: "claude-sonnet-5-5", effort: "normal" }, "only its effort");
+  assert.deepEqual(chatClaude({ model: "claude-fable-5-2", effort: "low" }, dflt), { model: "claude-fable-5-2", effort: "low" });
+  assert.deepEqual(chatClaude({ effort: "normal" }, dflt), { model: "claude-sonnet-5-6", effort: "normal" }, "only its effort");
   assert.deepEqual(chatClaude({ model: "gpt-6-luna", effort: "max" }, dflt), dflt, "a pick the CLI can't run falls through");
   // Saved in groups.json: checked as the watcher checks it; an empty pick is the default's, so it's dropped.
-  assert.deepEqual(chatProblems({ name: "Ops", sheetEnabled: false, model: "claude-sonnet-5-5", effort: "high" }), []);
+  assert.deepEqual(chatProblems({ name: "Ops", sheetEnabled: false, model: "claude-sonnet-5-6", effort: "high" }), []);
   assert.deepEqual(chatProblems({ name: "Ops", sheetEnabled: false, model: "gpt-6-luna", effort: "max" }), [
-    "model must be a Claude model id, like claude-opus-5-5", "effort must be one of normal, low, medium, high",
+    "model must be a Claude model id, like claude-opus-5-6", "effort must be one of normal, low, medium, high",
   ]);
   assert.deepEqual(cleanChat({ name: "Ops", sheetEnabled: false, model: " ", effort: "" }), { name: "Ops", sheetEnabled: false });
-  assert.deepEqual(cleanChat({ name: "Ops", sheetEnabled: false, model: " claude-fable-5-1 " }), { name: "Ops", sheetEnabled: false, model: "claude-fable-5-1" });
+  assert.deepEqual(cleanChat({ name: "Ops", sheetEnabled: false, model: " claude-fable-5-2 " }), { name: "Ops", sheetEnabled: false, model: "claude-fable-5-2" });
   const picked = await call("PUT", "/api/whatsapp/groups", {
-    body: JSON.stringify({ groups: [CHAT, { ...NUMBER, model: "claude-sonnet-5-5", effort: "low" }], version: (await call("GET", "/api/whatsapp/groups")).json.version }),
+    body: JSON.stringify({ groups: [CHAT, { ...NUMBER, model: "claude-sonnet-5-6", effort: "low" }], version: (await call("GET", "/api/whatsapp/groups")).json.version }),
   });
   assert.equal(picked.status, 200, JSON.stringify(picked.json));
-  assert.deepEqual(JSON.parse(readFileSync(join(HOME, "groups.json"), "utf8")).groups[1], { ...NUMBER, model: "claude-sonnet-5-5", effort: "low" });
+  assert.deepEqual(JSON.parse(readFileSync(join(HOME, "groups.json"), "utf8")).groups[1], { ...NUMBER, model: "claude-sonnet-5-6", effort: "low" });
   const wrong = await call("PUT", "/api/whatsapp/groups", { body: JSON.stringify({ groups: [{ ...CHAT, model: "gpt-6-luna" }] }) });
-  assert.deepEqual([wrong.status, wrong.json.error], [400, "Automation Check: model must be a Claude model id, like claude-opus-5-5"]);
+  assert.deepEqual([wrong.status, wrong.json.error], [400, "Automation Check: model must be a Claude model id, like claude-opus-5-6"]);
 
   // The lists WhatsApp offers: the chat panel's Claude models, no GPT, and its efforts, one list; names for people;
-  // Haiku 4.5 takes no effort.
-  assert.deepEqual(CLAUDE_MODELS.map((m) => m.id), ["claude-opus-5-5", "claude-fable-5-1", "claude-sonnet-5-5", "claude-haiku-4-5-20251001"]);
+  // Haiku 4 takes no effort; a retired id runs its successor, by the same map as the chat's.
+  assert.deepEqual(CLAUDE_MODELS.map((m) => m.id), ["claude-opus-5-6", "claude-fable-5-2", "claude-sonnet-5-6", "claude-haiku-5-5"]);
   assert.deepEqual([...WA_EFFORTS], [...COMPANION_EFFORTS]);
-  assert.deepEqual([modelName("claude-fable-5-1"), modelName("claude-opus-5"), modelName("claude-new-6")], ["Fable 5.1", "Opus 5.5", "claude-new-6"]);
-  assert.deepEqual([takesEffort("claude-haiku-4-5-20251001"), takesEffort("claude-sonnet-5-5")], [false, true]);
+  assert.deepEqual([modelName("claude-fable-5-2"), modelName("claude-opus-5"), modelName("claude-new-6")], ["Fable 5.2", "Opus 5.6", "claude-new-6"]);
+  assert.deepEqual([takesEffort("claude-haiku-4-5-20251001"), takesEffort("claude-haiku-5-5"), takesEffort("claude-sonnet-5-6")], [false, true, true]);
+  for (const [old, now] of Object.entries(WA_RETIRED)) assert.deepEqual([normalizeModelId(old), CLAUDE_MODELS.some((m) => m.id === now)], [now, true], old);
+  assert.deepEqual(chatClaude({ model: "claude-haiku-4-5-20251001" }, dflt), { model: "claude-haiku-5-5", effort: "high" });
 
   rmSync(CLAUDE);
   writeFileSync(join(HOME, "env"), envBefore);

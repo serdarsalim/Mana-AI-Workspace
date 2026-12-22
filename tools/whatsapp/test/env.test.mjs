@@ -12,11 +12,11 @@ test("readEnvFile: KEY=value lines, comments, quotes, export, CRLF", () => {
   try {
     const file = join(dir, "env");
     writeFileSync(file, [
-      "# a comment", "", "TELEGRAM_BOT_TOKEN=123:abc-DEF", "TELEGRAM_CHAT_ID = \"42\"", "export WA_MODEL='claude-opus-5-5'",
+      "# a comment", "", "TELEGRAM_BOT_TOKEN=123:abc-DEF", "TELEGRAM_CHAT_ID = \"42\"", "export WA_MODEL='claude-opus-5-6'",
       "WA_POLL_SECONDS=60\r", "lower_case=ignored", "NO_EQUALS", "WA_EMPTY=", "WA_HASH=a#b", "  WA_SPACED=  x y  ",
     ].join("\n"));
     assert.deepEqual(readEnvFile(file), {
-      TELEGRAM_BOT_TOKEN: "123:abc-DEF", TELEGRAM_CHAT_ID: "42", WA_MODEL: "claude-opus-5-5", WA_POLL_SECONDS: "60", WA_EMPTY: "", WA_HASH: "a#b", WA_SPACED: "x y",
+      TELEGRAM_BOT_TOKEN: "123:abc-DEF", TELEGRAM_CHAT_ID: "42", WA_MODEL: "claude-opus-5-6", WA_POLL_SECONDS: "60", WA_EMPTY: "", WA_HASH: "a#b", WA_SPACED: "x y",
     });
     assert.deepEqual(readEnvFile(join(dir, "missing")), {});
   } finally {
@@ -30,7 +30,7 @@ test("settings: defaults", () => {
   assert.equal(s.pollMs, 90_000, "fixture runs only");
   assert.equal(s.quietMs, 15 * 60_000);
   assert.equal(s.capUsd, 0.6);
-  assert.equal(s.model, "claude-opus-5-5");
+  assert.equal(s.model, "claude-opus-5-6");
   assert.equal(s.mcpConfig, "");
   assert.equal(s.userAgent, "", "empty: lib/chrome.mjs builds one from the installed Chrome");
   assert.equal(s.googleKey, join(HOME_DIR, "google-service-account.json"));

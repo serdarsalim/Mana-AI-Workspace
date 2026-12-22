@@ -583,7 +583,7 @@ export function chatProblems(g: unknown): string[] {
     if (g[k] != null && typeof g[k] !== "boolean") out.push(`${k} must be true or false`);
   }
   // The watcher's words for the same (checkGroup in tools/whatsapp/lib/triage.mjs).
-  if (g.model != null && !validWaModel(g.model)) out.push("model must be a Claude model id, like claude-opus-5-5");
+  if (g.model != null && !validWaModel(g.model)) out.push("model must be a Claude model id, like claude-opus-5-6");
   if (g.effort != null && !validWaEffort(g.effort)) out.push(`effort must be one of ${WA_EFFORTS.join(", ")}`);
   if (g.transcribe != null) {
     if (!isObject(g.transcribe)) out.push("transcribe must be an object");
@@ -617,7 +617,21 @@ export function chatProblems(g: unknown): string[] {
 export const WA_EFFORTS: readonly CompanionEffort[] = ["normal", "low", "medium", "high"];
 export type WaEffort = CompanionEffort;
 /** WA_MODEL's default in the watcher (tools/whatsapp/lib/env.mjs): what runs when nothing else is picked. */
-export const WA_MODEL_DEFAULT = "claude-opus-5-5";
+export const WA_MODEL_DEFAULT = "claude-opus-5-6";
+/** Claude ids that left the pickers, and what a chat or default saved on one runs now. The same map is in the watcher
+ *  (RETIRED in tools/whatsapp/lib/claude.mjs) and in models.ts; the tests check they agree. */
+export const WA_RETIRED: Readonly<Record<string, string>> = {
+  "claude-opus-4-8": "claude-opus-5-6",
+  "claude-opus-5": "claude-opus-5-6",
+  "claude-opus-5-5": "claude-opus-5-6",
+  "claude-sonnet-5": "claude-sonnet-5-6",
+  "claude-sonnet-5-5": "claude-sonnet-5-6",
+  "claude-fable-5": "claude-fable-5-2",
+  "claude-fable-5-1": "claude-fable-5-2",
+  "claude-haiku-4-5": "claude-haiku-5-5",
+  "claude-haiku-4-5-20251001": "claude-haiku-5-5",
+};
+export const currentWaModel = (id: string): string => WA_RETIRED[id.trim()] ?? id.trim();
 
 /** Which Claude does the work, and how hard it thinks: the default for every chat (claude.json in the watcher's folder,
  *  over WA_MODEL at normal), or a chat's own (chatClaude). */
@@ -635,7 +649,7 @@ export function validWaEffort(v: unknown): v is WaEffort {
 /** A chat's Claude as the watcher works it out (claudeFor in tools/whatsapp/lib/claude.mjs): its own model and effort,
  *  each on its own, else the default's. */
 export function chatClaude(c: Pick<WatchedChat, "model" | "effort">, dflt: WaClaude): WaClaude {
-  return { model: validWaModel(c.model) ? c.model.trim() : dflt.model, effort: validWaEffort(c.effort) ? c.effort : dflt.effort };
+  return { model: currentWaModel(validWaModel(c.model) ? c.model : dflt.model), effort: validWaEffort(c.effort) ? c.effort : dflt.effort };
 }
 
 /** Whether the model takes an effort setting. Haiku 4.5 doesn't: the watcher sends it none (effortArgs there), as the

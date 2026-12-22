@@ -255,10 +255,10 @@ test("the chat's Claude answers its @mana and drafts its answers; without one, W
     answers: [{ answer: '{"answer":"40 EUR"}' }, { answer: '{"reply":"15:00","to":"Murat","reason":"x"}' }],
   });
   const asked = [];
-  w.ctx.claude = (g) => { asked.push(g.name); return { model: "claude-haiku-4-5-20251001", effort: "low" }; };
+  w.ctx.claude = (g) => { asked.push(g.name); return { model: "claude-haiku-5-5", effort: "low" }; };
   await repliesReady([chat({ manaAnswers: true, draftAnswers: true })], w.ctx);
   assert.deepEqual(asked, [G, G]);
-  assert.deepEqual(w.calls.map((c) => [c.model, c.effort]), [["claude-haiku-4-5-20251001", "low"], ["claude-haiku-4-5-20251001", "low"]]);
+  assert.deepEqual(w.calls.map((c) => [c.model, c.effort]), [["claude-haiku-5-5", "low"], ["claude-haiku-5-5", "low"]]);
   const plain = world({ messages: [msg("m", 3 * MIN, { text: "@mana fiyat ne?" })], answers: [{ answer: '{"answer":"40 EUR"}' }] });
   await repliesReady([chat({ manaAnswers: true })], plain.ctx);
   assert.deepEqual([plain.calls[0].model, plain.calls[0].effort], ["m", "normal"]);

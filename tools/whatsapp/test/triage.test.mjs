@@ -91,12 +91,12 @@ test("a chat without a project: the prompt speaks of the chat alone", () => {
 });
 
 test("checkGroup: a chat's own Claude is a Claude model id and one of the cockpit's efforts; absent is the default", () => {
-  assert.deepEqual(checkGroup({ name: "Ops", sheetEnabled: false, model: "claude-sonnet-5-5", effort: "high" }), []);
+  assert.deepEqual(checkGroup({ name: "Ops", sheetEnabled: false, model: "claude-sonnet-5-6", effort: "high" }), []);
   assert.deepEqual(checkGroup({ name: "Ops", sheetEnabled: false, effort: "normal" }), [], "only an effort");
   assert.deepEqual(checkGroup({ name: "Ops", sheetEnabled: false, model: "gpt-6-luna", effort: "max" }), [
-    "model must be a Claude model id, like claude-opus-5-5", "effort must be one of normal, low, medium, high",
+    "model must be a Claude model id, like claude-opus-5-6", "effort must be one of normal, low, medium, high",
   ]);
-  assert.deepEqual(checkGroup({ name: "Ops", sheetEnabled: false, model: 5 }), ["model must be a Claude model id, like claude-opus-5-5"]);
+  assert.deepEqual(checkGroup({ name: "Ops", sheetEnabled: false, model: 5 }), ["model must be a Claude model id, like claude-opus-5-6"]);
 });
 
 test("the prompt tells Claude what a transcript is, only when the thread has a voice note", () => {

@@ -5,7 +5,7 @@
 // file or shell tools) don't get a stand-in: they fail with the plain "Claude is off" error.
 
 /** The GPT model a Claude model's work goes to: Haiku-class calls to the fast one, the rest to the main one. */
-export const STAND_IN_MODELS = { main: "gpt-6.1-sol", fast: "gpt-6-luna" } as const;
+export const STAND_IN_MODELS = { main: "gpt-6.2-sol", fast: "gpt-6-luna" } as const;
 
 export interface StandIn {
   model: string;

@@ -18,7 +18,7 @@ export interface ChatModel {
   provider: ModelProvider;
   // Fallback context window, used only until a turn reports the real one
   // (claude's result.modelUsage[model].contextWindow). OpenAI's endpoint doesn't
-  // report it; 272k is what Codex's models_cache.json lists for every GPT model.
+  // report it; these are what Codex's models_cache.json lists per GPT model.
   contextWindow: number;
   note?: string;       // Settings hint
   // GPT only: the public OpenAI API serves this id too, so it runs on an
@@ -26,36 +26,43 @@ export interface ChatModel {
   publicApi?: boolean;
 }
 
-// Verified 2026-10-07: Claude ids via `claude -p --model <id>` (CLI 2.1.291);
-// GPT ids via the cockpit's own ChatGPT-login Responses call (ai/openai.ts),
-// picked from Codex CLI 0.160's server-fetched model list. publicApi checked
-// 2026-12-16 against OpenAI's public model pages (Responses API support).
+// Checked 2026-12-22. Claude ids: Anthropic's model list; 5.6 needs Claude Code
+// 2.1.354 or later, the first release that knows it. GPT ids: Codex's
+// server-fetched model list, each answered through `codex exec -m <id>` on the
+// ChatGPT login; publicApi against OpenAI's public model pages (Responses API).
 export const CHAT_MODELS: readonly ChatModel[] = [
-  { id: "claude-opus-5-5", label: "Opus 5.5", short: "Opus", provider: "anthropic", contextWindow: 1_000_000, note: "default" },
-  { id: "claude-fable-5-1", label: "Fable 5.1", short: "Fable", provider: "anthropic", contextWindow: 1_000_000, note: "deepest" },
-  { id: "claude-sonnet-5-5", label: "Sonnet 5.5", short: "Sonnet", provider: "anthropic", contextWindow: 1_000_000 },
-  { id: "claude-haiku-4-5-20251001", label: "Haiku 4.5", short: "Haiku", provider: "anthropic", contextWindow: 200_000, note: "fastest" },
-  { id: "gpt-6.1-sol", label: "GPT-6.1 Sol", short: "GPT Sol", provider: "openai", contextWindow: 272_000, publicApi: true },
-  { id: "gpt-6-astra", label: "GPT-6 Astra", short: "GPT Astra", provider: "openai", contextWindow: 272_000, note: "deepest GPT", publicApi: true },
+  { id: "claude-opus-5-6", label: "Opus 5.6", short: "Opus", provider: "anthropic", contextWindow: 1_000_000, note: "default" },
+  { id: "claude-fable-5-2", label: "Fable 5.2", short: "Fable", provider: "anthropic", contextWindow: 1_000_000, note: "deepest" },
+  { id: "claude-sonnet-5-6", label: "Sonnet 5.6", short: "Sonnet", provider: "anthropic", contextWindow: 1_000_000 },
+  { id: "claude-haiku-5-5", label: "Haiku 5.5", short: "Haiku", provider: "anthropic", contextWindow: 1_000_000, note: "fastest" },
+  { id: "gpt-6.3-astra", label: "GPT-6.3 Astra", short: "GPT Astra", provider: "openai", contextWindow: 272_000, note: "deepest GPT", publicApi: true },
+  { id: "gpt-6.2-sol", label: "GPT-6.2 Sol", short: "GPT Sol", provider: "openai", contextWindow: 500_000, publicApi: true },
+  { id: "gpt-6.1-terra", label: "GPT-6.1 Terra", short: "GPT Terra", provider: "openai", contextWindow: 500_000, publicApi: true },
   { id: "gpt-6-luna", label: "GPT-6 Luna", short: "GPT Luna", provider: "openai", contextWindow: 272_000, note: "fast", publicApi: true },
 ];
 
-export const DEFAULT_MENTOR_MODEL = "claude-opus-5-5";
+export const DEFAULT_MENTOR_MODEL = "claude-opus-5-6";
 /** The chat's model when Claude is off and OpenAI is on. */
-export const DEFAULT_GPT_MODEL = "gpt-6.1-sol";
+export const DEFAULT_GPT_MODEL = "gpt-6.2-sol";
 
 // Retired ids still sitting in someone's saved setting, mapped to their
 // successor. Without this the picker renders with the wrong row checked and
 // the server keeps calling an old model. Drop an entry once the stored value
 // can't plausibly be that old.
 const LEGACY_MODEL_IDS: Record<string, string> = {
-  "claude-opus-4-8": "claude-opus-5-5",
-  "claude-opus-5": "claude-opus-5-5",
-  "claude-sonnet-5": "claude-sonnet-5-5",
-  "claude-fable-5": "claude-fable-5-1",
-  "claude-haiku-4-5": "claude-haiku-4-5-20251001",
-  "gpt-5.6-sol": "gpt-6.1-sol",
-  "gpt-5.6-terra": "gpt-6-luna",
+  "claude-opus-4-8": "claude-opus-5-6",
+  "claude-opus-5": "claude-opus-5-6",
+  "claude-opus-5-5": "claude-opus-5-6",
+  "claude-sonnet-5": "claude-sonnet-5-6",
+  "claude-sonnet-5-5": "claude-sonnet-5-6",
+  "claude-fable-5": "claude-fable-5-2",
+  "claude-fable-5-1": "claude-fable-5-2",
+  "claude-haiku-4-5": "claude-haiku-5-5",
+  "claude-haiku-4-5-20251001": "claude-haiku-5-5",
+  "gpt-5.6-sol": "gpt-6.2-sol",
+  "gpt-6.1-sol": "gpt-6.2-sol",
+  "gpt-5.6-terra": "gpt-6.1-terra",
+  "gpt-6-astra": "gpt-6.3-astra",
 };
 
 export function normalizeModelId(id: string | undefined | null): string {
@@ -72,7 +79,7 @@ export function findChatModel(id: string | undefined | null): ChatModel | undefi
 // (Settings › General › WhatsApp, a chat's Model).
 export const CLAUDE_MODELS: readonly ChatModel[] = CHAT_MODELS.filter((m) => m.provider === "anthropic");
 
-/** A model's name for people: "Opus 5.5", or its id when the list doesn't know it. */
+/** A model's name for people: "Opus 5.6", or its id when the list doesn't know it. */
 export function modelName(id: string): string {
   return findChatModel(id)?.label ?? id;
 }
@@ -88,11 +95,13 @@ export function contextWindowFor(id: string | undefined | null): number {
 
 // Mana, the companion, runs on the Claude CLI, so it takes Claude models only;
 // anything else stored falls back to the default. Its behaviour gate (the
-// mana-self eval) passed on Sonnet 5.5.
+// mana-self eval) passed on Sonnet 5.5, so it stays there, off the pickers'
+// list, until the eval passes on a newer one.
 export const DEFAULT_COMPANION_MODEL = "claude-sonnet-5-5";
 
 export function companionModelId(id: string | undefined | null): string {
-  const m = id ? findChatModel(id) : undefined;
+  if (!id || id === DEFAULT_COMPANION_MODEL) return DEFAULT_COMPANION_MODEL;
+  const m = findChatModel(id);
   return m?.provider === "anthropic" ? m.id : DEFAULT_COMPANION_MODEL;
 }
 

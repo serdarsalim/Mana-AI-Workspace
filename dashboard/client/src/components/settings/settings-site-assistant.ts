@@ -12,6 +12,9 @@ interface Assistant { autoReply: boolean; model: string; dailyCap: number; model
 
 const MODEL_LABELS: Record<string, string> = {
   "claude-haiku-5-5": "Haiku 5.5 (fast, cheapest)",
+  "claude-sonnet-5-6": "Sonnet 5.6",
+  "claude-opus-5-6": "Opus 5.6 (most capable)",
+  // Offered until the website's backend is deployed with the list above.
   "claude-sonnet-5-5": "Sonnet 5.5",
   "claude-opus-5-5": "Opus 5.5 (most capable)",
 };

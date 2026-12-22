@@ -4,15 +4,15 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, realpathSync, existsSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { claudeArgs, runTriage, MEMORY_TOOLS, claudeFor, readAccountClaude, effortArgs, capFor, claudeText, EFFORTS, validModel } from "../lib/claude.mjs";
+import { claudeArgs, runTriage, MEMORY_TOOLS, claudeFor, readAccountClaude, effortArgs, RETIRED, capFor, claudeText, EFFORTS, validModel } from "../lib/claude.mjs";
 import { fakeClaude } from "./fake-claude.mjs";
 
 const after = (name, args) => args[args.indexOf(name) + 1];
 
 test("claudeArgs without memory: no tools, no MCP servers at all", () => {
-  const a = claudeArgs({ model: "claude-opus-5-5", capUsd: 0.6, mcpConfig: "", prompt: "PROMPT" });
+  const a = claudeArgs({ model: "claude-opus-5-6", capUsd: 0.6, mcpConfig: "", prompt: "PROMPT" });
   assert.deepEqual(a.slice(0, 2), ["-p", "PROMPT"]);
-  assert.equal(after("--model", a), "claude-opus-5-5");
+  assert.equal(after("--model", a), "claude-opus-5-6");
   assert.equal(after("--output-format", a), "json");
   assert.equal(after("--max-budget-usd", a), "0.6");
   assert.equal(after("--setting-sources", a), "");
@@ -42,16 +42,18 @@ test("claudeArgs for a voice note's summary: its own role, and no tools whatever
 });
 
 test("claudeFor: the chat's own pick, else Alex's default for all chats, else WA_MODEL; model and effort each on its own", () => {
-  const account = { model: "claude-sonnet-5-5", effort: "high" };
-  assert.deepEqual(claudeFor({ name: "Ops", model: "claude-fable-5-1", effort: "low" }, account, "claude-opus-5-5"), { model: "claude-fable-5-1", effort: "low" }, "the chat wins");
-  assert.deepEqual(claudeFor({ name: "Ops" }, account, "claude-opus-5-5"), { model: "claude-sonnet-5-5", effort: "high" }, "then the default for all chats");
-  assert.deepEqual(claudeFor({ name: "Ops" }, {}, "claude-opus-5-5"), { model: "claude-opus-5-5", effort: "normal" }, "then WA_MODEL, at the CLI's own effort");
-  assert.deepEqual(claudeFor({ name: "Ops", effort: "medium" }, account, "e"), { model: "claude-sonnet-5-5", effort: "medium" }, "a chat may pick only its effort");
-  assert.deepEqual(claudeFor({ name: "Ops", model: "claude-haiku-4-5-20251001" }, { effort: "low" }, "e"), { model: "claude-haiku-4-5-20251001", effort: "low" }, "or only its model");
+  const account = { model: "claude-sonnet-5-6", effort: "high" };
+  assert.deepEqual(claudeFor({ name: "Ops", model: "claude-fable-5-2", effort: "low" }, account, "claude-opus-5-6"), { model: "claude-fable-5-2", effort: "low" }, "the chat wins");
+  assert.deepEqual(claudeFor({ name: "Ops" }, account, "claude-opus-5-6"), { model: "claude-sonnet-5-6", effort: "high" }, "then the default for all chats");
+  assert.deepEqual(claudeFor({ name: "Ops" }, {}, "claude-opus-5-6"), { model: "claude-opus-5-6", effort: "normal" }, "then WA_MODEL, at the CLI's own effort");
+  assert.deepEqual(claudeFor({ name: "Ops", effort: "medium" }, account, "e"), { model: "claude-sonnet-5-6", effort: "medium" }, "a chat may pick only its effort");
+  assert.deepEqual(claudeFor({ name: "Ops", model: "claude-haiku-5-5" }, { effort: "low" }, "e"), { model: "claude-haiku-5-5", effort: "low" }, "or only its model");
   assert.deepEqual(claudeFor({ name: "Ops", model: "gpt-6-luna", effort: "max" }, account, "e"), account, "a pick the CLI can't run falls through");
-  assert.deepEqual(claudeFor(undefined, undefined, "claude-opus-5-5"), { model: "claude-opus-5-5", effort: "normal" });
-  assert.equal(claudeText({ model: "claude-sonnet-5-5", effort: "high" }), "claude-sonnet-5-5 at high effort");
-  assert.equal(claudeText({ model: "claude-opus-5-5", effort: "normal" }), "claude-opus-5-5");
+  assert.equal(claudeFor({ name: "Ops", model: "claude-haiku-4-5-20251001" }, account, "e").model, "claude-haiku-5-5", "a retired pick runs its successor");
+  assert.equal(claudeFor({}, {}, "claude-opus-5-5").model, "claude-opus-5-6", "WA_MODEL too");
+  assert.deepEqual(claudeFor(undefined, undefined, "claude-opus-5-6"), { model: "claude-opus-5-6", effort: "normal" });
+  assert.equal(claudeText({ model: "claude-sonnet-5-6", effort: "high" }), "claude-sonnet-5-6 at high effort");
+  assert.equal(claudeText({ model: "claude-opus-5-6", effort: "normal" }), "claude-opus-5-6");
 });
 
 test("readAccountClaude: claude.json as the cockpit writes it; no file is no default; what doesn't read is said", () => {
@@ -59,8 +61,8 @@ test("readAccountClaude: claude.json as the cockpit writes it; no file is no def
   const file = join(dir, "claude.json");
   try {
     assert.deepEqual(readAccountClaude(file), {}, "no file yet");
-    writeFileSync(file, JSON.stringify({ model: "claude-sonnet-5-5", effort: "high", updatedAt: "2026-12-09T10:00:00Z" }));
-    assert.deepEqual(readAccountClaude(file), { model: "claude-sonnet-5-5", effort: "high" });
+    writeFileSync(file, JSON.stringify({ model: "claude-sonnet-5-6", effort: "high", updatedAt: "2026-12-09T10:00:00Z" }));
+    assert.deepEqual(readAccountClaude(file), { model: "claude-sonnet-5-6", effort: "high" });
     writeFileSync(file, JSON.stringify({ effort: "low" }));
     assert.deepEqual(readAccountClaude(file), { effort: "low" }, "each key is optional");
     writeFileSync(file, JSON.stringify({ model: "gpt-6-luna", effort: "high" }));
@@ -77,28 +79,29 @@ test("readAccountClaude: claude.json as the cockpit writes it; no file is no def
 });
 
 test("effort: --effort as the chat panel passes it; none at normal, none on Haiku 4.5", () => {
-  assert.deepEqual(effortArgs("claude-opus-5-5", "normal"), []);
-  assert.deepEqual(effortArgs("claude-opus-5-5", undefined), []);
-  assert.deepEqual(effortArgs("claude-opus-5-5", "high"), ["--effort", "high"]);
-  assert.deepEqual(effortArgs("claude-sonnet-5-5", "low"), ["--effort", "low"]);
-  assert.deepEqual(effortArgs("claude-fable-5-1", "medium"), ["--effort", "medium"]);
+  assert.deepEqual(effortArgs("claude-opus-5-6", "normal"), []);
+  assert.deepEqual(effortArgs("claude-opus-5-6", undefined), []);
+  assert.deepEqual(effortArgs("claude-opus-5-6", "high"), ["--effort", "high"]);
+  assert.deepEqual(effortArgs("claude-sonnet-5-6", "low"), ["--effort", "low"]);
+  assert.deepEqual(effortArgs("claude-fable-5-2", "medium"), ["--effort", "medium"]);
   assert.deepEqual(effortArgs("claude-haiku-4-5-20251001", "high"), [], "Haiku 4.5 takes no effort setting");
-  assert.deepEqual(effortArgs("claude-opus-5-5", "max"), [], "nothing the cockpit doesn't offer");
-  const a = claudeArgs({ model: "claude-opus-5-5", effort: "high", capUsd: 0.6, prompt: "P" });
+  assert.deepEqual(effortArgs("claude-haiku-5-5", "high"), ["--effort", "high"]);
+  assert.deepEqual(effortArgs("claude-opus-5-6", "max"), [], "nothing the cockpit doesn't offer");
+  const a = claudeArgs({ model: "claude-opus-5-6", effort: "high", capUsd: 0.6, prompt: "P" });
   assert.equal(after("--effort", a), "high");
-  assert.equal(after("--model", a), "claude-opus-5-5");
-  assert.ok(!claudeArgs({ model: "claude-opus-5-5", effort: "normal", capUsd: 0.6, prompt: "P" }).includes("--effort"));
-  assert.ok(!claudeArgs({ model: "claude-opus-5-5", capUsd: 0.6, prompt: "P" }).includes("--effort"), "no effort given is normal");
+  assert.equal(after("--model", a), "claude-opus-5-6");
+  assert.ok(!claudeArgs({ model: "claude-opus-5-6", effort: "normal", capUsd: 0.6, prompt: "P" }).includes("--effort"));
+  assert.ok(!claudeArgs({ model: "claude-opus-5-6", capUsd: 0.6, prompt: "P" }).includes("--effort"), "no effort given is normal");
 });
 
-test("the dollar guard: sized for Opus 5.5, 2.5 times higher on Fable, which costs 2.5 times as much per token", () => {
-  assert.equal(capFor("claude-opus-5-5", 0.6), 0.6);
-  assert.equal(capFor("claude-sonnet-5-5", 0.6), 0.6, "a cheaper model keeps the cap as set");
-  assert.equal(capFor("claude-haiku-4-5-20251001", 0.25), 0.25);
-  assert.equal(capFor("claude-fable-5-1", 0.6), 1.5);
-  assert.equal(after("--max-budget-usd", claudeArgs({ model: "claude-fable-5-1", capUsd: 0.6, prompt: "P" })), "1.5");
-  assert.equal(after("--max-budget-usd", claudeArgs({ model: "claude-fable-5-1", capUsd: 1.2, prompt: "P" })), "3");
-  assert.equal(after("--max-budget-usd", claudeArgs({ model: "claude-opus-5-5", effort: "high", capUsd: 0.6, prompt: "P" })), "0.6", "effort doesn't move it");
+test("the dollar guard: sized for Opus 5.6, 2.5 times higher on Fable, which costs 2.5 times as much per token", () => {
+  assert.equal(capFor("claude-opus-5-6", 0.6), 0.6);
+  assert.equal(capFor("claude-sonnet-5-6", 0.6), 0.6, "a cheaper model keeps the cap as set");
+  assert.equal(capFor("claude-haiku-5-5", 0.25), 0.25);
+  assert.equal(capFor("claude-fable-5-2", 0.6), 1.5);
+  assert.equal(after("--max-budget-usd", claudeArgs({ model: "claude-fable-5-2", capUsd: 0.6, prompt: "P" })), "1.5");
+  assert.equal(after("--max-budget-usd", claudeArgs({ model: "claude-fable-5-2", capUsd: 1.2, prompt: "P" })), "3");
+  assert.equal(after("--max-budget-usd", claudeArgs({ model: "claude-opus-5-6", effort: "high", capUsd: 0.6, prompt: "P" })), "0.6", "effort doesn't move it");
 });
 
 // The cockpit checks a chat's pick and the default by the same rules when it saves them (dashboard/src/lib/
@@ -108,13 +111,14 @@ const cockpit = await import("../../../dashboard/src/lib/whatsapp-model.ts").cat
 
 test("the cockpit and the watcher agree on what a chat may pick and what runs", { skip: cockpit ? false : "this Node can't import the cockpit's TypeScript" }, () => {
   assert.deepEqual([...cockpit.WA_EFFORTS], EFFORTS);
-  for (const v of ["claude-opus-5-5", " claude-sonnet-5-5 ", "claude-haiku-4-5-20251001", "gpt-6-luna", "claude-", "claude-opus-5-5; rm", "", 7, null, `claude-${"x".repeat(120)}`]) {
+  for (const v of ["claude-opus-5-6", " claude-sonnet-5-6 ", "claude-haiku-5-5", "gpt-6-luna", "claude-", "claude-opus-5-6; rm", "", 7, null, `claude-${"x".repeat(120)}`]) {
     assert.equal(cockpit.validWaModel(v), validModel(v), JSON.stringify(v));
   }
-  for (const m of ["claude-haiku-4-5-20251001", "claude-opus-5-5", "claude-fable-5-1"]) assert.equal(cockpit.takesEffort(m), effortArgs(m, "high").length > 0, m);
-  const dflt = { model: "claude-sonnet-5-5", effort: "high" };
-  for (const chat of [{}, { model: "claude-fable-5-1" }, { effort: "low" }, { model: "gpt-6-luna", effort: "max" }, { model: " claude-opus-5-5 ", effort: "normal" }]) {
-    assert.deepEqual(cockpit.chatClaude(chat, dflt), claudeFor(chat, dflt, "claude-opus-5-5"), JSON.stringify(chat));
+  assert.deepEqual({ ...cockpit.WA_RETIRED }, RETIRED);
+  for (const m of ["claude-haiku-4-5-20251001", "claude-haiku-5-5", "claude-opus-5-6", "claude-fable-5-2"]) assert.equal(cockpit.takesEffort(m), effortArgs(m, "high").length > 0, m);
+  const dflt = { model: "claude-sonnet-5-6", effort: "high" };
+  for (const chat of [{}, { model: "claude-fable-5-2" }, { effort: "low" }, { model: "gpt-6-luna", effort: "max" }, { model: "claude-haiku-4-5-20251001" }, { model: " claude-opus-5-5 ", effort: "normal" }]) {
+    assert.deepEqual(cockpit.chatClaude(chat, dflt), claudeFor(chat, dflt, "claude-opus-5-6"), JSON.stringify(chat));
   }
 });
 
@@ -124,11 +128,11 @@ test("runTriage passes the chat's model and effort through to claude, and names 
   try {
     process.env.FAKE_CLAUDE_MODE = "ok";
     process.env.FAKE_CLAUDE_DUMP = join(dir, "dump.json");
-    await runTriage({ claudeBin: fakeClaude(dir), model: "claude-sonnet-5-5", effort: "high", capUsd: 0.6, mcpConfig: "", prompt: "P", cwd: join(dir, "w") });
+    await runTriage({ claudeBin: fakeClaude(dir), model: "claude-sonnet-5-6", effort: "high", capUsd: 0.6, mcpConfig: "", prompt: "P", cwd: join(dir, "w") });
     const { args } = JSON.parse(readFileSync(join(dir, "dump.json"), "utf8"));
-    assert.deepEqual([after("--model", args), after("--effort", args)], ["claude-sonnet-5-5", "high"]);
+    assert.deepEqual([after("--model", args), after("--effort", args)], ["claude-sonnet-5-6", "high"]);
     process.env.FAKE_CLAUDE_MODE = "budget";
-    const r = await runTriage({ claudeBin: fakeClaude(dir), model: "claude-fable-5-1", capUsd: 0.6, prompt: "P", cwd: dir });
+    const r = await runTriage({ claudeBin: fakeClaude(dir), model: "claude-fable-5-2", capUsd: 0.6, prompt: "P", cwd: dir });
     assert.match(r.error, /reached the \$1\.5 cap/);
   } finally {
     process.env = saved;

@@ -27,7 +27,7 @@ import "@/components/ui/sc-toggle";
 import "@/components/ui/sc-icon";
 import "./whatsapp-search";
 import {
-  SHEET_EXAMPLE, WA_EFFORTS, WA_MODEL_DEFAULT, chatClaude, chatProblems, cleanChat, cleanJid, cleanPhone, editKnowledge, foldChat, kbStarter,
+  SHEET_EXAMPLE, WA_EFFORTS, WA_MODEL_DEFAULT, chatClaude, chatProblems, cleanChat, cleanJid, cleanPhone, currentWaModel, editKnowledge, foldChat, kbStarter,
   phoneOf, sendToList, sheetBlock, sheetLink, sheetOf, switchSheet, takesEffort, transcribeOf, waTitle,
   type SendToChat, type VoiceContent, type VoiceSettings, type WaClaude, type WaEffort,
 } from "@shared/lib/whatsapp-model";
@@ -381,7 +381,7 @@ export class WhatsappChatSettings extends TailwindElement {
   private renderModel() {
     const d = this.draft;
     const dflt: WaClaude = this.file?.claude ?? { model: WA_MODEL_DEFAULT, effort: "normal" };
-    const model = typeof d.model === "string" ? d.model : "";
+    const model = typeof d.model === "string" ? currentWaModel(d.model) : "";
     const effort = typeof d.effort === "string" ? d.effort : "";
     const runs = chatClaude(d, dflt);
     const models: Array<[string, string]> = CLAUDE_MODELS.map((m) => [m.id, m.note && m.note !== "default" ? `${m.label} (${m.note})` : m.label]);
