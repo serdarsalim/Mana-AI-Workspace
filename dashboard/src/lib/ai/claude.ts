@@ -9,8 +9,8 @@
 //                 anything else gets a child that fails with one plain error, which callers already
 //                 handle the way they handle a missing binary.
 //
-// runClaude below pins the model (MANA_PUBLISHER_MODEL, default claude-opus-5-5, an id verified on CLI
-// 2.1.291), so an eval result still means the same thing after a CLI upgrade, and asks for the CLI's JSON
+// runClaude below pins the model (MANA_PUBLISHER_MODEL, default claude-opus-5-6, which needs CLI
+// 2.1.354 or later), so an eval result still means the same thing after a CLI upgrade, and asks for the CLI's JSON
 // envelope, so a failure carries its real cause instead of an empty string.
 import { spawn, execFile, type ChildProcessWithoutNullStreams, type ExecFileOptions, type SpawnOptions, type StdioOptions } from "node:child_process";
 import { accessSync, constants, statSync } from "node:fs";
@@ -58,7 +58,7 @@ export const CLAUDE_BIN = findClaudeBin();
 /** Claude Code switches that route calls to a cloud provider; no mode uses them. */
 export const CLOUD_PROVIDER_ENV = ["CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY"] as const;
 
-export const PUBLISHER_MODEL = (process.env.MANA_PUBLISHER_MODEL || "claude-opus-5-5").trim();
+export const PUBLISHER_MODEL = (process.env.MANA_PUBLISHER_MODEL || "claude-opus-5-6").trim();
 
 /** The env a claude child gets: `base` (the caller's, process.env by default) with the Anthropic
  * credentials set for this mode and Mana's own key variables removed. */

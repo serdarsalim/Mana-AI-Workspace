@@ -95,13 +95,12 @@ export function contextWindowFor(id: string | undefined | null): number {
 
 // Mana, the companion, runs on the Claude CLI, so it takes Claude models only;
 // anything else stored falls back to the default. Its behaviour gate (the
-// mana-self eval) passed on Sonnet 5.5, so it stays there, off the pickers'
-// list, until the eval passes on a newer one.
-export const DEFAULT_COMPANION_MODEL = "claude-sonnet-5-5";
+// mana-self eval) last passed on Sonnet 5.5; the owner moved it to 5.6 on
+// 2026-12-22 without a new run.
+export const DEFAULT_COMPANION_MODEL = "claude-sonnet-5-6";
 
 export function companionModelId(id: string | undefined | null): string {
-  if (!id || id === DEFAULT_COMPANION_MODEL) return DEFAULT_COMPANION_MODEL;
-  const m = findChatModel(id);
+  const m = id ? findChatModel(id) : undefined;
   return m?.provider === "anthropic" ? m.id : DEFAULT_COMPANION_MODEL;
 }
 

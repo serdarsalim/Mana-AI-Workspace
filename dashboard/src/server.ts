@@ -1671,7 +1671,7 @@ onPublishedPostsChanged(login => {
 
 // Mana's own settings, apart from the Workshop's. Settings → Mana model: Claude
 // only, since the character and the companion run on the Claude CLI, and the
-// default is Sonnet 5.5, where the mana-self eval passed. Settings → Name: the
+// default is Sonnet 5.6 (the mana-self eval last passed on 5.5). Settings → Name: the
 // name the Workshop uses too. Settings → Mana effort: the companion's --effort,
 // none for Normal, the only level the eval passed. All are read per call, so a
 // change needs no restart.
