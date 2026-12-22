@@ -21,9 +21,11 @@ const EMOJI_MAP: Record<string, string> = {
   tomato: "🍅", potato: "🥔", potatoes: "🥔", carrot: "🥕", "bell pepper": "🫑",
   pepper: "🌶️", chili: "🌶️", cucumber: "🥒", pickle: "🥒", lettuce: "🥬",
   salad: "🥬", spinach: "🥬", kale: "🥬", broccoli: "🥦", garlic: "🧄",
-  onion: "🧅", scallion: "🧅", mushroom: "🍄", mushrooms: "🍄", eggplant: "🍆",
+  onion: "🧅", onions: "🧅", scallion: "🧅", scallions: "🧅",
+  mushroom: "🍄", mushrooms: "🍄", eggplant: "🍆",
   aubergine: "🍆", corn: "🌽", "sweet potato": "🍠", ginger: "🫚", peas: "🫛",
-  beans: "🫘", "green beans": "🫛",
+  beans: "🫘", "green beans": "🫛", okra: "🥒", bittergourd: "🥒", "bitter gourd": "🥒",
+  pandan: "🌿",
   // bakery / grains
   bread: "🍞", loaf: "🍞", baguette: "🥖", croissant: "🥐", bagel: "🥯",
   pretzel: "🥨", pancake: "🥞", waffle: "🧇", rice: "🍚", pasta: "🍝",

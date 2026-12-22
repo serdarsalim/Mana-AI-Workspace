@@ -44,7 +44,10 @@ interface GroceryItem {
   emoji: string | null;
 }
 
-const SECTION_CARD = "rounded-xl border border-line bg-surface p-2 sm:p-3";
+type SortMode = "az" | "type" | "manual";
+
+const SECTION_CARD = "min-w-0 rounded-xl border border-line bg-surface p-2 sm:p-3";
+const GROCERY_ROWS = "grid gap-x-4 @min-[48rem]:grid-cols-2";
 const PANTRY_PREVIEW_SIZE = 10;
 
 @customElement("grocery-section")
@@ -60,8 +63,8 @@ export class GrocerySection extends TailwindElement {
   @state() private emojiPickerFor: number | null = null; // item whose icon palette is open
   @state() private draftActive = false;
   @state() private draftValue = "";
-  // One sort control toggles A–Z ⇄ Type; dragging selects saved Custom order.
-  @state() private sortMode: "az" | "type" | "manual" =
+  // Dragging selects the saved Custom order for the affected section.
+  @state() private sortMode: SortMode =
     localStorage.getItem("cockpit.grocery_sort") === "type" ? "type" : localStorage.getItem("cockpit.grocery_sort") === "manual" ? "manual" : "az";
   @state() private pantrySort = this.loadPantrySort();
   // Settings (gear popover). Expiry dates are opt-in — off hides the freshness pills.
@@ -86,17 +89,17 @@ export class GrocerySection extends TailwindElement {
     void this.refresh();
   }
 
-  private toggleSort(): void {
-    this.sortMode = this.sortMode === "az" ? "type" : "az";
-    try { localStorage.setItem("cockpit.grocery_sort", this.sortMode); } catch {}
+  private setShoppingSort(sort: SortMode): void {
+    this.sortMode = sort;
+    try { localStorage.setItem("cockpit.grocery_sort", sort); } catch {}
   }
 
-  private loadPantrySort(): "az" | "type" | "manual" | null {
+  private loadPantrySort(): SortMode {
     const saved = localStorage.getItem("cockpit.pantry_sort");
-    return saved === "az" || saved === "type" || saved === "manual" ? saved : null;
+    return saved === "type" || saved === "manual" ? saved : "az";
   }
 
-  private setPantrySort(sort: "az" | "type" | "manual"): void {
+  private setPantrySort(sort: SortMode): void {
     this.pantrySort = sort;
     try { localStorage.setItem("cockpit.pantry_sort", sort); } catch {}
   }
@@ -180,8 +183,7 @@ export class GrocerySection extends TailwindElement {
     const changedList = this.list !== d.list;
     if (changedList) this.setList(d.list);
     if (d.sort === "az" || d.sort === "type" || d.sort === "manual") {
-      this.sortMode = d.sort;
-      try { localStorage.setItem("cockpit.grocery_sort", d.sort); } catch {}
+      this.setShoppingSort(d.sort);
     }
     if (typeof d.expiry === "boolean") {
       this.expiryEnabled = d.expiry;
@@ -320,10 +322,7 @@ export class GrocerySection extends TailwindElement {
     });
     if (!response.ok) { this.error = "Could not save the item order. Please try again."; return; }
     if (inPantry) this.setPantrySort("manual");
-    else {
-      this.sortMode = "manual";
-      try { localStorage.setItem("cockpit.grocery_sort", "manual"); } catch {}
-    }
+    else this.setShoppingSort("manual");
     await this.refresh();
   }
 
@@ -542,7 +541,7 @@ export class GrocerySection extends TailwindElement {
 
   private renderDraftRow() {
     return html`
-      <li class="flex min-h-11 items-center gap-2 px-3 rounded-md bg-accent/5">
+      <li class="col-span-full flex min-h-11 items-center gap-2 px-3 rounded-md bg-accent/5">
         <span class="hidden lg:inline-flex shrink-0 w-[14px]"></span>
         <span class="shrink-0 rounded-full border border-accent/40 w-4 h-4" aria-hidden="true"></span>
         <span class="shrink-0 w-[18px] h-[18px]" aria-hidden="true"></span>
@@ -582,10 +581,10 @@ export class GrocerySection extends TailwindElement {
     const showDraft = addInCard && this.draftActive;
     return html`
       <section class=${SECTION_CARD}>
-        ${this.renderSectionHeader(label, items.length, addInCard, nothing)}
+        ${this.renderSectionHeader(label, items.length, addInCard, this.renderSort(label, this.sortMode, (sort) => this.setShoppingSort(sort)))}
         ${items.length === 0 && !showDraft
           ? html`<p class="px-3 py-4 text-sm text-muted">${empty}</p>`
-          : html`<ul class="pb-2">
+          : html`<ul class="pb-2 ${this.list === "grocery" ? GROCERY_ROWS : ""}">
               ${showDraft ? this.renderDraftRow() : nothing}
               ${items.map((i, idx) => this.renderItem(i, idx, withDraft && idx === items.length - 1))}
             </ul>`}
@@ -612,14 +611,14 @@ export class GrocerySection extends TailwindElement {
     const showDraft = addInCard && this.draftActive;
     return html`
       <section class=${SECTION_CARD}>
-        ${this.renderSectionHeader(label, items.length, addInCard, nothing)}
+        ${this.renderSectionHeader(label, items.length, addInCard, this.renderSort(label, this.sortMode, (sort) => this.setShoppingSort(sort)))}
         ${items.length === 0 && !showDraft
           ? html`<p class="px-3 py-4 text-sm text-muted">${empty}</p>`
           : html`<div class="pb-2">
               ${groups.length === 0 && showDraft ? html`<ul>${this.renderDraftRow()}</ul>` : nothing}
               ${groups.map(({ category, items }, groupIndex) => html`<div>
                 <div class="px-3 pt-4 pb-1 text-sm font-medium text-muted select-none">${category}</div>
-                <ul>
+                <ul class=${GROCERY_ROWS}>
                   ${groupIndex === 0 && showDraft ? this.renderDraftRow() : nothing}
                   ${items.map((i, idx) => this.renderItem(i, idx, false, withDraft))}
                 </ul>
@@ -629,22 +628,21 @@ export class GrocerySection extends TailwindElement {
     `;
   }
 
-  private renderPantry(items: GroceryItem[], byType: boolean, sort: TemplateResult) {
-    if (!items.length) return nothing;
+  private renderPantry(items: GroceryItem[]) {
     const limit = this.pantryExpanded ? items.length : PANTRY_PREVIEW_SIZE;
     let remaining = limit;
-    const rows = byType ? this.groupByType(items).map(({ category, items }) => {
+    const rows = this.pantrySort === "type" ? this.groupByType(items).map(({ category, items }) => {
       const visible = items.slice(0, remaining);
       remaining -= visible.length;
       if (!visible.length) return nothing;
       return html`<div>
         <div class="px-3 pt-4 pb-1 text-sm font-medium text-muted select-none">${category}</div>
-        <ul>${visible.map((item, index) => this.renderItem(item, index, false, false))}</ul>
+        <ul class=${GROCERY_ROWS}>${visible.map((item, index) => this.renderItem(item, index, false, false))}</ul>
       </div>`;
-    }) : html`<ul>${items.slice(0, limit).map((item, index) => this.renderItem(item, index))}</ul>`;
+    }) : html`<ul class=${GROCERY_ROWS}>${items.slice(0, limit).map((item, index) => this.renderItem(item, index))}</ul>`;
     return html`<section class=${SECTION_CARD}>
-      ${this.renderSectionHeader("Pantry", items.length, false, sort)}
-      <div id="shopping-pantry-items" class="pb-2">${rows}</div>
+      ${this.renderSectionHeader("Pantry", items.length, false, this.renderSort("Pantry", this.pantrySort, (sort) => this.setPantrySort(sort)))}
+      <div id="shopping-pantry-items" class="pb-2">${items.length ? rows : html`<p class="px-3 py-4 text-sm text-muted">Your pantry is empty.</p>`}</div>
       ${items.length > PANTRY_PREVIEW_SIZE ? html`<button type="button"
         class="min-h-11 px-3 rounded-md text-sm font-medium text-accent hover:bg-accent/10"
         aria-expanded=${this.pantryExpanded} aria-controls="shopping-pantry-items"
@@ -661,14 +659,28 @@ export class GrocerySection extends TailwindElement {
     </button>`;
   }
 
-  private renderSectionHeader(label: string, count: number, withAdd: boolean, action: TemplateResult | typeof nothing) {
+  private renderSort(label: string, mode: SortMode, setSort: (sort: SortMode) => void) {
+    const current = mode === "type" ? "By type" : mode === "manual" ? "Custom" : "A–Z";
+    const next = mode === "az" ? "type" : "az";
+    const description = `${label} sort: ${current}. Switch to ${next === "type" ? "by type" : "A to Z"}.`;
+    return html`<button type="button"
+      class="shrink-0 whitespace-nowrap h-8 px-2 rounded-md text-xs font-medium text-ink bg-hover hover:bg-active transition-colors"
+      aria-label=${description}
+      @click=${() => setSort(next)}
+    >${current}</button>`;
+  }
+
+  private renderSectionHeader(label: string, count: number, withAdd: boolean, action: TemplateResult) {
     return html`<div class="flex items-center justify-between gap-3 px-3 pt-1 pb-2">
       <h3 class="text-base font-medium text-ink">${label} ${count ? html`<span class="ml-1.5 text-xs font-normal text-muted tabular-nums">${count}</span>` : nothing}</h3>
-      ${withAdd ? html`<button type="button" class="inline-flex items-center gap-1.5 h-8 px-2 rounded-md text-xs font-medium text-accent hover:bg-accent/10 disabled:opacity-50"
-        ?disabled=${this.adding} @mousedown=${(e: Event) => { if (this.draftActive) e.preventDefault(); }} @click=${this.openDraft}>
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-        Add item
-      </button>` : action}
+      <div class="flex shrink-0 items-center gap-1">
+        ${action}
+        ${withAdd ? html`<button type="button" class="inline-flex items-center gap-1.5 h-8 px-2 rounded-md text-xs font-medium text-accent hover:bg-accent/10 disabled:opacity-50"
+          ?disabled=${this.adding} @mousedown=${(e: Event) => { if (this.draftActive) e.preventDefault(); }} @click=${this.openDraft}>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+          Add item
+        </button>` : nothing}
+      </div>
     </div>`;
   }
 
@@ -690,18 +702,13 @@ export class GrocerySection extends TailwindElement {
       ? [...arr].sort((a, b) => a.name.localeCompare(b.name))
       : arr;
     const shopping = az(this.items.filter((i) => i.status === "shopping"));
-    const pantryMode = this.list === "grocery" ? this.pantrySort ?? this.sortMode : this.sortMode;
+    const pantryMode = this.list === "grocery" ? this.pantrySort : this.sortMode;
     const pantry = az(this.items.filter((i) => i.status === "pantry"), pantryMode);
     const grouped = this.sortMode === "type" && this.list === "grocery";
     const todo = this.list === "buy" ? "To buy" : "Shopping";
     const phoneFooter = this.phoneLayout?.matches && !this.loading;
     const error = this.error ? html`<p role="alert" class="px-3 py-2 text-sm text-red-600">${this.error}</p>` : nothing;
     const empty = this.list === "buy" ? "Add something you want to get." : "Your shopping list is clear.";
-    const pantrySort = html`<button type="button"
-      class="h-8 px-2 rounded-md text-xs font-medium text-muted hover:bg-hover hover:text-ink aria-pressed:bg-active aria-pressed:text-ink"
-      aria-label="Sort Pantry by type" aria-pressed=${pantryMode === "type"}
-      @click=${() => this.setPantrySort(pantryMode === "type" ? "az" : "type")}
-    >By type</button>`;
 
     return html`
       <div class="flex flex-col h-full min-h-0">
@@ -716,10 +723,6 @@ export class GrocerySection extends TailwindElement {
             ><span class="tab-label" data-label=${l === "grocery" ? "Grocery" : "To buy"}>${l === "grocery" ? "Grocery" : "To buy"}</span></button>`)}
           </div>
           <div class="flex items-center gap-1">
-            <button type="button"
-              class="grid place-items-center min-w-8 h-8 px-2 rounded-md text-ink bg-hover transition-colors text-xs font-medium leading-none"
-              aria-label="Toggle sort between A to Z and by type" @click=${this.toggleSort}
-            >${this.sortMode === "type" ? "Type" : this.sortMode === "manual" ? "Custom" : "A–Z"}</button>
             ${this.list === "grocery"
               ? html`<div class="relative">
                   <button type="button"
@@ -734,15 +737,14 @@ export class GrocerySection extends TailwindElement {
         </header>
 
         <div class="flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 lg:px-7 lg:pb-24" style="scrollbar-gutter:stable" aria-busy=${this.loading}>
-          <div class="w-full max-w-[35rem] lg:max-w-none mx-auto space-y-4">
-          ${phoneFooter && this.draftActive ? nothing : error}
-          ${this.loading ? html`<div class="h-24 rounded-lg bg-surface animate-pulse motion-reduce:animate-none" aria-label="Loading items"></div>` : html`
-            ${this.list === "grocery" ? this.renderPantry(pantry, pantryMode === "type", pantrySort) : nothing}
-            ${grouped
-              ? this.renderSectionGrouped(todo, shopping, empty, true)
-              : this.renderSection(todo, shopping, empty, true)}
-            ${this.list === "buy" ? this.renderBought(pantry) : nothing}
-          `}
+          <div class="w-full max-w-[35rem] lg:max-w-none mx-auto @container space-y-4">
+            ${phoneFooter && this.draftActive ? nothing : error}
+            ${this.loading ? html`<div class="h-24 rounded-lg bg-surface animate-pulse motion-reduce:animate-none" aria-label="Loading items"></div>` : html`
+              ${grouped
+                ? this.renderSectionGrouped(todo, shopping, empty, true)
+                : this.renderSection(todo, shopping, empty, true)}
+              ${this.list === "grocery" ? this.renderPantry(pantry) : this.renderBought(pantry)}
+            `}
           </div>
         </div>
         ${phoneFooter ? html`<footer class="w-full max-w-[35rem] mx-auto shrink-0 bg-surface px-3 pt-1 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-4">
