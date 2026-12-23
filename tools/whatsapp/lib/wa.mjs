@@ -18,6 +18,7 @@ import { PAGE_TITLE, searchText } from "./title.mjs";
 import { VOICE_ROW, VOICE_LENGTH } from "./voice.mjs";
 import { PAGE_ATTACHMENT } from "./attachments.mjs";
 import { normText } from "./drafts.mjs";
+import { ACCOUNT } from "./env.mjs";
 
 export const WA_URL = "https://web.whatsapp.com/";
 
@@ -76,8 +77,10 @@ const HEADER_TITLE = `() => {
 // to click), row, title, section } for each row that stands for a chat. WhatsApp heads its results with plain
 // rows ("Chats", "Contacts", "Messages"); rows under "Messages" are messages that mention the words, in chats
 // already listed, so they're left out (guessed: a heading is a row with no title span; the names below are
-// English and Turkish).
-const RESULTS = `() => {
+// English and Turkish). skipSelf leaves out the account's chat with itself ("Message yourself"): its row has the
+// account's name as the title and "(You)" beside it, so it passes for another chat of that name. On Mana's own
+// account nobody but Mana writes there; the owner may watch his.
+export const chatResults = (skipSelf) => `() => {
   const pane = document.querySelector("#pane-side");
   if (!pane) return [];
   const ROW = '[role="listitem"], [role="row"]';
@@ -95,10 +98,12 @@ const RESULTS = `() => {
     if (!inner || seen.has(inner)) continue;
     seen.add(inner);
     if (/^(messages|mesajlar)$/i.test(section)) continue;
+    if (${skipSelf ? "true" : "false"} && [...inner.querySelectorAll("span")].some((el) => /^\\((you|siz|sen)\\)$/i.test((el.textContent || "").trim()))) continue;
     out.push({ span, row: inner, title: (span.getAttribute("title") || "").trim(), section });
   }
   return out;
 }`;
+const RESULTS = chatResults(ACCOUNT === "mana");
 
 // The chat list's search box: inside #side, never in the open chat or its composer.
 const SEARCH_BOX = `() => [...document.querySelectorAll('#side div[contenteditable="true"][data-tab="3"], #side div[contenteditable="true"], #side input[type="text"], #side input[type="search"]')]
@@ -509,6 +514,13 @@ const CHAT_ROWS = `(names) => {
   }
   return out;
 }`;
+
+/** The chat list as drawn, [{ title, text }]: what each row shows, opening nothing (lib/renames.mjs). null without one. */
+export const JS_LIST_ROWS = `(() => {
+  const box = (${SEARCH_BOX})();
+  if (!document.querySelector("#pane-side") || String(box?.value ?? box?.textContent ?? "").trim()) return null;
+  return (${RESULTS})().filter((r) => r.title).map((r) => ({ title: r.title, text: String(r.row.textContent || "").replace(/\\s+/g, " ").slice(0, 400) }));
+})()`;
 
 export const JS_CHAT_ROWS = (names) => `(${CHAT_ROWS})(${JSON.stringify(names.map((n) => String(n).trim()))})`;
 

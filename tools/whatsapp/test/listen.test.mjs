@@ -6,7 +6,7 @@ import "./owner-env.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { listenUntil, listener, checkProblem, human, jitter, MIN_GAP_MS, PICKUP_MIN_MS, PICKUP_MAX_MS, CHECK_MS, FIRST_CHECK_MS, BACKOFF_MS, DOWN_PING_MS, NOT_LINKED_MS, READ_RETRY_MS } from "../lib/listen.mjs";
-import { JS_CHAT_ROWS, JS_WAIT_CHANGE, JS_WAIT_STOP, JS_LISTEN_CHECK, JS_CHAT_FACTS } from "../lib/wa.mjs";
+import { JS_CHAT_ROWS, JS_WAIT_CHANGE, JS_WAIT_STOP, JS_LISTEN_CHECK, JS_CHAT_FACTS, JS_LIST_ROWS, chatResults } from "../lib/wa.mjs";
 import { El, runPage } from "./fake-dom.mjs";
 import { plainOf } from "../lib/telegram.mjs";
 import { stoppedReadingMessage } from "../lib/telegram-messages.mjs";
@@ -465,6 +465,22 @@ const QUICK = { settleMs: 30, checkMs: 5, tickMs: 60_000 };
 test("JS_CHAT_ROWS: two chats with one title are one entry, their rows joined", () => {
   const { doc } = page({ rows: [chatRow("Ahmet", { preview: "yarın" }), chatRow("Ops"), chatRow("Ahmet", { preview: "tamam", time: "09:15" })] });
   assert.equal(runPage(JS_CHAT_ROWS(["Ahmet"]), doc).Ahmet, "Ahmet 10:42 yarın | Ahmet 09:15 tamam", "a message in either is a change");
+});
+
+test("Mana's own account leaves its chat with itself out, which carries another chat's name", () => {
+  // As WhatsApp Web shows it: the account's name as the title, "(You)" in a span of its own beside it.
+  const self = chatRow("Alex Singapore", { preview: "a note" });
+  self.row.querySelector("span").parentNode.append(new El("span", {}, ["(You)"]));
+  const { doc } = page({ rows: [chatRow("Alex Singapore", { preview: "hello you" }), self, chatRow("Ops")] });
+  const found = (skipSelf) => runPage(`(${chatResults(skipSelf)})().map((r) => r.title)`, doc);
+  assert.deepEqual(found(true), ["Alex Singapore", "Ops"]);
+  assert.deepEqual(found(false), ["Alex Singapore", "Alex Singapore", "Ops"], "the owner's account may watch it");
+});
+
+test("JS_LIST_ROWS: each chat's title and what its row shows, nothing clicked; null while a search is typed or without a list", () => {
+  const { doc, list } = page({ rows: [chatRow("Ops", { preview: "tamam" }), chatRow("Alex ve Mana", { preview: "yarın" })] });
+  assert.deepEqual(runPage(JS_LIST_ROWS, doc), [{ title: "Ops", text: "Ops10:42tamam" }, { title: "Alex ve Mana", text: "Alex ve Mana10:42yarın" }]);
+  assert.equal(runPage(JS_LIST_ROWS, new El("html")), null);
 });
 
 test("JS_CHAT_FACTS: the open chat's title and id, from an older build's row ids, clicking nothing and asking no WhatsApp module", () => {

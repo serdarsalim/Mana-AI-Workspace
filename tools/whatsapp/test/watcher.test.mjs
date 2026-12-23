@@ -375,7 +375,40 @@ test("a chat renamed in groups.json, the same WhatsApp chat by its id, keeps its
     assert.deepEqual([old.chat.kind, old.messages.length], ["send-only", 0], "the old name is still a send-only chat in the example, with no messages of its own");
     assert.match(out, /groups: "Automation Check" is now "Automation Check 2026", the same WhatsApp chat: 5 message\(s\) and 0 draft\(s\) moved with it/);
     const state = JSON.parse(readFileSync(join(dir, "state.json"), "utf8"));
-    assert.deepEqual([state.chatIds, state.renamed], [{ "Automation Check 2026": "120363041234567890@g.us" }, { "Automation Check": "Automation Check 2026" }]);
+    assert.deepEqual([state.chatIds, state.renamed], [{ "Automation Check 2026": "120363041234567890@g.us", "Automation Check": "title:Automation Check" }, { "Automation Check": "Automation Check 2026" }]);
+  } finally {
+    child.kill("SIGTERM");
+    assert.equal(await exited, 0, out);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a chat renamed in groups.json, a group known by its title alone, keeps its messages", async () => {
+  const dir = home();
+  const file = join(dir, "groups.json");
+  const data = JSON.parse(readFileSync(file, "utf8"));
+  // As it stands once WhatsApp's new title is in: Mana's own name for it is still the old one.
+  data.groups[0].title = "Automation Check 2026";
+  data.sendTo = [];
+  writeFileSync(file, JSON.stringify(data));
+  const port = await freePort();
+  const child = spawn(process.execPath, [WATCHER, "--no-chrome"], { env: envFor(dir, { WA_PORT: String(port) }), stdio: ["ignore", "pipe", "pipe"] });
+  let out = "";
+  child.stdout.on("data", (d) => { out += d; });
+  child.stderr.on("data", (d) => { out += d; });
+  const exited = new Promise((r) => child.on("close", (code) => r(code)));
+  try {
+    for (let i = 0; i < 100 && !out.includes("dry run Automation Check"); i++) await new Promise((r) => setTimeout(r, 100));
+    data.groups[0].name = "Automation Check 2026";
+    delete data.groups[0].title;
+    writeFileSync(file, JSON.stringify(data));
+    const chats = (await request(port, "/chats")).json;
+    assert.deepEqual(chats.chats.map((c) => [c.name, c.jid, c.type]), [["Automation Check 2026", null, null]]);
+    const page = (await request(port, `/messages?chat=${encodeURIComponent("Automation Check 2026")}`)).json;
+    assert.equal(page.messages.length, 5, "the fixture's five messages moved with it");
+    assert.match(out, /groups: "Automation Check" is now "Automation Check 2026", the same WhatsApp chat: 5 message\(s\) and 0 draft\(s\) moved with it/);
+    const state = JSON.parse(readFileSync(join(dir, "state.json"), "utf8"));
+    assert.deepEqual([state.chatIds, state.renamed], [{ "Automation Check 2026": "title:Automation Check 2026" }, { "Automation Check": "Automation Check 2026" }]);
   } finally {
     child.kill("SIGTERM");
     assert.equal(await exited, 0, out);

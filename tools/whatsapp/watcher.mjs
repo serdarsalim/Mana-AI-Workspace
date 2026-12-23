@@ -69,7 +69,8 @@ import { ACCOUNT, HOME_DIR, OWNER_HOME, settings } from "./lib/env.mjs";
 import { NEW_CHAT_MS, manaIsIn, newChats, ownEntry, readManaAccount, writtenByMana } from "./lib/mana-account.mjs";
 import { launchChrome } from "./lib/chrome.mjs";
 import { WA_URL, JS_STATE, JS_QR_RECT, JS_QR_RELOAD, JS_OPEN_CHAT, JS_IS_OPEN, JS_READ_MESSAGES, JS_CHAT_ROWS, JS_WAIT_CHANGE, JS_WAIT_STOP, JS_LISTEN_CHECK, JS_COMPOSER_TYPE, JS_COMPOSER_PASTE, JS_COMPOSER_READ, JS_COMPOSER_CLEAR, JS_COMPOSER_FOCUS, JS_SEND_BUTTON, JS_QUOTE_CLEAR, JS_CHAT_FACTS, JS_CONTACT_INFO_TARGET, JS_CONTACT_INFO, JS_SEARCH } from "./lib/wa.mjs";
-import { JS_OPEN_RECENT_CHAT, JS_RECENT_CHATS, RECENT_LIMIT } from "./lib/wa.mjs";
+import { JS_OPEN_RECENT_CHAT, JS_RECENT_CHATS, JS_LIST_ROWS, RECENT_LIMIT } from "./lib/wa.mjs";
+import { lastWords, renamedRows, sameGroup } from "./lib/renames.mjs";
 import { listenUntil, listener, checkProblem, jitter, SETTLE_MS, MIN_GAP_MS, PICKUP_MIN_MS, PICKUP_MAX_MS, WAIT_OVERRUN_MS, WAIT_SLACK_MS } from "./lib/listen.mjs";
 import { SendFailure, failure, quoteNote, quoteHeld } from "./lib/reply.mjs";
 import { deliverDraft } from "./lib/send.mjs";
@@ -91,7 +92,7 @@ import { voiceGate, voiceOffFor, voiceSwitchedOff, fetchVoiceNotes, nextFetchAt,
 import { batchIndex, chatList, chatPage, readTail, voicePreviewText } from "./lib/chats.mjs";
 import { sendToList, waTitle, hasIdentity, cleanJid, cleanPhone, identityMatch, chatType, phoneOf } from "./lib/jid.mjs";
 import { openVerified, openProblem, identityKey } from "./lib/open.mjs";
-import { sameTitle } from "./lib/title.mjs";
+import { sameTitle, titleKey } from "./lib/title.mjs";
 import { repliesReady, noteReplies, manaOn } from "./lib/replies.mjs";
 import { truthy, loopbackOnly, devTelegram, readSnapshot, sendInCopy } from "./lib/snapshot.mjs";
 import { captureAttachment, readAttachment, sweepAttachments } from "./lib/attachments.mjs";
@@ -328,6 +329,41 @@ async function findChats() {
   }
 }
 
+// A watched group renamed in WhatsApp (lib/renames.mjs): its new title goes into groups.json and its messages move to it.
+// The list is only looked at, every few seconds as in findChats; a chat is opened when its row says it may be the group.
+const renameTried = new Set();
+async function followGroupNames() {
+  if (finding || reading || sending || searching || stopping || status.state !== "linked" || !chrome?.alive()) return;
+  finding = true;
+  try {
+    const rows = await chrome.evaluate(JS_LIST_ROWS, 5000);
+    if (!Array.isArray(rows) || !rows.length) return;
+    const words = (name) => lastWords(state.messages.filter((m) => m.group === name));
+    const [row] = renamedRows({ groups: watching(), known: [...groups, ...sendTo], rows, words, tried: renameTried });
+    if (!row) return;
+    renameTried.add(row.key);
+    const found = await withSearch(async () => ({ group: await sameGroup(row, {
+      open: (title) => pageIo().open(title, { force: true }),
+      ids: async (title) => {
+        const shown = await readRows(true);
+        return (await chrome.evaluate(JS_IS_OPEN(title), 5000)) ? shown.map((r) => r.id) : null;
+      },
+      idsOf: (name) => state.ids[name] || [],
+    }) }));
+    if (found.code) { renameTried.delete(row.key); return; } // the page didn't answer: the next look tries again
+    if (!found.group) return;
+    const { name } = found.group;
+    state.chatIds[name] = `title:${titleKey(row.title)}`; // the same chat: followRenames moves what's kept of it
+    learnChat("groups", name, null, row.title);
+    renameTried.delete(row.key);
+    wake();
+  } catch (e) {
+    log(`follow names: the page didn't answer (${e.message})`);
+  } finally {
+    finding = false;
+  }
+}
+
 // A chat renamed in WhatsApp comes back from findChats as a new one (a group shows no id to know it by). Its messages
 // give it away: they carry the same ids. The old entry goes, its settings and what's known of the chat move to the new
 // name, and so nothing in it is answered twice.
@@ -402,13 +438,17 @@ function notePauses() {
 
 // A chat renamed in groups.json (the cockpit's "Use WhatsApp's name", or learnChat below) is the same WhatsApp
 // chat under a new name: what the watcher keeps under the old name moves to the new one (lib/state.mjs
-// renameChat), its drafts too. state.chatIds remembers which chat each name stood for (lib/open.mjs identityKey).
+// renameChat), its drafts too. state.chatIds remembers which chat each name stood for (lib/open.mjs identityKey; a
+// group, which has neither id nor number, by its title in WhatsApp).
+const chatKey = (c) => identityKey(c) || `title:${titleKey(waTitle(c))}`;
 function followRenames() {
   if (!state) return;
   const now = new Map();
+  const byId = new Set([...groups, ...sendTo].filter((c) => identityKey(c)).map((c) => c.name));
   for (const c of [...groups, ...sendTo]) {
-    const k = identityKey(c);
-    if (k && !now.has(k)) now.set(k, c.name);
+    if (byId.has(c.name) && !identityKey(c)) continue; // listed twice, and the other entry knows more than the title
+    const k = chatKey(c);
+    if (!now.has(k)) now.set(k, c.name);
   }
   // The old name may still be in use: a watched chat keeps its own messages, any chat its own drafts.
   const watched = new Set(groups.map((c) => c.name));
@@ -417,6 +457,8 @@ function followRenames() {
   for (const [old, k] of Object.entries(state.chatIds)) {
     const name = now.get(k);
     if (!name || name === old || watched.has(old)) continue;
+    // Two chats may share a title: one with messages of its own isn't the other under a new name.
+    if (k.startsWith("title:") && state.ids[name]?.length) continue;
     const moved = renameChat(state, old, name);
     batches.rename(old, name);
     seenRows.delete(old);
@@ -1772,7 +1814,7 @@ async function loop() {
     void kickReplies();
     kickTriage();
   }, TRIAGE_KICK_MS).unref();
-  if (OWN) setInterval(() => void findChats(), FIND_MS).unref();
+  setInterval(() => void (OWN ? findChats() : followGroupNames()), FIND_MS).unref();
   ctl = listener({
     supervise, probe, listen: listenStretch, stopWait: stopListening,
     generation: () => pageGen,
