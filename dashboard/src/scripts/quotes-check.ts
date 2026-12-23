@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { QUOTES } from "../../client/src/components/goals/goals-quotes";
 import { gradeProblem, sourceFits, verseFrom, type QuoteCite, type QuoteEvidence } from "../lib/quote-evidence";
-import { parseTanzilText } from "../lib/quran";
+import { parseTanzilText } from "../lib/quran-meta";
 
 const HADITH_API = "https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/editions";
 // Two books the API lacks, as plain text from OpenITI: al-Adab al-Mufrad with

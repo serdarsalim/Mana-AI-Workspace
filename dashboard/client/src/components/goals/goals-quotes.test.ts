@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { gradeProblem, partProblem, plainArabic, sourceFits, verseFrom, type QuoteCite, type QuoteEvidence } from "../../../../src/lib/quote-evidence";
-import { parseTanzilText } from "../../../../src/lib/quran";
+import { parseTanzilText } from "../../../../src/lib/quran-meta";
 import { QUOTES } from "./goals-quotes";
 
 const read = (file: string): string => readFileSync(new URL(file, import.meta.url), "utf8");

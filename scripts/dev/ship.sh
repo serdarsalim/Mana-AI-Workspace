@@ -80,6 +80,10 @@ log="$(mktemp)"
 (cd dashboard && pnpm -s typecheck && pnpm -s test) >"$log" 2>&1 || { tail -30 "$log" >&2; die "server typecheck or tests failed"; }
 rm -f "$log"
 (cd dashboard/client && pnpm -s typecheck) || die "client typecheck failed"
+# The public site is built with the client's packages alone, after production is live. A client file that reaches one of
+# the server's packages passes here and fails there, so look before anything goes out.
+server_only=$(cd dashboard/client && node node_modules/typescript/bin/tsc --noEmit --listFilesOnly | grep '/dashboard/node_modules/' || true)
+[ -z "$server_only" ] || die "a client file imports server code that needs a server package, so the public site can't build: $(echo "$server_only" | head -3)"
 scripts/dev/boot-check.sh || die "the server crashes on start; nothing was pushed"
 
 # The server must not be mid-rebase or mid-merge before we add to it.

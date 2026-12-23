@@ -2,27 +2,12 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import type Database from "better-sqlite3";
-import { parseSurahMeta } from "./quran-meta";
+import { parseSurahMeta, parseTanzilText } from "./quran-meta";
 import { AyahFinder, type FindResult } from "./quran-find";
 import { QURAN_RECITERS, QURAN_TAJWEED_RULES, QURAN_TRANSLATIONS, type QuranAyah, type QuranBookmarkState, type QuranLayout, type QuranNote, type QuranOverview, type QuranReciter, type QuranRecording, type QuranSurah, type QuranSurahMeta, type QuranTajweed, type QuranTajweedRule, type QuranTajweedSpan, type QuranTranslation, type QuranTranslationId } from "../types";
 
 export class QuranError extends Error {
   constructor(message: string, public status = 400) { super(message); }
-}
-
-// Tanzil's files sit verbatim in dashboard/data/quran: their licence forbids
-// changing the text and asks for the copyright block in every file holding
-// it, so this only reads them, and each surah response carries both notices.
-const AYAH_LINE = /^(\d{1,3})\|(\d{1,3})\|(.+)$/;
-export function parseTanzilText(raw: string): { ayahs: Map<string, string>; notice: string } {
-  const ayahs = new Map<string, string>();
-  const notice: string[] = [];
-  for (const line of raw.split(/\r?\n/)) {
-    const m = AYAH_LINE.exec(line);
-    if (m) ayahs.set(`${Number(m[1])}:${Number(m[2])}`, m[3]!.trim());
-    else if (line.startsWith("#")) notice.push(line);
-  }
-  return { ayahs, notice: notice.join("\n").trim() };
 }
 
 export { parseSurahMeta } from "./quran-meta";

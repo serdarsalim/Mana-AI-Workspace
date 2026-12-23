@@ -3,7 +3,7 @@
 // Each line of heard.tsv is "sssaaa<TAB>what Whisper heard".
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { parseTanzilText } from "../lib/quran";
+import { parseTanzilText } from "../lib/quran-meta";
 import { AyahFinder } from "../lib/quran-find";
 
 const dir = path.join(import.meta.dirname, "../../data/quran");
