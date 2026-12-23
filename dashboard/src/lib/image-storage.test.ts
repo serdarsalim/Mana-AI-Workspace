@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import sharp from "sharp";
-import { prepareStoredImage, MAX_IMAGE_BYTES, MAX_IMAGE_SIDE } from "./image-storage";
+import { prepareLargeImage, prepareStoredImage, LARGE_IMAGE_SIDE, MAX_IMAGE_BYTES, MAX_IMAGE_SIDE } from "./image-storage";
 const noise = await sharp(randomBytes(2000 * 1500 * 3), { raw: { width: 2000, height: 1500, channels: 3 } }).png().toBuffer();
 const photo = await prepareStoredImage(noise);
 const metadata = await sharp(photo.buf).metadata();
@@ -13,4 +13,11 @@ assert.deepEqual((await prepareStoredImage(photo.buf)).buf, photo.buf);
 const gif = Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64");
 assert.equal((await sharp((await prepareStoredImage(gif)).buf).metadata()).format, "webp");
 await assert.rejects(prepareStoredImage(Buffer.from("invalid image")), /convert.*WebP.*Nothing was uploaded/);
-console.log("image storage: noisy oversized PNG, aspect ratio, WebP passthrough, GIF, corrupt input passed");
+// The larger copy: only of a picture the stored one is too small for, and as it came when the browser sized it.
+const plain = (width: number, height: number) => sharp({ create: { width, height, channels: 3, background: "#446688" } });
+assert.equal(await prepareLargeImage(await plain(MAX_IMAGE_SIDE, 900).png().toBuffer()), null);
+const big = await sharp((await prepareLargeImage(await plain(4000, 3000).jpeg().toBuffer()))!).metadata();
+assert.deepEqual([big.format, big.width, big.height], ["webp", LARGE_IMAGE_SIDE, 1920]);
+const sized = await plain(LARGE_IMAGE_SIDE, 1600).webp().toBuffer();
+assert.equal(await prepareLargeImage(sized), sized);
+console.log("image storage: noisy oversized PNG, aspect ratio, WebP passthrough, GIF, corrupt input, larger copy passed");

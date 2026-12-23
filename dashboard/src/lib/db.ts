@@ -25,6 +25,7 @@ import type {
   MessageRow,
   MessageRole,
   ToolCalls,
+  DoneByWeek,
   GoalRow,
   GoalStatus,
   GoalEventRow,
@@ -983,6 +984,24 @@ const listCommitsForWeek = db.prepare<{ week: IsoWeek; user_login: string }, Wee
 export function weeklyCommitments(week: IsoWeek, opts: { includeHidden?: boolean } = {}): WeeklyCommitmentRow[] {
   const rows = listCommitsForWeek.all({ week, user_login: currentUser() });
   return opts.includeHidden ? rows : rows.filter((c) => !c.hidden);
+}
+
+// A task belongs to a goal directly or through its key result.
+const doneTasksByGoal = db.prepare<{ since: IsoWeek; user_login: string }, { goal_id: number; week: IsoWeek; n: number }>(
+  `SELECT COALESCE(c.goal_id, k.goal_id) AS goal_id, c.week, COUNT(*) AS n
+     FROM weekly_commitments c LEFT JOIN key_results k ON k.id = c.key_result_id
+    WHERE c.done = 1 AND c.week >= @since AND c.user_login = @user_login AND COALESCE(c.goal_id, k.goal_id) IS NOT NULL
+    GROUP BY 1, 2`
+);
+/** Tasks finished per goal and week, from the week given on. Weeks with none are left out. */
+export function doneByWeek(since: IsoWeek): Map<number, DoneByWeek> {
+  const out = new Map<number, DoneByWeek>();
+  for (const r of doneTasksByGoal.all({ since, user_login: currentUser() })) {
+    const weeks = out.get(r.goal_id) ?? {};
+    weeks[r.week] = r.n;
+    out.set(r.goal_id, weeks);
+  }
+  return out;
 }
 
 // Tracking is explicitly selected on a task or its key result. A task can

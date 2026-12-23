@@ -18,13 +18,14 @@
 
 import { CLIENT_ID, post } from "@/api/client";
 import { manaStore } from "@/store/mana-store";
+import { refreshBackground } from "./tools-background";
 import { runUiRequest, type UiRequest } from "./ui-driver";
 import type { IsoWeek, OpsAction, OpsAddedKind } from "@shared/types";
 
 type LiveRef = { kind: OpsAddedKind; id: number };
 type LiveView = "goals" | "week" | "ideas";
 type LiveEvent =
-  | { type: "change"; scope: LiveView | "notifications" | "publisher" | "notes" | "projects" | "chat"; origin: string | null; file?: string }
+  | { type: "change"; scope: LiveView | "notifications" | "publisher" | "notes" | "projects" | "chat" | "settings"; origin: string | null; file?: string }
   | { type: "open"; href: string }
   | { type: "ui"; id: string; req: UiRequest }
   | { type: "agent"; view: LiveView; note: string; week?: IsoWeek; changed: LiveRef[]; added?: LiveRef; removed?: Array<LiveRef & { title: string }>; stay?: boolean };
@@ -96,6 +97,11 @@ function onMessage(e: MessageEvent<string>): void {
     if (ev.origin !== CLIENT_ID) void manaStore.getState().chatChanged().catch(() => {});
     return;
   }
+  // The Tools screen got another background, in the chat or on another device.
+  if (ev.type === "change" && ev.scope === "settings") {
+    if (ev.origin !== CLIENT_ID) void refreshBackground();
+    return;
+  }
   // Chat or a background pass changed a Publisher draft: only the Publisher refetches.
   if (ev.type === "change" && ev.scope === "publisher") {
     document.dispatchEvent(new CustomEvent("publisher-live"));
@@ -148,6 +154,7 @@ export function startLiveSync(): void {
       scheduleRefresh();
       scheduleNotificationsReload();
       scheduleProjectsReload();
+      void refreshBackground();
     }
   };
 }

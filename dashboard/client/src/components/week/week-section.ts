@@ -1,4 +1,4 @@
-// "This week" section: collapsible header + <week-nav> + <weekly-commits> +
+// "This week" section: collapsible header + <weekly-commits> +
 // an inline "+ add" affordance. Owns the bottom of the right pane.
 //
 // Listens for two ops-events on `document`:
@@ -20,11 +20,10 @@ import {
   CHEVRON_DOWN_SVG,
   CHEVRON_RIGHT_SVG,
 } from "@/components/goals/icons";
-import { currentIsoWeek, shiftIsoWeek } from "./week-nav";
+import { currentIsoWeek, shiftIsoWeek } from "./iso-week";
 
 // Carry-over toggle glyph: an arrow looping a task forward to the next week.
 const CARRY_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h11a4 4 0 0 1 4 4v1a4 4 0 0 1-4 4H6"/><polyline points="8 5 4 9 8 13"/></svg>`;
-import "./week-nav";
 import "./weekly-commits";
 import "./week-meetings";
 import { foldToggle } from "@/components/ui/fold-toggle";

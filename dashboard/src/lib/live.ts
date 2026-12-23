@@ -15,7 +15,8 @@ import { devSkip } from "./dev-mode";
 import type { IsoWeek, OpsAddedKind } from "../types";
 
 // publisher: chat or a background pass changed a draft (published by the server itself).
-export type LiveScope = "goals" | "week" | "ideas" | "notifications" | "publisher" | "notes" | "projects" | "chat";
+// settings: the Tools screen has a new background.
+export type LiveScope = "goals" | "week" | "ideas" | "notifications" | "publisher" | "notes" | "projects" | "chat" | "settings";
 
 export type LiveEvent =
   // Something under `scope` changed. `origin` is the x-mana-client id of the

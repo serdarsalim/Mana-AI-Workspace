@@ -20,6 +20,7 @@ import "./settings-site-assistant";
 import "./settings-whatsapp-claude";
 import { modelEffortPickers, settingsRow } from "./model-effort";
 import { MODE_KEY, type ThemeMode } from "@/theme";
+import { CAN_CHOOSE_BACKGROUND, changeBackground } from "@/lib/tools-background";
 
 // The same three choices as the sidebar's account menu. Here too because the
 // phone has no account menu: its bottom bar is Tools and Chat.
@@ -346,6 +347,11 @@ export class SettingsGeneral extends TailwindElement {
           "Auto switches between light and dark through the day.",
           this.renderAppearance(),
         )}
+        ${CAN_CHOOSE_BACKGROUND ? this.renderRow(
+          "Tools background",
+          "The picture or colour behind your apps, one for light and one for dark.",
+          html`<button type="button" class="inline-flex items-center px-3 py-1.5 rounded border border-line text-sm text-ink cursor-pointer hover:bg-hover" @click=${changeBackground}>Change</button>`,
+        ) : nothing}
         ${this.renderRow(
           "Name",
           "What Mana calls you. Shows in the sidebar.",

@@ -1,10 +1,7 @@
-// The week card above the planner lists: the owner's Google Calendar
-// agenda on the left, a compact month on the right (Google Calendar's mini
-// month) with the open week on a faint band; click a day to open its week. The
-// month keeps the card from looking empty on a quiet week and says which week
-// this is. Narrow screens (a phone) drop the month for the week switcher at the
-// top of the card, and keep the meetings closed; a chevron beside the week
-// opens them (2026-11-29).
+// The open week beside the lists: the calendar (<week-month>, which also changes
+// the week) and under it the next three meetings from the owner's Google
+// Calendar. "+5 more" opens the whole week, earlier meetings included, and the
+// card grows instead of scrolling (2026-12-01, 2026-12-23).
 
 import { html, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
@@ -13,12 +10,11 @@ import { manaStore } from "@/store/mana-store";
 import { bindStore } from "@/store/lit-binding";
 import { plannerTextFilter } from "@/lib/planner-search";
 import type { CalendarEvent, CalendarWeek, IsoWeek } from "@shared/types";
-import { currentIsoWeek, formatWeekLabel } from "./week-nav";
+import { currentIsoWeek, formatWeekLabel, mondayOfIsoWeek } from "./iso-week";
 import "./week-month";
-import "./week-nav";
 
-/** The planner width where the month gives way to the week switcher (the CSS container query matches it). */
-const NARROW = 600;
+/** Meetings shown before "+N more". */
+const FIRST = 3;
 
 const shortDay = new Intl.DateTimeFormat("en-GB", { weekday: "short" });
 const hourFmt = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" });
@@ -26,7 +22,7 @@ const timeOf = (date: number) => hourFmt.format(date);
 const dayStart = (date: number) => new Date(date).setHours(0, 0, 0, 0);
 
 const CACHE_KEY = "mana.meetings.";
-const OPEN_KEY = "mana.weekCard.open";
+const OPEN_KEY = "mana.weekCard.meetings";
 function cachedWeek(week: IsoWeek): CalendarWeek | null {
   try { return JSON.parse(localStorage.getItem(CACHE_KEY + week) || "null") as CalendarWeek | null; } catch { return null; }
 }
@@ -45,21 +41,13 @@ export class WeekMeetings extends TailwindElement {
   @property({ type: Boolean }) events = true;
   @property({ attribute: false }) taskQuery = "";
   @state() private data: CalendarWeek | null = null;
-  @state() private narrow = false;
-  @state() private unfolded = false;
-  // Meetings already over stay behind an "N earlier" line until asked for
-  // (2026-11-29): most of a busy day's rows were done by evening.
-  @state() private showEarlier = false;
-  // Wide: the next two meetings and the open week. "N more" or the month's
-  // chevron opens the rest of the meetings and the whole month together; the
-  // card grows instead of scrolling (2026-12-01). Remembered per device.
+  // Remembered per device.
   @state() private showAll = localStorage.getItem(OPEN_KEY) === "1";
   private setShowAll(open: boolean): void {
     this.showAll = open;
-    if (!open) this.showEarlier = false;
     try { localStorage.setItem(OPEN_KEY, open ? "1" : "0"); } catch { /* storage off */ }
   }
-  private sizer = new ResizeObserver(([entry]) => { if (entry) this.narrow = entry.contentRect.width <= NARROW; });
+  private paintedFor: IsoWeek | null = null;
   private loadedFor: IsoWeek | null = null;
   private unsub?: () => void;
   private timer?: number;
@@ -70,7 +58,6 @@ export class WeekMeetings extends TailwindElement {
   override connectedCallback(): void {
     super.connectedCallback();
     this.unsub = bindStore(this, manaStore, (s) => s.currentWeek);
-    this.sizer.observe(this.closest(".planner-panel") ?? this);
     document.addEventListener("ops-event", this.onOps);
     // The server caches five minutes; looking again every ten keeps today honest.
     this.timer = window.setInterval(() => { if (document.visibilityState === "visible") void this.load(true); }, 10 * 60_000);
@@ -78,53 +65,29 @@ export class WeekMeetings extends TailwindElement {
   override disconnectedCallback(): void {
     super.disconnectedCallback();
     this.unsub?.();
-    this.sizer.disconnect();
     document.removeEventListener("ops-event", this.onOps);
     window.clearInterval(this.timer);
     this.request?.abort();
-    this.loadedFor = null;
+    this.paintedFor = this.loadedFor = null;
   }
 
+  // The last copy of the week's meetings is in the first paint, so what's below
+  // doesn't jump down when the calendar answers.
+  override willUpdate(): void {
+    const week = manaStore.getState().currentWeek ?? currentIsoWeek();
+    if (!this.events || week === this.paintedFor) return;
+    this.paintedFor = week;
+    this.data = cachedWeek(week);
+  }
   override updated(): void {
     const week = manaStore.getState().currentWeek ?? currentIsoWeek();
     if (this.events && week !== this.loadedFor) void this.load(false);
-    this.scrollToNext();
-    this.markOverflow();
   }
-
-  // Once per answer from the calendar: open the agenda at its top, on the next
-  // meeting (the meetings already over sit at the bottom).
-  private scrolledFor = "";
-  private scrollToNext(): void {
-    const box = this.querySelector<HTMLElement>(".week-card-scroll");
-    const key = this.data ? `${this.data.week}:${this.data.fetchedAt}` : "";
-    if (!box || !key || key === this.scrolledFor) return;
-    this.scrolledFor = key;
-    // The box takes its height from the month beside it, which draws a moment
-    // later: wait until the box has a height, or the scroll is lost.
-    const go = (tries: number) => {
-      if (box.clientHeight === 0 && tries > 0) { setTimeout(() => go(tries - 1), 30); return; }
-      const labelled = box.querySelector<HTMLElement>(".meeting-row:not(.is-over)");
-      box.scrollTop = labelled ? Math.max(0, labelled.offsetTop - 4) : 0;
-      this.markOverflow();
-    };
-    setTimeout(() => go(20), 0);
-  }
-
-  // The agenda never makes the card taller than the month: extra meetings
-  // scroll inside it, with a fade at the bottom while more is below.
-  private markOverflow = (): void => {
-    const box = this.querySelector<HTMLElement>(".week-card-scroll");
-    if (!box) return;
-    box.classList.toggle("has-more", box.scrollTop + box.clientHeight < box.scrollHeight - 2);
-  };
 
   private async load(again: boolean): Promise<void> {
     if (!this.events) return;
     const week = manaStore.getState().currentWeek ?? currentIsoWeek();
-    // Paint the last copy of this week's meetings at once, so the tasks below
-    // don't jump down when the calendar answers.
-    if (week !== this.loadedFor) { this.loadedFor = week; this.data = cachedWeek(week); this.unfolded = false; this.showEarlier = false; }
+    this.loadedFor = week;
     this.request?.abort();
     const request = new AbortController();
     this.request = request;
@@ -143,7 +106,7 @@ export class WeekMeetings extends TailwindElement {
     }
   }
 
-  private renderRow(e: CalendarEvent, now: number) {
+  private renderRow(e: CalendarEvent, now: number, day: string) {
     const start = Date.parse(e.start);
     const end = Date.parse(e.end);
     const over = end <= now;
@@ -155,21 +118,14 @@ export class WeekMeetings extends TailwindElement {
     const href = call || e.htmlLink || "";
     const action = call ? `Join ${e.title}` : href ? `Open ${e.title} in Calendar` : e.title;
     const hint = [action, length, who].filter(Boolean).join(" · ");
-    const day = `${shortDay.format(start)} ${new Date(start).getDate()}`;
-    return html`<li title=${hint} class="meeting-row ${live ? "meeting-row-live" : ""} ${over ? "is-over" : ""}">
+    return html`<li title=${hint} class="meeting-row ${live ? "is-live" : ""} ${over ? "is-over" : ""}">
       <span class="meeting-time">${day}</span>
       <time class="meeting-time" datetime=${e.start}>${e.allDay ? "All day" : timeOf(start)}</time>
-      <span class="meeting-details">
-        ${href
-          ? html`<a class="meeting-title" href=${href} aria-label=${hint} target="_blank" rel="noopener">${e.title}</a>`
-          : html`<span class="meeting-title">${e.title}</span>`}
-        ${live || (!over && e.myResponse === "needsAction")
-          ? html`<span class="meeting-meta">
-              ${live ? html`<span class="meeting-now">Now</span>` : nothing}
-              ${!over && e.myResponse === "needsAction" ? html`<span class="meeting-rsvp">RSVP</span>` : nothing}
-            </span>`
-          : nothing}
-      </span>
+      ${href
+        ? html`<a class="meeting-title" href=${href} aria-label=${hint} target="_blank" rel="noopener">${e.title}</a>`
+        : html`<span class="meeting-title">${e.title}</span>`}
+      ${live ? html`<span class="meeting-now">Now</span>`
+        : !over && e.myResponse === "needsAction" ? html`<span class="meeting-rsvp">RSVP</span>` : nothing}
     </li>`;
   }
 
@@ -178,58 +134,43 @@ export class WeekMeetings extends TailwindElement {
     const d = this.events && this.data?.week === week ? this.data : null;
     const now = Date.now();
     const today = dayStart(now);
-    const current = week === currentIsoWeek();
-    const filter = d && d.source !== "off" ? plannerTextFilter(this.taskQuery) : null;
-    const all = d && d.source !== "off" ? d.events.filter((event) => {
-      if (event.myResponse === "declined") return false;
-      if (!filter) return !current || dayStart(Date.parse(event.start)) >= today;
-      const attendees = event.attendees.filter((a) => !a.self).map((a) => a.name || a.email);
-      return filter([event.title, ...attendees].join(" "));
-    }) : [];
-    // In search, show matches from every day of the week, including meetings
-    // hidden behind the agenda's fold, "More", or "Earlier" controls.
-    const isOver = (e: CalendarEvent) => Date.parse(e.end) <= now;
-    const ahead = all.filter((e) => !isOver(e));
-    const over = all.filter(isOver);
-    const FIRST = 2;
-    const cut = !filter && !this.narrow && !this.showAll && ahead.length > FIRST;
-    const upcoming = cut ? ahead.slice(0, FIRST) : ahead;
-    const flat = filter || (this.showEarlier && !cut) ? [...upcoming, ...over] : upcoming;
-    const folded = !filter && this.narrow && !this.unfolded;
-    const agendaError = d?.error && (!this.narrow || filter || all.length);
-    let emptyMessage = "";
-    if (filter) {
-      if (!all.length && !agendaError) emptyMessage = "No matching meetings this week.";
-    } else if (all.length && !ahead.length) {
-      emptyMessage = "No more meetings this week.";
-    } else if (!all.length && !this.narrow && d && d.source !== "off" && !agendaError) {
-      emptyMessage = "No meetings this week.";
+    const all = d && d.source !== "off" ? d.events.filter((e) => e.myResponse !== "declined") : [];
+    const monday = mondayOfIsoWeek(week);
+    const firstDay = monday ? new Date(monday.getUTCFullYear(), monday.getUTCMonth(), monday.getUTCDate()).getTime() : today;
+    const perDay = [0, 0, 0, 0, 0, 0, 0];
+    for (const e of all) {
+      const day = Math.round((dayStart(Date.parse(e.start)) - firstDay) / 86_400_000);
+      if (day in perDay) perDay[day]! += 1;
     }
-    return html`<section class="week-card ${all.length ? "" : "is-empty"}" aria-label=${`Week of ${formatWeekLabel(week)}`}>
-      ${this.narrow ? html`<div class="week-card-head"><week-nav></week-nav>
-        ${!filter && all.length > 0
-          ? html`<button type="button" class="week-card-more ${this.unfolded ? "is-open" : ""}" aria-expanded=${this.unfolded ? "true" : "false"}
-              aria-label=${this.unfolded ? "Hide meetings" : `Show ${all.length} meetings`} title=${this.unfolded ? "Hide meetings" : `${all.length} meetings`}
-              @click=${() => { this.unfolded = !this.unfolded; }}><sc-icon name="lucide-chevron-down" aria-hidden="true"></sc-icon></button>`
-          : nothing}</div>` : nothing}
-      ${folded ? nothing : html`<div class="week-card-agenda"><div class="week-card-scroll" @scroll=${this.markOverflow}>
-        ${agendaError ? html`<p class="meeting-error" role="status">Couldn’t refresh the calendar.</p>` : nothing}
-        ${emptyMessage ? html`<p class="meeting-empty" role="status">${emptyMessage}</p>` : nothing}
-        ${flat.length ? html`<ul class="meeting-list" aria-label="Meetings">${flat.map((e) => this.renderRow(e, now))}</ul>` : nothing}
-        ${!filter && !this.narrow && ahead.length > FIRST
-          ? html`<button type="button" class="meeting-earlier" aria-expanded=${this.showAll ? "true" : "false"}
-              @click=${() => this.setShowAll(!this.showAll)}>${this.showAll ? "Show less" : `${ahead.length - FIRST} more`}
-              <sc-icon name=${this.showAll ? "lucide-chevron-up" : "lucide-chevron-down"} aria-hidden="true"></sc-icon></button>`
-          : nothing}
-        ${!filter && over.length && !cut
-          ? html`<button type="button" class="meeting-earlier" aria-expanded=${this.showEarlier ? "true" : "false"}
-              @click=${() => { this.showEarlier = !this.showEarlier; }}>${this.showEarlier ? "Hide earlier" : `${over.length} earlier`}
-              <sc-icon name=${this.showEarlier ? "lucide-chevron-up" : "lucide-chevron-down"} aria-hidden="true"></sc-icon></button>`
-          : nothing}
-      </div></div>`}
-      <week-month class="week-card-cal" .selected=${week} .open=${this.showAll}
-        @toggle=${(e: CustomEvent<{ open: boolean }>) => this.setShowAll(e.detail.open)}
+
+    // Searching shows every match of the week, wherever it would otherwise be folded.
+    const filter = plannerTextFilter(this.taskQuery);
+    const matches = filter ? all.filter((e) => filter([e.title, ...e.attendees.filter((a) => !a.self).map((a) => a.name || a.email)].join(" "))) : [];
+    // A week that's over has nothing ahead: it opens on its first meetings.
+    const ahead = week < currentIsoWeek() ? all : all.filter((e) => Date.parse(e.end) > now);
+    const more = Math.max(0, ahead.length - FIRST);
+    const earlier = all.length - ahead.length;
+    const rows = filter ? matches : this.showAll ? all : ahead.slice(0, FIRST);
+    const label = this.showAll ? "Less" : more ? `+${more} more` : `${earlier} earlier`;
+    const spoken = this.showAll ? "Show fewer meetings" : more ? `${more} more meetings this week` : `${earlier} earlier meetings this week`;
+    // The day's name once, on its first meeting.
+    let last = NaN;
+    const dayOf = (e: CalendarEvent): string => {
+      const at = dayStart(Date.parse(e.start));
+      if (at === last) return "";
+      last = at;
+      return at === today ? "Today" : shortDay.format(at);
+    };
+    return html`<section class="week-card" aria-label=${`Week of ${formatWeekLabel(week)}`}>
+      <week-month .selected=${week} .meetings=${perDay}
         @select=${(e: CustomEvent<{ week: IsoWeek }>) => { if (e.detail?.week) void manaStore.getState().setWeek(e.detail.week); }}></week-month>
+      ${d?.error ? html`<p class="meeting-note" role="status">Couldn’t refresh the calendar.</p>` : nothing}
+      ${filter && d && d.source !== "off" && !matches.length ? html`<p class="meeting-note" role="status">No matching meetings this week.</p>` : nothing}
+      ${rows.length ? html`<ul class="meeting-list" aria-label="Meetings">${rows.map((e) => this.renderRow(e, now, dayOf(e)))}</ul>` : nothing}
+      ${!filter && (more || earlier)
+        ? html`<button type="button" class="meeting-more" aria-expanded=${this.showAll ? "true" : "false"} aria-label=${spoken}
+            @click=${() => this.setShowAll(!this.showAll)}>${label}</button>`
+        : nothing}
     </section>`;
   }
 }

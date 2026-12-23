@@ -1,0 +1,43 @@
+/* A chosen background, in the place of Mana's own (styles/main.css): sharp, unless it's set softer. A soft photo is
+   drawn past the edges by as much as the blur reaches, or the edges would fade to its colour. */
+html tools-launcher .mana-launcher-scroll:not([data-background="default"])::before { content: none; }
+tools-wallpaper { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; --bleed: calc(var(--blur, 0) * .04vmax); }
+.tools-wallpaper-photo, .tools-wallpaper-small {
+  position: absolute; inset: calc(var(--bleed) * -1); width: calc(100% + var(--bleed) * 2); height: calc(100% + var(--bleed) * 2); max-width: none;
+}
+.tools-wallpaper-photo img { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: cover; }
+.tools-wallpaper-photo::after { content: ""; position: absolute; inset: 0; background: var(--shade, none); }
+.tools-wallpaper-small { object-fit: cover; filter: blur(8px); transform: scale(1.03); }
+tools-wallpaper[blurred] :is(.tools-wallpaper-photo, .tools-wallpaper-small) { filter: blur(calc(var(--blur) * .02vmax)); }
+.tools-wallpaper-photo { opacity: 0; transition: opacity .3s ease; }
+.tools-wallpaper-photo.is-loaded { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .tools-wallpaper-photo { transition: none; } }
+
+/* Eight-pointed stars in faint gold that gather in two corners and leave the middle to the apps. The picker's tile
+   shows the same, smaller: --star is the width of one. */
+.tools-stars { position: absolute; inset: 0; background: #fff; }
+.tools-stars.is-dark { background: linear-gradient(165deg, #1f2126, #17191c); }
+.tools-stars::before {
+  content: ""; position: absolute; inset: 0; background: #a27a30; opacity: .3;
+  mask: url("../../assets/launcher-stars.svg") 0 0 / var(--star, 112px), radial-gradient(62% 78% at 0% 100%, #000, transparent 72%), radial-gradient(62% 78% at 100% 0%, #000, transparent 72%);
+  mask-composite: intersect, add;
+}
+.tools-stars.is-dark::before { background: #d8b872; opacity: .26; }
+
+/* On white the app names, the search field and the dots are dark, whatever theme the rest of the page is in. */
+html tools-launcher [data-ink="dark"] {
+  .mana-launcher-label { color: #26272b; text-shadow: none; }
+  .mana-launcher-app:hover { background-color: rgb(0 0 0 / .05); }
+  .mana-launcher-search { color: #26272b; background: rgb(0 0 0 / .05); box-shadow: none; }
+  .mana-launcher-search:focus-within { background: rgb(0 0 0 / .07); }
+  .mana-launcher-search:has(input:focus-visible) { box-shadow: inset 0 0 0 1.5px rgb(0 0 0 / .3); }
+  .mana-launcher-search input { color: #26272b; caret-color: #26272b; }
+  .mana-launcher-search input::placeholder { color: #66686e; }
+  .mana-launcher-search-clear { color: #26272b; background: rgb(0 0 0 / .08); }
+  .mana-launcher-none { color: #66686e; text-shadow: none; }
+  .mana-launcher-dots { background: rgb(0 0 0 / .05); }
+  .mana-launcher-dot::before { background: rgb(0 0 0 / .2); }
+  .mana-launcher-dot[aria-current="true"]::before { background: rgb(0 0 0 / .55); }
+  .mana-launcher-dot:focus-visible { outline-color: #26272b; }
+}
+@media (min-width: 1024px) { html tools-launcher [data-ink="dark"] .mana-launcher-dots { background: none; } }

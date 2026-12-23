@@ -58,15 +58,17 @@ export function pastedImages(data: DataTransfer | null): File[] {
 }
 
 /** Shrink, then POST the raw bytes with upload progress (fetch can't report
- *  it). Same bytes as an existing image come back as that image. */
-export async function uploadMedia(file: File, onProgress?: (pct: number) => void): Promise<MediaItem> {
-  const blob = file.type === "image/gif" ? file : await compressImageBlob(file, 1600, 0.85);
+ *  it). Same bytes as an existing image come back as that image. `large` sends
+ *  more of it, and the server keeps a copy sharp enough for a whole screen. */
+export async function uploadMedia(file: File, onProgress?: (pct: number) => void, large = false): Promise<MediaItem> {
+  const blob = file.type === "image/gif" ? file : await (large ? compressImageBlob(file, 2560, 0.8) : compressImageBlob(file, 1600, 0.85));
   const item = await new Promise<MediaItem>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", "/api/media");
     xhr.withCredentials = true;
     xhr.setRequestHeader("content-type", blob.type || file.type);
     xhr.setRequestHeader("x-file-name", encodeURIComponent(libraryName(file)));
+    if (large) xhr.setRequestHeader("x-keep-large", "1");
     xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress?.(Math.round((e.loaded / e.total) * 100)); };
     xhr.onload = () => {
       if (xhr.status < 200 || xhr.status >= 300) {
@@ -90,6 +92,8 @@ export class NotesMediaLibrary extends TailwindElement {
   @property() pickLabel = "Insert";
   /** Browsing, not picking: a tile opens the full image instead of inserting it. */
   @property({ type: Boolean }) browse = false;
+  /** Choosing for a whole screen: what's added here keeps a larger copy, and a new picture starts out wide. */
+  @property({ type: Boolean }) large = false;
   @state() private items: MediaItem[] = cache ?? [];
   @state() private loaded = cache !== null;
   @state() private uploads: Upload[] = [];
@@ -129,6 +133,7 @@ export class NotesMediaLibrary extends TailwindElement {
     super.connectedCallback();
     window.addEventListener("paste", this.onPaste);
     window.addEventListener("keydown", this.onKey);
+    if (this.large) this.imageAspect = "1.91:1";
     void this.refresh();
     void this.readGeneration();
   }
@@ -197,7 +202,7 @@ export class NotesMediaLibrary extends TailwindElement {
     this.startingGeneration = true;
     this.error = null;
     try {
-      const { data } = await this.api<{ job: GenerationJob }>("POST", "/api/media/generate", { prompt: this.imagePrompt.trim(), aspect: this.imageAspect });
+      const { data } = await this.api<{ job: GenerationJob }>("POST", "/api/media/generate", { prompt: this.imagePrompt.trim(), aspect: this.imageAspect, large: this.large });
       this.applyGeneration(data.job);
     } catch (e) {
       this.error = errText(e);
@@ -326,7 +331,7 @@ export class NotesMediaLibrary extends TailwindElement {
       const key = ++this.seq;
       // Local preview straight away; the bytes are still on their way to Austria.
       this.uploads = [...this.uploads, { key, name: libraryName(file), preview: URL.createObjectURL(file), pct: 0 }];
-      void uploadMedia(file, (pct) => this.patchUpload(key, { pct }))
+      void uploadMedia(file, (pct) => this.patchUpload(key, { pct }), this.large)
         .then((item) => {
           this.items = [item, ...this.items.filter((i) => i.id !== item.id)];
           this.dropUpload(key);

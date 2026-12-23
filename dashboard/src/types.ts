@@ -114,6 +114,9 @@ export interface GoalRow {
   symbol: string | null;
 }
 
+/** Tasks finished for a goal per week. A week with none is left out. */
+export type DoneByWeek = Partial<Record<IsoWeek, number>>;
+
 export interface KeyResultRow {
   id: number;
   goal_id: number;

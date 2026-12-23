@@ -12,6 +12,7 @@ import { attachSwipe, isPendingDelete, isPhone, PENDING_DELETE_EVENT, showUndo }
 import { removeTask } from "@/lib/hide-rows";
 import { openGoalsSheet } from "@/components/goals/goals-sheet";
 import { goalOfCommit } from "@/lib/commit-goal";
+import { shownGoalStore, showGoal } from "@/lib/shown-goal";
 import { commitQuoteSource, fixCommitWording, openRowTextMenu, quoteInChat } from "@/lib/row-text-actions";
 import { openLinkEditorFor, selectionIn } from "@/lib/link-editor";
 
@@ -31,11 +32,13 @@ export class CommitRow extends TailwindElement {
   private unsub?: () => void;
 
   private unsubFocused?: () => void;
+  private unsubLit?: () => void;
 
   override connectedCallback(): void {
     super.connectedCallback();
     this.unsub = bindStore(this, manaStore, (s) => s.goals);
     this.unsubFocused = bindStore(this, manaStore, (s) => s.focusedRowKey);
+    this.unsubLit = bindStore(this, shownGoalStore, (s) => s.lit);
     window.addEventListener(PENDING_DELETE_EVENT, this.onPendingDelete);
   }
   override disconnectedCallback(): void {
@@ -44,6 +47,7 @@ export class CommitRow extends TailwindElement {
     this.unsub?.();
 
     this.unsubFocused?.();
+    this.unsubLit?.();
     this.detachSwipe?.();
     this.detachSwipe = undefined;
     window.removeEventListener(PENDING_DELETE_EVENT, this.onPendingDelete);
@@ -144,14 +148,17 @@ export class CommitRow extends TailwindElement {
     void manaStore.getState().updateCommitment(this.commit.id, { hidden: false });
   }
 
+  // The symbol shows its goal beside the list (2026-12-23); the right-click menu
+  // changes it. On a phone, and for a task without a goal, it opens the picker.
   private goalButton() {
     const goal = this.linkedGoal;
+    const shows = !!goal && goal.status === "active" && !isPhone();
     const icon = goal?.symbol ? LUCIDE_ICON_BODIES[goal.symbol] : undefined;
     const title = goal?.title ?? "Assign goal or key result";
-    return html`<button type="button" class="commit-goal-inline" title=${title}
-      aria-label=${goal ? `Change goal: ${title}` : title}
+    return html`<button type="button" class="commit-goal-inline goal-tint" title=${title}
+      aria-label=${shows ? `Show goal: ${title}` : goal ? `Change goal: ${title}` : title}
       style=${goal?.color ? `--goal-color:var(--nsc-${goal.color})` : ""}
-      @click=${(e: MouseEvent) => { e.stopPropagation(); this.openPicker(); }}>
+      @click=${(e: MouseEvent) => { e.stopPropagation(); if (shows) showGoal(goal.id); else this.openPicker(); }}>
       ${icon ? unsafeHTML(wrapLucideSvg(icon)) : goal
         ? html`<span class="w-2.5 h-2.5 rounded-full bg-current"></span>`
         : html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
@@ -321,6 +328,7 @@ export class CommitRow extends TailwindElement {
     const rowKey = `commit:${c.id}`;
     const focused = manaStore.getState().focusedRowKey === rowKey;
     const focusBg = focused ? "bg-hover" : "";
+    const lit = shownGoalStore.getState().lit;
     return html`
       <li
         class="wk-row commit-li group/row flex items-center gap-2 py-1.5 pl-4 pr-2 -mx-2 rounded hover:bg-hover ${focusBg} ${
@@ -329,6 +337,7 @@ export class CommitRow extends TailwindElement {
           "border-t-2 border-b-2 border-transparent"}"
         data-id=${c.id}
         data-row-key=${rowKey}
+        ?data-dim=${lit != null && goal?.id !== lit}
         @dragover=${this.onDragOver}
         @dragleave=${this.onDragLeave}
         @drop=${this.onDrop}

@@ -2,7 +2,9 @@
 // (this-week / ideas / goals). Expanding one pushed the others out of view, so
 // this replaces the accordion with a single tab row: one section shows at a
 // time, no reflow. The unified overview (<goals-metrics>) stays above this in
-// the same workspace card.
+// the same workspace card. Beside the lists, whichever tab is open: the week
+// with its meetings, and one goal at a time (2026-12-23). Narrow, the week
+// comes first and the goal last.
 //
 // Section titles are user-renamable (double-click a tab). We own the three
 // title keys here so the tabs are the single source of truth for the labels;
@@ -21,10 +23,11 @@ import { setCachedIdeas, type CachedIdea } from "@/lib/ideas-cache";
 import { parkTask, unparkToWeek, type PlannerNote, type PlannerNoteKind } from "@/lib/planner-moves";
 import type { OpsAction } from "@shared/types";
 import "./week/week-section";
-import "./week/week-nav";
 import "./week/week-meetings";
+import "./goals/goals-page.css";
 import "./ideas/ideas-section";
 import "./goals/goals-section";
+import "./goals/goal-glance";
 import { unsafeHTML } from "lit/directives/unsafe-html.js";
 import { PLUS_SVG } from "./goals/icons";
 
@@ -492,18 +495,9 @@ export class PlannerTabs extends TailwindElement {
     const pageSearchLabel = this.showMeetings ? `${searchLabel} and meetings` : searchLabel;
     return html`
       <div class="planner-panel flex-1 flex flex-col ${this.active === "goals" ? "pb-16" : ""}">
-        ${/* The week card sits above the tabs (2026-11-29): the week's
-             meetings and the month belong to the page, not to one tab. */ ""}
-        ${/* The public demo has no calendar behind it, so on a wide screen the card
-             is an empty agenda beside a month: main.css hides it there. A phone
-             keeps it, since it holds the week switcher (2026-11-30). */ ""}
-        <div class="planner-week-card px-4 ${import.meta.env.VITE_DEMO ? "is-demo" : ""}"><week-meetings
-          .events=${this.showMeetings}
-          .taskQuery=${taskList ? this.taskQuery : ""}
-        ></week-meetings></div>
-        ${/* The tabs and their list sit in one card under the week card (2026-11-29). */ ""}
-        <div class="planner-card">
-        <div class="planner-header ${taskList ? "planner-list-header" : ""} flex items-center gap-3 px-4">
+        <div class="planner-cols">
+        <div class="planner-main">
+        <div class="planner-header ${taskList ? "planner-list-header" : ""} flex items-center gap-3">
           <div class="planner-tabs">
             ${repeat(this.order, (k) => k, (k) => this.renderTab(k))}
           </div>
@@ -551,7 +545,6 @@ export class PlannerTabs extends TailwindElement {
                 @click=${this.toggleTaskSearch}
               ><sc-icon name=${this.taskSearchOpen ? "lucide-x" : "lucide-search"} aria-hidden="true"></sc-icon></button>
             </div>` : nothing}
-          ${taskList ? html`<div class="week-bar"><week-nav class="shrink-0" jump></week-nav></div>` : nothing}
           ${this.active === "goals"
             ? html`<button
                 type="button"
@@ -561,11 +554,16 @@ export class PlannerTabs extends TailwindElement {
             : nothing}
         </div>
         ${this.orderError ? html`<div role="alert" class="px-4 pt-3 text-sm text-red-500">${this.orderError}</div>` : nothing}
-        <div class="planner-panel-body flex-1 px-4 py-3">
+        <div class="planner-panel-body flex-1">
           ${this.active === "week" ? html`<week-section tabbed .grouped=${this.grouped} .showMeetings=${this.showMeetings} .taskQuery=${this.taskQuery}></week-section>` : nothing}
           ${this.active === "ideas" ? html`<ideas-section tabbed .taskQuery=${this.taskQuery}></ideas-section>` : nothing}
           ${this.active === "goals" ? html`<goals-section tabbed></goals-section>` : nothing}
         </div>
+        </div>
+        <aside class="planner-side" aria-label="This week and goals">
+          <week-meetings .events=${this.showMeetings} .taskQuery=${taskList ? this.taskQuery : ""}></week-meetings>
+          <goal-glance></goal-glance>
+        </aside>
         </div>
         ${this.active === "week" || this.active === "goals"
           ? html`<button

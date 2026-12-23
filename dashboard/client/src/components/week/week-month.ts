@@ -1,20 +1,26 @@
-// The agenda calendar expands from the selected week to its full month.
-import { html } from "lit";
-import { customElement, property } from "lit/decorators.js";
+// The Goals page's one date: the open week, with the arrows that change it and
+// a dot under a day for each meeting. The chevron opens the whole month, where
+// a click on a row opens that week.
+import { html, nothing } from "lit";
+import { customElement, property, state } from "lit/decorators.js";
 import { TailwindElement } from "@/base/tailwind-element";
 import type { IsoWeek } from "@shared/types";
-import { currentIsoWeek, formatWeekLabel } from "./week-nav";
-import { DAY_HEADERS, MONTHS_FULL, buildMonthRows, mondayOfIsoWeek } from "./week-picker";
+import { DAY_HEADERS, MONTHS_FULL, buildMonthRows, currentIsoWeek, formatWeekLabel, mondayOfIsoWeek, shiftIsoWeek, weekRow } from "./iso-week";
+
+const OPEN_KEY = "mana.weekCard.month";
+const MAX_DOTS = 3;
 
 @customElement("week-month")
 export class WeekMonth extends TailwindElement {
   @property() selected: IsoWeek = currentIsoWeek();
-  /** The whole month (true) or the open week alone. The card owns it: one
-   *  control opens both the month and the rest of the meetings. */
-  @property({ type: Boolean }) open = false;
+  /** How many meetings each day of the open week has, Monday first. */
+  @property({ attribute: false }) meetings: readonly number[] = [];
+  // Remembered per device.
+  @state() private open = localStorage.getItem(OPEN_KEY) === "1";
 
   private toggle(): void {
-    this.dispatchEvent(new CustomEvent("toggle", { detail: { open: !this.open }, bubbles: true, composed: true }));
+    this.open = !this.open;
+    try { localStorage.setItem(OPEN_KEY, this.open ? "1" : "0"); } catch { /* storage off */ }
   }
 
   private pick(week: IsoWeek): void {
@@ -23,32 +29,40 @@ export class WeekMonth extends TailwindElement {
 
   override render() {
     const now = new Date();
-    const isToday = (d: Date) => d.getUTCFullYear() === now.getFullYear() && d.getUTCMonth() === now.getMonth() && d.getUTCDate() === now.getDate();
+    const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+    const thisWeek = currentIsoWeek();
     const monday = mondayOfIsoWeek(this.selected);
-    // Thursday determines which month owns a week spanning two months.
-    const thursday = monday && new Date(monday.getTime() + 3 * 86400000);
-    const year = thursday?.getUTCFullYear() ?? now.getFullYear();
-    const month = thursday?.getUTCMonth() ?? now.getMonth();
-    const rows = this.open || !monday
-      ? buildMonthRows(year, month)
-      : [{ week: this.selected, days: Array.from({ length: 7 }, (_, i) => new Date(monday.getTime() + i * 86400000)) }];
-    return html`<div class="week-month ${this.open ? "is-open" : "is-folded"}">
+    // This week shows today's month; any other week belongs to its Thursday's.
+    const owner = monday && this.selected !== thisWeek ? new Date(monday.getTime() + 3 * 86_400_000) : new Date(today);
+    const year = owner.getUTCFullYear(), month = owner.getUTCMonth();
+    const rows = this.open || !monday ? buildMonthRows(year, month) : [weekRow(monday)];
+    const arrow = (icon: string, label: string, go: () => void) => html`<button type="button" class="week-month-arrow"
+      aria-label=${label} title=${label} @click=${go}><sc-icon name=${icon} aria-hidden="true"></sc-icon></button>`;
+    return html`<div class="week-month">
       <div class="week-month-head">
         <span class="week-month-name">${MONTHS_FULL[month]} ${year}</span>
+        ${this.selected === thisWeek ? nothing : html`<button type="button" class="week-month-now" @click=${() => this.pick(thisWeek)}>This week</button>`}
+        ${arrow("lucide-chevron-left", "Previous week", () => this.pick(shiftIsoWeek(this.selected, -1)))}
+        ${arrow("lucide-chevron-right", "Next week", () => this.pick(shiftIsoWeek(this.selected, 1)))}
         <button type="button" class="week-month-arrow week-month-toggle" aria-expanded=${this.open ? "true" : "false"}
-          aria-label=${this.open ? "Show this week only" : "Show the whole month"} title=${this.open ? "Show this week only" : "Show the whole month"}
-          @click=${() => this.toggle()}>
-          <sc-icon name=${this.open ? "lucide-chevron-up" : "lucide-chevron-down"} aria-hidden="true"></sc-icon>
-        </button>
+          aria-label=${this.open ? "Show only this week" : "Show the month"} title=${this.open ? "Show only this week" : "Show the month"}
+          @click=${this.toggle}><sc-icon name="lucide-chevron-down" aria-hidden="true"></sc-icon></button>
       </div>
       <div class="week-month-days" aria-hidden="true">${DAY_HEADERS.map((d) => html`<span>${d}</span>`)}</div>
-      ${rows.map((row) => html`<button type="button"
-          class="week-month-row ${row.week === this.selected ? "is-open" : ""}"
-          aria-label=${`Open the week of ${formatWeekLabel(row.week)}`}
-          aria-current=${row.week === this.selected ? "true" : "false"}
+      ${rows.map((row) => {
+        const on = row.week === this.selected;
+        return html`<button type="button" class="week-month-row ${on ? "is-open" : ""}"
+          aria-label=${`Open the week of ${formatWeekLabel(row.week)}`} aria-current=${on ? "true" : "false"}
           @click=${() => this.pick(row.week)}>
-          ${row.days.map((d) => html`<span class="week-month-day ${!this.open || d.getUTCMonth() === month ? "" : "is-out"} ${isToday(d) ? "is-today" : ""}">${d.getUTCDate()}</span>`)}
-        </button>`)}
+          ${row.days.map((d, i) => {
+            const at = d.getTime();
+            const kind = at === today ? "is-today" : this.open && d.getUTCMonth() !== month ? "is-out" : at < today ? "is-past" : "";
+            const dots = on ? Math.min(MAX_DOTS, this.meetings[i] ?? 0) : 0;
+            return html`<span class="week-month-day ${kind}">${d.getUTCDate()}${dots
+              ? html`<span class="week-month-dots">${Array.from({ length: dots }, () => html`<i></i>`)}</span>` : nothing}</span>`;
+          })}
+        </button>`;
+      })}
     </div>`;
   }
 }

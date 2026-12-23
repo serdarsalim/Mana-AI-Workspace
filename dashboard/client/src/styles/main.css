@@ -725,7 +725,7 @@ sidebar-threads { display: block; padding: 0 8px 12px; }
      the scroller stays put while the list scrolls over it. */
   #ops-scroll.is-goals {
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='24 56 672 640'%3E%3Cpath fill='%231b1d21' fill-opacity='0.055' fill-rule='evenodd' d='M82 245C55 290 38 380 32 460C26 560 70 650 170 668C290 690 430 610 560 500C640 430 690 360 690 260C690 150 610 62 520 62C450 62 405 120 405 170C405 225 440 260 500 268C560 275 610 270 650 305C560 400 430 510 310 562C220 600 120 600 85 530C62 485 60 400 70 330C74 300 84 262 82 245ZM458 160C480 135 540 120 575 172C540 172 490 175 458 160Z'/%3E%3C/svg%3E");
-    background-repeat: no-repeat; background-position: left 32px bottom 32px; background-size: 168px auto;
+    background-repeat: no-repeat; background-position: left 40px bottom 32px; background-size: 168px auto;
   }
   [data-theme="dark"] #ops-scroll.is-goals { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='24 56 672 640'%3E%3Cpath fill='%23ffffff' fill-opacity='0.05' fill-rule='evenodd' d='M82 245C55 290 38 380 32 460C26 560 70 650 170 668C290 690 430 610 560 500C640 430 690 360 690 260C690 150 610 62 520 62C450 62 405 120 405 170C405 225 440 260 500 268C560 275 610 270 650 305C560 400 430 510 310 562C220 600 120 600 85 530C62 485 60 400 70 330C74 300 84 262 82 245ZM458 160C480 135 540 120 575 172C540 172 490 175 458 160Z'/%3E%3C/svg%3E"); }
 }
@@ -733,104 +733,11 @@ sidebar-threads { display: block; padding: 0 8px 12px; }
 .goals-workspace > goals-metrics { display: block; }
 .goals-workspace > planner-tabs { display: flex; flex-direction: column; flex: 1 1 auto; }
 .planner-panel { container: planner / inline-size; }
-.week-nav-date, .week-nav-reset { min-height: 28px; }
-/* The week card (2026-11-29): the agenda on the left, a compact month on
-   the right with the open week on a faint band. Quiet on purpose: a faint ground and no
-   filled rows, so it sits above the tasks without outweighing them. The live
-   meeting shows in accent text. */
-week-meetings { display: block; }
-/* A hairline, no fill (2026-12-07): grey cards on the white page were one ground too many. */
-.week-card { display: flex; align-items: flex-start; gap: 28px; margin-bottom: 20px; padding: 12px 14px 10px 10px; border-radius: 12px; border: 1px solid var(--color-line); }
-.week-card-agenda { flex: 1 1 auto; min-width: 0; align-self: stretch; position: relative; container: agenda / inline-size; }
-/* No scroll box: the agenda shows the next two meetings and "N more" opens the
-   rest in place, so the card grows only when asked (2026-12-01). */
-.week-card-scroll { position: static; }
-.week-card-scroll .meeting-earlier + .meeting-earlier { margin-left: 4px; }
-.week-card-cal { display: block; flex: none; width: 214px; }
-.week-month-head { display: flex; align-items: center; gap: 2px; height: 30px; padding-left: 6px; }
-.week-month-name { flex: 1; color: var(--ink); font-size: 15px; }
-.week-month-arrow { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 999px; color: var(--muted); }
-.week-month-arrow:hover { color: var(--ink); background: var(--hover); }
-.week-month-arrow sc-icon { width: 16px; height: 16px; }
-.week-month-days, .week-month-row { display: grid; grid-template-columns: repeat(7, 1fr); width: 100%; }
-.week-month-days { height: 24px; align-items: center; color: var(--muted); font-size: 11px; font-weight: 500; text-align: center; }
-.week-month-row { height: 28px; align-items: center; border-radius: 999px; }
-.week-month-row:hover { background: var(--hover); }
-.week-month-row.is-open { background: var(--accent-soft); }
-.week-month-row:focus-visible, .week-month-arrow:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.week-month-day { display: grid; place-items: center; justify-self: center; width: 24px; height: 24px; border-radius: 999px; color: var(--ink); font-size: 12px; font-variant-numeric: tabular-nums; }
-.week-month-day.is-out { color: var(--muted); opacity: .7; }
-.week-month-day.is-today { background: var(--accent); color: #fff; font-weight: 600; opacity: 1; }
-[data-theme="dark"] .week-month-day.is-today { color: #0b1526; }
-.meeting-empty, .meeting-error { margin: 0; padding: 7px 8px; color: var(--muted); font-size: 13px; }
-.meeting-list { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0; padding: 0; list-style: none; }
-.meeting-row { display: grid; grid-template-columns: 52px 66px minmax(0, 1fr); align-items: baseline; gap: 10px; padding: 6px 8px; border-radius: 8px; }
-.meeting-row:hover, .meeting-row:focus-within { background: var(--hover); }
-.meeting-time { flex: none; color: var(--muted); font-size: 13px; line-height: 20px; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.meeting-details { display: flex; flex: 1 1 auto; align-items: baseline; gap: 6px; min-width: 0; }
-.meeting-title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); font-size: 14px; font-weight: 400; line-height: 20px; }
-.meeting-meta { display: flex; flex: none; gap: 6px; min-width: 0; color: var(--muted); font-size: 12px; line-height: 16px; white-space: nowrap; }
-.meeting-now, .meeting-rsvp { flex: none; }
-.meeting-row-live .meeting-time, .meeting-now { color: var(--accent-story); font-weight: 600; }
-.meeting-row-live .meeting-title { font-weight: 600; }
-.meeting-rsvp { color: var(--nsc-orange); }
-.meeting-row.is-over { opacity: .5; }
-.meeting-earlier { display: inline-flex; align-items: center; gap: 4px; margin: 4px 0 2px; padding: 4px 8px; border-radius: 6px; font-size: 12px; line-height: 16px; color: var(--muted); }
-.meeting-earlier:hover { color: var(--ink); background: var(--hover); }
-.meeting-earlier sc-icon { width: 14px; height: 14px; }
-.meeting-row:not(.is-over) + .meeting-row.is-over { margin-top: 10px; }
-.meeting-title:focus-visible, .week-nav-controls button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-a.meeting-title:hover { color: var(--accent-story); }
-/* Narrow (a phone): the month goes, the week switcher heads the card, and the
-   agenda shows the next few meetings with "Show all" for the rest
-   (2026-11-29). The switcher stays when there are no meetings, so the week can
-   always be changed. */
-.week-card-head { display: none; }
-@container planner (max-width: 600px) {
-  .week-card { flex-direction: column; align-items: stretch; gap: 2px; margin-bottom: 12px; padding: 4px 8px 6px; }
-  .week-card-cal { display: none; }
-  .week-card-head { display: flex; align-items: center; }
-  .planner-header .week-bar { display: none; }
-  .week-card-head week-nav { flex: 1 1 auto; min-width: 0; }
-  .week-card-head .week-nav-controls { justify-content: flex-start; min-height: 44px; }
-  .week-card-head .week-nav-range { order: -1; margin-left: -8px; }
-  .week-card-head .week-nav-reset { margin-left: auto; }
-  .week-card-head week-picker > div { right: auto; left: 0; }
-  .week-card-scroll { position: static; max-height: none; mask-image: none; }
-  .meeting-details { flex-direction: column; align-items: stretch; gap: 0; }
-  .meeting-meta { flex: initial; }
-  .week-card-more { display: grid; place-items: center; flex: none; width: 44px; height: 44px; margin-right: -8px; border-radius: 8px; color: var(--muted); }
-  .week-card-more:hover { color: var(--ink); background: var(--hover); }
-  .week-card-more sc-icon { width: 18px; height: 18px; transition: transform .15s; }
-  .week-card-more.is-open sc-icon { transform: rotate(180deg); }
-}
-/* The public demo has no calendar: wide, the tasks card has its own week switcher,
-   so the empty card goes; narrow, it stays as the switcher (2026-11-30). */
-@container planner (min-width: 601px) {
-  .week-card-agenda { padding-left: 25px; }
-  .planner-week-card.is-demo { display: none; }
-  /* The hidden card made the space under the quote; keep it. */
-  .goals-workspace .planner-week-card.is-demo + .planner-card { margin-top: 20px; }
-}
-@container planner (max-width: 550px) {
-  .week-nav-controls { min-height: 48px; justify-content: space-between; }
-  .week-nav-range { margin-left: auto; }
-  .week-nav-date, .week-nav-reset, .week-nav-arrow, .meeting-earlier { min-height: 44px; }
-  .week-nav-arrow { min-width: 44px; }
-  .meeting-row { padding-inline: 0 4px; }
-}
-/* Weekly footer: pinned to the bottom of the scroll area; a short fade above it
-   so tasks scrolling underneath don't end in a hard edge. */
-/* Weekly progress sits in the header beside the week (2026-11-29: not
-   pinned to the bottom). */
-.week-bar { display: flex; flex: none; align-items: center; gap: 16px; }
 .week-group-toggle { display: grid; place-items: center; flex: none; width: 32px; height: 32px; color: var(--muted); border-radius: 8px; }
 .week-group-toggle:hover, .commit-goal-inline:hover { background: var(--hover); }
 .week-group-toggle[aria-pressed="true"] { color: var(--accent); background: var(--hover); }
-.commit-goal-inline { display: grid; place-items: center; flex: none; width: 20px; height: 22px; border-radius: 6px;
-  color: color-mix(in srgb, var(--goal-color, var(--muted)) 55%, var(--muted));
-}
-.commit-goal-inline:is(:hover, :focus-visible) { color: var(--goal-color, var(--muted)); }
+.commit-goal-inline { display: grid; place-items: center; flex: none; width: 20px; height: 22px; border-radius: 6px; color: var(--goal-tint); opacity: .85; }
+.commit-goal-inline:is(:hover, :focus-visible) { opacity: 1; }
 .commit-goal-inline svg { width: 14px; height: 14px; }
 .week-search {
   --search-size: 32px;
@@ -875,17 +782,6 @@ a.meeting-title:hover { color: var(--accent-story); }
    like Things: the title on its own line with the day's quote under it, tabs as
    a segmented control, roomy rows whose checkbox lines up with the first line
    of a long task. The phone block further down still has the last word. */
-.goals-workspace .goals-metrics { padding: 30px 28px 4px; }
-/* The day's reminder: serif italic, the source on its own line
-   (2026-11-29: a wrapped source started with a stray indent). No left border:
-   no left accent borders anywhere. */
-.goals-quote { max-width: 64ch; }
-.goals-quote-text { display: block; color: color-mix(in srgb, var(--ink) 86%, transparent); font-family: var(--font-display); font-size: 19px; font-style: italic; line-height: 1.45; letter-spacing: -0.005em; }
-.goals-quote-source { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; }
-.goals-quote-source::before { content: "— "; }
-.goals-workspace .planner-header { padding: 16px 28px 8px; }
-/* The week card lines up with the title and tabs, with room under the quote. */
-.goals-workspace .planner-week-card { padding: 20px 28px 0; }
 /* No track: the tabs sit on the card itself and only the open one gets a soft
    fill, in the card's own grey (2026-12-01: the white pill on a grey
    track read backwards against the card). */
@@ -898,30 +794,7 @@ a.meeting-title:hover { color: var(--accent-story); }
 .planner-tab[data-drop="armed"] { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
 .planner-tab[data-drop="over"] { background: color-mix(in srgb, var(--accent) 16%, transparent); }
 .planner-tab .tab-count { padding: 0; background: none !important; font-size: 12px; }
-.goals-workspace .planner-panel-body { padding: 10px 28px 20px; }
-/* Keep the eight-point rosettes fixed while the gold rules stretch. */
-.goals-workspace .goals-quote {
-  max-width: none;
-  padding: 34px 46px 32px;
-  position: relative;
-  background: linear-gradient(105deg, #d6a4480d, #d6a44804);
-  background-clip: padding-box;
-  border-radius: 12px;
-}
-.goals-workspace .goals-quote::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  border: 36px solid transparent;
-  border-image: url("./quote-frame.svg") 40 stretch;
-}
-.goals-workspace .goals-quote > span { max-width: 64ch; }
-/* The tabs and the list in one block, the same margins and corners as the week card. */
 @media (min-width: 640px) {
-  .goals-workspace .goals-metrics { padding: 24px 28px 0; }
-  .goals-workspace .planner-card { margin: 0 28px 24px; padding: 14px 0 4px; border-radius: 12px; border: 1px solid var(--color-line); }
-  .goals-workspace .planner-card .planner-header { padding: 0 18px 6px; }
   /* Align the tabs with the checkbox after the drag handle and row spacing. */
   .goals-workspace .commit-handle { width: 9px; }
   .goals-workspace key-result-row :is(.kr-date-btn, .kr-chip) {
@@ -931,8 +804,6 @@ a.meeting-title:hover { color: var(--accent-story); }
     white-space: nowrap;
     text-align: center;
   }
-  .goals-workspace .planner-card .planner-tabs { margin-inline-start: 25px; }
-  .goals-workspace .planner-card .planner-panel-body { padding: 6px 18px 10px; }
 }
 .goals-workspace .planner-panel-body .text-sm { font-size: 15px; line-height: 22px; }
 .goals-workspace :is(.commit-li, .idea-li) { align-items: flex-start; padding-top: 7px; padding-bottom: 7px; }
@@ -1126,17 +997,10 @@ office-chat .chat-wallpaper, newsroom-log .chat-wallpaper { background: var(--ch
 @media (max-width: 639px) {
   section:has(> div > div > .goals-workspace) { padding: 0; }
   .goals-workspace { border-radius: 0; border-left: 0; border-right: 0; border-top: 0; box-shadow: none; }
-  .goals-workspace .goals-metrics { padding: 12px 12px 8px; }
-  .goals-workspace .goals-quote { padding: 24px 28px; }
-  .goals-workspace .goals-quote::before { border-width: 26px; }
-  .goals-workspace .goals-metrics p > span:first-child { font-size: 14px; }
-  .goals-workspace .goals-metrics p > span:last-child { font-size: 12px; }
   .goals-workspace .planner-tabs .tab-count, .goals-workspace .planner-tabs [data-count] { display: none; }
   .goals-workspace .goals-add { font-size: 13px; padding: 4px 2px; }
   .goals-workspace .commit-li, key-result-row > .kr { touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-  .goals-workspace .planner-header { padding-left: 12px; padding-right: 12px; gap: 8px; }
-  .goals-workspace .planner-week-card { padding: 12px 12px 0; }
-  .goals-workspace .planner-panel-body { padding-left: 12px; padding-right: 12px; }
+  .goals-workspace .planner-header { gap: 8px; }
 
   /* Weekly: rows start at the card's content edge. */
   .goals-workspace .wk-row { padding-left: 0; padding-right: 0; margin-left: 0; margin-right: 0; }
@@ -1158,7 +1022,6 @@ office-chat .chat-wallpaper, newsroom-log .chat-wallpaper { background: var(--ch
   .goals-workspace .commit-body > .week-counter { align-self: start; margin-block: -5px; }
   /* Delete lives in the bottom panel and on swipe left; icons under the title are info, not targets. */
   .goals-workspace .commit-body > .commit-del, .goals-workspace .commit-body > .opacity-0 { display: none; }
-        /* Progress sits up top beside the week, not pinned to the bottom. */
 
   /* OKRs: key results tuck in under the goal, one line for the title. */
   .goals-workspace .kr-list { padding-left: 21px; margin-top: 6px; }
@@ -1217,8 +1080,6 @@ office-chat .chat-wallpaper, newsroom-log .chat-wallpaper { background: var(--ch
   .goals-workspace .fold-toggle { padding-left: 0; margin-left: 0; }
   .goals-workspace .fold-toggle > span[aria-hidden="true"] { display: none; }
   .goals-sheet-open .goals-fab { display: none; }
-  /* Room under the last row so the + never covers it. */
-  .goals-workspace .planner-panel-body { padding-bottom: 96px; }
 }
 
 goals-sheet { position: fixed; inset: 0; z-index: 120; display: block; }
@@ -1408,7 +1269,9 @@ tools-launcher .mana-launcher-grid.is-editing .mana-launcher-tile:nth-child(2n) 
 @keyframes mana-wiggle { from { transform: rotate(-2deg); } to { transform: rotate(2deg); } }
 @media (prefers-reduced-motion: reduce) { tools-launcher .mana-launcher-grid.is-editing .mana-launcher-icon { animation: none; } }
 
-/* Blur the wallpaper layer only. Overscan keeps its edges opaque. */
+/* Mana's own background, one for light and one for dark (data-showing: the other one, while it's being changed). A
+   chosen colour or photo takes its place: components/tools/tools-wallpaper.
+   Blur the wallpaper layer only. Overscan keeps its edges opaque. */
 html tools-launcher .mana-launcher-scroll {
   --launcher-wallpaper: url("../assets/launcher-wallpaper-day.webp");
   --launcher-wallpaper-small: url("../assets/launcher-wallpaper-day-small.webp");
@@ -1416,7 +1279,7 @@ html tools-launcher .mana-launcher-scroll {
   isolation: isolate;
   background-color: var(--launcher-wallpaper-color);
 }
-html[data-theme="dark"] tools-launcher .mana-launcher-scroll {
+html[data-theme="dark"] tools-launcher .mana-launcher-scroll:not([data-showing="light"]), html tools-launcher .mana-launcher-scroll[data-showing="dark"] {
   --launcher-wallpaper: url("../assets/launcher-wallpaper.webp");
   --launcher-wallpaper-small: url("../assets/launcher-wallpaper-small.webp");
   --launcher-wallpaper-color: #1c1936;

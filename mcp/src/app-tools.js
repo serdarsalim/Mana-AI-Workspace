@@ -78,7 +78,7 @@ export const appTools = [
   },
   {
     name: "app_api_list",
-    description: "Every action Mana's server offers, read from its source: method and path (ANY: the method is in the source), grouped by app (Notes, Quran, Books, Been to, Finance, Circle, Settings, …). Use it when no dedicated tool does what " + OWNER.firstName + " asks, then call the action with app_api_call. Pass `query` to narrow it to an app or path; when 6 or fewer routes match, the answer includes their source code, so you can see which query or body fields they take.",
+    description: "Every action Mana's server offers, read from its source: method and path (ANY: the method is in the source), grouped by app (Notes, Quran, Books, Been to, Finance, Circle, Settings, …). Use it when no dedicated tool does what " + OWNER.firstName + " asks, then call the action with app_api_call. Pass `query` to narrow it to an app or path; when 6 or fewer routes match, the answer includes their source code, so you can see which query or body fields they take. 'settings' has the theme and the Tools screen's background (its wallpaper).",
     annotations: RO,
     inputSchema: {
       type: "object",

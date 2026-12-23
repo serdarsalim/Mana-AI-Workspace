@@ -26,7 +26,7 @@ import {
   bumpThread,
   createGoal, activeGoals, archivedGoals, patchGoal, restoreGoalFields, goalEvents, destroyGoal,
   createKeyResult, keyResults, setKeyResultDone, deleteKeyResult, renameKeyResult, setKeyResultTargetDate, setKeyResultSource, moveKeyResult, reorderKeyResult,
-  createWeeklyCommitment, weeklyCommitments, setCommitmentDone, deleteCommitment, deleteCommitmentAndFuture, patchCommitment, setCommitmentHidden, carryCommitment, carryOverUndone, carryableUndone, reorderCommitment, getCommitment, setCommitmentRecurring, changeTaskProgress, spawnRecurring,
+  createWeeklyCommitment, weeklyCommitments, doneByWeek, setCommitmentDone, deleteCommitment, deleteCommitmentAndFuture, patchCommitment, setCommitmentHidden, carryCommitment, carryOverUndone, carryableUndone, reorderCommitment, getCommitment, setCommitmentRecurring, changeTaskProgress, spawnRecurring,
   allSettings, setSetting, getSetting, setToolPlacement,
   northStars, createNorthStar, renameNorthStar, archiveNorthStar, setNorthStarSymbol, setNorthStarColor, northStarSummary, goalSummary,
   isoWeek, syncPublisherProgress, onPublishedPostsChanged,
@@ -84,8 +84,9 @@ import { scheduleProofFinder, isFindingProof, lastProofFind, proofFindDue } from
 import { scheduleGroundedDraft, isWriting, draftError } from "./lib/publisher-writer";
 import { fixDraft, fixingIds } from "./lib/publisher-fixer";
 import { runPublisherEval, isEvaluating, lastEval } from "./lib/publisher-eval";
-import { searchPexels, downloadPexels, type PexelsCredit } from "./lib/pexels";
-import { prepareStoredImage, MAX_IMAGE_BYTES } from "./lib/image-storage";
+import { searchPexels, downloadPexels, pexelsId, type PexelsCredit } from "./lib/pexels";
+import { prepareStoredImage, prepareLargeImage, LARGE_IMAGE_SIDE, MAX_IMAGE_BYTES } from "./lib/image-storage";
+import { backgroundChanges, saveBackground, isBackgroundSetting, BackgroundError } from "./lib/tools-background";
 import { generateImage, fitForLinkedIn, imageJobs, isImagePreset, imageErrorText } from "./lib/publisher-images";
 import { fixArticle, titleOf } from "./lib/article-fixer";
 import { loadPlaybook, sectionsOf, ARTICLE_PLAYBOOK_FILE } from "./lib/publisher-playbook";
@@ -2111,6 +2112,7 @@ type MediaItem = {
   width: number; height: number; bytes: number; createdAt: number; usedAt: number;
   source?: "generated"; // made by Publisher's image generation; absent = uploaded
   credit?: PexelsCredit; // a stock photo's photographer, shown as a caption when inserted
+  large?: string; // the file of a sharper copy (≤2560px), kept when it was added as a background
 };
 const MEDIA_THUMB_DIR = path.join(UPLOAD_DIR, "thumbs");
 const MEDIA_IN_NOTE_RE = /\/api\/uploads\/([a-f0-9-]{36}\.(?:webp|png|jpe?g|gif))/gi;
@@ -2364,24 +2366,52 @@ async function findLibraryImage(u: ManaUser, words: string): Promise<string | nu
   return best ? `/api/uploads/${best.item.file}` : null;
 }
 
-function addMediaBuffer(u: ManaUser, raw: Buffer, ext: string, name: string, opts: { source?: "generated"; credit?: PexelsCredit } = {}): Promise<MediaItem> {
+function addMediaBuffer(u: ManaUser, raw: Buffer, ext: string, name: string, opts: { source?: "generated"; credit?: PexelsCredit; large?: boolean } = {}): Promise<MediaItem> {
   const sha256 = createHash("sha256").update(raw).digest("hex");
   const now = Math.floor(Date.now() / 1000);
   return withMediaIndex(u, async (items) => {
     const dup = items.find((i) => i.sha256 === sha256);
-    if (dup && dup.file.endsWith(".webp") && dup.bytes <= MAX_IMAGE_BYTES) { dup.usedAt = now; return { items, result: dup }; }
+    if (dup && dup.file.endsWith(".webp") && dup.bytes <= MAX_IMAGE_BYTES) {
+      dup.usedAt = now;
+      if (opts.large) dup.large ??= await keepLarge(raw);
+      return { items, result: dup };
+    }
     const out = await transcodeImage(raw, ext);
     const id = randomUUID();
     const file = `${id}.${out.ext}`;
     await ensureUploadDir();
     await fs.writeFile(path.join(UPLOAD_DIR, file), out.buf, { mode: 0o600 });
+    const large = opts.large ? await keepLarge(raw) : undefined;
     const it: MediaItem = {
       id, file, name: name || "Image", sha256, width: out.width, height: out.height,
       bytes: out.buf.length, createdAt: now, usedAt: now, ...(opts.source ? { source: opts.source } : {}),
-      ...(opts.credit ? { credit: opts.credit } : {}),
+      ...(opts.credit ? { credit: opts.credit } : {}), ...(large ? { large } : {}),
     };
     return { items: [it, ...items], result: it };
   });
+}
+
+/** Saves the sharper copy of a picture that may become a background. Undefined when the library's own is as big. */
+async function keepLarge(raw: Buffer): Promise<string | undefined> {
+  const buf = await prepareLargeImage(raw);
+  if (!buf) return undefined;
+  const file = `${randomUUID()}.webp`;
+  await fs.writeFile(path.join(UPLOAD_DIR, file), buf, { mode: 0o600 });
+  return file;
+}
+
+/** The sharpest bytes there are of a picture in the uploads, for a whole screen: the copy kept with it, a stock photo
+ *  again from Pexels, else the file itself. */
+async function sharpestCopy(u: ManaUser, file: string): Promise<Buffer> {
+  const item = await withMediaIndex(u, async (items) => ({ result: items.find((i) => i.file === file) }));
+  if (item?.large) { try { return await fs.readFile(path.join(UPLOAD_DIR, item.large)); } catch { /* gone: the file itself will do */ } }
+  if (item?.credit) {
+    try {
+      const late = new Promise<never>((_, reject) => { setTimeout(() => reject(new Error("no answer in 15s")), 15_000).unref(); });
+      return (await Promise.race([downloadPexels(pexelsId(item.credit), LARGE_IMAGE_SIDE), late])).bytes;
+    } catch (e) { console.error("[background] the stock photo's large size didn't come, using the library's copy:", e instanceof Error ? e.message : e); }
+  }
+  return fs.readFile(path.join(UPLOAD_DIR, file));
 }
 
 /** First open: adopt the images this person's notes already use. */
@@ -3380,6 +3410,7 @@ async function route(req: http.IncomingMessage, res: http.ServerResponse): Promi
         if (!prompt || prompt.length > 4000) return sendJson(res, 400, { error: "Describe an image in 1 to 4,000 characters." });
         const aspect = body.aspect ?? "1:1";
         if (aspect !== "4:5" && aspect !== "1:1" && aspect !== "1.91:1") return sendJson(res, 400, { error: "Choose square, portrait or landscape." });
+        const large = body.large === true; // it may become the Tools background: keep a sharper copy too
         if (mediaGenerationJob?.status === "running") return sendJson(res, 409, { job: mediaGenerationJob });
         const job: MediaGenerationJob = { id: randomUUID(), status: "running", prompt, aspect };
         mediaGenerationJob = job;
@@ -3387,7 +3418,7 @@ async function route(req: http.IncomingMessage, res: http.ServerResponse): Promi
           try {
             const { png } = await generateImage({ post: prompt, purpose: "library", aspect });
             // Preserve the generated composition instead of cropping for LinkedIn.
-            const item = await addMediaBuffer(me, png, "png", prompt.replace(/\s+/g, " ").slice(0, 120), { source: "generated" });
+            const item = await addMediaBuffer(me, png, "png", prompt.replace(/\s+/g, " ").slice(0, 120), { source: "generated", large });
             job.item = mediaOut(item);
             job.status = "done";
           } catch (e) {
@@ -3437,7 +3468,7 @@ async function route(req: http.IncomingMessage, res: http.ServerResponse): Promi
         let name = "";
         try { name = decodeURIComponent(String(req.headers["x-file-name"] || "")).trim().slice(0, 120); } catch { /* keep default */ }
         try {
-          const item = await addMediaBuffer(me, raw, ext, name);
+          const item = await addMediaBuffer(me, raw, ext, name, { large: req.headers["x-keep-large"] === "1" });
           return sendJson(res, 200, { item: mediaOut(item) });
         } catch (e) {
           return sendJson(res, 500, { error: errMsg(e) });
@@ -3496,7 +3527,7 @@ async function route(req: http.IncomingMessage, res: http.ServerResponse): Promi
             if (!it) return { result: { status: 404, usedIn: [] as string[] } };
             const usedIn = await mediaUsage(me, it.file);
             if (usedIn.length && !force) return { result: { status: 409, usedIn } };
-            await fs.unlink(path.join(UPLOAD_DIR, it.file)).catch(() => {});
+            for (const file of [it.file, it.large]) if (file) await fs.unlink(path.join(UPLOAD_DIR, file)).catch(() => {});
             await fs.unlink(path.join(MEDIA_THUMB_DIR, `${it.id}.webp`)).catch(() => {});
             return { items: items.filter((i) => i !== it), result: { status: 200, usedIn } };
           });
@@ -4165,7 +4196,9 @@ async function route(req: http.IncomingMessage, res: http.ServerResponse): Promi
     // ── Long-term goals ────────────────────────────────────────────────────
     if (req.method === "GET" && p === "/api/goals") {
       const includeArchived = url.searchParams.get("include") === "archived";
-      const active = activeGoals().map((g) => ({ ...g, keyResults: keyResults(g.id) }));
+      // The bars beside the tasks: what got finished for each goal in the last weeks (the page draws 12).
+      const finished = doneByWeek(isoWeek(new Date(Date.now() - 12 * 7 * 86_400_000)));
+      const active = activeGoals().map((g) => ({ ...g, keyResults: keyResults(g.id), doneByWeek: finished.get(g.id) ?? {} }));
       const archived = includeArchived
         ? archivedGoals().map((g) => ({ ...g, keyResults: keyResults(g.id), archived: true }))
         : [];
@@ -6742,9 +6775,29 @@ async function route(req: http.IncomingMessage, res: http.ServerResponse): Promi
       return sendJson(res, 200, allSettings());
     }
     if (req.method === "PATCH" && p === "/api/settings") {
+      // Body: { "<key>": value }. cockpit.theme is "light", "dark" or "auto".
+      // The background of the Tools screen (the wallpaper behind the apps) is one value for each theme,
+      // cockpit.tools_background.light and cockpit.tools_background.dark: "default", "stars" (faint gold stars on white, or
+      // on near-black for dark), one of Mana's own photos (nature: "photo:ridges", "photo:sunset-hills",
+      // "photo:green-hills", "photo:dunes", "photo:sea", "photo:blue-hour", "photo:milky-way", "photo:snow-peak",
+      // "photo:desert-night"; mosques: "photo:hagia-sophia", "photo:suleymaniye", "photo:medina", "photo:putra",
+      // "photo:sheikh-zayed", "photo:dome-of-the-rock", "photo:minarets", "photo:blue-tiles", "photo:camlica"), a colour
+      // like "#3f5873" (the app names on it are white) or a picture in Mana's uploads, "/api/uploads/<id>.webp".
+      // cockpit.tools_background.light_blur and .dark_blur soften a photo: 0 (sharp) to 100. GET /api/media lists the image
+      // library; POST /api/media/pexels {id} adds a stock photo to it (GET /api/media/pexels?q= finds one) and
+      // POST /api/media/generate {prompt, aspect:"1.91:1", large:true} makes one. Open screens change at once.
       const body = await readBody(req);
       const manaBefore = `${companionModel()}|${ownerName()}`;
-      for (const [k, v] of Object.entries(body)) setSetting(k, v as string | number | boolean);
+      try {
+        const background = backgroundChanges(body);
+        if (background) {
+          await saveBackground(background, { dir: UPLOAD_DIR, read: (file) => sharpestCopy(user, file) });
+          publishLive(user.login, { type: "change", scope: "settings", origin: historyClient || null });
+        }
+      } catch (e) {
+        return sendJson(res, e instanceof BackgroundError ? 400 : 500, { error: e instanceof Error ? e.message : String(e) });
+      }
+      for (const [k, v] of Object.entries(body)) if (!isBackgroundSetting(k)) setSetting(k, v as string | number | boolean);
       // Mana's warm model session keeps the model and name it started with, so a
       // change to either opens a new session on its next message.
       if (`${companionModel()}|${ownerName()}` !== manaBefore) {

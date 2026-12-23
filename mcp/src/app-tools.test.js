@@ -33,6 +33,16 @@ test("a narrow list carries the source, so the model sees which fields a route t
   assert.match(r.source.join("\n"), /body\.name/);
 });
 
+test("the Tools screen's background is found under settings, with what it takes, and set without a yes", async () => {
+  const { calls, cockpitFetch } = fakeCockpit();
+  const { source: found } = await callAppTool("app_api_list", { query: "settings" }, { cockpitFetch });
+  const route = found.find((s) => s.includes('"PATCH"'));
+  for (const said of ["cockpit.tools_background.light", "cockpit.tools_background.dark", '"default"', "#3f5873", "/api/uploads/<id>.webp", "GET /api/media"]) assert.ok(route.includes(said), said);
+  const body = { "cockpit.tools_background.light": "#3f5873" };
+  assert.equal((await callAppTool("app_api_call", { method: "PATCH", path: "/api/settings", body }, { cockpitFetch })).ok, true);
+  assert.deepEqual(calls, [{ method: "PATCH", path: "/api/settings", body }]);
+});
+
 test("deleting, sending and publishing wait for his yes; reads and edits don't", () => {
   assert.equal(needsConfirmation("GET", "/api/notes/files"), false);
   assert.equal(needsConfirmation("POST", "/api/grocery"), false);

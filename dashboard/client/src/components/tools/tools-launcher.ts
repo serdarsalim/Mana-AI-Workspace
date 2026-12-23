@@ -19,6 +19,8 @@ import { openToolContextMenu } from "./tool-context-menu";
 import { internalToolHref } from "@/lib/tool-routes";
 import { appIconSrc } from "@/lib/app-icons";
 import { overSidebar, sendPin, PIN_DROP, PIN_HOVER } from "@/lib/sidebar-pin";
+import { backgroundStore, CAN_CHOOSE_BACKGROUND, changeBackground, pageTheme, refreshBackground, toolsBackground } from "@/lib/tools-background";
+import "./tools-wallpaper";
 import "./tools-launcher.css";
 
 /** The Settings tile: opens Settings in the app card (mana-app listens for OPEN_SETTINGS). */
@@ -35,6 +37,9 @@ const fold = (s: string): string => s.normalize("NFD").replace(/[\u0300-\u036f]/
 @customElement("tools-launcher")
 export class ToolsLauncher extends TailwindElement {
   private unsub?: () => void;
+  private unsubBackground?: () => void;
+  /** Light and dark each have their own background. */
+  private themeWatch = new MutationObserver(() => this.requestUpdate());
   private dismissMenu?: () => void;
   private cancelPress?: () => void;
   private heldUntil = 0;
@@ -265,7 +270,10 @@ export class ToolsLauncher extends TailwindElement {
     super.connectedCallback();
     window.addEventListener("keydown", this.onTypeAnywhere);
     void manaStore.getState().loadTools();
-    this.unsub = bindStore(this, manaStore, (s) => [s.tools, s.settings[SPOTS_KEY]]);
+    this.unsub = bindStore(this, manaStore, (s) => [s.tools, s.settings]);
+    this.unsubBackground = bindStore(this, backgroundStore);
+    this.themeWatch.observe(document.documentElement, { attributeFilter: ["data-theme"] });
+    void refreshBackground();
   }
 
   override disconnectedCallback(): void {
@@ -273,6 +281,9 @@ export class ToolsLauncher extends TailwindElement {
     window.removeEventListener("keydown", this.onTypeAnywhere);
     clearTimeout(this.swipeTimer);
     this.unsub?.();
+    this.unsubBackground?.();
+    this.themeWatch.disconnect();
+    backgroundStore.setState({ choosing: null, error: "" });
     this.cancelPress?.();
     this.stopDrag?.();
     this.dismissMenu?.();
@@ -302,9 +313,33 @@ export class ToolsLauncher extends TailwindElement {
       position: event instanceof MouseEvent && event.type === "contextmenu" && (event.clientX || event.clientY) ? { x: event.clientX, y: event.clientY } : undefined,
       onToggle: () => this.toggle(tool),
       onArrange: () => { this.editing = true; },
-      moves: this.screenMoves(tool.name),
+      actions: this.screenMoves(tool.name),
       onClose: () => { this.dismissMenu = undefined; },
     });
+  }
+
+  /** Right-click beside the apps (a long press on Android). */
+  private showBackgroundMenu(e: MouseEvent): void {
+    if (!CAN_CHOOSE_BACKGROUND || (e.target as Element).closest("a, button, .mana-launcher-search")) return;
+    e.preventDefault();
+    this.dismissMenu?.();
+    this.dismissMenu = openToolContextMenu({
+      label: "this screen", anchor: e.currentTarget as HTMLElement, position: { x: e.clientX, y: e.clientY },
+      actions: [{ label: "Change background", run: () => this.pickBackground() }],
+      onClose: () => { this.dismissMenu = undefined; },
+    });
+  }
+
+  /** The screen shows each choice as it will be, so arranging ends first. */
+  private pickBackground(): void {
+    if (this.editing) this.stopArranging();
+    changeBackground();
+  }
+
+  protected override updated(): void {
+    if (!CAN_CHOOSE_BACKGROUND || !backgroundStore.getState().choosing) return;
+    import("./tools-background-picker").then((m) => m.showBackgroundPicker())
+      .catch(() => backgroundStore.setState({ choosing: null, error: "The background picker couldn't open. Try again." }));
   }
 
   /** "Move to screen 2", …, and "Move to a new screen", for the app's menu. */
@@ -360,19 +395,27 @@ export class ToolsLauncher extends TailwindElement {
     const found = searching ? this.searchHits() : [];
     const pages = Math.max(1, Math.ceil(keys.length / PAGE_SIZE));
     const current = Math.min(this.page, pages - 1);
+    const { choosing, error: backgroundError } = backgroundStore.getState();
+    const theme = pageTheme(), shown = choosing ?? theme;
+    const background = toolsBackground(shown);
+    const error = this.error || (choosing ? "" : backgroundError);
     return html`
-      <div class="mana-launcher-scroll ${this.swiping || this.live || this.editing ? "is-swiping" : ""}">
+      <div class="mana-launcher-scroll ${this.swiping || this.live || this.editing ? "is-swiping" : ""}"
+        data-background=${background?.kind ?? "unknown"} data-ink=${background?.kind === "stars" && background.theme === "light" ? "dark" : nothing} data-showing=${shown === theme ? nothing : shown}
+        @contextmenu=${(e: MouseEvent) => this.showBackgroundMenu(e)}>
+        ${background?.kind === "default" ? nothing : html`<tools-wallpaper .background=${background}></tools-wallpaper>`}
         <div class="mana-launcher-content">
           <h2 class="sr-only">Tools</h2>
           ${this.editing ? html`
           <div class="mana-launcher-heading">
+            ${CAN_CHOOSE_BACKGROUND ? html`<button type="button" class="mana-launcher-edit" @click=${() => this.pickBackground()}>Background</button>` : nothing}
             <button type="button" class="mana-launcher-edit" aria-pressed=${this.editing}
               ?disabled=${this.saving} @click=${() => { this.cancelPress?.(); this.dismissMenu?.(); this.stopArranging(); }}>
               Done
             </button>
           </div>
           ` : nothing}
-          ${this.error ? html`<p role="alert" class="mana-launcher-error">${this.error}</p>` : nothing}
+          ${error ? html`<p role="alert" class="mana-launcher-error">${error}</p>` : nothing}
           <span role="status" aria-live="polite" class="sr-only">${this.announcement}</span>
           ${this.searchField()}
           ${searching ? html`

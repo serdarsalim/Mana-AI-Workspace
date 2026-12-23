@@ -15,7 +15,7 @@ process.env.MANA_OWNER_LOGIN = "carry-test@example.com";
 
 const {
   createWeeklyCommitment, weeklyCommitments, setCommitmentDone, spawnRecurring, carryOverUndone,
-  carryableUndone, setCommitmentRecurring, carryCommitment, runAsUser, db,
+  carryableUndone, setCommitmentRecurring, carryCommitment, doneByWeek, createGoal, createKeyResult, runAsUser, db,
 } = await import("./db");
 
 // Each case runs as its own user, so one case's repeating task can't spawn into another's weeks.
@@ -153,4 +153,20 @@ own("a one-off already planned into this week isn't pulled in on top of itself",
   assert.equal(carryOverUndone(W(20), W(21)), 1);
   assert.deepEqual(titles(W(21)), ["3 LinkedIn posts", "Call Jordan"]);
   assert.deepEqual(titles(W(20)), ["3 LinkedIn posts"], "last week's copy stays as the week it was missed");
+});
+
+own("tasks finished per goal and week: linked straight or through a key result, ticked ones only", () => {
+  const goal = Number(createGoal({ title: "Ship the shop", definition: "Orders come in" } as never));
+  const other = Number(createGoal({ title: "Read more", definition: "A book a month" } as never));
+  const kr = Number(createKeyResult({ goalId: goal, title: "Checkout works" }));
+  const add = (week: number, title: string, link: object, done = true) =>
+    setCommitmentDone(Number(createWeeklyCommitment({ week: W(week), title, ...link })), done);
+  add(40, "Too long ago", { goalId: goal });
+  add(41, "Write the copy", { goalId: goal });
+  add(41, "Test a payment", { keyResultId: kr });
+  add(42, "Fix the receipt", { goalId: goal });
+  add(42, "Never got to it", { goalId: goal }, false);
+  add(42, "No goal", {});
+  assert.deepEqual(doneByWeek(W(41)).get(goal), { [W(41)]: 2, [W(42)]: 1 });
+  assert.equal(doneByWeek(W(41)).get(other), undefined, "a goal with nothing finished isn't listed");
 });

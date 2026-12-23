@@ -1,0 +1,73 @@
+/* The background picker: a floating card with room to see the screen it changes. Its size never depends on what's
+   chosen, and an error floats outside it. */
+.tools-bg {
+  position: fixed; inset: var(--tools-bg-top, 24px) var(--tools-bg-right, 24px) auto auto; width: 372px; max-width: none; max-height: none;
+  margin: 0; padding: 0; border: 0; border-radius: 14px; overflow: visible; outline: none;
+  background: var(--popover); color: var(--ink); box-shadow: var(--popover-shadow); font: 400 13px/18px var(--font-ui); text-align: left;
+}
+.tools-bg[open] { animation: mana-fade-in 120ms ease-out; }
+.tools-bg::backdrop, .tools-bg-library::backdrop { background: transparent; }
+/* The choices scroll between the tabs and the blur, which stay. */
+.tools-bg-body { display: flex; flex-direction: column; max-height: min(700px, 100dvh - var(--tools-bg-top, 24px) - 12px); outline: none; }
+.tools-bg-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; }
+.tools-bg-head h2 { font-size: 15px; font-weight: 600; }
+.tools-bg-close { display: grid; place-items: center; width: 32px; height: 32px; margin-right: -8px; border-radius: 8px; color: var(--muted); cursor: pointer; }
+.tools-bg-close:hover { background: var(--hover); color: var(--ink); }
+.tools-bg-close sc-icon { width: 16px; height: 16px; }
+.tools-bg .mana-appearance { flex-shrink: 0; width: auto; max-width: none; margin: 0 16px; }
+
+.tools-bg-choices {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 12px; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  padding: 16px 16px 20px; scrollbar-width: thin;
+}
+.tools-bg-choices h3 { grid-column: 1 / -1; margin: 10px 0 -4px; font-size: 13px; font-weight: 600; }
+.tools-bg-tile { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; scroll-margin-block: 44px; font-size: 12px; line-height: 16px; white-space: nowrap; border-radius: 10px; color: var(--muted); text-align: center; cursor: pointer; }
+.tools-bg-tile:hover, .tools-bg-tile[aria-checked="true"] { color: var(--ink); }
+.tools-bg-frame {
+  position: relative; display: grid; place-items: center; aspect-ratio: 3 / 2; border-radius: 10px; overflow: hidden;
+  background: var(--hover) center / cover;
+}
+.tools-bg-frame.is-light { background-image: url("../../assets/launcher-wallpaper-day-small.webp"); }
+.tools-bg-frame.is-dark { background-image: url("../../assets/launcher-wallpaper-small.webp"); }
+.tools-bg-frame img { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: cover; }
+.tools-bg-frame sc-icon { width: 22px; height: 22px; --sc-icon-stroke-width: 1.75; }
+.tools-bg-saving { position: absolute; inset: 0; display: grid; place-items: center; background: rgb(0 0 0 / .3); }
+
+.tools-bg-frame .tools-stars { --star: 28px; border-radius: inherit; box-shadow: inset 0 0 0 1px rgb(140 140 140 / .25); }
+.tools-bg-frame .tools-stars::before { opacity: .6; }
+
+.tools-bg-colors { grid-column: 1 / -1; display: flex; justify-content: space-between; }
+.tools-bg-color { position: relative; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 999px; color: #fff; box-shadow: inset 0 0 0 1px rgb(140 140 140 / .45); cursor: pointer; }
+.tools-bg-color::before { content: ""; position: absolute; inset: -5px; }
+.tools-bg-color sc-icon { width: 14px; height: 14px; --sc-icon-stroke-width: 3; opacity: 0; }
+.tools-bg-color[aria-checked="true"] sc-icon { opacity: 1; }
+.tools-bg-color[aria-checked="true"], .tools-bg-tile[aria-checked="true"] .tools-bg-frame { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tools-bg button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+.tools-bg-blur { display: flex; align-items: center; gap: 14px; padding: 12px 16px 14px; border-top: 1px solid var(--line); }
+.tools-bg-blur input { flex: 1; min-width: 0; height: 20px; accent-color: var(--accent); cursor: pointer; }
+.tools-bg-blur:has(:disabled) { color: var(--muted); }
+.tools-bg-blur input:disabled { opacity: .5; cursor: default; }
+
+.tools-bg-error {
+  position: absolute; top: calc(100% + 8px); left: 0; right: 0; padding: 10px 14px; border-radius: 10px;
+  background: var(--popover); color: var(--nsc-red); box-shadow: var(--popover-shadow);
+}
+
+/* The image library brings its own scrim and card; it only needs the whole window. */
+.tools-bg-library { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: transparent; color: var(--ink); font: 400 14px/20px var(--font-ui); text-align: left; }
+
+@media (max-width: 1023px) {
+  .tools-bg {
+    inset: auto 0 0; width: 100%; max-width: 480px; margin-inline: auto; border-radius: 16px 16px 0 0;
+    box-shadow: 0 -8px 30px rgb(0 0 0 / .18);
+  }
+  .tools-bg[open] { animation: mana-sheet-up 220ms cubic-bezier(.2, .8, .2, 1); }
+  .tools-bg-body { max-height: 62dvh; }
+  .tools-bg-blur { padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+  .tools-bg-close { width: 44px; height: 44px; margin: -6px -14px -6px 0; }
+  .tools-bg-close sc-icon { width: 20px; height: 20px; }
+  .tools-bg-color { width: 36px; height: 36px; }
+  .tools-bg-error { top: auto; bottom: calc(100% + 8px); left: 12px; right: 12px; }
+}
+@media (prefers-reduced-motion: reduce) { .tools-bg[open] { animation: none; } }

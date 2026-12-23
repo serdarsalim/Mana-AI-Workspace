@@ -3,6 +3,8 @@
 import sharp from "sharp";
 export const MAX_IMAGE_BYTES = 384 * 1024;
 export const MAX_IMAGE_SIDE = 1568;
+/** Kept beside the stored copy when a picture may fill a whole screen: the Tools background (lib/tools-background.ts). */
+export const LARGE_IMAGE_SIDE = 2560;
 export const imageSize = (bytes: number): string => `${Math.ceil(bytes / 1024)} KB`;
 
 export async function prepareStoredImage(raw: Buffer): Promise<{ buf: Buffer; ext: "webp"; width: number; height: number }> {
@@ -22,4 +24,16 @@ export async function prepareStoredImage(raw: Buffer): Promise<{ buf: Buffer; ex
     throw new Error(`Could not convert this image (${imageSize(raw.length)}) to WebP. Try a JPEG, PNG or WebP file. Nothing was uploaded.`);
   }
   throw new Error(`This image (${imageSize(raw.length)}) could not be compressed below ${imageSize(MAX_IMAGE_BYTES)}. Try a smaller image or a still frame of the animation. Nothing was uploaded.`);
+}
+
+/** The picture at up to 2560px, or null when it's no bigger than the stored copy already is. */
+export async function prepareLargeImage(raw: Buffer): Promise<Buffer | null> {
+  const meta = await sharp(raw).metadata();
+  const side = Math.max(meta.width ?? 0, meta.height ?? 0);
+  if (side <= MAX_IMAGE_SIDE) return null;
+  // Sized by the browser already: a second round of compression would only take detail away.
+  if (meta.format === "webp" && side <= LARGE_IMAGE_SIDE && !meta.orientation && raw.length <= 2 * 1024 * 1024) return raw;
+  return sharp(raw).rotate()
+    .resize({ width: LARGE_IMAGE_SIDE, height: LARGE_IMAGE_SIDE, fit: "inside", withoutEnlargement: true })
+    .webp({ quality: 84, effort: 4 }).toBuffer();
 }

@@ -18,6 +18,7 @@ import type { ToolInfo, ToolPlacement } from "../api/client";
 import type {
   ThreadRow,
   MessageRow,
+  DoneByWeek,
   GoalRow,
   KeyResultRow,
   WeeklyCommitmentRow,
@@ -28,7 +29,7 @@ import type {
   NotificationRow,
 } from "@shared/types";
 
-export type GoalWithKRs = GoalRow & { keyResults: KeyResultRow[]; archived?: boolean };
+export type GoalWithKRs = GoalRow & { keyResults: KeyResultRow[]; archived?: boolean; doneByWeek?: DoneByWeek };
 
 // Right-pane mode selector. The right pane is a canvas for any of N apps;
 // the shell picks what to render based on this. Add new modes here as apps

@@ -1,0 +1,141 @@
+/* The Goals page (2026-12-23): the day's verse on top, the lists on the left, and on the right the week with its
+   meetings and one goal at a time. Narrow, the week comes first and the goal last. */
+
+/* A goal's own colour, calmed so a row of symbols and a chart of bars don't shout. */
+.goal-tint { --goal-tint: color-mix(in srgb, var(--goal-color, var(--muted)) 68%, #666); }
+[data-theme="dark"] .goal-tint { --goal-tint: color-mix(in srgb, var(--goal-color, var(--muted)) 68%, #cdd0d5); }
+
+/* The verse. Its frame is drawn by verse-frame.ts to the box's size. */
+.goals-metrics { container: verse / inline-size; padding: 32px 40px 0; }
+.goals-quote {
+  --verse-gold: #a27a30;
+  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  min-height: 147px; padding: 14px 150px 18px; text-align: center;
+}
+[data-theme="dark"] .goals-quote { --verse-gold: #cdb27a; }
+.goals-quote > span { position: relative; }
+.goals-quote-text { font: italic 27px/36px var(--font-display); letter-spacing: -.005em; text-wrap: balance; color: var(--ink); }
+.goals-quote-source { margin-top: 2px; font-size: 12.5px; line-height: 18px; color: var(--muted); }
+.goals-quote-ar { font: 36px/1.75 "KFGQPC Hafs", serif; color: #8a6f3e; }
+[data-theme="dark"] .goals-quote-ar { color: #d3b985; }
+.goals-quote.has-ar .goals-quote-text { font-size: 23px; line-height: 32px; }
+.verse-frame { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.verse-line, .verse-stars { fill: none; stroke: var(--verse-gold); }
+.verse-line { opacity: .38; }
+.verse-line.is-inner { stroke-width: .75; opacity: .5; }
+.verse-stars { stroke-width: .75; opacity: .4; }
+@container verse (max-width: 860px) { .goals-quote { padding-inline: 96px; } .goals-quote-text { font-size: 24px; line-height: 33px; } }
+@container verse (max-width: 600px) {
+  .goals-quote { padding: 18px 48px 20px; }
+  .goals-quote-text { font-size: 20px; line-height: 28px; }
+  .goals-quote-ar { font-size: 28px; }
+  .goals-quote.has-ar .goals-quote-text { font-size: 17px; line-height: 24px; }
+}
+
+/* The columns. */
+.planner-cols { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 64px; padding: 36px 88px 40px; }
+.planner-main { min-width: 0; }
+.planner-side { min-width: 0; }
+/* The tabs' words, the checkboxes and the frame above share the page's lines: the open tab's fill and the drag
+   handles hang out to the left. */
+.planner-header { min-height: 32px; margin: 0 0 14px -14px; }
+.planner-main .planner-panel-body { margin-left: -25px; padding: 0; }
+@container planner (max-width: 1040px) { .planner-cols { grid-template-columns: minmax(0, 1fr) 264px; gap: 44px; padding-inline: 56px 48px; } }
+@container planner (max-width: 760px) {
+  .planner-cols { display: flex; flex-direction: column; gap: 28px; padding: 28px 48px 40px; }
+  .planner-side { display: contents; }
+  .planner-side > week-meetings { order: -1; }
+}
+
+/* The calendar: one week, or the month behind the chevron. */
+week-meetings, goal-glance { display: block; }
+.week-month-head { display: flex; align-items: center; height: 32px; margin-right: -6px; }
+.week-month-name { flex: 1; font-size: 15px; font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; }
+.week-month-arrow { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; color: var(--muted); }
+.week-month-arrow sc-icon { width: 16px; height: 16px; }
+.week-month-now { height: 28px; margin-right: 2px; padding: 0 8px; border-radius: 8px; font-size: 12.5px; color: var(--muted); }
+:is(.week-month-arrow, .week-month-now):hover { color: var(--ink); background: var(--hover); }
+.week-month-toggle sc-icon { transition: transform .16s ease; }
+.week-month-toggle[aria-expanded="true"] sc-icon { transform: rotate(180deg); }
+.week-month-days, .week-month-row { display: grid; grid-template-columns: repeat(7, 1fr); width: calc(100% + 16px); margin-inline: -8px; }
+.week-month-days { margin-top: 14px; font-size: 11.5px; line-height: 20px; text-align: center; color: var(--muted); }
+.week-month-row { height: 34px; align-items: center; border-radius: 999px; }
+.week-month-row:hover { background: var(--hover); }
+.week-month-row.is-open { background: var(--accent-soft); }
+.week-month-day { position: relative; justify-self: center; width: 28px; border-radius: 50%; font-size: 13px; line-height: 28px; text-align: center; color: var(--ink); font-variant-numeric: tabular-nums; }
+.week-month-day.is-past { color: var(--muted); }
+.week-month-day.is-out { color: var(--muted); opacity: .55; }
+.week-month-day.is-today { background: var(--accent); color: #fff; font-weight: 600; }
+[data-theme="dark"] .week-month-day.is-today { color: #0b1526; }
+.week-month-dots { position: absolute; inset: auto 0 1px; display: flex; justify-content: center; gap: 2px; }
+.week-month-dots i { width: 4px; height: 4px; border-radius: 50%; background: var(--accent); }
+.is-past .week-month-dots i { background: var(--muted); opacity: .6; }
+.is-today .week-month-dots { display: none; }
+
+/* The next meetings. */
+.meeting-list { margin: 14px 0 0; padding: 0; list-style: none; font-size: 13.5px; line-height: 20px; }
+.meeting-row { display: grid; grid-template-columns: 38px 66px minmax(0, 1fr) auto; column-gap: 6px; padding: 5px 0; color: var(--ink); }
+.meeting-time { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.meeting-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+a.meeting-title:hover { color: var(--accent-story); }
+.meeting-row.is-over .meeting-title { color: var(--muted); }
+.meeting-now, .meeting-rsvp { font-size: 12px; }
+.meeting-row.is-live .meeting-time, .meeting-now { color: var(--accent-story); font-weight: 600; }
+.meeting-row.is-live .meeting-title { font-weight: 600; }
+.meeting-rsvp { color: color-mix(in srgb, var(--nsc-orange) 62%, var(--ink)); }
+.meeting-more { margin: 3px 0 0 -8px; padding: 4px 8px; border-radius: 6px; font-size: 13px; line-height: 20px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.meeting-more:hover { color: var(--ink); background: var(--hover); }
+.meeting-note { margin: 14px 0 0; font-size: 13px; line-height: 20px; color: var(--muted); }
+
+/* One goal. The symbols sit on its title's line; past five they get their own. */
+.glance { position: relative; margin-top: 34px; }
+.glance-picks { position: absolute; z-index: 1; top: 5px; right: 6px; display: flex; gap: 4px; }
+.glance-pick { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; color: var(--muted); }
+.glance-pick:hover { background: var(--hover); color: var(--ink); }
+.glance-pick[aria-pressed="true"] { background: var(--active); color: var(--goal-tint); }
+.glance-pick svg { width: 16px; height: 16px; stroke-width: 1.75; }
+.glance-dot { width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
+.glance-slides { display: flex; margin-inline: -12px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; border-radius: 10px; }
+.glance-slides::-webkit-scrollbar { display: none; }
+.glance-goal { flex: 0 0 100%; min-width: 0; padding: 11px 12px; border-radius: 10px; scroll-snap-align: start; scroll-snap-stop: always; cursor: pointer; transition: background-color .12s; }
+.glance-goal:hover { background: var(--hover); }
+.glance-goal h2 { min-height: 44px; margin: 0; padding-right: calc(var(--picks) * 34px + 6px); font-size: 15px; line-height: 22px; font-weight: 500; color: var(--ink); text-wrap: balance; }
+.glance-title { font: inherit; color: inherit; text-align: left; text-wrap: inherit; }
+.glance-bars { display: grid; grid-template-columns: repeat(12, 1fr); height: 56px; margin: 12px 0 8px; }
+.glance-bars > span { display: flex; align-items: flex-end; padding-right: 4px; }
+.glance-bars i { width: 100%; min-height: 2px; border-radius: 2px 2px 0 0; background: color-mix(in srgb, var(--goal-tint) 42%, var(--surface)); transition: height .22s cubic-bezier(.2, .8, .3, 1); }
+.glance-bars i.is-none { background: var(--line); }
+.glance-bars > span:is(:last-child, :hover) i:not(.is-none) { background: var(--goal-tint); }
+.glance-goal p { display: flex; justify-content: space-between; min-height: 18px; margin: 0; padding-right: 4px; font-size: 12.5px; line-height: 18px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.glance :focus-visible, .week-card :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* The other goals' tasks, while one goal is lit. */
+.goals-workspace .commit-li { transition: opacity .12s, background-color .12s; }
+.goals-workspace .commit-li[data-dim] { opacity: .28; }
+
+/* The pulled alert's fill hangs out as far as the open tab's. */
+.planner-main .week-stuck { margin-left: 11px; }
+
+/* The marks after a task's name are quieter than the name. */
+.goals-workspace .commit-repeat-btn { color: var(--muted); opacity: .75; }
+.goals-workspace .commit-repeat-btn:hover { color: var(--ink); opacity: 1; }
+.goals-workspace .commit-pulled { align-self: flex-start; margin-top: 1px; padding: 0 8px; border-radius: 6px; font-size: 12px; line-height: 20px; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 639px) {
+  .goals-metrics { padding: 14px 14px 0; }
+  .planner-cols { gap: 20px; padding: 18px 18px 96px; }
+  .planner-header { margin-inline: -8px; }
+  .planner-main .planner-panel-body, .planner-main .week-stuck { margin-left: 0; }
+  .week-month-head { height: 36px; }
+  .week-month-name { font-size: 16px; }
+  .week-month-arrow { width: 36px; height: 36px; }
+  .week-month-now { height: 36px; font-size: 14px; }
+  .week-month-days { margin-top: 6px; font-size: 12.5px; }
+  .week-month-row { height: 38px; }
+  .week-month-day { width: 32px; font-size: 15px; line-height: 32px; }
+  .meeting-list { font-size: 15px; }
+  .meeting-row { grid-template-columns: 46px 74px minmax(0, 1fr) auto; }
+  .meeting-more { font-size: 14.5px; }
+  .glance { margin-top: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .glance-bars i, .week-month-toggle sc-icon, .goals-workspace .commit-li { transition: none; } }

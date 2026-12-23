@@ -43,13 +43,19 @@ export async function searchPexels(query: string, page = 1): Promise<{ photos: P
   return { photos: data.photos.map(out), hasMore: !!data.next_page };
 }
 
-/** The photo's bytes at a size worth publishing (≤1880px wide), plus its credit. */
-export async function downloadPexels(id: number): Promise<{ bytes: Buffer; photo: PexelsPhoto }> {
+/** The photo's bytes at a size worth publishing (≤1880px wide), or up to `width` when that is too small, plus its credit. */
+export async function downloadPexels(id: number, width?: number): Promise<{ bytes: Buffer; photo: PexelsPhoto }> {
   if (!Number.isInteger(id) || id <= 0) throw new Error("Choose a photo from the results.");
   const raw = await call<RawPhoto>(`/photos/${id}`);
-  const src = raw.src.large2x || raw.src.original;
+  const src = (width ? raw.src.original : raw.src.large2x) || raw.src.original;
   if (!src || new URL(src).hostname !== "images.pexels.com") throw new Error("Pexels returned an unexpected image address.");
-  const res = await fetch(src, { redirect: "error", signal: AbortSignal.timeout(60_000) });
+  const at = new URL(src);
+  // The same resizing Pexels' own sizes use. The original itself can be 20 MB.
+  if (width) at.search = new URLSearchParams({ auto: "compress", cs: "tinysrgb", w: String(width) }).toString();
+  const res = await fetch(at, { redirect: "error", signal: AbortSignal.timeout(60_000) });
   if (!res.ok) throw new Error(`The photo download failed (${res.status}).`);
   return { bytes: Buffer.from(await res.arrayBuffer()), photo: out(raw) };
 }
+
+/** The photo a credit is for: its page's address ends in its number. */
+export const pexelsId = (credit: PexelsCredit): number => Number(credit.page.match(/(\d+)\/?$/)?.[1]) || 0;

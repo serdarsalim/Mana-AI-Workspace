@@ -7,6 +7,7 @@
 import type {
   ThreadRow,
   MessageRow,
+  DoneByWeek,
   GoalRow,
   KeyResultRow,
   WeeklyCommitmentRow,
@@ -100,7 +101,7 @@ export interface ThreadCreateResult {
 }
 
 export interface GoalsListResult {
-  goals: (GoalRow & { keyResults: KeyResultRow[]; archived?: boolean })[];
+  goals: (GoalRow & { keyResults: KeyResultRow[]; archived?: boolean; doneByWeek?: DoneByWeek })[];
   archivedCount: number;
 }
 
