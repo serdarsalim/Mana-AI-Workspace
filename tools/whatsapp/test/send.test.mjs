@@ -173,7 +173,7 @@ test("the send scripts compile with any chat name and text, quotes and backticks
 });
 
 test("the read path still types only into the search box", () => {
-  for (const src of [wa.JS_STATE, wa.JS_QR_RECT, wa.JS_QR_RELOAD, wa.JS_READ_MESSAGES, wa.JS_IS_OPEN("x"), wa.JS_OPEN_CHAT("x")]) {
+  for (const src of [wa.JS_STATE, wa.JS_QR_RECT, wa.JS_QR_RELOAD, wa.JS_READ_MESSAGES, wa.JS_READ_MORE, wa.JS_IS_OPEN("x"), wa.JS_OPEN_CHAT("x")]) {
     assert.doesNotMatch(src, /footer [^"']*contenteditable|data-icon="send"|insertLineBreak/);
   }
 });

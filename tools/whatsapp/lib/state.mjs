@@ -16,6 +16,7 @@ import { cleanPhone } from "./jid.mjs";
 
 export const KEEP_MS = 30 * 24 * 60 * 60 * 1000;
 export const KEEP_IDS = 2000;
+const CUT_MIN = 500; // WhatsApp Web cuts a message at about 770 characters: a shorter one ending "…" was written so
 // A row dated this long before the group's last read was on screen back then (or should have been):
 // WhatsApp Web loaded older history, it isn't news.
 export const HISTORY_MARGIN_MS = 6 * 60 * 60 * 1000;
@@ -128,6 +129,17 @@ function updatePresentation(message, row) {
   if (row.forwarded === true) message.forwarded = true; // once seen it stays, whatever a later read misses
 }
 
+// A message kept with only its start, "…" at the end, gets the rest once a read has it: the same text going on.
+function fillCut(message, row) {
+  if (message.voice || !/…\s*$/.test(message.text)) return;
+  const plain = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
+  const start = plain(message.text).replace(/\s*…$/, "");
+  const whole = plain(row.text);
+  if (start.length < CUT_MIN || whole.length <= start.length + 1 || !whole.startsWith(start)) return;
+  message.text = String(row.text);
+  if (Array.isArray(row.links)) message.links = row.links.map(String);
+}
+
 function historyMessage(r, group, ts, now, firstRead) {
   const m = {
     id: r.id, group, sender: String(r.sender ?? ""), ts, text: String(r.text ?? ""),
@@ -225,7 +237,10 @@ export function mergeRead(state, group, rows, now, { baseline = true, historyBef
   for (const r of list) {
     if (seen.has(r.id)) {
       const message = stored.get(r.id);
-      if (message) updatePresentation(message, r);
+      if (message) {
+        updatePresentation(message, r);
+        fillCut(message, r);
+      }
       continue;
     }
     seen.add(r.id);

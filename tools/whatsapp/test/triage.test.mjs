@@ -119,8 +119,8 @@ test("a chat's times are on Alex's clock; an older entry's own clock still count
 });
 
 test("threadText: unknown times and senders, long texts cut", () => {
-  const t = threadText([{ ts: 0, sender: "", text: "x".repeat(2000), links: [] }], "UTC");
-  assert.match(t, /^\[time unknown\] unknown sender: x{1500} \[cut\]$/);
+  const t = threadText([{ ts: 0, sender: "", text: "x".repeat(5000), links: [] }], "UTC");
+  assert.match(t, /^\[time unknown\] unknown sender: x{4000} \[cut\]$/);
 });
 
 test("threadText: Alex's own messages and Mana's answers told apart; the messages a reply answers marked", () => {

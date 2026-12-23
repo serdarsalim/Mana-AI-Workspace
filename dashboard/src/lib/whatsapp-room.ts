@@ -55,7 +55,7 @@ export const THREAD = 30;
 /** What fits in one answer (tools/whatsapp/lib/replies.mjs MAX_ANSWER). */
 export const ANSWER_CHARS = 1_500;
 const ASK_CHARS = 4_000; // of a message it answers,
-const SAID_CHARS = 800; // and of any other
+const SAID_CHARS = 2_000; // and of any other
 /** How long the sheet's columns are waited for. Claude starts meanwhile, which takes about as long. */
 const LOOK_MS = 5_000;
 const DOC = "60_Agent-System/mana-room.md";

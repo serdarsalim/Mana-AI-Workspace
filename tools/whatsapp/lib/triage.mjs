@@ -37,7 +37,7 @@ function stamp(ts, timeZone) {
   return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute} UTC${offset}`;
 }
 
-const MAX_TEXT = 1500; // a pasted log doesn't get to fill the prompt
+const MAX_TEXT = 4000; // as the page shows (lib/chats.mjs): a long message in full, a pasted log cut
 
 // Mana's own message in a chat: its answer to an @mana goes out from the owner's account starting "Mana:" (lib/replies.mjs).
 export const MANA_TEXT = /^\s*[*_~]*mana[*_~]*\s*:/i;

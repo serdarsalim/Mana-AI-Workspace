@@ -387,7 +387,24 @@ export const JS_SEARCH = (text, { max = 20 } = {}) => `(async () => {
   }
 })()`;
 
-// Messages of the open chat, oldest first: { id, ts, sender, text, links, out }, plus voice: true and
+// WhatsApp Web shows the first 770 or so characters of a long message, then "Read more". This presses that button on every
+// message on screen, known by its name in the page and not by its word, which is in WhatsApp's language, until none is left:
+// a very long message opens in steps. It changes only what this page shows. → { pressed, left }: left, the messages still
+// cut after MORE_STEPS.
+const MORE_STEPS = 20;
+export const JS_READ_MORE = `(async () => {
+  const buttons = () => [...document.querySelectorAll("#main div[data-id] [data-testid='caption-read-more-button']")];
+  let pressed = 0;
+  for (let i = 0; i < ${MORE_STEPS}; i++) {
+    const list = buttons();
+    if (!list.length) break;
+    for (const b of list) { b.click(); pressed++; }
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  return { pressed, left: buttons().length };
+})()`;
+
+// Messages of the open chat, oldest first, long ones as far as they are open (JS_READ_MORE): { id, ts, sender, text, links, out }, plus voice: true and
 // duration ("2:48") for a voice note (lib/voice.mjs), and forwarded: true for one WhatsApp marks as passed
 // on from another chat. ts comes from data-pre-plain-text (0 when it doesn't
 // parse). A row without that header (a voice note, a photo with no caption) takes the time in its bubble's

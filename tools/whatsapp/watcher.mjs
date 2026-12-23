@@ -84,7 +84,7 @@ import { NEW_CHAT_MS, manaIsIn, newChats, ownEntry, readChats, readManaAccount, 
 import { foldEntry } from "./lib/chat-entry.mjs";
 import { idsHere, manaEntryOf, roomList, roomOf, sameChat, sameMessages } from "./lib/rooms.mjs";
 import { launchChrome } from "./lib/chrome.mjs";
-import { WA_URL, JS_STATE, JS_QR_RECT, JS_QR_RELOAD, JS_OPEN_CHAT, JS_IS_OPEN, JS_READ_MESSAGES, JS_CHAT_ROWS, JS_WAIT_CHANGE, JS_WAIT_STOP, JS_LISTEN_CHECK, JS_COMPOSER_TYPE, JS_COMPOSER_PASTE, JS_COMPOSER_READ, JS_COMPOSER_CLEAR, JS_COMPOSER_FOCUS, JS_SEND_BUTTON, JS_QUOTE_CLEAR, JS_CHAT_FACTS, JS_CONTACT_INFO_TARGET, JS_CONTACT_INFO, JS_SEARCH } from "./lib/wa.mjs";
+import { WA_URL, JS_STATE, JS_QR_RECT, JS_QR_RELOAD, JS_OPEN_CHAT, JS_IS_OPEN, JS_READ_MESSAGES, JS_READ_MORE, JS_CHAT_ROWS, JS_WAIT_CHANGE, JS_WAIT_STOP, JS_LISTEN_CHECK, JS_COMPOSER_TYPE, JS_COMPOSER_PASTE, JS_COMPOSER_READ, JS_COMPOSER_CLEAR, JS_COMPOSER_FOCUS, JS_SEND_BUTTON, JS_QUOTE_CLEAR, JS_CHAT_FACTS, JS_CONTACT_INFO_TARGET, JS_CONTACT_INFO, JS_SEARCH } from "./lib/wa.mjs";
 import { JS_OPEN_RECENT_CHAT, JS_RECENT_CHATS, JS_LIST_ROWS, RECENT_LIMIT } from "./lib/wa.mjs";
 import { lastWords, renamedRows, sameGroup } from "./lib/renames.mjs";
 import { listenUntil, listener, checkProblem, jitter, SETTLE_MS, MIN_GAP_MS, PICKUP_MIN_MS, PICKUP_MAX_MS, WAIT_OVERRUN_MS, WAIT_SLACK_MS } from "./lib/listen.mjs";
@@ -699,6 +699,9 @@ async function unstick() {
 
 async function readRows(justOpened) {
   const read = async () => {
+    // Long messages opened first. One that stays cut is read as far as it shows, and ends "…".
+    const more = await chrome.evaluate(JS_READ_MORE, 10_000).catch((e) => ({ left: 0, error: e.message }));
+    if (more?.left || more?.error) log(`read: a long message is only read in part (${more.error || `${more.left} still say Read more`})`);
     const rows = await chrome.evaluate(JS_READ_MESSAGES, 20_000);
     return Array.isArray(rows) ? rows : [];
   };

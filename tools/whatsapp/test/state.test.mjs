@@ -66,6 +66,21 @@ test("a forwarded message stays marked: in the history, as news, seen late, and 
   assert.deepEqual(loadStateRoundTrip(s).messages.map((m) => [m.id, m.forwarded]), [["a", true], ["b", undefined], ["c", true], ["d", true], ["e", undefined]]);
 });
 
+test("a message kept with only its start gets the rest once a read has it, and nothing else about it changes", () => {
+  const s = emptyState();
+  const start = `(reply to: Offer) ${"All my chats are in German. ".repeat(27)}`.trim();
+  const whole = `${start}\nShould it be a new agent? https://a.example/plan`;
+  mergeRead(s, G, [], NOW, { baseline: false });
+  mergeRead(s, G, [row("cut", NOW, { text: `${start}…` }), row("list", NOW, { text: `${start}\n…` }), row("short", NOW, { text: "Well…" }), row("other", NOW, { text: `${start}…` })], NOW, { baseline: false });
+  const m = Object.fromEntries(s.messages.map((x) => [x.id, x]));
+  m.cut.triagedAt = NOW;
+  const r = mergeRead(s, G, [row("cut", NOW, { text: whole, links: ["https://a.example/plan"] }), row("list", NOW, { text: whole }), row("short", NOW, { text: "Well… no." }), row("other", NOW, { text: `Something else ${whole}` })], NOW + 60_000, { baseline: false });
+  assert.deepEqual([r.fresh.length, m.cut.text, m.cut.links, m.cut.triagedAt, m.list.text], [0, whole, ["https://a.example/plan"], NOW, whole], "no news of it, and it isn't sorted again");
+  assert.deepEqual([m.short.text, m.other.text], ["Well…", `${start}…`], "a text that only ends so, and one that isn't the same");
+  mergeRead(s, G, [row("cut", NOW, { text: `${start}…` })], NOW + 120_000, { baseline: false });
+  assert.equal(m.cut.text, whole, "a later read that sees only the start takes nothing back");
+});
+
 test("a message without a time takes the time it was seen; fixture rows can bring seenAt", () => {
   const s = emptyState();
   const r = mergeRead(s, G, [row("a", 0), row("b", 5, { seenAt: 1234 }), { id: "c" }, { nope: 1 }, null], NOW, { baseline: false });

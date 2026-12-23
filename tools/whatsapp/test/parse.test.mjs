@@ -110,6 +110,30 @@ function passedOn(row, line) {
   return row;
 }
 
+// A long message: its start, then the button that shows the next part, named in the page whatever its word is.
+function longMessage(id, parts, word = "Read more") {
+  const row = message({ id, pre: "[10:02, 07/12/2026] Elif: ", text: parts[0] });
+  const text = row.querySelector(".selectable-text").childNodes[0];
+  const button = new El("div", { role: "button", "data-testid": "caption-read-more-button" }, [word]);
+  let shown = 1;
+  button.on = { click: () => {
+    text.childNodes = [];
+    text.append(parts[shown++]);
+    if (shown >= parts.length) button.remove();
+  } };
+  row.querySelector("[data-pre-plain-text]").append(button);
+  return row;
+}
+
+test("JS_READ_MORE: long messages are opened before they're read, in any language, in as many steps as they take", async () => {
+  const doc = chat([longMessage("long", ["The start…", "The start and the question?"]), message({ id: "short", pre: "[10:03, 07/12/2026] Elif: ", text: "Read more" }), longMessage("steps", ["Bir…", "Bir iki…", "Bir iki üç"], "Devamını oku")]);
+  const texts = () => runPage(wa.JS_READ_MESSAGES, doc).map((r) => r.text);
+  assert.deepEqual(texts(), ["The start…", "Read more", "Bir…"], "the button's word is no part of the message");
+  assert.deepEqual(await runPage(wa.JS_READ_MORE, doc), { pressed: 3, left: 0 });
+  assert.deepEqual(texts(), ["The start and the question?", "Read more", "Bir iki üç"]);
+  assert.deepEqual(await runPage(wa.JS_READ_MORE, doc), { pressed: 0, left: 0 });
+});
+
 test("JS_READ_MESSAGES: a forwarded message, by WhatsApp's own name for its mark, in any language", () => {
   const pre = "[10:02, 07/12/2026] Alex: ";
   const photo = (id, button) => { const r = message({ id, media: true }); r.childNodes[0].append(new El("div", { role: "button", "aria-label": "Forward media" }, [new El("span", { "data-icon": "forward-refreshed" }), icon(button)])); return r; };
@@ -154,7 +178,7 @@ test("JS_IS_OPEN checks the open chat's header", () => {
 });
 
 test("every page script compiles, none of them can send, and none asks WhatsApp Web's own modules", () => {
-  const scripts = { JS_STATE: wa.JS_STATE, JS_QR_RECT: wa.JS_QR_RECT, JS_QR_RELOAD: wa.JS_QR_RELOAD, JS_READ_MESSAGES: wa.JS_READ_MESSAGES, JS_IS_OPEN: wa.JS_IS_OPEN('A "quoted" `name` ${x}'), JS_OPEN_CHAT: wa.JS_OPEN_CHAT('A "quoted" `name` ${x}', { index: 2, any: true }), JS_FETCH_VOICE: JS_FETCH_VOICE('3B6C "quoted" `id` ${x}'),
+  const scripts = { JS_STATE: wa.JS_STATE, JS_QR_RECT: wa.JS_QR_RECT, JS_QR_RELOAD: wa.JS_QR_RELOAD, JS_READ_MESSAGES: wa.JS_READ_MESSAGES, JS_READ_MORE: wa.JS_READ_MORE, JS_IS_OPEN: wa.JS_IS_OPEN('A "quoted" `name` ${x}'), JS_OPEN_CHAT: wa.JS_OPEN_CHAT('A "quoted" `name` ${x}', { index: 2, any: true }), JS_FETCH_VOICE: JS_FETCH_VOICE('3B6C "quoted" `id` ${x}'),
     JS_CHAT_FACTS: wa.JS_CHAT_FACTS, JS_CONTACT_INFO_TARGET: wa.JS_CONTACT_INFO_TARGET, JS_CONTACT_INFO: wa.JS_CONTACT_INFO, JS_SEARCH: wa.JS_SEARCH('A "quoted" `name` ${x}') };
   for (const [name, src] of Object.entries(scripts)) {
     assert.doesNotThrow(() => new Function(`return ${src};`), name);
