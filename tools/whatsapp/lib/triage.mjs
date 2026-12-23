@@ -50,13 +50,13 @@ const MAX_TEXT = 1500; // a pasted log doesn't get to fill the prompt
 export const MANA_TEXT = /^\s*[*_~]*mana[*_~]*\s*:/i;
 
 // The thread as Claude reads it. The owner's own messages are "<their first name> (me)", Mana's answers "Mana". mark: ids whose line
-// starts ">> " (lib/replies.mjs: the messages Claude answers).
-export function threadText(messages, timeZone, { mark = null } = {}) {
+// starts ">> " (lib/replies.mjs: the messages Claude answers). own: read on Mana's own account, whose messages are Mana's.
+export function threadText(messages, timeZone, { mark = null, own = false } = {}) {
   const zone = timeZone || TIME_ZONE;
   return messages.map((m) => {
     const when = Number.isFinite(m.ts) && m.ts > 0 ? stamp(m.ts, zone) : "time unknown";
     const body = String(m.text ?? "");
-    const who = m.out ? (MANA_TEXT.test(body) ? "Mana" : `${ME} (me)`) : m.sender || "unknown sender";
+    const who = m.out ? (own || MANA_TEXT.test(body) ? "Mana" : `${ME} (me)`) : m.sender || "unknown sender";
     const text = body.length > MAX_TEXT ? `${body.slice(0, MAX_TEXT)} [cut]` : body;
     const links = m.links?.length ? `\n  links: ${m.links.join(" ")}` : "";
     return `${mark?.has(m.id) ? ">> " : ""}[${when}] ${who}: ${text}${links}`;

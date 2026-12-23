@@ -65,6 +65,12 @@ export function requestedDashboard(hash: string): boolean {
   try { return new URLSearchParams(m[1]).get("view") === "dashboard"; } catch { return false; }
 }
 
+/** Whose WhatsApp a link to the page means: Mana's own account (&account=mana), else null (the owner's). */
+export function requestedAccount(hash: string): "mana" | null {
+  const m = hash.match(/^#\/(?:tools|app|t)\/whatsapp\?(.*)$/);
+  try { return m && new URLSearchParams(m[1]).get("account") === "mana" ? "mana" : null; } catch { return null; }
+}
+
 export function parseToolRoute(hash: string, path = sitePath()): ToolRoute | null {
   if (requestedNote(hash, path) || (noHash(hash) && NOTES_PATH.test(path))) return { mode: "canvas", fromTools: false, standalone: false };
   // The public website is the demo: its bare address is About, so the

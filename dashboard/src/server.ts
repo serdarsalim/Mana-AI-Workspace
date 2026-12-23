@@ -146,7 +146,7 @@ import { setWeekZone } from "./lib/publisher-week";
 import { APP_DATA, LEGACY_APP_DATA, appDataPath, isCodePath, isReadOnlyCode, manaPaths } from "./lib/paths";
 import { moveAppData } from "./lib/app-data";
 import { createTokenGate, TOKEN_HEADER } from "./lib/cockpit-token";
-import { routeWhatsapp, watcherHome, watcherPort } from "./lib/whatsapp";
+import { manaRequest, routeWhatsapp, watcherHome, watcherPort } from "./lib/whatsapp";
 import { routeWhatsappDashboard } from "./lib/whatsapp-dashboard";
 import { noteFiles, renameActionNote, routeWhatsappActions } from "./lib/whatsapp-actions";
 import type { IsoWeek, GoalStatus, ToolCalls, Attachment, PersonaKey, OfficeAppRow } from "./types";
@@ -5175,6 +5175,13 @@ async function route(req: http.IncomingMessage, res: http.ServerResponse): Promi
     // never the loopback owner fallback: the screenshot shows his chats (lib/whatsapp.ts). Dev mode keeps its
     // copy of the folder in the sandbox next to the vault, so an edit there never lands in a real one, and talks
     // to dev's copy of the watcher (scripts/dev/up.sh), whose log is in that folder.
+    // Mana's own WhatsApp account: the same routes over its own watcher and folder.
+    const manaWa = manaRequest(url, { home: whatsappHome(), port: WHATSAPP_PORT, dev: DEV });
+    if (manaWa) {
+      const { url: as, ...account } = manaWa;
+      if (as.pathname.startsWith("/api/whatsapp/dashboard")) return routeWhatsappDashboard(req, res, as, { role: user.role, dev: DEV, sendJson, home: account.home });
+      return routeWhatsapp(req, res, as, { role: user.role, login: user.login, dev: DEV, sendJson, owner: OWNER.firstName, ...account });
+    }
     if (p.startsWith("/api/whatsapp/")) {
       const home = whatsappHome();
       // What Claude may do for a chat, done for the watcher: a task in the owner's week, a note with its plan; and what
@@ -5207,7 +5214,7 @@ async function route(req: http.IncomingMessage, res: http.ServerResponse): Promi
       // The Dashboard pane: what the setup did and what waits for the owner, counted from the same folder, and its
       // Dismiss on a failed send, remembered in that folder.
       if (p === "/api/whatsapp/dashboard" || p === "/api/whatsapp/dashboard/dismiss") return routeWhatsappDashboard(req, res, url, { role: user.role, dev: DEV, sendJson, home });
-      return routeWhatsapp(req, res, url, { role: user.role, login: user.login, dev: DEV, sendJson, port: WHATSAPP_PORT, home, logFile: DEV ? path.join(home, "watcher.log") : undefined });
+      return routeWhatsapp(req, res, url, { role: user.role, login: user.login, dev: DEV, sendJson, port: WHATSAPP_PORT, home, owner: OWNER.firstName, logFile: DEV ? path.join(home, "watcher.log") : undefined });
     }
 
     // ── Inbox (tool: tools/inbox/, private/owner) — agent message bus ──────

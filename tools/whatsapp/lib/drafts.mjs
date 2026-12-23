@@ -249,10 +249,10 @@ const cleanAnswers = (v) => (typeof v === "string" && v.trim() && v.length <= MA
 // as the owner's words): from "mana", by "auto:mana", auto and mana true. answers: the id of the message it answers. Only a
 // watched chat (groupNames), never one that is only in sendTo. → { code: 201, draft }, or { code: 400 | 403, error }
 // and nothing kept.
-export function addManaAnswer(drafts, input, { groupNames = [], now, ttlMs }) {
+export function addManaAnswer(drafts, input, { groupNames = [], now, ttlMs, own = false }) {
   const c = checkDraft({ chat: input?.chat, text: input?.text, from: "mana" });
   if (c.error) return { code: 400, error: c.error };
-  if (!MANA_START.test(c.text)) return { code: 400, error: 'Mana\'s answer to @mana starts with "Mana: "' };
+  if (!own && !MANA_START.test(c.text)) return { code: 400, error: 'Mana\'s answer to @mana starts with "Mana: "' };
   if (!groupNames.includes(c.chat)) return { code: 403, error: `"${c.chat}" is not a watched chat` };
   const answers = cleanAnswers(input?.answers);
   const d = {

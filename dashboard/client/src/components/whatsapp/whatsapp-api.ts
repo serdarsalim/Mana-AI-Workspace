@@ -21,6 +21,8 @@ export interface ChatStatus {
    *  chats have its title and Mana doesn't know which), mismatch (the chat with its title isn't the one picked). */
   result: string | null;
   failing: { count: number; nextAt: string | null; error: string } | null;
+  /** On the owner's account: Mana is in this chat with its own, so it answers from there. */
+  manaHere?: boolean;
 }
 
 export interface WatcherStatus {
@@ -66,6 +68,8 @@ export interface ChatsFile {
   memory: Record<string, ChatMemory>;
   /** The Claude for every chat that doesn't pick its own (Account settings › WhatsApp), which a chat's Model starts at. */
   claude?: WaClaude;
+  /** Mana's own account, once it's set up: what the owner is called, for the page's switch. */
+  accounts?: { owner: string } | null;
 }
 
 /** Who a chat is in WhatsApp, as the watcher knows it: its title there (when it isn't Mana's name), its id, a
@@ -213,9 +217,17 @@ function humanError(status: number, error: unknown): string {
   return /[.!?]$/.test(t) ? t : `${t}.`;
 }
 
-export async function ask<T>(method: string, url: string, body?: unknown): Promise<Answer<T>> {
+/** Whose WhatsApp the page shows: the owner's, or Mana's own (its routes are the same under /api/whatsapp-mana/). The
+ *  page sets it before it asks anything; every address goes through waUrl, and a call keeps the account it began with. */
+export type Account = "owner" | "mana";
+let account: Account = "owner";
+export const currentAccount = (): Account => account;
+export function setAccount(next: Account): void { account = next; }
+export const waUrl = (url: string, of: Account = account): string => (of === "mana" ? url.replace(/^\/api\/whatsapp\//, "/api/whatsapp-mana/") : url);
+
+export async function ask<T>(method: string, url: string, body?: unknown, of: Account = account): Promise<Answer<T>> {
   try {
-    const r = await fetch(url, {
+    const r = await fetch(waUrl(url, of), {
       method,
       cache: "no-store",
       headers: body === undefined ? undefined : { "content-type": "application/json" },
@@ -250,13 +262,14 @@ export function listsOf(f: Pick<ChatsFile, "groups" | "sendTo" | "version"> | nu
  *  instead of losing it. The watcher writes the file too, when a read learns a chat's WhatsApp id: on that refusal the
  *  file is read again and the same change made once more on it, before it's an error. */
 export async function saveChange(now: ChatLists, change: ChatChange): Promise<Saved> {
+  const of = account; // a switch of accounts meanwhile must not send this one's chats to the other's file
   let lists = now;
   for (let attempt = 0; ; attempt++) {
     const next = change(lists);
     if (typeof next === "string") return { ok: false, demo: false, error: next, lists: attempt ? lists : null };
     const a = await ask<{ ok: boolean; groups: WatchedChat[]; sendTo?: SendToChat[]; version: string }>("PUT", "/api/whatsapp/groups", {
       groups: next.groups ?? lists.groups, ...(next.sendTo ? { sendTo: next.sendTo } : {}), ...(lists.version ? { version: lists.version } : {}),
-    });
+    }, of);
     if (a.demo) return { ok: false, demo: true, error: "", lists: null };
     if (a.ok && a.data) {
       return { ok: true, demo: false, error: "", lists: { groups: a.data.groups, sendTo: a.data.sendTo ?? next.sendTo ?? lists.sendTo, version: a.data.version } };
@@ -264,7 +277,7 @@ export async function saveChange(now: ChatLists, change: ChatChange): Promise<Sa
     if (a.status !== 409 || attempt > 0) {
       return { ok: false, demo: false, error: a.status === 409 ? "The chats changed elsewhere. Reload the page and make the change again." : a.error, lists: attempt ? lists : null };
     }
-    const f = await ask<ChatsFile>("GET", "/api/whatsapp/groups");
+    const f = await ask<ChatsFile>("GET", "/api/whatsapp/groups", undefined, of);
     if (!f.ok || !f.data) return { ok: false, demo: false, error: f.error, lists: null };
     lists = listsOf(f.data);
   }
@@ -344,10 +357,11 @@ export function myLogin(): Promise<string> {
 
 // ── what's read, per chat (this browser only) ────────────────────────────────────────────────────────────────
 
-const SEEN_KEY = "mana.whatsapp.seen";
+// Per account: a group both are in is read on each side on its own.
+const seenKey = (): string => (account === "mana" ? "mana.whatsapp.seen.mana" : "mana.whatsapp.seen");
 function seenAll(): Record<string, number> {
   try {
-    const v = JSON.parse(localStorage.getItem(SEEN_KEY) ?? "{}") as unknown;
+    const v = JSON.parse(localStorage.getItem(seenKey()) ?? "{}") as unknown;
     return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, number>) : {};
   } catch { return {}; }
 }
@@ -370,7 +384,7 @@ export function markSeen(name: string, ts: number): void {
   const all = seenAll();
   if ((all[name] ?? 0) >= ts) return;
   all[name] = ts;
-  try { localStorage.setItem(SEEN_KEY, JSON.stringify(all)); } catch { /* private mode: badges reset */ }
+  try { localStorage.setItem(seenKey(), JSON.stringify(all)); } catch { /* private mode: badges reset */ }
 }
 
 // ── words ────────────────────────────────────────────────────────────────────────────────────────────────────

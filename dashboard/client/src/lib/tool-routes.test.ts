@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { canOpenTool, internalToolHref, paneHref, parseToolRoute, requestedChat, requestedDashboard, requestedNote } from "./tool-routes";
+import { canOpenTool, internalToolHref, paneHref, parseToolRoute, requestedAccount, requestedChat, requestedDashboard, requestedNote } from "./tool-routes";
 
 test("Tools routes preserve parent context across direct entry and refresh", () => {
   assert.deepEqual(parseToolRoute("#/tools"), { mode: "tools", fromTools: false, standalone: false });
@@ -74,6 +74,11 @@ test("Telegram's Open in Mana for the watcher opens the WhatsApp page's Dashboar
   assert.equal(requestedDashboard("#/app/whatsapp"), false);
   assert.equal(requestedDashboard("#/app/whatsapp?view=settings"), false);
   assert.equal(requestedDashboard("#/app/goals?view=dashboard"), false);
+  // About Mana's own account, its watcher adds which.
+  assert.equal(requestedDashboard("#/app/whatsapp?view=dashboard&account=mana"), true);
+  assert.equal(requestedAccount("#/app/whatsapp?view=dashboard&account=mana"), "mana");
+  assert.equal(requestedAccount("#/app/whatsapp?view=dashboard"), null);
+  assert.equal(requestedAccount("#/app/whatsapp"), null);
 });
 
 test("Settings opens in the app card from the account menu and from Tools", () => {

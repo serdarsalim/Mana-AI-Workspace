@@ -5,7 +5,8 @@
 
      Install or reload, from the repo on the Pro:
        tools/whatsapp/install.sh
-     It fills in __NODE__, __REPO__ and __HOME__ and loads the job. The job runs watcher.mjs straight
+     It fills in the __NAMES__ and loads the job (with --account mana, Mana's own account as
+     ai.mana.whatsapp-mana, beside this one). The job runs watcher.mjs straight
      from the repo, so a ship updates the code and a restart picks it up. Settings live in
      ~/.mana/whatsapp/env (mode 600), not here.
 
@@ -17,7 +18,7 @@
 <plist version="1.0">
 <dict>
   <key>Label</key>
-  <string>ai.mana.whatsapp</string>
+  <string>__LABEL__</string>
   <key>ProgramArguments</key>
   <array>
     <string>__NODE__</string>
@@ -29,6 +30,8 @@
     <string>/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin</string>
     <key>HOME</key>
     <string>__HOME__</string>
+    <key>WA_ACCOUNT</key>
+    <string>__ACCOUNT__</string>
   </dict>
   <key>RunAtLoad</key>
   <true/>
@@ -40,8 +43,8 @@
   <key>ExitTimeOut</key>
   <integer>30</integer>
   <key>StandardOutPath</key>
-  <string>__HOME__/Library/Logs/mana-whatsapp.log</string>
+  <string>__HOME__/Library/Logs/__LOG__.log</string>
   <key>StandardErrorPath</key>
-  <string>__HOME__/Library/Logs/mana-whatsapp.log</string>
+  <string>__HOME__/Library/Logs/__LOG__.log</string>
 </dict>
 </plist>

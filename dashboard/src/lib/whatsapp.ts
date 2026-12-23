@@ -35,6 +35,8 @@
 //   GET  /api/whatsapp/activity   triage.jsonl and skipped.jsonl as runs, newest first, with cost totals
 //   GET  /api/whatsapp/log        the end of ~/Library/Logs/mana-whatsapp.log (dev mode: watcher.log in its copy)
 //   POST /api/whatsapp/restart    launchctl kickstart -k the watcher (dev mode: nothing, { ok: false, dev: true })
+// Mana's own WhatsApp account (docs/decisions/0053) is a second watcher with its own folder, port and job: the same
+// routes under /api/whatsapp-mana/ (manaRequest). The owner's env file and claude.json hold for both.
 // Dev mode on the Mac (scripts/dev/up.sh): dev's copy of the watcher (WA_SNAPSHOT=1, tools/whatsapp/README.md "Dev's
 // copy") answers on MANA_WHATSAPP_PORT from the pulled copy of the folder, with a throwaway WA_COCKPIT_SECRET.
 //
@@ -45,7 +47,7 @@
 import type http from "node:http";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { closeSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, renameSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import {
@@ -62,6 +64,9 @@ export interface WhatsappDeps {
   sendJson: SendJson;
   port: number; // the watcher's loopback port, watcherPort()
   home?: string; // the watcher's folder, watcherHome(); dev mode passes a sandbox folder
+  ownerHome?: string; // on Mana's own account: the owner's folder, whose secret and default Claude hold for both
+  label?: string; // the watcher's launchd job, LAUNCHD_LABEL
+  owner?: string; // what the owner is called, for the page's switch between the two accounts
   logFile?: string; // the watcher's log, WATCHER_LOG
   fetch?: typeof fetch; // tests stand a fake watcher here
   restart?: () => Promise<{ ok: boolean; error?: string }>; // tests stand in for launchctl
@@ -82,6 +87,23 @@ export function watcherPort(env: NodeJS.ProcessEnv = process.env): number {
 /** The watcher's folder: WA_HOME, as the watcher reads it (tools/whatsapp/lib/env.mjs), else ~/.mana/whatsapp. */
 export function watcherHome(env: NodeJS.ProcessEnv = process.env): string {
   return env.WA_HOME?.trim() || join(homedir(), ".mana", "whatsapp");
+}
+
+/** The folder of Mana's own account, beside the owner's (tools/whatsapp/lib/env.mjs manaHome). */
+export const manaHome = (home: string): string => `${home}-mana`;
+export const MANA_PREFIX = "/api/whatsapp-mana/";
+
+/** A request about Mana's own account, as the same request to the owner's with that account's folder, port, job and
+ * log; null when it isn't one. Its port is the one after the owner's (8847, tools/whatsapp/lib/env.mjs PORTS). */
+export function manaRequest(url: URL, o: { home: string; port: number; dev: boolean }): { url: URL; home: string; ownerHome: string; port: number; label: string; logFile: string } | null {
+  if (!url.pathname.startsWith(MANA_PREFIX)) return null;
+  const home = manaHome(o.home);
+  const as = new URL(url);
+  as.pathname = `/api/whatsapp/${url.pathname.slice(MANA_PREFIX.length)}`;
+  return {
+    url: as, home, ownerHome: o.home, port: o.port + 1, label: `${LAUNCHD_LABEL}-mana`,
+    logFile: o.dev ? join(home, "watcher.log") : join(homedir(), "Library", "Logs", "mana-whatsapp-mana.log"),
+  };
 }
 
 /** The owner, through a signed-in door. Tailscale serve sets tailscale-user-login, and the Cloudflare door sets the
@@ -220,7 +242,7 @@ async function proxy(req: http.IncomingMessage, res: http.ServerResponse, deps: 
   if (method === "POST" || browsing) {
     const login = (deps.login || String(req.headers["tailscale-user-login"] ?? "")).trim();
     if (login) headers["x-mana-user"] = login;
-    const secret = cockpitSecret(deps.home ?? watcherHome(), deps.env);
+    const secret = cockpitSecret(deps.ownerHome ?? deps.home ?? watcherHome(), deps.env);
     if (secret) headers["x-mana-secret"] = secret;
   }
   let answer: Response;
@@ -331,10 +353,10 @@ const chatsOf = (data: Record<string, unknown> | null): WatchedChat[] =>
 const JSONL_TAIL = 4 * 1024 * 1024;
 const LOG_TAIL = 512 * 1024;
 
-function kickstart(): Promise<{ ok: boolean; error?: string }> {
+function kickstart(label: string): Promise<{ ok: boolean; error?: string }> {
   const uid = typeof process.getuid === "function" ? process.getuid() : 501;
   return new Promise((resolve) => {
-    execFile("launchctl", ["kickstart", "-k", `gui/${uid}/${LAUNCHD_LABEL}`], { timeout: 15_000 }, (err, _out, stderr) => {
+    execFile("launchctl", ["kickstart", "-k", `gui/${uid}/${label}`], { timeout: 15_000 }, (err, _out, stderr) => {
       resolve(err ? { ok: false, error: String(stderr || err.message).trim().slice(0, 300) } : { ok: true });
     });
   });
@@ -354,6 +376,7 @@ export function sendToOf(data: Record<string, unknown> | null): SendToChat[] {
 async function routeDisk(req: http.IncomingMessage, res: http.ServerResponse, url: URL, deps: WhatsappDeps): Promise<boolean> {
   const done = (code: number, obj: unknown): true => { deps.sendJson(res, code, obj); return true; };
   const home = deps.home ?? watcherHome();
+  const claudeHome = deps.ownerHome ?? home;
   const p = url.pathname;
 
   if (p === "/api/whatsapp/groups") {
@@ -361,7 +384,9 @@ async function routeDisk(req: http.IncomingMessage, res: http.ServerResponse, ur
       const f = readGroupsFile(home);
       return done(200, {
         groups: listOf(f.data).map(foldChat), sendTo: sendToOf(f.data), version: f.version, missing: f.text == null && !f.error, problem: f.error, memory: chatMemory(home),
-        claude: accountClaude(home).claude,
+        claude: accountClaude(claudeHome).claude,
+        // Mana's own account, once it's set up here: the page then switches between the two.
+        accounts: deps.ownerHome || existsSync(manaHome(home)) ? { owner: deps.owner ?? "" } : null,
       });
     }
     if (req.method !== "PUT") return done(405, { error: "use GET or PUT" });
@@ -394,7 +419,7 @@ async function routeDisk(req: http.IncomingMessage, res: http.ServerResponse, ur
 
   if (p === "/api/whatsapp/claude") {
     if (req.method === "GET") {
-      const a = accountClaude(home);
+      const a = accountClaude(claudeHome);
       return done(200, { ...a.claude, problem: a.problem });
     }
     if (req.method !== "PATCH") return done(405, { error: "use GET or PATCH" });
@@ -413,8 +438,8 @@ async function routeDisk(req: http.IncomingMessage, res: http.ServerResponse, ur
     }
     if (!Object.keys(change).length) return done(400, { error: "send a model or an effort" });
     // Over what the file holds, its other keys kept; a file that doesn't read is replaced, which is how it's fixed.
-    const next = { ...accountClaude(home).saved, ...change, updatedAt: new Date(deps.now?.() ?? Date.now()).toISOString() };
-    const file = join(home, "claude.json");
+    const next = { ...accountClaude(claudeHome).saved, ...change, updatedAt: new Date(deps.now?.() ?? Date.now()).toISOString() };
+    const file = join(claudeHome, "claude.json");
     try {
       mkdirSync(home, { recursive: true, mode: 0o700 });
       const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
@@ -423,7 +448,7 @@ async function routeDisk(req: http.IncomingMessage, res: http.ServerResponse, ur
     } catch (e) {
       return done(500, { error: `Couldn't write claude.json: ${(e as Error).message}` });
     }
-    const a = accountClaude(home);
+    const a = accountClaude(claudeHome);
     return done(200, { ok: true, ...a.claude, problem: a.problem });
   }
 
@@ -452,7 +477,7 @@ async function routeDisk(req: http.IncomingMessage, res: http.ServerResponse, ur
     if (crossSite(req.headers)) return done(403, { error: "same-origin only" });
     // Dev mode on the Mac: the real watcher lives on the Pro, and dev never reaches it; dev's copy starts with Mana:dev.
     if (deps.dev) return done(200, { ok: false, dev: true, error: "Dev mode doesn't restart the watcher. Restart Mana:dev for a fresh copy." });
-    const r = await (deps.restart ?? kickstart)();
+    const r = await (deps.restart ?? (() => kickstart(deps.label ?? LAUNCHD_LABEL)))();
     return done(r.ok ? 200 : 500, r.ok ? { ok: true } : { ok: false, error: r.error || "launchctl failed" });
   }
   return false;
@@ -470,7 +495,8 @@ export async function routeWhatsapp(req: http.IncomingMessage, res: http.ServerR
       "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer",
       "content-security-policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     });
-    return void res.end(PAIR_PAGE);
+    // Mana's own account shows its own code, never the owner's.
+    return void res.end(deps.ownerHome ? PAIR_PAGE.replaceAll("/api/whatsapp/", MANA_PREFIX).replace("<h1>WhatsApp</h1>", "<h1>Mana's own WhatsApp</h1>") : PAIR_PAGE);
   }
 
   if (url.pathname.startsWith(PROXY_PREFIX)) {

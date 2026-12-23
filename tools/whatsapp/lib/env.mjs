@@ -1,5 +1,7 @@
 // Settings: ~/.mana/whatsapp/env (KEY=value lines, mode 600); the process environment wins.
 // WA_HOME moves the whole folder (tests and dry runs); launchd runs without it.
+// Two watchers can run beside each other (docs/decisions/0053): the owner's account, and with WA_ACCOUNT=mana Mana's own,
+// in a folder and on a port of its own (~/.mana/whatsapp-mana, 8847). Mana's reads the owner's env file under its own.
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -10,7 +12,18 @@ import { findClaudeBin } from "../../../mcp/src/ai.js";
 import { OWNER } from "../../../mcp/src/owner.js";
 import { ME, publicUrl } from "./owner.mjs";
 
-export const HOME_DIR = process.env.WA_HOME || join(homedir(), ".mana", "whatsapp");
+/** Whose WhatsApp this watcher is linked to: "mana" (its own number) or "owner". */
+export const ACCOUNT = process.env.WA_ACCOUNT === "mana" ? "mana" : "owner";
+export const PORTS = { owner: 8846, mana: 8847 };
+const SUFFIX = "-mana";
+/** The folder of Mana's account beside the owner's, and the other way round. */
+export const manaHome = (ownerHome) => `${ownerHome}${SUFFIX}`;
+export const ownerHome = (home) => (home.endsWith(SUFFIX) ? home.slice(0, -SUFFIX.length) : home);
+
+const DEFAULT_HOME = join(homedir(), ".mana", "whatsapp");
+export const HOME_DIR = process.env.WA_HOME || (ACCOUNT === "mana" ? manaHome(DEFAULT_HOME) : DEFAULT_HOME);
+/** The owner's folder, whichever account this is: its env and claude.json hold for both. */
+export const OWNER_HOME = ACCOUNT === "mana" ? ownerHome(HOME_DIR) : HOME_DIR;
 
 export function readEnvFile(file = join(HOME_DIR, "env")) {
   const out = {};
@@ -28,6 +41,13 @@ export function readEnvFile(file = join(HOME_DIR, "env")) {
   return out;
 }
 
+// This account's settings: its env file, for Mana's account over the owner's (whose port is the owner's watcher's).
+export function accountEnv() {
+  if (ACCOUNT !== "mana") return readEnvFile();
+  const { WA_PORT: _port, ...shared } = readEnvFile(join(OWNER_HOME, "env"));
+  return { ...shared, ...readEnvFile() };
+}
+
 const expand = (p) => (typeof p === "string" && p.startsWith("~/") ? join(homedir(), p.slice(2)) : p);
 
 // The model voice notes are transcribed with: the repo's tools/whisper/models (gitignored; on the Pro it's
@@ -42,7 +62,7 @@ export function findClaude() {
 
 // An empty value counts as unset. A number that doesn't parse falls back to the default and one out of
 // range is held to the range: a typo in WA_POLL_SECONDS must not turn a fixture run into a loop with no pause.
-export function settings(env = process.env, file = readEnvFile()) {
+export function settings(env = process.env, file = accountEnv()) {
   const pick = (v) => (v == null || String(v).trim() === "" ? undefined : String(v).trim());
   const get = (k, d) => pick(env[k]) ?? pick(file[k]) ?? d;
   const num = (k, d, min, max = Infinity) => {
@@ -55,7 +75,7 @@ export function settings(env = process.env, file = readEnvFile()) {
   const cockpit = get("WA_COCKPIT_URL", "").replace(/\/+$/, "");
   return {
     chrome: expand(get("WA_CHROME", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")),
-    port: Number.isInteger(port) && port > 0 && port < 65536 ? port : 8846,
+    port: Number.isInteger(port) && port > 0 && port < 65536 ? port : PORTS[ACCOUNT],
     // Fixture runs (--no-chrome) only: they have no chat list to listen to, so they read the fixture this
     // often. With WhatsApp Web a chat is read when its row changes (lib/listen.mjs, README "Listening").
     pollMs: num("WA_POLL_SECONDS", 90, 15) * 1000,

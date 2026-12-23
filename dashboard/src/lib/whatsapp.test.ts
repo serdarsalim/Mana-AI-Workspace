@@ -1,6 +1,6 @@
 // Run: pnpm test (from dashboard/)
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -868,3 +868,47 @@ assert.equal((await open(answer(200, { state: "loading" }))).s.textContent, "Wha
 assert.equal((await open(answer(200, { state: "unknown" }))).s.textContent, "WhatsApp Web: unknown");
 
 console.log(`WhatsApp: the signed-in owner gate; the watcher through loopback (aliases, the generic proxy with its body, login and secret, Telegram approve links, 503/504 when it is down or stuck); groups.json checked and written atomically with a .bak; the default Claude in claude.json under a chat's own; activity merged with cost totals; the log; restart; and the ${bytes}-byte pairing page.`);
+
+// Mana's own account: the owner's routes over its folder, the port after the owner's, and a job and log of its own.
+{
+  const { manaHome, manaRequest } = await import("./whatsapp");
+  const o = { home: "/x/whatsapp", port: 8846, dev: false };
+  assert.equal(manaRequest(new URL("http://x/api/whatsapp/status"), o), null);
+  const m = manaRequest(new URL("http://x/api/whatsapp-mana/w/messages?chat=A%20B"), o)!;
+  assert.equal(m.url.pathname + m.url.search, "/api/whatsapp/w/messages?chat=A%20B");
+  assert.deepEqual([m.home, m.ownerHome, m.port, m.label], ["/x/whatsapp-mana", "/x/whatsapp", 8847, "ai.mana.whatsapp-mana"]);
+  assert.match(m.logFile, /mana-whatsapp-mana\.log$/);
+  assert.equal(manaRequest(new URL("http://x/api/whatsapp-mana/log"), { ...o, dev: true })!.logFile, "/x/whatsapp-mana/watcher.log");
+
+  // The page hears of the switch only once the account's folder is there; its chats are its own, the secret the owner's.
+  const base = mkdtempSync(join(tmpdir(), "wa-accounts-"));
+  const home = join(base, "whatsapp");
+  mkdirSync(home);
+  writeFileSync(join(home, "groups.json"), JSON.stringify({ groups: [{ name: "Ops", sheetEnabled: false }] }));
+  writeFileSync(join(home, "env"), `WA_COCKPIT_SECRET=${"s".repeat(32)}\n`);
+  let sent: Record<string, string> = {};
+  let port = "";
+  const watcher = (async (u: string, init: { headers: Record<string, string> }) => { port = new URL(u).port; sent = init.headers; return jsonReply(200, { ok: true }); }) as unknown as typeof fetch;
+  const ask = async (method: string, path: string) => {
+    let json: any;
+    const url = new URL(`http://x${path}`);
+    const mana = manaRequest(url, { home, port: 8846, dev: false });
+    const { url: as, ...account } = mana ?? { url, home, port: 8846 };
+    const res = { setHeader() {}, writeHead() {}, end(b?: unknown) { if (typeof b === "string") json = b; } };
+    await routeWhatsapp(Object.assign(Readable.from([]), { method, headers: SIGNED_IN }) as never, res as never, as, {
+      role: "owner", login: "alex@example.com", dev: false, owner: "Alex", fetch: watcher, env: {}, sendJson: (_r, _c, obj) => { json = obj; }, ...account,
+    });
+    return json;
+  };
+  assert.equal((await ask("GET", "/api/whatsapp/groups")).accounts, null);
+  mkdirSync(manaHome(home));
+  writeFileSync(join(manaHome(home), "groups.json"), JSON.stringify({ groups: [{ name: "Portal", sheetEnabled: false }] }));
+  const owner = await ask("GET", "/api/whatsapp/groups");
+  assert.deepEqual([owner.accounts, owner.groups[0].name], [{ owner: "Alex" }, "Ops"]);
+  assert.equal((await ask("GET", "/api/whatsapp-mana/groups")).groups[0].name, "Portal");
+  const pair = await ask("GET", "/api/whatsapp-mana/pair") as string;
+  assert.ok(pair.includes("Mana's own WhatsApp") && pair.includes("/api/whatsapp-mana/qr.png") && !pair.includes("/api/whatsapp/"), "its pairing page shows its own code");
+  await ask("POST", "/api/whatsapp-mana/w/send");
+  assert.deepEqual([port, sent["x-mana-secret"], sent["x-mana-user"]], ["8847", "s".repeat(32), "alex@example.com"]);
+  rmSync(base, { recursive: true, force: true });
+}

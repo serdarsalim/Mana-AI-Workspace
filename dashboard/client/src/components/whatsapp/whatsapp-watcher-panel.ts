@@ -21,7 +21,7 @@ import "@/components/ui/sc-dialog";
 import "@/components/ui/sc-icon";
 import type { DashboardCounts, FailedSend, WaitingDraft, WhatsappDashboard } from "@shared/lib/whatsapp-dashboard-types";
 import {
-  DEMO_TOAST, ago, ask, atTime, readProblem, recoveryNote, since, snapshotNote, standingError, stateOf, clock, type WatcherStatus,
+  DEMO_TOAST, ago, ask, atTime, readProblem, recoveryNote, since, snapshotNote, standingError, stateOf, clock, currentAccount, waUrl, type WatcherStatus,
 } from "./whatsapp-api";
 import { BTN_PRIMARY, BTN_QUIET, BTN_SECONDARY, infoTip, paneHead, type PaneNav } from "./whatsapp-ui";
 
@@ -33,7 +33,7 @@ const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const ROW = "w-full flex items-start gap-2.5 px-4 py-2.5 text-left hover:bg-hover";
 const MARK = "mt-0.5 grid size-5 shrink-0 place-items-center rounded-full";
 const SPLIT_WORD = {
-  sentApproved: "approved", sentOnChat: "on chat approval", sentVoice: "from voice notes", sentTyped: "typed by you", sentMana: "answering @mana",
+  sentApproved: "approved", sentOnChat: "on chat approval", sentVoice: "from voice notes", sentTyped: "typed by you", sentMana: "Mana's answers",
 } as const;
 
 const HELP_READ = "Messages from other people in the chats Mana watches. Your own aren't counted, nor what a chat showed before Mana started watching it.";
@@ -42,7 +42,7 @@ const HELP_UPDATED = "Rows already in a sheet that Mana updated, because the iss
 const HELP_TASKS = "Tasks Mana added to your week, in chats with Add tasks to my week on.";
 const HELP_NOTES = "Plan notes Mana wrote in Notes, or added an update to, in chats with Write a plan in my notes on.";
 const HELP_DRAFTED = "Replies Mana wrote for you when someone asked you something, in chats with Draft answers on. None goes out until you send it.";
-const HELP_MANA = "Mana's answers when someone wrote @mana, in chats with Mana answers @mana on. They go out without your tap and start with \"Mana:\".";
+const HELP_MANA = "Mana's answers when someone called it, in chats where Mana answers. They go out without your tap. From your account they start with \"Mana:\".";
 const HELP_COST = "What Mana's Claude calls would cost at API prices: sorting the chats into issues, and the replies it drafts or sends. It runs on your Claude subscription, so this isn't billed. Voice-note summaries aren't in it: their cost is only in the log.";
 const HELP_SENT = "Approved: drafts you sent from here, or from an older Telegram message. On chat approval: an agent's message you approved in your chat with it. From voice notes: a transcript or summary posted back into its chat, on its own or with Send to chat under the note. Typed by you: what you wrote in the box under a chat. Answering @mana: Mana's own answer to an @mana, sent without your tap.";
 const HELP_LISTEN = "A new message in a watched chat is read within seconds.";
@@ -266,7 +266,7 @@ export class WhatsappWatcherPanel extends TailwindElement {
     this.shotBusy = true;
     this.shotError = "";
     try {
-      const r = await fetch("/api/whatsapp/shot.png", { cache: "no-store" });
+      const r = await fetch(waUrl("/api/whatsapp/shot.png"), { cache: "no-store" });
       const type = r.headers.get("content-type") || "";
       if (r.ok && type.startsWith("image/")) {
         if (this.shot) URL.revokeObjectURL(this.shot);
@@ -293,7 +293,7 @@ export class WhatsappWatcherPanel extends TailwindElement {
   private renderQr() {
     return this.qrFailed
       ? html`<p class="mt-3 text-sm text-ink">The code is changing. A new one shows in a few seconds.</p>`
-      : html`<img src=${`/api/whatsapp/qr.png?t=${this.qrAt}`} alt="WhatsApp pairing code" width="264" height="264" class="wa-qr mt-3" @error=${() => { this.qrFailed = true; }} />`;
+      : html`<img src=${waUrl(`/api/whatsapp/qr.png?t=${this.qrAt}`)} alt="WhatsApp pairing code" width="264" height="264" class="wa-qr mt-3" @error=${() => { this.qrFailed = true; }} />`;
   }
 
   /** The chats the owner paused, one quiet line: each name opens its settings, where Resume is. */
@@ -398,17 +398,20 @@ export class WhatsappWatcherPanel extends TailwindElement {
       ["Notes written", count(t.notes), count(w.notes), infoTip("wa-dash-notes", HELP_NOTES)],
       ["Voice notes", count(t.voice), count(w.voice), infoTip("wa-dash-voice", HELP_VOICE)],
       ["Drafts suggested", count(t.drafted), count(w.drafted), infoTip("wa-dash-drafted", HELP_DRAFTED)],
-      ["@mana answers", count(t.sentMana), count(w.sentMana), infoTip("wa-dash-mana", HELP_MANA)],
+      ["Mana's answers", count(t.sentMana), count(w.sentMana), infoTip("wa-dash-mana", HELP_MANA)],
       ["Claude cost", usd(t.costUsd) || "$0", usd(w.costUsd) || "$0", infoTip("wa-dash-cost", HELP_COST)],
     ];
+    // Mana's own account only reads and answers: it files nothing and drafts nothing.
+    const own = currentAccount() === "mana";
+    const rows = own ? details.slice(-2) : details;
     const sentToday = split(t);
     const sentWeek = split(w);
     return html`<section class="wa-sec">
       <h3>Today</h3>
-      <div class="wa-dash-summary">
+      <div class="wa-dash-summary ${own ? "is-two" : ""}">
         ${this.activityCard("Messages read", "lucide-inbox", t.read, w.read, infoTip("wa-dash-read", HELP_READ))}
         ${this.activityCard("Messages sent", "lucide-send", sentTotal(t), sentTotal(w), infoTip("wa-dash-sent", HELP_SENT))}
-        ${this.activityCard("Issues filed", "lucide-circle-check", t.rows, w.rows, html``)}
+        ${own ? nothing : this.activityCard("Issues filed", "lucide-circle-check", t.rows, w.rows, html``)}
       </div>
       ${sentWeek.parts.length || sentToday.parts.length ? html`<details class="wa-dash-sends">
         <summary>Send breakdown${w.sendFailed ? html`<span class="text-nsc-red">${count(w.sendFailed)} failed in the past week</span>` : nothing}</summary>
@@ -420,7 +423,7 @@ export class WhatsappWatcherPanel extends TailwindElement {
       <div class="wa-dash-table">
         <table aria-label="Mana activity">
           <thead><tr><th scope="col">Mana activity</th><th scope="col">Today</th><th scope="col">Past week</th></tr></thead>
-          <tbody>${details.map(([label, today, week, help]) => html`<tr>
+          <tbody>${rows.map(([label, today, week, help]) => html`<tr>
             <th scope="row"><span class="wa-dash-label">${label}${help}</span></th><td>${today || "0"}</td><td>${week || "0"}</td>
           </tr>`)}</tbody>
         </table>

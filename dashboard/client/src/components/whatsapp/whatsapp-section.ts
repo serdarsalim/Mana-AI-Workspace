@@ -13,6 +13,7 @@
 
 import { html, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
+import { keyed } from "lit/directives/keyed.js";
 import { TailwindElement } from "@/base/tailwind-element";
 import type { ChatPane } from "@/components/chat/chat-pane";
 import { SITE } from "@/lib/site";
@@ -24,12 +25,12 @@ import "./whatsapp-chat-settings";
 import "./whatsapp-watcher-panel";
 import "./whatsapp-add";
 import { chatType, transcribeOf, waTitle } from "@shared/lib/whatsapp-model";
-import { PUBLIC_OWNER_CHAT, requestedChat, requestedDashboard } from "@/lib/tool-routes";
+import { PUBLIC_OWNER_CHAT, requestedAccount, requestedChat, requestedDashboard } from "@/lib/tool-routes";
 import {
-  ask, duration, listTime, readProblem, standingError, stateOf, unreadOf,
-  type ChatIdentity, type ChatList, type ChatLists, type ChatsFile, type DraftStatus, type ListChat, type WatchedChat, type WatcherStatus,
+  ask, currentAccount, duration, listTime, readProblem, setAccount, standingError, stateOf, unreadOf,
+  type Account, type ChatIdentity, type ChatList, type ChatLists, type ChatsFile, type DraftStatus, type ListChat, type WatchedChat, type WatcherStatus,
 } from "./whatsapp-api";
-import { chatAvatar, paneHead, type PaneNav } from "./whatsapp-ui";
+import { chatAvatar, paneHead, seg, type PaneNav } from "./whatsapp-ui";
 import {
   back, backToChat, chatSelected, chatSettings, messagesShown, openAdd, openSettings, pickChat, pickWatcher, removed, renamed,
   startView, toggleSettings, watcherSelected, type View,
@@ -38,6 +39,8 @@ import {
 const POLL_MS = 5_000;
 const LIST_MS = 60_000;
 const OPEN_KEY = "mana.whatsapp.open";
+const ACCOUNT_KEY = "mana.whatsapp.account";
+const openKey = (): string => (currentAccount() === "mana" ? `${OPEN_KEY}.mana` : OPEN_KEY);
 const MANA_OWL = import.meta.env.BASE_URL + "office-avatars/mana-owl.webp";
 
 interface Toast { text: string; tone?: "info" | "error" }
@@ -84,6 +87,9 @@ function sessionSet(key: string, value: string): void {
 export class WhatsappSection extends TailwindElement {
   @property({ type: Boolean }) assistant = false;
   @state() private assistantOpen = false;
+  /** Whose WhatsApp is shown, the owner's or Mana's own; the switch shows once Mana's is set up (accounts). */
+  @state() private account: Account = "owner";
+  @state() private accounts: { owner: string } | null = null;
   @state() private status: WatcherStatus | null = null;
   @state() private statusError = "";
   @state() private file: ChatsFile | null = null;
@@ -111,17 +117,51 @@ export class WhatsappSection extends TailwindElement {
     // A link back to a chat (a week task's, a plan note's, Telegram's Open in Mana) opens on it; else the chat open
     // last in this tab. A link to the Dashboard (Telegram's, when the watcher needs the owner) opens Settings on it.
     const asked = this.asked();
-    this.view = startView(asked.chat ?? sessionGet(OPEN_KEY));
-    if (asked.chat) sessionSet(OPEN_KEY, asked.chat);
+    // A link says whose chat it means, the owner's unless it names Mana's account; without one, the account open last.
+    this.useAccount(asked.account ?? (sessionGet(ACCOUNT_KEY) === "mana" ? "mana" : "owner"));
+    this.view = startView(asked.chat ?? sessionGet(openKey()));
+    if (asked.chat) sessionSet(openKey(), asked.chat);
     if (asked.dashboard) this.view = pickWatcher(this.view);
     window.addEventListener("hashchange", this.onHash);
+    void this.start();
+    this.pollTimer = setInterval(() => { if (document.visibilityState === "visible") void this.refresh(); }, POLL_MS);
+    document.addEventListener("visibilitychange", this.onVisible);
+  }
+
+  private async start(): Promise<void> {
+    const of = this.account;
     const first = Promise.allSettled([this.loadStatus(), this.loadFile(), this.loadList()]).then(() => {
+      if (of !== this.account) return;
       this.sig = movedSig(this.status);
       this.names = this.chatNames();
     });
-    void Promise.race([first, new Promise((r) => setTimeout(r, 3000))]).then(() => { this.ready = true; });
-    this.pollTimer = setInterval(() => { if (document.visibilityState === "visible") void this.refresh(); }, POLL_MS);
-    document.addEventListener("visibilitychange", this.onVisible);
+    await Promise.race([first, new Promise((r) => setTimeout(r, 3000))]);
+    if (of === this.account) this.ready = true;
+  }
+
+  private useAccount(next: Account): void {
+    this.account = next;
+    setAccount(next);
+    sessionSet(ACCOUNT_KEY, next === "mana" ? next : "");
+  }
+
+  /** The other account: its chats from scratch, opened where they were left. Answers still on their way for the one
+   *  before are dropped (each read checks the account it asked for). */
+  private switchAccount(next: Account, view?: View): void {
+    if (next === this.account) { if (view) this.go(view); return; }
+    this.useAccount(next);
+    this.status = null;
+    this.statusError = "";
+    this.file = null;
+    this.fileError = "";
+    this.list = null;
+    this.listError = "";
+    this.chatFilter = "";
+    this.sig = "";
+    this.names = "";
+    this.ready = false;
+    this.go(view ?? (this.view.mode === "settings" ? pickWatcher(startView("")) : startView(sessionGet(openKey()))));
+    void this.start();
   }
 
   override disconnectedCallback(): void {
@@ -160,15 +200,21 @@ export class WhatsappSection extends TailwindElement {
   }
 
   private async loadStatus(): Promise<void> {
+    const of = this.account;
     const a = await ask<WatcherStatus>("GET", "/api/whatsapp/status");
+    if (of !== this.account) return;
     if (!a.ok || !a.data) { this.status = null; this.statusError = a.error; return; }
     this.status = a.data;
     this.statusError = "";
   }
 
   private async loadFile(): Promise<void> {
+    const of = this.account;
     const a = await ask<ChatsFile>("GET", "/api/whatsapp/groups");
+    if (of !== this.account) return;
     if (!a.ok || !a.data) { this.fileError = a.error; return; }
+    this.accounts = a.data.accounts ?? null;
+    if (!this.accounts && this.account === "mana") return this.switchAccount("owner");
     this.file = {
       ...a.data, groups: Array.isArray(a.data.groups) ? a.data.groups : [], sendTo: Array.isArray(a.data.sendTo) ? a.data.sendTo : [], memory: a.data.memory ?? {},
     };
@@ -178,8 +224,9 @@ export class WhatsappSection extends TailwindElement {
   private async loadList(): Promise<void> {
     const request = ++this.listRequest;
     this.listAt = Date.now();
+    const of = this.account;
     const a = await ask<ChatList>("GET", "/api/whatsapp/w/chats");
-    if (request !== this.listRequest) return;
+    if (request !== this.listRequest || of !== this.account) return;
     // The last list stays: previews a minute old beat an empty list.
     if (!a.ok || !a.data) { this.listError = a.error; return; }
     this.list = { chats: Array.isArray(a.data.chats) ? a.data.chats : [], sendOnly: Array.isArray(a.data.sendOnly) ? a.data.sendOnly : [] };
@@ -237,7 +284,7 @@ export class WhatsappSection extends TailwindElement {
   private go(next: View): void {
     this.assistantOpen = false;
     this.view = next;
-    sessionSet(OPEN_KEY, next.chat);
+    sessionSet(openKey(), next.chat);
   }
 
   async openAssistant(): Promise<void> {
@@ -252,17 +299,18 @@ export class WhatsappSection extends TailwindElement {
 
   /** The chat the address names (#/app/whatsapp?chat=…) or the Dashboard (?view=dashboard), once: the address goes
    *  back to the page's own, so a reload opens the chat open last. */
-  private asked(): { chat: string | null; dashboard: boolean } {
+  private asked(): { chat: string | null; dashboard: boolean; account: Account | null } {
+    const account = requestedAccount(location.hash);
     const chat = requestedChat(location.hash);
     const dashboard = !chat && requestedDashboard(location.hash);
     if (chat || dashboard) history.replaceState(history.state, "", location.hash.replace(/\?.*$/, ""));
-    return { chat, dashboard };
+    return { chat, dashboard, account: chat || dashboard ? account : null };
   }
 
   private onHash = (): void => {
     const asked = this.asked();
-    if (asked.chat) this.go(pickChat({ ...this.view, mode: "chat" }, asked.chat));
-    else if (asked.dashboard) this.go(pickWatcher(this.view));
+    if (asked.chat) this.switchAccount(asked.account ?? "owner", pickChat({ ...this.view, mode: "chat" }, asked.chat));
+    else if (asked.dashboard) this.switchAccount(asked.account ?? "owner", pickWatcher(this.view));
   };
 
   // ── telling ────────────────────────────────────────────────────────────────────────────────────────────────
@@ -315,7 +363,7 @@ export class WhatsappSection extends TailwindElement {
     const p = c.last;
     if (!p) return c.kind === "send-only" ? "" : this.status?.groups?.[c.name]?.lastRead ? "No recent messages" : "Not read yet";
     if (p.draft) return `${DRAFT_WORD[p.draft]}: ${p.text}`;
-    const who = p.out ? "You: " : p.sender && p.sender !== c.name ? `${p.sender}: ` : "";
+    const who = p.out ? (this.account === "mana" ? "Mana: " : "You: ") : p.sender && p.sender !== c.name ? `${p.sender}: ` : "";
     if (p.voice) {
       return html`${who}<sc-icon name="lucide-mic" class="wa-mini" aria-label="Voice note"></sc-icon> ${p.text || duration(p.voice.seconds) || "Voice note"}`;
     }
@@ -371,10 +419,11 @@ export class WhatsappSection extends TailwindElement {
   private renderSide(watched: ListChat[], sendOnly: ListChat[]) {
     const v = this.view;
     const settings = v.mode === "settings";
+    const own = this.account === "mana";
     const query = settings ? "" : this.chatFilter.trim().toLocaleLowerCase();
     const pc = SITE?.publicChat;
     const showOwner = !!pc && !settings && pc.name.toLocaleLowerCase().includes(query);
-    const showMana = this.assistant && !settings && ["mana", "private assistant"].some((label) => label.includes(query));
+    const showMana = this.assistant && !own && !settings && ["mana", "private assistant"].some((label) => label.includes(query));
     const ownerSelected = v.chat === PUBLIC_OWNER_CHAT;
     const matches = (chat: ListChat) => [chat.name, chat.title, chat.project, chat.phone]
       .some((value) => value?.toLocaleLowerCase().includes(query));
@@ -387,6 +436,7 @@ export class WhatsappSection extends TailwindElement {
     // The watcher being down is said once. Other problems reading the chats show separately.
     const problem = this.file?.problem || this.fileError || (bad && this.statusError ? "" : this.listError);
     return html`<div class="wa-side">
+      ${this.accounts ? html`<div class="wa-accounts">${seg<Account>("Whose WhatsApp", [["owner", this.accounts.owner || "You"], ["mana", "Mana"]], this.account, (a) => this.switchAccount(a))}</div>` : nothing}
       <div class="wa-top">
         ${settings ? nothing : html`<label class="wa-search-box wa-filter">
           <sc-icon name="lucide-search" aria-hidden="true"></sc-icon>
@@ -394,7 +444,7 @@ export class WhatsappSection extends TailwindElement {
             @input=${(event: InputEvent) => { this.chatFilter = (event.currentTarget as HTMLInputElement).value; }} />
         </label>`}
         <div class="wa-top-actions">
-          ${settings ? nothing : html`<button type="button" class=${`${SIDE_BUTTON} wa-add`} aria-label="Add chat" title="Add chat"
+          ${settings || own ? nothing : html`<button type="button" class=${`${SIDE_BUTTON} wa-add`} aria-label="Add chat" title="Add chat"
             aria-pressed=${v.mode === "add" ? "true" : "false"} ?disabled=${!this.file}
             @click=${() => this.go(v.mode === "add" ? backToChat(v) : openAdd(v))}>
             <sc-icon name="lucide-plus" aria-hidden="true"></sc-icon>
@@ -421,7 +471,7 @@ export class WhatsappSection extends TailwindElement {
           ${settings ? this.dashboardRow() : nothing}
           ${watchedRows.length ? html`<ul class="vci-list">${watchedRows.map((c) => this.row(c))}</ul>` : nothing}
           ${sendOnlyRows.length ? html`<h3 class="wa-group">Send-only</h3><ul class="vci-list">${sendOnlyRows.map((c) => this.row(c))}</ul>` : nothing}
-          ${showMana || showOwner || watchedRows.length || sendOnlyRows.length ? nothing : html`<p class="wa-empty" role="status">${query ? "No chats found." : "No chats yet."}</p>`}`}
+          ${showMana || showOwner || watchedRows.length || sendOnlyRows.length ? nothing : html`<p class="wa-empty" role="status">${query ? "No chats found." : own ? "Mana's chats show up here on their own." : "No chats yet."}</p>`}`}
       </div>
     </div>`;
   }
@@ -476,7 +526,7 @@ export class WhatsappSection extends TailwindElement {
     if (!chat) {
       return html`<div class="wa-main">${this.ready ? html`<div class="wa-pick">
         <sc-icon name="lucide-messages-square" aria-hidden="true"></sc-icon>
-        <p>${hasChats ? "Choose a conversation" : "Add a chat to get started"}</p>
+        <p>${hasChats || this.account === "mana" ? "Choose a conversation" : "Add a chat to get started"}</p>
       </div>` : nothing}</div>`;
     }
     return html`<whatsapp-conversation class="wa-main" .chat=${chat} .config=${this.config(chat.name)} .status=${this.status}
@@ -504,7 +554,7 @@ export class WhatsappSection extends TailwindElement {
         @wa-nav=${this.onNav} @wa-open-settings=${this.onOpenSettings}>
         ${this.renderSide(watched, sendOnly)}
         ${this.assistant ? this.renderAssistant() : nothing}
-        ${this.assistant && this.assistantOpen ? nothing : this.renderMain(chat, watched.length > 0 || sendOnly.length > 0)}
+        ${this.assistant && this.assistantOpen ? nothing : keyed(this.account, this.renderMain(chat, watched.length > 0 || sendOnly.length > 0))}
       </div>
       ${this.renderToast()}`;
   }

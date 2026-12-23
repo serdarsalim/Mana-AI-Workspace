@@ -31,6 +31,7 @@ whatsapp-section {
 
 /* The chat list's search and actions, with a status line when the watcher needs attention. */
 .wa-side { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-inline-end: 1px solid var(--wa-pane-divider); background: var(--surface); }
+.wa-accounts { padding: 10px 12px 0; }
 .wa-top { display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 8px 12px; box-sizing: border-box; }
 .wa-top-actions { display: flex; align-items: center; gap: 2px; flex: none; margin-inline-start: auto; }
 .wa-side-status:not(:empty) { display: flex; min-width: 0; padding: 0 12px 6px; }
@@ -282,6 +283,7 @@ img.wa-avatar { object-fit: cover; }
 .wa-dash-connection p { margin: 0; }
 .wa-dash-connection sc-icon { flex: none; color: var(--accent); }
 .wa-dash-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.wa-dash-summary.is-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .wa-dash-card { display: grid; align-content: start; justify-items: start; gap: 5px; padding: 14px; border-radius: 14px; background: color-mix(in srgb, var(--accent) 8%, var(--surface)); }
 .wa-dash-card strong { color: var(--ink); font-size: 30px; line-height: 1.15; font-variant-numeric: tabular-nums; }
 .wa-dash-icon { width: 18px; height: 18px; margin-bottom: 4px; color: var(--accent); }

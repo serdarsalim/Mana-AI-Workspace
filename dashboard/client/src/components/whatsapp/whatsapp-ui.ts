@@ -7,9 +7,9 @@ import { keyed } from "lit/directives/keyed.js";
 import { styleMap } from "lit/directives/style-map.js";
 import { AsyncDirective, directive } from "lit/async-directive.js";
 import { chatType, cleanJid, phoneOf } from "@shared/lib/whatsapp-model";
-import type { ChatIdentity, PageAttachment } from "./whatsapp-api";
+import { waUrl, type ChatIdentity, type PageAttachment } from "./whatsapp-api";
 
-const attachmentUrl = (key: string) => `/api/whatsapp/w/attachment?key=${encodeURIComponent(key)}`;
+const attachmentUrl = (key: string) => waUrl(`/api/whatsapp/w/attachment?key=${encodeURIComponent(key)}`);
 
 export function chatAvatar(name: string, key?: string, chat: ChatIdentity = {}) {
   const seed = cleanJid(chat.jid) ?? phoneOf(chat) ?? name.normalize("NFC").trim().toLowerCase();

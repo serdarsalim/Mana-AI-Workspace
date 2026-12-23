@@ -27,13 +27,13 @@ import "@/components/ui/sc-toggle";
 import "@/components/ui/sc-icon";
 import "./whatsapp-search";
 import {
-  SHEET_EXAMPLE, WA_EFFORTS, WA_MODEL_DEFAULT, chatClaude, chatProblems, cleanChat, cleanJid, cleanPhone, currentWaModel, editKnowledge, foldChat, kbStarter,
+  SHEET_EXAMPLE, WA_EFFORTS, WA_MODEL_DEFAULT, chatClaude, chatProblems, chatType, cleanChat, cleanJid, cleanPhone, currentWaModel, editKnowledge, foldChat, kbStarter,
   phoneOf, sendToList, sheetBlock, sheetLink, sheetOf, switchSheet, takesEffort, transcribeOf, waTitle,
   type SendToChat, type VoiceContent, type VoiceSettings, type WaClaude, type WaEffort,
 } from "@shared/lib/whatsapp-model";
 import { CLAUDE_MODELS, modelName } from "@/lib/model-ids";
 import {
-  DEMO_TOAST, editChat, editSendTo, kbProblem, listsOf, plainProblem, sameChat, saveChange, takenNames,
+  DEMO_TOAST, currentAccount, editChat, editSendTo, kbProblem, listsOf, plainProblem, sameChat, saveChange, takenNames,
   type ChatChange, type ChatLists, type ChatsFile, type ListChat, type WatchedChat, type WatcherStatus,
 } from "./whatsapp-api";
 import type { Picked } from "./whatsapp-search";
@@ -50,7 +50,7 @@ const KB_HELP = "What Claude reads before it sorts this chat's messages. Write i
 const TASKS_HELP = "When an issue needs you, Claude writes a short to-do and Mana adds it to this week on your Week page, with a link back to the chat (and to the sheet row and the plan, when those are on). One task per issue: an update never adds a second.";
 const NOTES_HELP = "Mana writes one note per issue in Notes, titled \"WhatsApp: …\": who reported what and when, the likely cause, a plan as steps, open questions and a prompt to paste into a coding session. An update adds a dated section to the same note. Claude's answer is longer, so each check may cost a little more.";
 const DRAFT_HELP = "When someone asks you something here, Claude writes a reply in your voice and language from this chat's knowledge base. Telegram tells you when a draft is ready to review in ManaMeet. You decide whether to send it here. In a group that's a message that names you, answers yours or asks a question; in a chat with one person, any question. The draft comes about 2 minutes after the chat goes quiet.";
-const MANA_HELP = "Mana starts answering when it reads an @mana message here. It sends the reply from your account and signs it \"Mana: \". It answers from this chat's knowledge base and recent messages, so anyone in the chat can learn what the knowledge base says. At most 5 answers an hour here.";
+const MANA_HELP = "Mana answers when someone writes @mana here, or talks to it by name. \"Mana\" is also an ordinary word, so without the @ it stays silent when it isn't sure it was called. It sends the reply from your account and signs it \"Mana: \". It answers from this chat's knowledge base and recent messages, so anyone in the chat can learn what the knowledge base says. At most 5 answers an hour here.";
 const PAUSE_HELP = "Paused, Mana doesn't open or read this chat, and nothing in it is sorted, transcribed or answered. When you resume, the messages that came in meanwhile count as read and Mana doesn't act on them. The chat's settings stay as they are.";
 const MODEL_HELP = "The Claude that sorts this chat's messages, drafts your answers, answers @mana and sums up voice notes, and how hard it thinks. Use default follows WhatsApp in Settings › General, the pick for every chat. A bigger model or more effort costs more per message.";
 // The effort dropdown has no label of its own, so each choice says what it is.
@@ -458,13 +458,14 @@ export class WhatsappChatSettings extends TailwindElement {
       if (e.detail.checked) c[key] = true;
       else delete c[key];
     });
+    const here = this.status?.groups?.[this.editing]?.manaHere === true;
     return html`<section class="wa-sec">
       <h3>Replies</h3>
       <div class="wa-row"><div><span class="wa-label">Draft replies for review ${infoTip("wa-help-draft-answers", DRAFT_HELP)}</span><p class="wa-note">When someone asks you a question.</p></div>
         <sc-toggle label="Draft answers when someone asks me something" .checked=${this.draft.draftAnswers === true} @sc-change=${set("draftAnswers")}></sc-toggle>
       </div>
-      <div class="wa-row"><div><span class="wa-label">Answer @mana automatically ${infoTip("wa-help-mana-answers", MANA_HELP)}</span><p class="wa-note">Sends the answer directly to WhatsApp.</p></div>
-        <sc-toggle label="Mana answers @mana" .checked=${this.draft.manaAnswers === true} @sc-change=${set("manaAnswers")}></sc-toggle>
+      <div class="wa-row"><div><span class="wa-label">Answer when called ${infoTip("wa-help-mana-answers", MANA_HELP)}</span><p class="wa-note">${here ? "Mana is in this chat with its own account and answers from there." : "To \"Mana\" or @mana, sent directly to WhatsApp."}</p></div>
+        <sc-toggle label="Mana answers when called" ?disabled=${here} .checked=${this.draft.manaAnswers === true} @sc-change=${set("manaAnswers")}></sc-toggle>
       </div>
     </section>`;
   }
@@ -502,6 +503,8 @@ export class WhatsappChatSettings extends TailwindElement {
   override render() {
     const watched = this.kind === "watched";
     const paused = watched && this.draft.paused === true;
+    // Mana's own account answers in every chat it's in: there's nothing to switch on, and no chat to take off the list.
+    const own = currentAccount() === "mana";
     const lost = watched && LOST.has(this.status?.groups?.[this.editing]?.result ?? "");
     const listed = !!this.entry();
     const note = this.saving ? "Saving…" : this.saved ? "Saved" : this.problems.length || this.kbProblems.length ? "Not saved" : "";
@@ -518,12 +521,11 @@ export class WhatsappChatSettings extends TailwindElement {
     return html`${head}
       <div class="wa-pane-body"><div class="wa-pane-inner wa-chat-settings">
         ${problems.length ? html`<div class="wa-problem mb-3" role="alert">${problems.map((p) => html`<p>${p}</p>`)}</div>` : nothing}
-        ${paused ? html`<p class="wa-note mt-0 mb-3">Paused: Mana doesn't read or act on this chat until you resume it.</p>` : nothing}
+        ${paused ? html`<p class="wa-note !mt-0 !mb-5">Paused: Mana doesn't read or act on this chat until you resume it.</p>` : nothing}
         ${watched ? html`
           ${lost ? this.renderWho() : nothing}
-          ${this.renderReplies()}
-          ${this.renderVoice()}
-          ${this.renderCan()}
+          ${own ? html`<p class="wa-note !mt-0 !mb-5">${chatType(this.draft) === "contact" ? "Mana answers every message here." : "Mana answers here when someone writes @mana, or talks to it by name."}</p>`
+            : html`${this.renderReplies()}${this.renderVoice()}${this.renderCan()}`}
           ${this.renderKnowledge()}` : nothing}
         <details class="wa-settings-details wa-sec" ?open=${!watched}>
           <summary>${watched ? "Chat details and model" : "Chat details"}</summary>
@@ -535,7 +537,7 @@ export class WhatsappChatSettings extends TailwindElement {
             ${watched ? html`<button type="button" class=${BTN_QUIET} ?disabled=${this.saving}
                 @click=${() => this.commit((c) => { if (paused) delete c.paused; else c.paused = true; })}>${paused ? "Resume" : "Pause"}</button>
               ${infoTip("wa-help-pause", PAUSE_HELP)}` : nothing}
-            <button type="button" class=${BTN_DANGER_QUIET} @click=${() => { this.error = ""; this.confirming = true; }}>${watched ? "Stop watching" : "Stop sending here"}</button>
+            ${own ? nothing : html`<button type="button" class=${BTN_DANGER_QUIET} @click=${() => { this.error = ""; this.confirming = true; }}>${watched ? "Stop watching" : "Stop sending here"}</button>`}
           </div>
         </section>
       </div></div>

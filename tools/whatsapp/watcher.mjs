@@ -33,6 +33,9 @@
 //                                 instead. Without a Google key nothing is written: the log says what would
 //                                 have been
 //   node watcher.mjs --force      triage now: no quiet window, no retry pause
+//   WA_ACCOUNT=mana node watcher.mjs  Mana's own WhatsApp account, beside the owner's watcher (launchd
+//                                 ai.mana.whatsapp-mana, lib/mana-account.mjs, README "Mana's own account"):
+//                                 every chat in it is watched, Mana answers from it, and nothing else is done
 //   WA_SNAPSHOT=1 node watcher.mjs  dev Mana's copy of production (scripts/dev/up.sh, lib/snapshot.mjs): the
 //                                 pulled files in WA_HOME, nothing read, sends and Telegram pretended in the copy
 //
@@ -62,7 +65,8 @@ import http from "node:http";
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync, renameSync, mkdirSync, appendFileSync, existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { HOME_DIR, settings } from "./lib/env.mjs";
+import { ACCOUNT, HOME_DIR, OWNER_HOME, settings } from "./lib/env.mjs";
+import { NEW_CHAT_MS, manaIsIn, newChats, ownEntry, readManaAccount, writtenByMana } from "./lib/mana-account.mjs";
 import { launchChrome } from "./lib/chrome.mjs";
 import { WA_URL, JS_STATE, JS_QR_RECT, JS_QR_RELOAD, JS_OPEN_CHAT, JS_IS_OPEN, JS_READ_MESSAGES, JS_CHAT_ROWS, JS_WAIT_CHANGE, JS_WAIT_STOP, JS_LISTEN_CHECK, JS_COMPOSER_TYPE, JS_COMPOSER_PASTE, JS_COMPOSER_READ, JS_COMPOSER_CLEAR, JS_COMPOSER_FOCUS, JS_SEND_BUTTON, JS_QUOTE_CLEAR, JS_CHAT_FACTS, JS_CONTACT_INFO_TARGET, JS_CONTACT_INFO, JS_SEARCH } from "./lib/wa.mjs";
 import { JS_OPEN_RECENT_CHAT, JS_RECENT_CHATS, RECENT_LIMIT } from "./lib/wa.mjs";
@@ -111,6 +115,10 @@ const NO_CHROME = argv.includes("--no-chrome") || SNAPSHOT;
 const FORCE = argv.includes("--force");
 
 const cfg = settings();
+// Mana's own account (WA_ACCOUNT=mana): it answers in its chats and does nothing else, so no sheet, no whisper, no
+// memory and no drafts to approve (the approval bot's updates are the owner's watcher's).
+const OWN = ACCOUNT === "mana";
+if (OWN) Object.assign(cfg, { voice: false, mcpConfig: "", approvalBotToken: "" });
 // Dev's copy talks to nothing: Telegram goes to the log (stand-in settings, so every message is shown), no
 // approval bot, no sheet, no Claude with Mana's memory, no whisper, and no fetch leaves this Mac.
 if (SNAPSHOT) {
@@ -123,7 +131,7 @@ const FILE = {
   triage: join(HOME_DIR, "triage.jsonl"),
   skipped: join(HOME_DIR, "skipped.jsonl"),
   fixture: join(HOME_DIR, "fixture.json"),
-  claude: join(HOME_DIR, "claude.json"), // the owner's default Claude for all chats; the cockpit writes it (lib/claude.mjs)
+  claude: join(OWNER_HOME, "claude.json"), // the owner's default Claude for all chats; the cockpit writes it (lib/claude.mjs)
 };
 const PROFILE = join(HOME_DIR, "profile");
 const WORK = join(HOME_DIR, "work");
@@ -159,6 +167,7 @@ let chrome = null;
 let server = null;
 let sheets = null;
 let stopping = false;
+let manaAccount = { chats: [], phone: null }; // the owner's watcher: what Mana's own account is in (lib/mana-account.mjs)
 let sendTo = []; // groups.json's sendTo, read with the groups: entries { name, title?, jid?, phone? } (lib/jid.mjs)
 const sendToNames = () => sendTo.map((c) => c.name);
 let store = null; // the drafts (lib/drafts.mjs), when DRAFTS_ON
@@ -199,8 +208,15 @@ function fault(step, message, isError = false) {
   if (isError) setState("error");
 }
 
+// About Mana's own account: said so, and its button opens that account's page.
+const ownMessage = (msg) => ({
+  ...msg, html: `Mana's own WhatsApp: ${msg.html}`,
+  buttons: (msg.buttons || []).map((row) => row.map((b) => (/\/whatsapp\?/.test(b.url || "") ? { ...b, url: `${b.url}&account=mana` } : b))),
+});
+
 // A message to the owner's Telegram (lib/telegram-messages.mjs builds it). Without Telegram settings it goes to the log.
-async function ping(msg) {
+async function ping(message) {
+  const msg = OWN ? ownMessage(message) : message;
   try {
     const r = await telegramSend({ token: cfg.telegramToken, chatId: cfg.telegramChat, msg }, tgFetch);
     if (r.skipped) log(`telegram: ${r.skipped}; it would have sent:\n${forLog(msg)}`);
@@ -255,9 +271,9 @@ function loadGroups() {
     const data = JSON.parse(readFileSync(FILE.groups, "utf8"));
     rawSendTo = data?.sendTo;
     list = Array.isArray(data?.groups) ? data.groups : [];
-    if (!list.length) problem = `${FILE.groups} lists no groups`;
+    if (!list.length && !OWN) problem = `${FILE.groups} lists no groups`;
   } catch (e) {
-    problem = e.code === "ENOENT" ? `no ${FILE.groups} yet (start from groups.example.json)` : `${FILE.groups}: ${e.message}`;
+    problem = e.code === "ENOENT" ? OWN ? "" : `no ${FILE.groups} yet (start from groups.example.json)` : `${FILE.groups}: ${e.message}`;
   }
   const good = [];
   const notes = [];
@@ -283,13 +299,81 @@ function loadGroups() {
     if (problem) log(`groups: ${problem}`);
   }
   status.groupsProblem = problem || null;
-  groups = good;
-  for (const g of good) groupStatus(g.name);
+  if (!OWN) manaAccount = readManaAccount(HOME_DIR);
+  // Mana's own account answers everywhere it is. Where it is, the owner's account doesn't answer for Mana as well.
+  groups = good.map((g) => (OWN ? ownEntry(g) : manaIsIn(g, manaAccount) ? { ...g, manaAnswers: false, manaHere: true } : g));
+  for (const g of groups) groupStatus(g.name).manaHere = g.manaHere === true;
   for (const name of Object.keys(status.groups)) if (!good.some((g) => g.name === name)) delete status.groups[name];
   takeSendTo(rawSendTo);
   followRenames();
   notePauses();
-  return good;
+  return groups;
+}
+
+// Mana's own account has no picked list: each chat WhatsApp's list shows that groups.json lacks goes into it, and the
+// listener gives it its first read. The list draws its newest rows only, and a new chat, or one with a new message, is
+// at the top. Looked at every few seconds, without opening anything, and not in the middle of a read, a send or a search.
+const FIND_MS = 5000;
+let finding = false;
+async function findChats() {
+  if (finding || reading || sending || searching || stopping || status.state !== "linked" || !chrome?.alive()) return;
+  finding = true;
+  try {
+    const found = await chrome.evaluate(JS_RECENT_CHATS, 5000);
+    if (found?.result === "ok" && addChats(found.results)) wake();
+  } catch (e) {
+    log(`find chats: the page didn't answer (${e.message})`);
+  } finally {
+    finding = false;
+  }
+}
+
+// A chat renamed in WhatsApp comes back from findChats as a new one (a group shows no id to know it by). Its messages
+// give it away: they carry the same ids. The old entry goes, its settings and what's known of the chat move to the new
+// name, and so nothing in it is answered twice.
+function sameChatAgain(name, rows) {
+  const ids = new Set(rows.map((r) => r?.id));
+  const old = Object.keys(state.ids).find((k) => k !== name && state.ids[k].some((id) => ids.has(id)));
+  if (!old) return;
+  try {
+    const data = JSON.parse(readFileSync(FILE.groups, "utf8"));
+    const was = data.groups.find((g) => g.name === old);
+    if (was) {
+      const { title: _title, ...kept } = was;
+      data.groups = data.groups.filter((g) => g !== was).map((g) => (g.name === name ? { ...kept, ...g } : g));
+      const tmp = `${FILE.groups}.${process.pid}.${Date.now()}.tmp`;
+      writeFileSync(tmp, `${JSON.stringify(data, null, 2)}\n`, { mode: 0o600 });
+      renameSync(tmp, FILE.groups);
+    }
+  } catch (e) {
+    log(`error groups: couldn't take "${old}" out for "${name}" (${e.message})`);
+    return;
+  }
+  const moved = renameChat(state, old, name);
+  batches.rename(old, name);
+  seenRows.delete(old);
+  for (const d of store?.drafts || []) if (d.chat === old) { d.chat = name; saveDraft(d); }
+  log(`groups: "${old}" is now "${name}" in Mana's WhatsApp: ${moved} message(s) moved with it`);
+  loadGroups();
+}
+
+// Writes the new ones into groups.json, over what it holds now (the page's save meets its own 409). → whether any came.
+function addChats(rows) {
+  let data = {};
+  try {
+    data = JSON.parse(readFileSync(FILE.groups, "utf8"));
+  } catch (e) {
+    if (e.code !== "ENOENT") return false; // it doesn't read: loadGroups says so, and nothing is written over it
+  }
+  const have = Array.isArray(data?.groups) ? data.groups : [];
+  const fresh = newChats(have, rows);
+  if (!fresh.length) return false;
+  const tmp = `${FILE.groups}.${process.pid}.${Date.now()}.tmp`;
+  writeFileSync(tmp, `${JSON.stringify({ ...data, groups: [...have, ...fresh] }, null, 2)}\n`, { mode: 0o600 });
+  renameSync(tmp, FILE.groups);
+  log(`groups: found ${fresh.map((g) => `"${g.name}"`).join(", ")} in Mana's WhatsApp`);
+  loadGroups();
+  return true;
 }
 
 // Pause and Resume in a chat's settings (lib/state.mjs notePause). Paused: its messages still waiting for a triage are
@@ -575,7 +659,12 @@ async function readGroup(g) {
     if (row && typeof row === "object") seenRows.set(g.name, typeof row[title] === "string" ? row[title] : null);
     const now = Date.now();
     const off = voiceOffNow(g, now);
-    const m = mergeRead(state, g.name, rows, now, { historyBefore: historyCutoff(state, g.name), voiceOff: off, rebase: state.rebase[g.name] || 0 });
+    if (OWN && !state.ids[g.name]) sameChatAgain(g.name, rows);
+    // Mana's own account finds a chat by its first message, which may well be for Mana: a first read there acts on the
+    // last few minutes, and only what's older is history.
+    const cutoff = historyCutoff(state, g.name) || (OWN ? now - NEW_CHAT_MS : 0);
+    const m = mergeRead(state, g.name, rows, now, { baseline: !OWN, historyBefore: cutoff, voiceOff: off, rebase: state.rebase[g.name] || 0 });
+    if (OWN) for (const x of m.fresh) x.triagedAt = now; // nothing is filed from Mana's own chats
     if (rows.length) {
       state.lastRead[g.name] = now;
       gs.lastRead = iso(now);
@@ -670,6 +759,7 @@ function readFixture(want) {
     const off = voiceOffNow(g, now);
     const m = mergeRead(state, g.name, rows, now, { baseline: false, voiceOff: off, rebase: state.rebase[g.name] || 0 });
     delete state.rebase[g.name];
+    if (OWN) for (const x of m.fresh) x.triagedAt = now;
     const voice = off ? "" : fetchSummary(fixtureVoice({ fresh: m.fresh, rows, dir: VOICE_DIR, base: HOME_DIR, now }));
     state.lastRead[g.name] = now;
     gs.lastRead = iso(now);
@@ -767,7 +857,13 @@ const cockpit = cfg.cockpitSecret.length >= MIN_SECRET ? cockpitClient({ api: cf
 const noCockpit = cfg.cockpitSecret ? `WA_COCKPIT_SECRET is under ${MIN_SECRET} characters` : "no WA_COCKPIT_SECRET";
 const noNotices = SNAPSHOT ? "dev's copy posts none" : !cockpit ? noCockpit
   : NO_CHROME && cfg.cockpitApi === COCKPIT_API ? "a fixture run posts only to the cockpit WA_COCKPIT_API names" : "";
-const notices = noticeBoard({ cockpit: noNotices ? null : cockpit, off: noNotices, log, stopping: () => stopping });
+const board = noticeBoard({ cockpit: noNotices ? null : cockpit, off: noNotices, log, stopping: () => stopping });
+// The two watchers share the cockpit's cards: Mana's account names its own, so neither clears the other's. Its cards open
+// no chat, since a card's chat is one of the owner's.
+const notices = !OWN ? board : {
+  post: ({ chat: _chat, ...n }) => board.post({ ...n, key: `mana:${n.key}`, title: `Mana's own WhatsApp: ${n.title}` }),
+  clear: (prefix) => board.clear(`mana:${prefix}`),
+};
 
 const ctx = {
   state: null,
@@ -785,7 +881,7 @@ const ctx = {
 // One triage at a time; it runs beside the reads (it only needs Claude and the sheet, not Chrome).
 let triaging = null;
 function kickTriage(force = false) {
-  if (SNAPSHOT) return Promise.resolve([]); // dev's copy asks Claude nothing
+  if (SNAPSHOT || OWN) return Promise.resolve([]); // dev's copy asks Claude nothing; Mana's own account files nothing
   if (!triaging) {
     const p = (async () => {
       status.triaging = true;
@@ -873,7 +969,8 @@ async function voiceTranscribed(m, text) {
 // kicked after every read and every minute, and armed for when the next batch is due. Never in a --once run (it has no
 // drafts) nor in dev's copy (it asks Claude nothing).
 const replyCtx = {
-  state: null,
+  state: null, own: OWN,
+  fromMana: (m) => !OWN && writtenByMana(m, manaAccount),
   cfg: { claudeBin: cfg.claudeBin, model: cfg.model, capUsd: cfg.replyCapUsd, names: cfg.myNames },
   now: () => Date.now(),
   claude: claudeOf,
@@ -881,7 +978,7 @@ const replyCtx = {
   // What the watcher sent for someone other than the owner: never taken for his own words, nor answered.
   sentIds: () => new Set((store?.drafts || []).filter((d) => d.status === "sent" && d.waId && !d.direct).map((d) => d.waId)),
   answerMana: ({ group, text, answers }) => {
-    const r = addManaAnswer(store.drafts, { chat: group.name, text, answers }, { groupNames: watching().map((g) => g.name), now: Date.now(), ttlMs: cfg.draftTtlMs });
+    const r = addManaAnswer(store.drafts, { chat: group.name, text, answers }, { groupNames: watching().map((g) => g.name), now: Date.now(), ttlMs: cfg.draftTtlMs, own: OWN });
     if (r.code !== 201) return { error: r.error };
     const d = r.draft;
     d.jid = cleanJid(group.jid);
@@ -1485,7 +1582,7 @@ async function readJson(req) {
 // not its key.
 function publicStatus() {
   return {
-    ...status, groups: structuredClone(status.groups), pid: process.pid,
+    ...status, account: ACCOUNT, groups: structuredClone(status.groups), pid: process.pid,
     pollSeconds: NO_CHROME ? cfg.pollMs / 1000 : null, quietMinutes: cfg.quietMs / 60_000,
     // The listener (lib/listen.mjs) is the one way a chat gets read: on, or off with why and since when.
     listening: !!ctl && status.state === "linked" && ctl.listening(),
@@ -1675,6 +1772,7 @@ async function loop() {
     void kickReplies();
     kickTriage();
   }, TRIAGE_KICK_MS).unref();
+  if (OWN) setInterval(() => void findChats(), FIND_MS).unref();
   ctl = listener({
     supervise, probe, listen: listenStretch, stopWait: stopListening,
     generation: () => pageGen,

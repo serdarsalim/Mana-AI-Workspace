@@ -78,14 +78,14 @@ function sentTag(s: { from?: string; approval?: string; mana?: boolean }): Tag {
     const who = s.from?.replace(/^mcp:/, "");
     return { text: "On your chat approval", title: `Sent${who ? ` by ${who}` : ""} on your chat approval. You said: ${s.approval}` };
   }
-  if (s.mana) return { text: "Mana's answer", title: "Mana's answer to @mana, sent on its own" };
+  if (s.mana) return { text: "Mana's answer", title: "Mana's answer when it was called, sent on its own" };
   return { text: "Sent by Mana" };
 }
 
 /** What a chat's Replies didn't do about a message, as its tag, why on a click (PageMessage.reply). An answer that
  *  failed gets none: Mana's Notifications tell it, not the chat. */
 function replyTags(id: string, r: NonNullable<PageMessage["reply"]>): Tag[] {
-  const why = r.status === "limit" ? "Mana already answered @mana here as often as it may this hour."
+  const why = r.status === "limit" ? "Mana already answered here as often as it may this hour."
     : r.status === "none" ? "Mana found nothing to answer." : "";
   return why ? [{ text: "Not answered", why: { key: `reply:${id}`, lines: [why] } }] : [];
 }
