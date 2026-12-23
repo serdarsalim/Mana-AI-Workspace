@@ -146,6 +146,19 @@ body {
   color: var(--chat-user-ink);
   white-space: normal;
 }
+/* What somebody else wrote inside his message: a quote he replied to, or a forward. */
+.chat-passage {
+  margin: 2px -6px 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--chat-user-ink) 8%, transparent);
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.chat-passage-label { display: block; margin-bottom: 2px; color: var(--muted); font-size: 12px; }
+.chat-user-bubble > .chat-passage:last-child { margin-bottom: 2px; }
+.chat-passage-more { display: block; margin: -4px 0 6px; padding: 4px 0; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 
 /* Assistant markdown. Tailwind's preflight strips list bullets, heading sizes
    and code styling, so without these a reply rendered as one flat run of text.
@@ -1294,6 +1307,10 @@ button.mana-chat-who:hover, button.mana-chat-who[aria-expanded="true"] { backgro
 .mana-chat-who-sub sc-icon { flex-shrink: 0; width: 13px; height: 13px; }
 .mana-chat-titlebar.is-box .mana-chat-new-btn { border-radius: 999px; width: 32px; height: 32px; }
 .mana-chat-titlebar.is-box .mana-chat-new-btn sc-icon { width: 16px; height: 16px; }
+.mana-chat-back { flex-shrink: 0; margin-left: auto; min-height: 32px; padding: 4px 10px; border: 0; border-radius: 8px; background: none; color: var(--muted); font: inherit; font-size: 13px; white-space: nowrap; cursor: pointer; }
+.mana-chat-back:hover { background: var(--hover); color: var(--ink); }
+.mana-chat-earlier { min-height: 32px; padding: 4px 12px; border: 0; border-radius: 8px; background: none; color: var(--muted); font: inherit; cursor: pointer; }
+.mana-chat-earlier:hover { background: var(--hover); color: var(--ink); }
 /* In the chat box the start date is a pill on the paper, as in a messenger. */
 @media (min-width: 1024px) {
   .mana-chat-card .mana-chat-day {
@@ -1428,3 +1445,23 @@ html tools-launcher .mana-launcher-app:hover { background-color: rgb(255 255 255
 /* A Tools icon held over the sidebar: the list lights up and a line shows where it lands. */
 .mana-sidebar-nav.is-pin-target { background: color-mix(in srgb, var(--accent) 8%, transparent); border-radius: 12px; transition: background-color 120ms; }
 .mana-sidebar-lifted .mana-sidebar-item { height: 100%; margin: 0; background: var(--surface); color: var(--ink); box-shadow: 0 10px 24px rgb(0 0 0 / .18), 0 0 0 1px var(--line); transform: scale(1.03); }
+
+/* A picture on its own, over the page (lib/picture-viewer). Dark in both themes, so the picture is what you see. */
+.picture-viewer {
+  position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; box-sizing: border-box;
+  padding: calc(64px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  background: rgb(0 0 0 / .86); color: #fff; font: 400 14px/1.5 var(--font-ui); cursor: zoom-out; outline: none;
+}
+.picture-viewer[open] { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; animation: mana-fade-in 120ms ease-out; }
+.picture-viewer::backdrop { background: transparent; }
+.picture-viewer > * { grid-area: 1 / 1; }
+.picture-viewer img { max-width: 100%; max-height: 100%; min-height: 0; object-fit: contain; border-radius: 8px; }
+.picture-viewer:not([data-state="loaded"]) img, .picture-viewer[data-state] .picture-viewer-wait, .picture-viewer:not([data-state="failed"]) .picture-viewer-failed { display: none; }
+.picture-viewer-close {
+  position: fixed; top: calc(12px + env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); width: 44px; height: 44px;
+  display: grid; place-items: center; border-radius: 999px; background: rgb(255 255 255 / .16); color: #fff; cursor: pointer;
+}
+.picture-viewer-close:hover { background: rgb(255 255 255 / .28); }
+.picture-viewer-close:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.picture-viewer-close sc-icon { width: 22px; height: 22px; }
+@media (prefers-reduced-motion: reduce) { .picture-viewer[open] { animation: none; } }

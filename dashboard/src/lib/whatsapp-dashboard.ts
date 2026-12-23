@@ -109,7 +109,7 @@ export function tally(ticks: Iterable<Tick>, now: number, tz: string): { today: 
 /** state.json's messages (tools/whatsapp/lib/state.mjs): each one from another person, by when Mana read it, and each
  *  voice note transcribed, by when it was. A chat's history (its first read, history WhatsApp Web loaded late) is
  *  kept but never handled, so it counts for none of it. And the replies, by when each was settled (m.ask and m.mana,
- *  tools/whatsapp/lib/replies.mjs): a draft answer once, though it may answer several messages, and what each
+ *  tools/whatsapp/lib/replies.mjs; m.gate, someone new read by lib/gate.mjs): a draft answer once, though it may answer several messages, and what each
  *  reply's Claude call cost, kept on its batch's first message. An @mana's answer counts when it's sent
  *  (sentTicks). */
 export function stateTicks(state: unknown): Tick[] {
@@ -121,7 +121,7 @@ export function stateTicks(state: unknown): Tick[] {
     const seen = ms(m.seenAt) || ms(m.ts);
     if (m.out !== true) out.push({ at: seen, key: "read" });
     if (isObject(m.voice) && m.voice.status === "done") out.push({ at: ms(m.voice.since) || seen, key: "voice" });
-    for (const reply of [m.ask, m.mana]) {
+    for (const reply of [m.ask, m.mana, m.gate]) {
       if (!isObject(reply)) continue;
       const at = ms(reply.at) || seen;
       const cost = Number(reply.costUsd);
@@ -239,7 +239,7 @@ export function buildDashboard(input: DashboardInput, o: { now: number; tz?: str
   const counts = tally([...stateTicks(input.state), ...sentTicks(input.sent)], o.now, tz);
   // The rows, tasks, notes and the cost as the activity model counts them (its today and its 7-day week), so the two
   // agree.
-  const activity = buildActivity(input.triage, [], [], { now: o.now, days: 1, tz, maxRuns: 0 });
+  const activity = buildActivity(input.triage, [], { now: o.now, days: 1, tz, maxRuns: 0 });
   for (const span of ["today", "week"] as const) {
     const a = activity.totals[span];
     counts[span].rows += a.rows;

@@ -7,6 +7,7 @@ import { keyed } from "lit/directives/keyed.js";
 import { styleMap } from "lit/directives/style-map.js";
 import { AsyncDirective, directive } from "lit/async-directive.js";
 import { chatType, cleanJid, phoneOf } from "@shared/lib/whatsapp-model";
+import { openPictureOnClick } from "@/lib/picture-viewer";
 import { waUrl, type ChatIdentity, type PageAttachment } from "./whatsapp-api";
 
 const attachmentUrl = (key: string) => waUrl(`/api/whatsapp/w/attachment?key=${encodeURIComponent(key)}`);
@@ -28,6 +29,16 @@ export function chatAvatar(name: string, key?: string, chat: ChatIdentity = {}) 
   </span>`;
 }
 
+/** Who wrote in a group: their WhatsApp photo, and their initials where WhatsApp shows none. Never a made-up face, which
+ *  among real people reads as somebody. */
+export function senderAvatar(name: string, key?: string) {
+  const words = name.replace(/^~\s*/, "").split(/\s+/).filter((w) => /^\p{L}/u.test(w));
+  const initials = [words[0], words.length > 1 ? words.at(-1) : ""].map((w) => [...(w ?? "")][0] ?? "").join("").toLocaleUpperCase();
+  return html`<span class="wa-avatar wa-sender" aria-hidden="true">${key ? keyed(key, html`<img src=${attachmentUrl(key)} alt="" loading="lazy" @error=${(event: Event) => {
+    (event.currentTarget as HTMLImageElement).hidden = true;
+  }} />`) : nothing}${initials || html`<sc-icon name="lucide-user"></sc-icon>`}</span>`;
+}
+
 export function messageAttachment(file: PageAttachment) {
   if (!file.key) return html`<span class="wa-attachment-label">${file.name || "Attachment unavailable"}</span>`;
   const url = attachmentUrl(file.key);
@@ -38,7 +49,7 @@ export function messageAttachment(file: PageAttachment) {
     player.hidden = true;
     player.nextElementSibling?.removeAttribute("hidden");
   };
-  const player = file.kind === "image" ? html`<a href=${url} target="_blank" rel="noopener noreferrer"><img src=${url} alt=${file.name || "Image attachment"} loading="lazy" @error=${(event: Event) => {
+  const player = file.kind === "image" ? html`<a href=${url} target="_blank" rel="noopener noreferrer" @click=${(e: MouseEvent) => openPictureOnClick(e, url, file.name || "")}><img src=${url} alt=${file.name || "Image attachment"} loading="lazy" @error=${(event: Event) => {
     const imageLink = (event.currentTarget as HTMLImageElement).parentElement!;
     imageLink.hidden = true;
     imageLink.nextElementSibling?.removeAttribute("hidden");
@@ -102,12 +113,11 @@ class InfoPosition extends AsyncDirective {
 
 const infoPosition = directive(InfoPosition);
 
-/** A small (i) beside a label: the note shows on hover (title) and on tap (a popover by the button). A note
- *  with more than words (an example to copy) comes as body: then text only names it on hover, and wide gives it room. */
-export function infoTip(id: string, text: string, body?: TemplateResult, wide = false) {
+/** A small (i) beside a label: the note shows on hover (title) and on tap (a popover by the button). */
+export function infoTip(id: string, text: string) {
   return html`<button type="button" class="wa-info-btn" title=${text} aria-label=${text} popovertarget=${id}>
       <sc-icon name="lucide-info" aria-hidden="true"></sc-icon></button>
-    <span id=${id} popover="auto" class="wa-info-pop ${wide ? "is-wide" : ""}" @beforetoggle=${infoPosition()}>${body ?? text}</span>`;
+    <span id=${id} popover="auto" class="wa-info-pop" @beforetoggle=${infoPosition()}>${text}</span>`;
 }
 
 /** Text with its https links clickable. Everything stays text, never HTML. */
@@ -138,10 +148,10 @@ export function paneHead(title: string, nav: (to: PaneNav) => void, note: unknow
   </div>`;
 }
 
-/** A choice of two or three, as a segmented control. */
-export function seg<T extends string>(label: string, options: ReadonlyArray<[T, string]>, value: T, pick: (v: T) => void) {
+/** A choice of two or three, as a segmented control. disabled: it shows the choice, and it can't be changed here. */
+export function seg<T extends string>(label: string, options: ReadonlyArray<[T, string]>, value: T, pick: (v: T) => void, disabled = false) {
   return html`<div class="mana-appearance is-inline wa-seg" role="radiogroup" aria-label=${label}>
-    ${options.map(([v, text]) => html`<button type="button" role="radio" aria-checked=${value === v} @click=${() => pick(v)}><span>${text}</span></button>`)}
+    ${options.map(([v, text]) => html`<button type="button" role="radio" aria-checked=${value === v} ?disabled=${disabled} @click=${() => pick(v)}><span>${text}</span></button>`)}
   </div>`;
 }
 

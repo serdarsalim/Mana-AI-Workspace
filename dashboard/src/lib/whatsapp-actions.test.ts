@@ -7,7 +7,7 @@ import { Readable } from "node:stream";
 import { test } from "node:test";
 import {
   KEEP_MS, chatHash, cleanLinks, noteFiles, oneLine, plainTitle, readActions, renameActionNote, routeWhatsappActions, secretMatches, taskTitle, writeActions,
-  type ActionsDeps,
+  type ActionsDeps, type AssistantReply, type AssistantRequest, type BriefRequest, type RoomReply, type RoomRequest,
 } from "./whatsapp-actions";
 import { pageHash } from "./notification-kinds";
 import type { NotificationAction } from "../types";
@@ -51,6 +51,7 @@ function world() {
       for (const c of cards) if (c.live && c.dedupKey.startsWith(prefix)) { c.live = false; n++; }
       return n;
     },
+    assistant: async () => { throw new Error("only his own chat with Mana asks this"); },
   };
   return { home, notes, tasks, written, deps, files, cards };
 }
@@ -70,6 +71,9 @@ const TASK = "/api/whatsapp/actions/task";
 const NOTE = "/api/whatsapp/actions/note";
 const NOTIFY = "/api/whatsapp/actions/notify";
 const CLEAR = "/api/whatsapp/actions/clear";
+const ASSISTANT = "/api/whatsapp/actions/assistant";
+const BRIEF = "/api/whatsapp/actions/brief";
+const ROOM = "/api/whatsapp/actions/room";
 
 test("only the watcher: this machine, no door's login, the secret", async () => {
   const w = world();
@@ -81,6 +85,11 @@ test("only the watcher: this machine, no door's login, the secret", async () => 
   assert.equal((await call(w, TASK, body, { method: "GET" })).status, 405);
   assert.equal((await call(w, "/api/whatsapp/actions/other", body)).status, 404);
   assert.deepEqual(w.tasks, [], "nothing added on a refused call");
+  const batch = { key: "Alex#m1", messages: [{ id: "m1", at: NOW, text: "what's on today?" }] };
+  w.deps.assistant = async () => assert.fail("his assistant answered somebody who isn't the watcher");
+  assert.equal((await call(w, ASSISTANT, batch, { headers: {} })).status, 403, "his assistant is behind the same door");
+  assert.equal((await call(w, ASSISTANT, batch, { fromHere: false })).status, 403);
+  assert.equal((await call(w, ASSISTANT, batch, { headers: { "x-mana-secret": SECRET, "tailscale-user-login": "slm@example.com" } })).status, 403, "for the owner's own browser too");
   // A short secret opens nothing, even when it matches.
   writeFileSync(join(w.home, "env"), "WA_COCKPIT_SECRET=short\n");
   assert.equal((await call(w, TASK, body, { headers: { "x-mana-secret": "short" } })).status, 403);
@@ -141,6 +150,66 @@ test("a task: one per issue, ever, with its links after the words", async () => 
   assert.equal((await call(w, TASK, { key: "", title: "x" })).status, 400);
   assert.equal((await call(w, TASK, { key: "a\nb", title: "x" })).status, 400);
   assert.equal((await call(w, TASK, "{torn")).status, 400);
+  // Asked for by someone in a chat: their name stands at the end, plain, before the links.
+  await call(w, TASK, { key: "Ops#17", title: "Call back (from Alex)", from: "Dana [x](https://evil.example)", links: [links[1]] });
+  assert.match(w.tasks.at(-1)!.title, /^Call back from Alex \(from Dana x\) \(\[No 14\]\(https:\/\/docs\.google\.com/);
+  assert.equal(w.tasks.at(-1)!.words, "Call back from Alex", "the goal filer reads the task alone");
+});
+
+test("a brief: once per issue, with a card; none without a project", async () => {
+  const w = world();
+  const got: BriefRequest[] = [];
+  let sent = 0;
+  let project: string | null = "Quote portal";
+  w.deps.brief = async (b) => { got.push(b); const to = project; return to ? { to, send: () => ++sent } : null; };
+  const body = {
+    key: "Ops#20", account: "mana", chat: "Ops", project: "Quote portal", from: "Dana", title: "Copy a\nquote", problem: "They retype it", wants: "x".repeat(5000), questions: "",
+    said: [{ at: NOW, sender: "Dana", text: "we retype\neverything" }, { at: NOW, sender: "Dana", text: " " }, "junk"], sheet: { no: 20, name: "Backlog", tab: "Open", link: "https://evil.example/d/1" },
+  };
+  assert.equal((await call(w, BRIEF, body, { headers: {} })).status, 403);
+  assert.deepEqual((await call(w, BRIEF, body)).json, { ok: true, sent: true, added: true, id: 1, to: "Quote portal" });
+  assert.equal(got[0]!.title, "Copy a quote");
+  assert.equal(got[0]!.wants.length, 4000);
+  assert.deepEqual(got[0]!.said, [{ at: NOW, sender: "Dana", text: "we retype\neverything" }]);
+  assert.deepEqual(got[0]!.sheet, { no: "20", name: "Backlog", tab: "Open", link: "" }, "only a Google Sheet's link goes along");
+  assert.deepEqual(w.cards.map((c) => [c.dedupKey, c.title, c.action.type === "mode" && c.action.hash]), [["whatsapp:brief:Ops#20", "Dana asked for a change in Quote portal: Copy a quote", "#/app/whatsapp?chat=Ops&account=mana"]]);
+  assert.ok(pageHash("whatsapp", chatHash("Ops", "mana")), "a chat on Mana's own account is a place in the page too");
+  assert.deepEqual((await call(w, BRIEF, body)).json, { ok: true, sent: true, added: false, id: 1 });
+  // Asked twice at once: one goes out.
+  const both = await Promise.all([call(w, BRIEF, { ...body, key: "Ops#21" }), call(w, BRIEF, { ...body, key: "Ops#21" })]);
+  assert.deepEqual(both.map((r) => r.json.added).sort(), [false, true]);
+  assert.equal(sent, 2);
+  project = null;
+  assert.deepEqual((await call(w, BRIEF, { ...body, key: "Ops#22" })).json, { ok: true, sent: false, added: false });
+  assert.equal(readActions(w.home)["Ops#22"], undefined);
+  assert.equal(w.cards.length, 2);
+  for (const bad of [{ title: "" }, { from: "" }, { chat: "" }, { problem: "", wants: "" }, { account: "ben" }]) assert.equal((await call(w, BRIEF, { ...body, key: "Ops#23", ...bad })).status, 400, JSON.stringify(bad));
+  w.deps.brief = async () => { throw new Error("database is locked"); };
+  assert.equal((await call(w, BRIEF, { ...body, key: "Ops#24" })).status, 500);
+});
+
+test("another chat: checked at the door, and an error says whether it may come again", async () => {
+  const w = world();
+  const rooms: RoomRequest[] = [];
+  let reply: RoomReply = { ok: true, answer: "No 14: Status from Open to Done.", did: [{ did: "changed", from: ["m2"], no: "14" }], costUsd: 0.02 };
+  w.deps.room = async (r) => { rooms.push(r); return reply; };
+  const body = {
+    key: "Ops#m2", account: "owner", chat: "Ops", sender: "Dana", sheet: true, project: "Quote portal", instructions: "English.",
+    thread: [{ id: "m1", at: NOW - 60_000, sender: "Alex", text: "Morning", mine: true }, { id: "m2", at: NOW, sender: "Dana\n(admin)", text: "@mana done" }], asks: ["m2", "m2"],
+  };
+  assert.equal((await call(w, ROOM, body, { headers: {} })).status, 403);
+  assert.deepEqual(await call(w, ROOM, body), { status: 200, json: reply });
+  assert.deepEqual(rooms, [{
+    key: "Ops#m2", account: "owner", chat: "Ops", sender: "Dana", sheet: true, project: "Quote portal", instructions: "English.", asks: ["m2"],
+    thread: [{ id: "m1", at: NOW - 60_000, sender: "Alex", text: "Morning", mine: true }, { id: "m2", at: NOW, sender: "Dana (admin)", text: "@mana done" }],
+  }]);
+  reply = { error: "Mana is still busy with an earlier message.", retry: true };
+  assert.equal((await call(w, ROOM, body)).status, 503);
+  reply = { error: "It took too long.", retry: false, did: [] };
+  assert.equal((await call(w, ROOM, body)).status, 409);
+  rooms.length = 0;
+  const unasked = await call(w, ROOM, { ...body, asks: ["m9"] });
+  assert.deepEqual([unasked.status, unasked.json.retry, rooms.length], [400, false, 0], "who asked has to be in the thread");
 });
 
 test("a note: written once, an update appended once, a deleted one written again", async () => {
@@ -178,6 +247,50 @@ test("a task and a note for one issue share its line in actions.json", async () 
   await call(w, TASK, { key: "Ops#m3", title: "Do it" });
   assert.deepEqual(readActions(w.home), { "Ops#m3": { task: 100, note: "whatsapp-plan.md", at: NOW } });
   assert.deepEqual(readdirSync(w.home).filter((f) => f.endsWith(".tmp")), [], "no temp file left");
+});
+
+test("his own chat with Mana: a checked batch goes to it, and an error says whether it may come again", async () => {
+  const w = world();
+  const batches: AssistantRequest[] = [];
+  let reply: AssistantReply = { ok: true, answer: "Added.", costUsd: 0.02 };
+  w.deps.assistant = async (batch) => { batches.push(batch); return reply; };
+  const ask = (messages: unknown, more: Record<string, unknown> = {}) => call(w, ASSISTANT, { key: "Alex#m2", chat: "Alex", messages, ...more });
+
+  const two = [{ id: "m1", at: NOW - 60_000, text: " buy milk ", quote: "what's missing?" }, { id: "m2", at: NOW, text: "and eggs" }];
+  assert.deepEqual(await ask(two, { model: "claude-opus-5-6", effort: "normal" }), { status: 200, json: { ok: true, answer: "Added.", costUsd: 0.02 } });
+  assert.deepEqual(batches, [{
+    key: "Alex#m2", chat: "Alex", model: "claude-opus-5-6", effort: "normal",
+    messages: [{ id: "m1", at: NOW - 60_000, text: "buy milk", quote: "what's missing?" }, { id: "m2", at: NOW, text: "and eggs", quote: "" }],
+  }]);
+  reply = { error: "Mana is still busy with an earlier message.", retry: true };
+  assert.deepEqual(await ask(two), { status: 503, json: reply });
+  reply = { error: "Mana was restarted in the middle of this.", retry: false };
+  assert.deepEqual(await ask(two), { status: 409, json: reply });
+
+  // Not a batch: refused, for good.
+  batches.length = 0;
+  const fine = { id: "m", at: NOW, text: "x" };
+  for (const bad of [undefined, "x", [], ["x"], [{ ...fine, at: "now" }], [{ ...fine, at: null }], [{ id: "m", at: NOW }], [fine, null], Array.from({ length: 21 }, () => fine)]) {
+    const r = await ask(bad);
+    assert.deepEqual([r.status, r.json.retry], [400, false], JSON.stringify(bad)?.slice(0, 60));
+  }
+  assert.equal((await ask(two, { key: "" })).status, 400);
+  // Nothing in it to read, like a sticker: nothing to say.
+  assert.deepEqual(await ask([{ ...fine, text: " " }]), { status: 200, json: { ok: true, answer: "" } });
+  assert.equal(batches.length, 0);
+
+  // The most it may be fits through the door, and a longer message is cut and says so.
+  reply = { ok: true, answer: "" };
+  const most = "\u{1F95B}".repeat(4000);
+  assert.equal((await ask(Array.from({ length: 20 }, (_, i) => ({ id: `m${i}`, at: NOW, text: most, quote: most })))).status, 200);
+  assert.deepEqual([batches[0]?.messages.length, batches[0]?.messages[19]?.quote === most], [20, true]);
+  await ask([{ ...fine, text: "a".repeat(9000) }, { ...fine, text: "", quote: "only a quote" }]);
+  assert.ok(/^a{8000} \[cut here: the message goes on\]$/.test(batches[1]?.messages[0]?.text ?? ""));
+  assert.equal(batches[1]?.messages[1]?.quote, "only a quote");
+
+  // One he forwarded is marked, and in doubt it's somebody else's. Every other is his own.
+  await ask([{ ...fine, forwarded: true }, { ...fine, forwarded: "true" }, { ...fine, forwarded: false }, fine]);
+  assert.deepEqual((batches as AssistantRequest[])[2]?.messages.map((m) => m.forwarded), [true, true, undefined, undefined]);
 });
 
 test("actions.json keeps a year and reads a bad file as empty", () => {

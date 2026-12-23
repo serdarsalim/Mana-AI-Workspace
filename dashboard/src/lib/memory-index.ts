@@ -57,6 +57,8 @@ export interface Payload {
   status: string;
   observed_at: string | null;
   recorded_at: string | null;
+  /** Only on a memory in doubt (status needs_check): what is in doubt. */
+  doubt?: string;
 }
 export interface IndexedPoint { id: string; payload: Payload }
 
@@ -284,7 +286,7 @@ export function pointsFor(rel: string, content: string, projects: ProjectAlias[]
     const fact = parseFact(content);
     // Forgotten and pending facts are never searchable.
     if (fact.status === "forgotten" || fact.status === "pending_consent" || !fact.text) return [];
-    return [{ id: fact.id, payload: { text: fact.text, source: fact.source, source_file: rel, folder: "facts", ref: "fact", domain: fact.domain, project: fact.project, kind: fact.kind, status: fact.status, observed_at: fact.observed_at, recorded_at: fact.recorded_at } }];
+    return [{ id: fact.id, payload: { text: fact.text, source: fact.source, source_file: rel, folder: "facts", ref: "fact", domain: fact.domain, project: fact.project, kind: fact.kind, status: fact.status, observed_at: fact.observed_at, recorded_at: fact.recorded_at, ...(fact.status === "needs_check" ? { doubt: fact.doubt || "flagged by the weekly tidy-up" } : {}) } }];
   }
   const base = path.basename(rel, ".md");
   // A project file is scoped by where it lives, never by which other

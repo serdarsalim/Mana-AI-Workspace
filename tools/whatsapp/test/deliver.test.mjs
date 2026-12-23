@@ -201,6 +201,29 @@ test("by its number first: a header that shows the chat's number is the chat, wh
   assert.deepEqual(await chatHere(WANT, CHAT, { facts: async () => { throw new Error("busy"); }, isOpen: async () => false }), { title: null, shown: "" });
 });
 
+test("an answer made with his memory: proven his with the text in the composer, right before the press, or not sent", async () => {
+  const steps = [];
+  const { w, io } = whatsapp({ at: { open: () => steps.push("open"), type: () => steps.push("type"), press: () => steps.push("press") } });
+  io.prove = async () => { steps.push("prove"); return "match"; };
+  assert.equal(await deliverDraft(plain(), WANT, io), "out1");
+  assert.deepEqual([steps, w.presses], [["open", "type", "prove", "press"], 1]);
+  for (const v of ["mismatch", "unknown"]) {
+    const other = whatsapp();
+    other.io.prove = async () => v;
+    await assert.rejects(deliverDraft(plain(), WANT, other.io), (e) => e instanceof SendFailure && e.message === "couldn't confirm this is the owner's own chat", v);
+    assert.deepEqual([other.w.presses, other.w.opens], [0, 1], v);
+  }
+});
+
+test("a chat with his chat's title comes up right after the proof: its composer hasn't the text, so nothing is pressed there", async () => {
+  const { w, io } = whatsapp();
+  io.prove = async () => { w.composer.set(CHAT, ""); return "match"; }; // the same title, another composer
+  const press = io.press;
+  io.press = async (t, text) => (w.composer.get(w.open) === text ? press(t) : "wrong-text"); // as JS_SEND_BUTTON checks
+  await assert.rejects(deliverDraft(plain(), WANT, io), (e) => e instanceof SendFailure);
+  assert.equal(w.presses, 0);
+});
+
 test("pressed but not seen as sent: it fails and is never pressed again", async () => {
   const { w, io } = whatsapp();
   io.read = async () => [];

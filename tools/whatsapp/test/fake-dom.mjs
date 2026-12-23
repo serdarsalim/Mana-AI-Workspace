@@ -25,6 +25,7 @@ export class El {
   }
   getAttribute(name) { return Object.hasOwn(this.attrs, name) ? String(this.attrs[name]) : null; }
   get id() { return this.attrs.id || ""; }
+  get parentElement() { return this.parentNode?.nodeType === 1 ? this.parentNode : null; }
   get classes() { return String(this.attrs.class || "").split(/\s+/).filter(Boolean); }
   get textContent() { return this.childNodes.map((c) => (c.nodeType === 3 ? c.nodeValue : c.textContent)).join(""); }
   contains(n) { for (let x = n; x; x = x.parentNode) if (x === this) return true; return false; }

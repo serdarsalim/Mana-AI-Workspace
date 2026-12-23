@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  Typing, back, backToChat, chatSelected, chatSettings, messageMenu, messagesShown, notSent, openAdd, openSettings, pickChat,
-  pickWatcher, rebase, removed, renamed, sharedNames, startView, toggleSettings, voiceView, watcherSelected, type View,
+  Typing, back, backToChat, chatSelected, chatSettings, filedLines, messageMenu, messagesShown, notSent, openAdd, openSettings, pickChat,
+  pickWatcher, rebase, removed, renamed, repliesLine, sharedNames, startView, toggleSettings, voiceView, watcherSelected, withReply, type View,
 } from "./whatsapp-view";
 
 const inChat = (name: string): View => pickChat(startView(""), name);
@@ -250,4 +250,49 @@ test("a text's menu copies it, a message that's only a link copies the link, and
   assert.deepEqual(messageMenu({ text: "What time is Friday's call?" }), [{ action: "copy", label: "Copy", text: "What time is Friday's call?" }]);
   assert.deepEqual(messageMenu({ text: "", links: ["https://example.com/a"] }), [{ action: "copy", label: "Copy", text: "https://example.com/a" }]);
   assert.deepEqual(messageMenu({ text: "  " }), []);
+});
+
+test("Replies says what the picked one does, and whose account answers", () => {
+  assert.equal(repliesLine("off", "owner", true), "Mana stays quiet unless you call it.");
+  assert.equal(repliesLine("suggest", "owner", false), "Mana writes a reply, you send it.");
+  assert.equal(repliesLine("live", "owner", true), "Mana answers by itself when someone talks to it.");
+  for (const r of ["off", "suggest", "live"] as const) assert.match(repliesLine(r, "shared", true), /its own account/, r);
+  assert.equal(repliesLine("off", "mana", true), "Mana doesn't read this chat.");
+  assert.notEqual(repliesLine("live", "mana", true), repliesLine("live", "mana", false), "alone with Mana, everything written there is for it");
+});
+
+test("a batch's block says which sheet each issue went to, new ones first, and what it was already answered as", () => {
+  const sheets = [{ id: "a", name: "Quote portal backlog", gid: "13" }, { id: "b", name: "Bookings backlog", gid: null }];
+  const row = (no: number, sheet: string, more = {}) => ({ no, row: no + 1, sheet, ...more });
+  const { lines, unsure } = filedLines([
+    row(12, "a", { updated: true }), row(31, "a"), row(7, "b"), row(33, "a"), row(32, "a", { known: true }), { no: null, row: null },
+  ], sheets);
+  assert.equal(unsure, 1);
+  assert.deepEqual(lines.map((l) => [l.sheet?.name, l.parts.map((p) => [p.what, p.issues.map((i) => i.no)])]), [
+    ["Quote portal backlog", [["filed", [31, 33]], ["updated", [12]], ["known", [32]]]],
+    ["Bookings backlog", [["filed", [7]]]],
+  ]);
+});
+
+test("a batch filed before its record named the sheet still says its numbers, without a sheet", () => {
+  assert.deepEqual(filedLines([{ no: 21, row: 22 }, { no: null, row: 23 }]), {
+    lines: [{ sheet: null, parts: [{ what: "filed", issues: [{ no: 21, row: 22 }, { no: null, row: 23 }] }] }], unsure: 0,
+  });
+  assert.deepEqual(filedLines([{ no: 4, row: null, sheet: "gone" }], []).lines[0]!.sheet, null, "a sheet the record doesn't name has no link");
+});
+
+test("a batch's issues with no sheet to go to are Mana's own notes, and the ones it asked about are nowhere", () => {
+  const { lines, unsure } = filedLines([
+    { no: 31, row: 32, sheet: "a" }, { no: 3, row: null }, { no: null, row: null, asked: true }, { no: 4, updated: true },
+  ], [{ id: "a", name: "Quote portal backlog", gid: "13" }]);
+  assert.equal(unsure, 1);
+  assert.deepEqual(lines.map((l) => l.parts.map((p) => [p.what, p.issues.map((i) => i.no)])), [[["filed", [31]]], [["noted", [3, 4]]]]);
+});
+
+test("Use this reply fills an empty box, goes after what's typed, and never in twice", () => {
+  const reply = "Each consultant can set that themselves. I'll show you tomorrow.";
+  assert.equal(withReply("  ", `${reply}\n`), reply);
+  const both = withReply("Hi Maya, ", reply);
+  assert.equal(both, `Hi Maya,\n\n${reply}`);
+  assert.equal(withReply(both, reply), both);
 });

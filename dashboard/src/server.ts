@@ -22,7 +22,7 @@ import path from "node:path";
 import { randomUUID, createHash } from "node:crypto";
 import { brotliCompressSync, gzipSync, constants as zlibConstants } from "node:zlib";
 import {
-  db, createThread, readThread, listThreads, searchThreads, setThreadPinned, deleteThread, renameThread, retitleThread, getMessages, addMessage, patchMessageContent, logAudit, mentorMessageCount,
+  db, createThread, readThread, listThreads, searchThreads, setThreadPinned, deleteThread, renameThread, retitleThread, getMessages, messagePage, addMessage, patchMessageContent, logAudit, mentorMessageCount,
   bumpThread,
   createGoal, activeGoals, archivedGoals, patchGoal, restoreGoalFields, goalEvents, destroyGoal,
   createKeyResult, keyResults, setKeyResultDone, deleteKeyResult, renameKeyResult, setKeyResultTargetDate, setKeyResultSource, moveKeyResult, reorderKeyResult,
@@ -55,7 +55,7 @@ import { whisperAudioCtx } from "./lib/whisper-window";
 const plannerHistory = new PlannerHistory(db);
 const beenTo = new BeenToStore(db);
 
-import { streamMentor, PERSONA_DOCS, alwaysLoadedRels, runPersistentTurn, prewarmPersistentTurn } from "./lib/mentor";
+import { buildSystemPrompt, streamMentor, PERSONA_DOCS, alwaysLoadedRels, runPersistentTurn, prewarmPersistentTurn } from "./lib/mentor";
 import { catchUp, dispatch, dispatchCompanion, fromRunClaudeJson, manaAgentDocs, manaEmbedder, manaMessageSource, manaNotes, openManaCharacter, openManaCompanion, streamCompanionTurn } from "./lib/character";
 import { embedPassage, embedQuery, warmEmbeddings } from "./lib/memory-index";
 import { aiModes, OPENAI_API_ORIGIN, runClaudeJson } from "./lib/ai";
@@ -135,7 +135,7 @@ import { claudeLoginStatus, startClaudeLogin, finishClaudeLogin } from "./lib/cl
 import { pushLinkedInSoon, startLinkedInSiteSync } from "./lib/publisher-site";
 import { blogConfig, blogOrigins, noteBlog, isAboutNote, moveNoteBlog, setNoteTags, setNoteFeaturedImage, publishNote, unpublishNote, deleteBlogArticle, syncBlog, pullBlogArticle, blogTags, renameBlogTag, blogSyncTime } from "./lib/notes-blog";
 import { commitFile, fileHistory, fileAt } from "./lib/git-history";
-import { companionEffortArg, companionModelId, normalizeModelId } from "./lib/models";
+import { companionEffortArg, companionModelId, DEFAULT_MENTOR_MODEL, normalizeModelId, providerOf, runnableChatModel } from "./lib/models";
 import { parseOpsMarker, opsParseError, type ParsedOps } from "./lib/ops-marker";
 import { AccessVerifier, accessConfigFromEnv, accessToken } from "./lib/cf-access";
 import { cloudflareMcp, MCP_PATH } from "./lib/cf-mcp";
@@ -145,11 +145,13 @@ import { OWNER } from "./lib/owner";
 import { setWeekZone } from "./lib/publisher-week";
 import { APP_DATA, LEGACY_APP_DATA, appDataPath, isCodePath, isReadOnlyCode, manaPaths } from "./lib/paths";
 import { moveAppData } from "./lib/app-data";
-import { createTokenGate, TOKEN_HEADER } from "./lib/cockpit-token";
+import { createTokenGate, TOKEN_HEADER, tokenMatches } from "./lib/cockpit-token";
 import { manaRequest, routeWhatsapp, watcherHome, watcherPort } from "./lib/whatsapp";
 import { routeWhatsappDashboard } from "./lib/whatsapp-dashboard";
 import { noteFiles, renameActionNote, routeWhatsappActions } from "./lib/whatsapp-actions";
-import type { IsoWeek, GoalStatus, ToolCalls, Attachment, PersonaKey, OfficeAppRow } from "./types";
+import { createAssistant } from "./lib/whatsapp-assistant";
+import { beginTurn, CARRY_EXCHANGES, endTurn, forgetSession, mainThread, renewSession, withoutPrivate, withPassages, type Turn } from "./lib/mana-conversation";
+import type { IsoWeek, GoalStatus, MentorEvent, ToolCalls, Attachment, PersonaKey, OfficeAppRow } from "./types";
 
 // Matches `[[ops: ...]]` markers the mentor writes inline. The body is parsed
 // for a verb + args. Verbs: load-week, add-commitment, add-goal, add-kr,
@@ -1617,6 +1619,9 @@ function whatsappHome(): string {
   return DEV && !process.env.WA_HOME ? path.join(PATHS.data ?? path.dirname(VAULT_ROOT), "whatsapp") : watcherHome();
 }
 
+// Mana as his assistant in his own WhatsApp chat with it. One for the whole cockpit: it keeps the line its turns wait in.
+const whatsappAssistant = createAssistant({ home: whatsappHome, vaultRoot: VAULT_ROOT, capture: (text, source) => captureTurn(VAULT_ROOT, text, source) });
+
 /** Drop trashed notes older than NOTE_TRASH_DAYS. At most hourly per notes dir. */
 const noteTrashSweptAt = new Map<string, number>();
 async function sweepNoteTrash(dir: string): Promise<void> {
@@ -2921,14 +2926,22 @@ async function handleChat(req: http.IncomingMessage, res: http.ServerResponse): 
   const lastImage = attachments.find((a) => !isSpreadsheetPath(a.path));
   if (lastImage?.path) setCircleLastImage(lastImage.path);
 
+  const reqUser = userFromRequest(req);
+  const operator = { name: reqUser.displayName, isOwner: reqUser.role === "owner" };
   let threadId: number | bigint | null = body.threadId ? Number(body.threadId) : null;
   let thread = threadId ? readThread(threadId) : null;
+  // The owner's talk with Mana is one running conversation: a message with no chat of its own goes there. fresh: he asked
+  // for a separate one.
+  if (!thread && operator.isOwner && body.fresh !== true && (body.persona == null || body.persona === "house")) {
+    threadId = mainThread();
+    thread = readThread(threadId);
+  }
   if (!thread) {
     const kind = (typeof body.kind === "string" ? body.kind : "chat") as never;
     // First send into a fresh thread carries the persona client-side so a
     // mid-chat persona-rebinding isn't possible: thread persona is decided
     // at creation. resolvePersona enforces the owner-only Companion rule.
-    const personaCheck = resolvePersona(body.persona, userFromRequest(req).role);
+    const personaCheck = resolvePersona(body.persona, reqUser.role);
     if (!personaCheck.ok) return sendJson(res, personaCheck.status, { error: personaCheck.error });
     // New Mana chats run lean: tools on demand instead of pasted state.
     const created = createThread({ kind, persona: personaCheck.persona, tool: viewContext?.tool ?? null, lean: personaCheck.persona === "house" });
@@ -2936,6 +2949,18 @@ async function handleChat(req: http.IncomingMessage, res: http.ServerResponse): 
     thread = readThread(threadId);
   }
   if (!thread || threadId == null) return sendJson(res, 500, { error: "thread init failed" });
+  const inMain = operator.isOwner && thread.metadata.main === true;
+  const mentorModel = normalizeModelId(getSetting("cockpit.mentor_model"));
+  const vaultRoot = vaultRootForUser(reqUser);
+  // In the running conversation Claude's session belongs to this window, and what was said on WhatsApp since comes in
+  // front (lib/mana-conversation.ts). GPT keeps no session: it gets the last messages, and the next Claude turn starts
+  // on a new session, which gets them too.
+  let turn: Turn | null = null;
+  if (inMain) {
+    if (providerOf(runnableChatModel(mentorModel ?? DEFAULT_MENTOR_MODEL, aiModes()) ?? DEFAULT_MENTOR_MODEL) === "anthropic") {
+      turn = beginTurn("cockpit", await buildSystemPrompt(vaultRoot, "house", operator, { lean: true }));
+    } else forgetSession("cockpit");
+  }
   const claudeSessionId = thread.metadata.claudeSessionId || "";
   // If the thread already has at least one mentor reply, claude has the session
   // on disk — we must --resume, not --session-id (claude refuses to reuse a
@@ -2947,11 +2972,12 @@ async function handleChat(req: http.IncomingMessage, res: http.ServerResponse): 
   // stateless, so we replay recent history each turn or GPT forgets the thread.
   // Map to the API's role names, drop empty rows (failed turns), and strip any
   // ops markers that ended up in stored content.
-  const priorMessages = getMessages(threadId)
+  // The running conversation's go without what he marked private, which he may have written on WhatsApp.
+  const priorMessages = (inMain ? withoutPrivate(messagePage(Number(threadId), 2 * CARRY_EXCHANGES).messages) : getMessages(threadId))
     .filter((m) => m.role === "user" || m.role === "mentor")
     .map((m) => ({
       role: (m.role === "mentor" ? "assistant" : "user") as "user" | "assistant",
-      content: (m.content || "").replace(OPS_MARKER, "").trim(),
+      content: withPassages((m.content || "").replace(OPS_MARKER, "").trim(), m.tool_calls),
     }))
     .filter((m) => m.content.length > 0);
 
@@ -2994,11 +3020,9 @@ async function handleChat(req: http.IncomingMessage, res: http.ServerResponse): 
   //   Spreadsheets are already inlined as text, so they don't need Read.
   // - Member without ref attachments → restricted toolset (no Bash/Grep/MultiEdit).
   // - Owner without ref attachments → undefined → mentor.ts default = full toolset.
-  const reqUser = userFromRequest(req);
   const allowedTools = refAttachments.length
     ? "Read"
     : (reqUser.role === "member" ? MEMBER_ALLOWED_TOOLS : "");
-  const vaultRoot = vaultRootForUser(reqUser);
 
   // Still unnamed (new, or only greetings so far): name it by this message's topic.
   if (!thread.title) nameNewChat(Number(threadId), message);
@@ -3104,10 +3128,20 @@ async function handleChat(req: http.IncomingMessage, res: http.ServerResponse): 
   activeTurns.get(turnKey)?.abort();
   activeTurns.set(turnKey, turnAbort);
 
+  let failed = true; // until the turn ends well
+  const { persona, metadata: { lean } } = thread;
+  const mentorEffort = companionEffortArg(getSetting("cockpit.mentor_effort"));
+  const runTurn = () => streamMentor({ userMessage: (turn?.carried ?? "") + messageForClaude, claudeSessionId: turn?.sessionId ?? claudeSessionId, resumeSession: turn?.resume ?? resumeSession, allowedTools, vaultRoot, model: mentorModel, effort: mentorEffort, persona, operator, viewContext, priorMessages, signal: turnAbort.signal, lean: lean === true ? { login: reqUser.login } : null });
+  // Claude no longer has the session this turn was to go on with, so nothing of it has run: the same turn, on a new one.
+  const gone = (ev: MentorEvent): boolean => !assembled && /No conversation found/i.test((ev.type === "error" ? ev.error : ev.type === "done" ? ev.failed : "") ?? "");
+  async function* events(): AsyncGenerator<MentorEvent> {
+    for await (const ev of runTurn()) {
+      if (turn?.resume && gone(ev)) { turn = renewSession(turn); yield* runTurn(); return; }
+      yield ev;
+    }
+  }
   try {
-    const mentorModel = normalizeModelId(getSetting("cockpit.mentor_model"));
-    const mentorEffort = companionEffortArg(getSetting("cockpit.mentor_effort"));
-    for await (const ev of streamMentor({ userMessage: messageForClaude, claudeSessionId, resumeSession, allowedTools, vaultRoot, model: mentorModel, effort: mentorEffort, persona: thread.persona, operator: { name: reqUser.displayName, isOwner: reqUser.role === "owner" }, viewContext, priorMessages, signal: turnAbort.signal, lean: thread.metadata.lean === true ? { login: reqUser.login } : null })) {
+    for await (const ev of events()) {
       if (ev.type === "text") {
         const cleaned = await processText(ev.text);
         if (cleaned) {
@@ -3116,6 +3150,7 @@ async function handleChat(req: http.IncomingMessage, res: http.ServerResponse): 
           flushPartial();
         }
       } else if (ev.type === "done") {
+        failed = !!ev.failed || turnAbort.signal.aborted;
         tokensIn = ev.tokensIn;
         tokensOut = ev.tokensOut;
         cacheRead = (ev as { cacheRead?: number | null }).cacheRead ?? null;
@@ -3144,10 +3179,14 @@ async function handleChat(req: http.IncomingMessage, res: http.ServerResponse): 
   // Finalize the mentor row with the full assembled content + tokens. If the
   // client refreshed mid-stream this is what they see on the next load.
   patchMessageContent(liveMentorId, assembled, tokensIn, tokensOut);
+  if (turn) {
+    try { endTurn(turn, failed ? { failed: true } : { tokens: contextTokens }); }
+    catch (e) { console.error("[chat] the session wasn't noted:", e instanceof Error ? e.message : e); } // the next turn starts a new one
+  }
   if (reqUser.role === "owner" && !isPrivate && assembled.trim()) {
     void captureTurn(vaultRoot, message, `cockpit:thread:${threadId}:user:${userMsgId}`).catch(() => console.error("[memory] capture queued for retry"));
   }
-  logAudit({ threadId, messageId: liveMentorId, tool: "claude_p", params: { sessionId: claudeSessionId }, succeeded: true });
+  logAudit({ threadId, messageId: liveMentorId, tool: "claude_p", params: { sessionId: turn?.sessionId ?? claudeSessionId }, succeeded: true });
 
   // Clean up ephemeral (paste) attachments — Claude read them once, done.
   for (const a of attachments) {
@@ -3236,7 +3275,9 @@ async function route(req: http.IncomingMessage, res: http.ServerResponse): Promi
     if (req.method === "GET" && p === "/api/threads") {
       // Sidebar chat rows are small (no summary or metadata), so 300 stays
       // well under 50KB.
-      return sendJson(res, 200, { threads: listThreads(300) });
+      // one: his talk with Mana is one running conversation (docs/decisions/0057-one-mana-one-conversation.md), so the
+      // chat opens on it. Family members have separate chats.
+      return sendJson(res, 200, { threads: listThreads(300), one: user.role === "owner" });
     }
     if (req.method === "GET" && p === "/api/threads/search") {
       const q = (url.searchParams.get("q") || "").slice(0, 200);
@@ -3273,7 +3314,10 @@ async function route(req: http.IncomingMessage, res: http.ServerResponse): Promi
     if (req.method === "GET" && m && m[1]) {
       const id = Number(m[1]);
       if (!readThread(id)) return sendJson(res, 404, { error: "thread not found" });
-      return sendJson(res, 200, { messages: getMessages(id) });
+      const n = Number(url.searchParams.get("n"));
+      if (!Number.isInteger(n) || n < 1) return sendJson(res, 200, { messages: getMessages(id), more: false });
+      const before = Number(url.searchParams.get("before"));
+      return sendJson(res, 200, messagePage(id, Math.min(n, 200), Number.isInteger(before) && before > 0 ? before : undefined));
     }
 
     // Chat
@@ -4281,7 +4325,11 @@ async function route(req: http.IncomingMessage, res: http.ServerResponse): Promi
       const folders = url.searchParams.get("folders")?.split(",").map(f => f.trim()).filter(Boolean);
       const maxMatches = Number(url.searchParams.get("maxMatches")) || undefined;
       const explain = url.searchParams.get("explain") === "1" && user.role === "owner";
-      return sendJson(res, 200, await memoryContext(vaultRootForUser(user), query, { domain: domain as MemoryDomain | undefined, project: url.searchParams.get("project") || undefined, folders, maxMatches, explain }));
+      // core=0: without the core context, for a chat whose prompt holds it.
+      const includeFoundation = url.searchParams.get("core") !== "0";
+      // A small model reads the results for the owner's agents; reader=0 skips it (faster, finds less).
+      const reader = user.role === "owner" && url.searchParams.get("reader") !== "0";
+      return sendJson(res, 200, await memoryContext(vaultRootForUser(user), query, { domain: domain as MemoryDomain | undefined, project: url.searchParams.get("project") || undefined, folders, maxMatches, explain, includeFoundation, reader }));
     }
     if (req.method === "GET" && p === "/api/memory/sentinel-status") {
       // The owner's status also carries each memory job's last good run
@@ -5180,13 +5228,16 @@ async function route(req: http.IncomingMessage, res: http.ServerResponse): Promi
     if (manaWa) {
       const { url: as, ...account } = manaWa;
       if (as.pathname.startsWith("/api/whatsapp/dashboard")) return routeWhatsappDashboard(req, res, as, { role: user.role, dev: DEV, sendJson, home: account.home });
-      return routeWhatsapp(req, res, as, { role: user.role, login: user.login, dev: DEV, sendJson, owner: OWNER.firstName, ...account });
+      return routeWhatsapp(req, res, as, { role: user.role, login: user.login, dev: DEV, sendJson, owner: OWNER.firstName, apps: listOfficeApps, ...account });
     }
+    // One WhatsApp chat's settings, { chat, instructions?, replies?: "off"|"suggest"|"live", voice?: "me"|"everyone" }, from the page or
+    // from Mana's own tools in the owner's chat with it (the cockpit token). Answers what Mana does in the chat now, in lines.
+    if (req.method === "PATCH" && p === "/api/whatsapp/chat") return routeWhatsapp(req, res, url, { role: user.role, login: user.login, dev: DEV, sendJson, port: WHATSAPP_PORT, home: whatsappHome(), apps: listOfficeApps, mana: tokenMatches(OWNER.cockpitToken, req.headers[TOKEN_HEADER]) });
     if (p.startsWith("/api/whatsapp/")) {
       const home = whatsappHome();
-      // What Claude may do for a chat, done for the watcher: a task in the owner's week, a note with its plan; and what
-      // the watcher couldn't do, as a card in his Notifications. Only the watcher, by WA_COCKPIT_SECRET, never a
-      // signed-in browser (lib/whatsapp-actions.ts).
+      // What Claude may do for a chat, done for the watcher: a task in the owner's week, a note with its plan; what the
+      // watcher couldn't do, as a card in his Notifications; and an answer to what he wrote to Mana in his own chat. Only
+      // the watcher, by WA_COCKPIT_SECRET, never a signed-in browser (lib/whatsapp-actions.ts).
       if (p.startsWith("/api/whatsapp/actions/")) {
         const cardsChanged = () => publishLive(OWNER_LOGIN, { type: "change", scope: "notifications", origin: null });
         return routeWhatsappActions(req, res, url, {
@@ -5209,12 +5260,14 @@ async function route(req: http.IncomingMessage, res: http.ServerResponse): Promi
             if (n) cardsChanged();
             return n;
           }),
+          // Open tabs show what was said there.
+          assistant: (ask) => whatsappAssistant(ask).finally(() => publishLive(OWNER_LOGIN, { type: "change", scope: "chat", origin: null })),
         });
       }
       // The Dashboard pane: what the setup did and what waits for the owner, counted from the same folder, and its
       // Dismiss on a failed send, remembered in that folder.
       if (p === "/api/whatsapp/dashboard" || p === "/api/whatsapp/dashboard/dismiss") return routeWhatsappDashboard(req, res, url, { role: user.role, dev: DEV, sendJson, home });
-      return routeWhatsapp(req, res, url, { role: user.role, login: user.login, dev: DEV, sendJson, port: WHATSAPP_PORT, home, owner: OWNER.firstName, logFile: DEV ? path.join(home, "watcher.log") : undefined });
+      return routeWhatsapp(req, res, url, { role: user.role, login: user.login, dev: DEV, sendJson, port: WHATSAPP_PORT, home, owner: OWNER.firstName, apps: listOfficeApps, logFile: DEV ? path.join(home, "watcher.log") : undefined });
     }
 
     // ── Inbox (tool: tools/inbox/, private/owner) — agent message bus ──────

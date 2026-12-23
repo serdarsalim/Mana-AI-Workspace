@@ -21,12 +21,42 @@ export const PAGE_ATTACHMENT = `(row) => {
   return { kind, src: item.currentSrc || item.getAttribute("src") || item.getAttribute("href"), name: item.getAttribute("download") || "" };
 }`;
 
+// In a group WhatsApp draws a sender's photo once, beside a run of their messages and outside the message rows: the
+// nearest parent of the photo that holds rows is that run.
+const PAGE_FACE = `(row) => [...document.querySelectorAll('#main [data-testid="group-chat-profile-picture"] img')].find((img) => {
+  let run = img.parentElement;
+  while (run && run.id !== "main" && !run.querySelector("div[data-id]")) run = run.parentElement;
+  return !!run && run.id !== "main" && run.contains(row);
+})`;
+export const FACE_EVERY_MS = 24 * 60 * 60 * 1000; // how often a sender's photo is looked at again
+export const FACE_RETRY_MS = 60 * 60 * 1000; // and when none was found
+export const FACES_A_READ = 4;
+
+/** Whose photos to take in this read: from the chat's rows on screen, one message of each sender whose photo is missing or a
+ *  day old, newest first. → [{ sender, id }] */
+export function facesDue(rows, faces, now) {
+  const due = new Map();
+  for (const r of rows) {
+    if (r.out || !r.sender) continue;
+    const had = Object.hasOwn(faces, r.sender) ? faces[r.sender] : null;
+    if (now - (had?.checkedAt || 0) > (had?.key ? FACE_EVERY_MS : FACE_RETRY_MS)) due.set(r.sender, r.id);
+  }
+  return [...due].map(([sender, id]) => ({ sender, id })).reverse().slice(0, FACES_A_READ);
+}
+
+/** A sender's photo as the page shows it: the last one kept when this read found none. */
+export function noteFace(faces, sender, key, now) {
+  const had = Object.hasOwn(faces, sender) ? faces[sender] : null;
+  const value = { ...(key || had?.key ? { key: key || had.key } : {}), checkedAt: now };
+  Object.defineProperty(faces, sender, { value, writable: true, enumerable: true, configurable: true });
+}
+
 function assetScript(id, photo) {
   return `(async () => {
     const row = ${id ? `[...document.querySelectorAll("#main div[data-id]")].find((el) => el.dataset.id === ${JSON.stringify(id)})` : 'document.querySelector("#main header")'};
     if (!row) return null;
     const found = ${!photo ? `(${PAGE_ATTACHMENT})(row)` : `(() => {
-      const img = [...row.querySelectorAll(${JSON.stringify(id ? '[data-testid*="avatar"] img, img[data-testid*="avatar"]' : 'img')})].find((el) => el.naturalWidth > 24 && el.naturalHeight > 24 && /^(blob:|https:\\/\\/[^/]+\\.whatsapp\\.net\\/)/i.test(el.currentSrc || el.src));
+      const img = [${id ? `(${PAGE_FACE})(row)` : '...row.querySelectorAll("img")'}].find((el) => el && el.naturalWidth > 24 && el.naturalHeight > 24 && /^(blob:|https:\\/\\/[^/]+\\.whatsapp\\.net\\/)/i.test(el.currentSrc || el.src));
       return img ? { src: img.currentSrc || img.src, kind: "image" } : null;
     })()`};
     if (!found) return null;
@@ -71,9 +101,9 @@ export async function captureAttachment(evaluate, dir, id, { photo = false } = {
   return { key, kind, ...(asset.name ? { name: asset.name.slice(0, 180) } : {}) };
 }
 
-export function sweepAttachments(dir, messages, avatars, now) {
+export function sweepAttachments(dir, messages, avatars, now, faces = {}) {
   if (!existsSync(dir)) return;
-  const kept = new Set([...messages.flatMap((message) => [message.attachment?.key, message.avatar]), ...Object.values(avatars).map((avatar) => avatar?.key)]);
+  const kept = new Set([...messages.flatMap((message) => [message.attachment?.key]), ...[avatars, ...Object.values(faces)].flatMap((photos) => Object.values(photos ?? {}).map((photo) => photo?.key))]);
   for (const key of readdirSync(dir)) {
     const path = join(dir, key);
     if (!kept.has(key) && now - statSync(path).mtimeMs > 60 * 60 * 1000) rmSync(path, { force: true });

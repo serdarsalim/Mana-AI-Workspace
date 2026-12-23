@@ -1,0 +1,735 @@
+[
+  {
+    "name": "only a name: the defaults",
+    "old": {
+      "name": "Quote portal"
+    },
+    "new": {
+      "name": "Quote portal",
+      "context": "",
+      "replies": "off",
+      "voice": "me"
+    },
+    "sheet": null
+  },
+  {
+    "name": "today's shape comes back as it is",
+    "old": {
+      "name": "Quote portal",
+      "project": "Quote portal",
+      "does": {
+        "of": "0123456789abcdef",
+        "file": "auto",
+        "tasks": "off",
+        "briefs": "auto",
+        "notes": [
+          "Greets new people"
+        ]
+      },
+      "context": "Quote portal is Acme's tool for quotes. Maya and Ben report problems here.",
+      "replies": "suggest",
+      "voice": "everyone"
+    },
+    "new": {
+      "name": "Quote portal",
+      "project": "Quote portal",
+      "does": {
+        "of": "0123456789abcdef",
+        "file": "auto",
+        "tasks": "off",
+        "briefs": "auto",
+        "notes": [
+          "Greets new people"
+        ]
+      },
+      "context": "Quote portal is Acme's tool for quotes. Maya and Ben report problems here.",
+      "replies": "suggest",
+      "voice": "everyone"
+    },
+    "sheet": null
+  },
+  {
+    "name": "the choices of today's shape win over old switches",
+    "old": {
+      "name": "Quote portal",
+      "context": "",
+      "replies": "suggest",
+      "voice": "me",
+      "manaAnswers": true,
+      "transcribe": {
+        "transcript": true,
+        "postBack": "auto"
+      }
+    },
+    "new": {
+      "name": "Quote portal",
+      "context": "",
+      "replies": "suggest",
+      "voice": "me"
+    },
+    "sheet": null
+  },
+  {
+    "name": "a choice that isn't one of the words counts as not made",
+    "old": {
+      "name": "Quote portal",
+      "replies": "always",
+      "voice": "all",
+      "draftAnswers": true
+    },
+    "new": {
+      "name": "Quote portal",
+      "context": "",
+      "replies": "suggest",
+      "voice": "me"
+    },
+    "sheet": null
+  },
+  {
+    "name": "Mana answers: live, with or without drafted answers",
+    "old": {
+      "name": "Quote portal",
+      "manaAnswers": true,
+      "draftAnswers": true
+    },
+    "new": {
+      "name": "Quote portal",
+      "context": "",
+      "replies": "live",
+      "voice": "me"
+    },
+    "sheet": null
+  },
+  {
+    "name": "only drafted answers: suggest",
+    "old": {
+      "name": "Quote portal",
+      "manaAnswers": false,
+      "draftAnswers": true
+    },
+    "new": {
+      "name": "Quote portal",
+      "context": "",
+      "replies": "suggest",
+      "voice": "me"
+    },
+    "sheet": null
+  },
+  {
+    "name": "both off: off",
+    "old": {
+      "name": "Quote portal",
+      "manaAnswers": false,
+      "draftAnswers": false
+    },
+    "new": {
+      "name": "Quote portal",
+      "context": "",
+      "replies": "off",
+      "voice": "me"
+    },
+    "sheet": null
+  },
+  {
+    "name": "switches that aren't true or false count as off",
+    "old": {
+      "name": "Quote portal",
+      "manaAnswers": "yes",
+      "draftAnswers": 1
+    },
+    "new": {
+      "name": "Quote portal",
+      "context": "",
+      "replies": "off",
+      "voice": "me"
+    },
+    "sheet": null
+  },
+  {
+    "name": "the transcript posted back: everyone",
+    "old": {
+      "name": "Quote portal",
+      "transcribe": {
+        "enabled": true,
+        "transcript": true,
+        "summary": true,
+        "postBack": "auto",
+        "content": "transcript"
+      }
+    },
+    "new": {
+      "name": "Quote portal",
+      "context": "",
+      "replies": "off",
+      "voice": "everyone"
+    },
+    "sheet": null
+  },
+  {
+    "name": "the summary posted back: everyone",
+    "old": {
+      "name": "Quote portal",
+      "transcribe": {
+        "transcript": false,
+        "summary": false,
+        "postBack": "auto",
+        "content": "summary"
+      }
+    },
+    "new": {
+      "name": "Quote portal",
+      "context": "",
+      "replies": "off",
+      "voice": "everyone"
+    },
+    "sheet": null
+  },
+  {
+    "name": "nothing posted back: me",
+    "old": {
+      "name": "Quote portal",
+      "transcribe": {
+        "enabled": true,
+        "transcript": true,
+        "summary": true,
+        "postBack": "off",
+        "content": "transcript"
+      }
+    },
+    "new": {
+      "name": "Quote portal",
+      "context": "",
+      "replies": "off",
+      "voice": "me"
+    },
+    "sheet": null
+  },
+  {
+    "name": "the oldest voice keys, a transcript sent back: everyone",
+    "old": {
+      "name": "Quote portal",
+      "transcribe": {
+        "enabled": true,
+        "postBack": "transcript"
+      }
+    },
+    "new": {
+      "name": "Quote portal",
+      "context": "",
+      "replies": "off",
+      "voice": "everyone"
+    },
+    "sheet": null
+  },
+  {
+    "name": "the oldest voice keys, a summary sent back without asking: everyone",
+    "old": {
+      "name": "Quote portal",
+      "transcribe": {
+        "enabled": true,
+        "postBack": "summary",
+        "approval": "auto"
+      }
+    },
+    "new": {
+      "name": "Quote portal",
+      "context": "",
+      "replies": "off",
+      "voice": "everyone"
+    },
+    "sheet": null
+  },
+  {
+    "name": "the oldest voice keys, a summary waited for a yes: me",
+    "old": {
+      "name": "Quote portal",
+      "transcribe": {
+        "enabled": true,
+        "postBack": "summary"
+      }
+    },
+    "new": {
+      "name": "Quote portal",
+      "context": "",
+      "replies": "off",
+      "voice": "me"
+    },
+    "sheet": null
+  },
+  {
+    "name": "the oldest voice keys, a transcript that asked first: me",
+    "old": {
+      "name": "Quote portal",
+      "transcribe": {
+        "enabled": true,
+        "postBack": "transcript",
+        "approval": "ask"
+      }
+    },
+    "new": {
+      "name": "Quote portal",
+      "context": "",
+      "replies": "off",
+      "voice": "me"
+    },
+    "sheet": null
+  },
+  {
+    "name": "the oldest voice keys, switched off: me",
+    "old": {
+      "name": "Quote portal",
+      "transcribe": {
+        "enabled": false,
+        "postBack": "auto"
+      }
+    },
+    "new": {
+      "name": "Quote portal",
+      "context": "",
+      "replies": "off",
+      "voice": "me"
+    },
+    "sheet": null
+  },
+  {
+    "name": "tasks, notes, model, effort and transcribe go",
+    "old": {
+      "name": "Quote portal",
+      "context": "Quote portal is Acme's tool for quotes. Maya and Ben report problems here.",
+      "tasksEnabled": true,
+      "notesEnabled": true,
+      "model": "claude-opus-5-6",
+      "effort": "high",
+      "transcribe": {
+        "transcript": true,
+        "postBack": "off"
+      }
+    },
+    "new": {
+      "name": "Quote portal",
+      "context": "Quote portal is Acme's tool for quotes. Maya and Ben report problems here.",
+      "replies": "off",
+      "voice": "me"
+    },
+    "sheet": null
+  },
+  {
+    "name": "the sheet block comes out, its link settles the sheet",
+    "old": {
+      "name": "Quote portal",
+      "project": "Quote portal",
+      "timeZone": "Europe/London",
+      "context": "Quote portal is Acme's tool for quotes. Maya and Ben report problems here.\n\n```json\n{\n  \"sheet\": {\n    \"url\": \"https://docs.google.com/spreadsheets/d/1Example-Sheet_Id/edit#gid=1328\",\n    \"tab\": \"Quote portal\",\n    \"dateFormat\": \"dd.mm.yyyy\",\n    \"newStatus\": \"Pending\",\n    \"columns\": {\n      \"date\": \"B\",\n      \"problem\": \"E\"\n    }\n  }\n}\n```"
+    },
+    "new": {
+      "name": "Quote portal",
+      "project": "Quote portal",
+      "timeZone": "Europe/London",
+      "context": "Quote portal is Acme's tool for quotes. Maya and Ben report problems here.",
+      "replies": "off",
+      "voice": "me"
+    },
+    "sheet": {
+      "url": "https://docs.google.com/spreadsheets/d/1Example-Sheet_Id/edit#gid=1328",
+      "gid": "1328"
+    }
+  },
+  {
+    "name": "the block's rules stay as lines, a list",
+    "old": {
+      "name": "Quote portal",
+      "context": "Quote portal is Acme's tool for quotes. Maya and Ben report problems here.\n\n```json\n{\n  \"sheet\": {\n    \"url\": \"https://docs.google.com/spreadsheets/d/1Example-Sheet_Id/edit#gid=1328\",\n    \"tab\": \"T\",\n    \"rules\": [\n      \"Merge duplicates.\",\n      \"Skip praise.\"\n    ]\n  }\n}\n```"
+    },
+    "new": {
+      "name": "Quote portal",
+      "context": "Quote portal is Acme's tool for quotes. Maya and Ben report problems here.\n\nMerge duplicates.\nSkip praise.",
+      "replies": "off",
+      "voice": "me"
+    },
+    "sheet": {
+      "url": "https://docs.google.com/spreadsheets/d/1Example-Sheet_Id/edit#gid=1328",
+      "gid": "1328"
+    }
+  },
+  {
+    "name": "the block's rules stay as a line, a text, and only once",
+    "old": {
+      "name": "Quote portal",
+      "context": "Merge duplicates.\n\n```json\n{\n  \"sheet\": {\n    \"url\": \"https://docs.google.com/spreadsheets/d/1Example-Sheet_Id/edit#gid=1328\",\n    \"tab\": \"T\",\n    \"rules\": \" Merge duplicates. \"\n  }\n}\n```"
+    },
+    "new": {
+      "name": "Quote portal",
+      "context": "Merge duplicates.",
+      "replies": "off",
+      "voice": "me"
+    },
+    "sheet": {
+      "url": "https://docs.google.com/spreadsheets/d/1Example-Sheet_Id/edit#gid=1328",
+      "gid": "1328"
+    }
+  },
+  {
+    "name": "a block in the middle of the words",
+    "old": {
+      "name": "Quote portal",
+      "context": "Before.\n\n```json\n{\n  \"sheet\": {\n    \"url\": \"https://docs.google.com/spreadsheets/d/1Example-Sheet_Id/edit#gid=1328\",\n    \"tab\": \"T\"\n  }\n}\n```\n\nAfter."
+    },
+    "new": {
+      "name": "Quote portal",
+      "context": "Before.\n\nAfter.",
+      "replies": "off",
+      "voice": "me"
+    },
+    "sheet": {
+      "url": "https://docs.google.com/spreadsheets/d/1Example-Sheet_Id/edit#gid=1328",
+      "gid": "1328"
+    }
+  },
+  {
+    "name": "only a block",
+    "old": {
+      "name": "Quote portal",
+      "context": "```json\n{\n  \"sheet\": {\n    \"url\": \"https://docs.google.com/spreadsheets/d/1Example-Sheet_Id/edit#gid=1328\",\n    \"tab\": \"T\"\n  }\n}\n```"
+    },
+    "new": {
+      "name": "Quote portal",
+      "context": "",
+      "replies": "off",
+      "voice": "me"
+    },
+    "sheet": {
+      "url": "https://docs.google.com/spreadsheets/d/1Example-Sheet_Id/edit#gid=1328",
+      "gid": "1328"
+    }
+  },
+  {
+    "name": "a link without a tab, from a second Google account",
+    "old": {
+      "name": "Quote portal",
+      "context": "```json\n{\n  \"sheet\": {\n    \"url\": \"https://docs.google.com/spreadsheets/u/1/d/abc_1-X/edit\"\n  }\n}\n```"
+    },
+    "new": {
+      "name": "Quote portal",
+      "context": "",
+      "replies": "off",
+      "voice": "me"
+    },
+    "sheet": {
+      "url": "https://docs.google.com/spreadsheets/u/1/d/abc_1-X/edit",
+      "gid": null
+    }
+  },
+  {
+    "name": "the example block, never filled in, settles nothing",
+    "old": {
+      "name": "Quote portal",
+      "context": "What this chat is: …\nWho's who and where they're based: …\nWhat Claude should do with messages here: file each reported problem as a row in the sheet below; skip chit-chat.\nLanguage: …\n\n```json\n{\n  \"sheet\": {\n    \"url\": \"https://docs.google.com/spreadsheets/d/…/edit#gid=…\",\n    \"tab\": \"Issues\"\n  }\n}\n```"
+    },
+    "new": {
+      "name": "Quote portal",
+      "context": "",
+      "replies": "off",
+      "voice": "me"
+    },
+    "sheet": null
+  },
+  {
+    "name": "a sheet that was switched off settles nothing",
+    "old": {
+      "name": "Quote portal",
+      "sheetEnabled": false,
+      "context": "Quote portal is Acme's tool for quotes. Maya and Ben report problems here.\n\n```json\n{\n  \"sheet\": {\n    \"url\": \"https://docs.google.com/spreadsheets/d/1Example-Sheet_Id/edit#gid=1328\",\n    \"tab\": \"T\",\n    \"rules\": [\n      \"Merge duplicates.\"\n    ]\n  }\n}\n```"
+    },
+    "new": {
+      "name": "Quote portal",
+      "context": "Quote portal is Acme's tool for quotes. Maya and Ben report problems here.\n\nMerge duplicates.",
+      "replies": "off",
+      "voice": "me"
+    },
+    "sheet": null
+  },
+  {
+    "name": "switched off with no sheet: nothing to fold",
+    "old": {
+      "name": "Quote portal",
+      "sheetEnabled": false
+    },
+    "new": {
+      "name": "Quote portal",
+      "context": "",
+      "replies": "off",
+      "voice": "me"
+    },
+    "sheet": null
+  },
+  {
+    "name": "two blocks come out, the first link that is one settles",
+    "old": {
+      "name": "Quote portal",
+      "context": "```json\n{\n  \"sheet\": {\n    \"url\": \"https://example.com/x\"\n  }\n}\n```\n\nWords.\n\n```json\n{\n  \"sheet\": {\n    \"url\": \"https://docs.google.com/spreadsheets/d/1Example-Sheet_Id/edit#gid=1328\"\n  }\n}\n```"
+    },
+    "new": {
+      "name": "Quote portal",
+      "context": "Words.",
+      "replies": "off",
+      "voice": "me"
+    },
+    "sheet": {
+      "url": "https://docs.google.com/spreadsheets/d/1Example-Sheet_Id/edit#gid=1328",
+      "gid": "1328"
+    }
+  },
+  {
+    "name": "a block that doesn't parse stays as words",
+    "old": {
+      "name": "Quote portal",
+      "context": "Words.\n\n```json\n{ \"sheet\": { \"url\": \"x\", } }\n```"
+    },
+    "new": {
+      "name": "Quote portal",
+      "context": "Words.\n\n```json\n{ \"sheet\": { \"url\": \"x\", } }\n```",
+      "replies": "off",
+      "voice": "me"
+    },
+    "sheet": null
+  },
+  {
+    "name": "other JSON is the instructions' own",
+    "old": {
+      "name": "Quote portal",
+      "context": "Codes:\n\n```json\n{ \"codes\": { \"A\": \"Acme\" } }\n```"
+    },
+    "new": {
+      "name": "Quote portal",
+      "context": "Codes:\n\n```json\n{ \"codes\": { \"A\": \"Acme\" } }\n```",
+      "replies": "off",
+      "voice": "me"
+    },
+    "sheet": null
+  },
+  {
+    "name": "the empty starter folds to nothing",
+    "old": {
+      "name": "Quote portal",
+      "context": "What this chat is: …\nWho's who and where they're based: …\nLanguage: …"
+    },
+    "new": {
+      "name": "Quote portal",
+      "context": "",
+      "replies": "off",
+      "voice": "me"
+    },
+    "sheet": null
+  },
+  {
+    "name": "the starter with one real line keeps that line",
+    "old": {
+      "name": "Quote portal",
+      "context": "What this chat is: …\nWho's who and where they're based: …\nWhat Claude should do with messages here: file each reported problem as a row in the sheet below; skip chit-chat.\nLanguage: Turkish\nBusiness codes: AC = Acme"
+    },
+    "new": {
+      "name": "Quote portal",
+      "context": "Language: Turkish\nBusiness codes: AC = Acme",
+      "replies": "off",
+      "voice": "me"
+    },
+    "sheet": null
+  },
+  {
+    "name": "a starter line filled in stays, the empty ones go",
+    "old": {
+      "name": "Quote portal",
+      "context": "What this chat is: Acme's quotes\nWho's who and where they're based: …\n\nLanguage: ..."
+    },
+    "new": {
+      "name": "Quote portal",
+      "context": "What this chat is: Acme's quotes",
+      "replies": "off",
+      "voice": "me"
+    },
+    "sheet": null
+  },
+  {
+    "name": "the oldest entry: sheet, language and business codes in keys of their own",
+    "old": {
+      "name": "Quote portal",
+      "project": "Quote portal",
+      "language": "Turkish",
+      "timeZone": "Asia/Singapore",
+      "spreadsheetId": "1Example-Sheet_Id",
+      "sheetUrl": "https://docs.google.com/spreadsheets/d/1Example-Sheet_Id/edit#gid=1328",
+      "range": "Issues!B:K",
+      "columns": {
+        "date": "B",
+        "problem": "E"
+      },
+      "dateFormat": "dd.mm.yyyy",
+      "status": "Pending",
+      "businesses": {
+        "AC": "Acme",
+        "AI ": " Acme Ireland "
+      },
+      "context": "Quote portal is Acme's tool for quotes. Maya and Ben report problems here."
+    },
+    "new": {
+      "name": "Quote portal",
+      "project": "Quote portal",
+      "timeZone": "Asia/Singapore",
+      "context": "Quote portal is Acme's tool for quotes. Maya and Ben report problems here.\n\nLanguage: Turkish\n\nBusiness codes: AC = Acme; AI = Acme Ireland",
+      "replies": "off",
+      "voice": "me"
+    },
+    "sheet": {
+      "url": "https://docs.google.com/spreadsheets/d/1Example-Sheet_Id/edit#gid=1328",
+      "gid": "1328"
+    }
+  },
+  {
+    "name": "lines the words have already aren't added twice",
+    "old": {
+      "name": "Quote portal",
+      "project": "Quote portal",
+      "language": "Turkish",
+      "timeZone": "Asia/Singapore",
+      "spreadsheetId": "1Example-Sheet_Id",
+      "sheetUrl": "https://docs.google.com/spreadsheets/d/1Example-Sheet_Id/edit#gid=1328",
+      "range": "Issues!B:K",
+      "columns": {
+        "date": "B",
+        "problem": "E"
+      },
+      "dateFormat": "dd.mm.yyyy",
+      "status": "Pending",
+      "businesses": {
+        "AC": "Acme",
+        "AI ": " Acme Ireland "
+      },
+      "context": "Quote portal is Acme's tool for quotes. Maya and Ben report problems here.\n\nLanguage: Turkish\n\nBusiness codes: AC = Acme; AI = Acme Ireland"
+    },
+    "new": {
+      "name": "Quote portal",
+      "project": "Quote portal",
+      "timeZone": "Asia/Singapore",
+      "context": "Quote portal is Acme's tool for quotes. Maya and Ben report problems here.\n\nLanguage: Turkish\n\nBusiness codes: AC = Acme; AI = Acme Ireland",
+      "replies": "off",
+      "voice": "me"
+    },
+    "sheet": {
+      "url": "https://docs.google.com/spreadsheets/d/1Example-Sheet_Id/edit#gid=1328",
+      "gid": "1328"
+    }
+  },
+  {
+    "name": "only a spreadsheet id, and a link to another one that names the tab",
+    "old": {
+      "name": "Quote portal",
+      "spreadsheetId": "XYZ",
+      "sheetUrl": "https://docs.google.com/spreadsheets/d/OTHER/edit#gid=7"
+    },
+    "new": {
+      "name": "Quote portal",
+      "context": "",
+      "replies": "off",
+      "voice": "me"
+    },
+    "sheet": {
+      "url": "https://docs.google.com/spreadsheets/d/XYZ/edit#gid=7",
+      "gid": "7"
+    }
+  },
+  {
+    "name": "only a spreadsheet id",
+    "old": {
+      "name": "Quote portal",
+      "spreadsheetId": "XYZ",
+      "range": "Issues!A:K"
+    },
+    "new": {
+      "name": "Quote portal",
+      "context": "",
+      "replies": "off",
+      "voice": "me"
+    },
+    "sheet": {
+      "url": "https://docs.google.com/spreadsheets/d/XYZ/edit",
+      "gid": null
+    }
+  },
+  {
+    "name": "a block wins over the oldest keys",
+    "old": {
+      "name": "Quote portal",
+      "spreadsheetId": "XYZ",
+      "context": "```json\n{\n  \"sheet\": {\n    \"url\": \"https://docs.google.com/spreadsheets/d/1Example-Sheet_Id/edit#gid=1328\",\n    \"tab\": \"T\"\n  }\n}\n```"
+    },
+    "new": {
+      "name": "Quote portal",
+      "context": "",
+      "replies": "off",
+      "voice": "me"
+    },
+    "sheet": {
+      "url": "https://docs.google.com/spreadsheets/d/1Example-Sheet_Id/edit#gid=1328",
+      "gid": "1328"
+    }
+  },
+  {
+    "name": "keys Mana doesn't know, and who the chat is, pass through",
+    "old": {
+      "name": "Maya",
+      "title": "Maya A",
+      "phone": "+447700900123",
+      "paused": true,
+      "later": {
+        "a": 1
+      },
+      "sheetEnabled": false
+    },
+    "new": {
+      "name": "Maya",
+      "title": "Maya A",
+      "phone": "+447700900123",
+      "paused": true,
+      "later": {
+        "a": 1
+      },
+      "context": "",
+      "replies": "off",
+      "voice": "me"
+    },
+    "sheet": null
+  },
+  {
+    "name": "an entry of Mana's own account keeps who may talk there",
+    "old": {
+      "name": "Dana",
+      "phone": "+447700900123",
+      "access": "open",
+      "sheetEnabled": false
+    },
+    "new": {
+      "name": "Dana",
+      "phone": "+447700900123",
+      "access": "open",
+      "context": "",
+      "replies": "off",
+      "voice": "me"
+    },
+    "sheet": null
+  },
+  {
+    "name": "instructions that aren't text stay for the check to name",
+    "old": {
+      "name": "Quote portal",
+      "context": 7,
+      "manaAnswers": true
+    },
+    "new": {
+      "name": "Quote portal",
+      "context": 7,
+      "replies": "live",
+      "voice": "me"
+    },
+    "sheet": null
+  }
+]

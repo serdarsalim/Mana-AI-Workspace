@@ -34,14 +34,14 @@ function envFor(dir, extra = {}) {
 }
 
 // The example home plus a voice note with a WAV (two seconds of silence, which the fake whisper "hears"
-// as its transcript) in a chat that transcribes and posts back.
+// as its transcript) in a chat whose voice notes everyone may read.
 function voiceHome() {
   const dir = home();
   const groups = JSON.parse(readFileSync(join(dir, "groups.json"), "utf8"));
-  groups.groups[0].transcribe = { enabled: true, postBack: "transcript" };
+  groups.groups[0].voice = "everyone";
   writeFileSync(join(dir, "groups.json"), JSON.stringify(groups));
   const fixture = JSON.parse(readFileSync(join(dir, "fixture.json"), "utf8"));
-  fixture["Automation Check"].push({ id: "fixture-audio", ts: 1796609520000, sender: "Yağmur", text: "[voice note]", links: [], out: false, voice: true, audio: "note.wav" });
+  fixture["Quote portal"].push({ id: "fixture-audio", ts: 1796609520000, sender: "Maya", text: "[voice note]", links: [], out: false, voice: true, audio: "note.wav" });
   writeFileSync(join(dir, "fixture.json"), JSON.stringify(fixture));
   writeFileSync(join(dir, "note.wav"), Buffer.from(encodeWav(new Float32Array(32_000), 16000)));
   writeFileSync(join(dir, "model.bin"), "");
@@ -78,21 +78,22 @@ test("the brief's dry run: an empty home, nothing to do, exit 0", async () => {
   }
 });
 
-test("a fixture dry run asks Claude and logs the rows and the Telegram message it would have sent", async () => {
+test("a fixture dry run asks Claude and logs the issues and the Telegram message it would have sent", async () => {
   const dir = home();
   try {
     const r = await run(["--once", "--no-chrome"], envFor(dir));
     assert.equal(r.code, 0, r.out);
-    assert.match(r.out, /poll \(fixture\): Automation Check \+5 \(5 in the fixture\)/);
+    assert.match(r.out, /poll \(fixture\): Quote portal \+5 \(5 in the fixture\)/);
     assert.match(r.out, /voice: notes won't be transcribed: whisper not installed \(no .*no-whisper-cli\)/);
-    assert.match(r.out, /dry run Automation Check: 5 messages → 1 issue\(s\), 1 skip\(s\), \$0\.012 on claude-opus-5-6; nothing written, nothing marked/);
-    assert.match(r.out, /would append to Issues!B:K: "07\.12\.2026" \| "ES" \| "Elif" \| "Onay WhatsApp'tan gitmemiş, e-posta gitmiş" \| "https:\/\/app\.hubspot\.com\/contacts\/00000000\/record\/0-1\/10000000001" \| "Bekliyor" \| "" \| "\(No from the sheet\)" \| "1\. Acme/);
-    assert.match(r.out, /would tell Alex in Telegram:\n\*Elif · Automation Check\*: Onay WhatsApp'tan gitmemiş, e-posta gitmiş\n\[Sheet → https:\/\/docs\.google\.com\//);
+    assert.match(r.out, /dry run Quote portal: 5 messages → 1 issue\(s\), 1 skip\(s\), \$0\.012 on claude-opus-5-6; nothing written, nothing marked/);
+    assert.match(r.out, /would file it: "The quote email shows the price without the discount"/);
+    assert.match(r.out, /would add a task to Alex's week: "Check which price the quote email takes"/);
+    assert.match(r.out, /would tell Alex in Telegram:\n\*Dana · Quote portal\*: The quote email shows the price without the discount/);
     const call = JSON.parse(readFileSync(join(dir, "claude-call.json"), "utf8"));
     const prompt = call.args[1];
-    assert.match(prompt, /\[2026-12-07 10:02 UTC\+08:00\] Elif: Merhaba Alex/);
-    assert.match(prompt, /\[2026-12-07 10:09 UTC\+08:00\] Alex \(me\): Bakıyorum/);
-    assert.match(prompt, /\[2026-12-07 10:06 UTC\+08:00\] Murat: \[voice, transcribed\] Alex bu sabah iki kişide daha oldu/, "a transcribed voice note reaches Claude with its marker");
+    assert.match(prompt, /\[2026-12-07 10:02 UTC\+08:00\] Dana: Hi Alex/);
+    assert.match(prompt, /\[2026-12-07 10:09 UTC\+08:00\] Alex \(me\): Looking into it/);
+    assert.match(prompt, /\[2026-12-07 10:06 UTC\+08:00\] Ben: \[voice, transcribed\] Alex, it happened to two more this morning/, "a transcribed voice note reaches Claude with its marker");
     assert.ok(prompt.includes(VOICE_LINE), "and the prompt says what the marker means");
     const state = JSON.parse(readFileSync(join(dir, "state.json"), "utf8"));
     assert.equal(state.messages.filter((m) => !m.triagedAt).length, 5, "a dry run marks nothing");
@@ -105,7 +106,7 @@ test("a fixture dry run asks Claude and logs the rows and the Telegram message i
   }
 });
 
-test("which Claude: Alex's default for all chats from claude.json, a chat's own pick over it, WA_MODEL under both", async () => {
+test("which Claude: Alex's default for all chats from claude.json, WA_MODEL under it", async () => {
   const dir = home();
   const after = (args, flag) => (args.includes(flag) ? args[args.indexOf(flag) + 1] : null);
   const call = () => JSON.parse(readFileSync(join(dir, "claude-call.json"), "utf8")).args;
@@ -114,28 +115,28 @@ test("which Claude: Alex's default for all chats from claude.json, a chat's own 
     const env = envFor(dir, { WA_MODEL: "claude-opus-5-6" });
     let r = await run(["--once", "--no-chrome"], env);
     assert.equal(r.code, 0, r.out);
-    assert.match(r.out, /claude-opus-5-6 unless a chat picks its own, capped at \$0\.6/);
+    assert.match(r.out, /claude-opus-5-6, capped at \$1\.2/);
     assert.deepEqual([after(call(), "--model"), after(call(), "--effort")], ["claude-opus-5-6", null]);
     // The default for all chats, as the cockpit writes it; a fresh state so Claude is asked again.
     rmSync(join(dir, "state.json"));
     writeFileSync(join(dir, "claude.json"), JSON.stringify({ model: "claude-fable-5-2", effort: "high" }));
     r = await run(["--once", "--no-chrome"], env);
-    assert.match(r.out, /claude-fable-5-2 at high effort unless a chat picks its own/);
-    assert.match(r.out, /dry run Automation Check: .*\$0\.012 on claude-fable-5-2 at high effort;/);
-    assert.deepEqual([after(call(), "--model"), after(call(), "--effort"), after(call(), "--max-budget-usd")], ["claude-fable-5-2", "high", "1.5"], "Fable's guard is 2.5 times Opus's");
-    // The chat picks only its effort: the model stays the default's.
+    assert.match(r.out, /claude-fable-5-2 at high effort, capped at/);
+    assert.match(r.out, /dry run Quote portal: .*\$0\.012 on claude-fable-5-2 at high effort;/);
+    assert.deepEqual([after(call(), "--model"), after(call(), "--effort"), after(call(), "--max-budget-usd")], ["claude-fable-5-2", "high", "3"], "Fable's guard is 2.5 times Opus's");
+    // What an older entry says of its own Claude changes nothing.
     rmSync(join(dir, "state.json"));
     const groups = JSON.parse(readFileSync(join(dir, "groups.json"), "utf8"));
-    groups.groups[0].effort = "low";
+    Object.assign(groups.groups[0], { model: "claude-haiku-4-5", effort: "low" });
     writeFileSync(join(dir, "groups.json"), JSON.stringify(groups));
     r = await run(["--once", "--no-chrome"], env);
-    assert.deepEqual([after(call(), "--model"), after(call(), "--effort")], ["claude-fable-5-2", "low"]);
+    assert.deepEqual([after(call(), "--model"), after(call(), "--effort")], ["claude-fable-5-2", "high"]);
     // A claude.json that doesn't read is said in the log and left out.
     rmSync(join(dir, "state.json"));
     writeFileSync(join(dir, "claude.json"), "{ nope");
     r = await run(["--once", "--no-chrome"], env);
     assert.match(r.out, /error claude: .*claude\.json doesn't parse/);
-    assert.deepEqual([after(call(), "--model"), after(call(), "--effort")], ["claude-opus-5-6", "low"]);
+    assert.deepEqual([after(call(), "--model"), after(call(), "--effort")], ["claude-opus-5-6", null]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -147,14 +148,14 @@ test("a voice note end to end: the fixture's WAV, whisper, the transcript in Cla
     const r = await run(["--once", "--no-chrome"], envFor(dir, { WA_WHISPER_BIN: fakeWhisper(dir), WA_WHISPER_MODEL: join(dir, "model.bin"), FAKE_WHISPER_MODE: "ok", FAKE_WHISPER_DUMP: join(dir, "whisper-call.json") }));
     assert.equal(r.code, 0, r.out);
     assert.match(r.out, /voice: transcribing with .*whisper-cli and model\.bin/);
-    assert.match(r.out, /poll \(fixture\): Automation Check \+6, 1 voice note fetched \(6 in the fixture\)/);
-    assert.match(r.out, /voice Automation Check: 0:02 note transcribed in \d+s/);
-    assert.ok(r.out.includes(`voice Automation Check (fixture): ${JSON.stringify(TRANSCRIPT)}`), "a fixture run may show the transcript");
-    assert.match(r.out, new RegExp(`voice Automation Check: would post back ${TRANSCRIPT.length} chars \\(fixture run\\)`));
-    assert.doesNotMatch(r.out, /Yağmur · Automation Check.*🎙/, "routine voice notes do not become Telegram alerts");
-    assert.match(r.out, /dry run Automation Check: 6 messages → 1 issue\(s\)/);
+    assert.match(r.out, /poll \(fixture\): Quote portal \+6, 1 voice note fetched \(6 in the fixture\)/);
+    assert.match(r.out, /voice Quote portal: 0:02 note transcribed in \d+s/);
+    assert.ok(r.out.includes(`voice Quote portal (fixture): ${JSON.stringify(TRANSCRIPT)}`), "a fixture run may show the transcript");
+    assert.match(r.out, new RegExp(`voice Quote portal: would post back ${TRANSCRIPT.length} chars \\(fixture run\\)`));
+    assert.doesNotMatch(r.out, /Maya · Quote portal.*🎙/, "routine voice notes do not become Telegram alerts");
+    assert.match(r.out, /dry run Quote portal: 6 messages → 1 issue\(s\)/);
     const prompt = JSON.parse(readFileSync(join(dir, "claude-call.json"), "utf8")).args[1];
-    assert.ok(prompt.includes(`Yağmur: [voice, transcribed] ${TRANSCRIPT}`), prompt);
+    assert.ok(prompt.includes(`Maya: [voice, transcribed] ${TRANSCRIPT}`), prompt);
     assert.ok(prompt.includes(VOICE_LINE));
     const { args } = JSON.parse(readFileSync(join(dir, "whisper-call.json"), "utf8"));
     assert.deepEqual([args[args.indexOf("-m") + 1], args[args.indexOf("-l") + 1]], [join(dir, "model.bin"), "auto"]);
@@ -172,10 +173,10 @@ test("a voice note without whisper: it fails at once with the reason, and its th
     const r = await run(["--once", "--no-chrome"], envFor(dir, { WA_WHISPER_BIN: join(dir, "nope", "whisper-cli"), WA_WHISPER_MODEL: join(dir, "model.bin") }));
     assert.equal(r.code, 0, r.out);
     assert.match(r.out, /voice: notes won't be transcribed: whisper not installed \(no .*nope\/whisper-cli\)/);
-    assert.match(r.out, /poll \(fixture\): Automation Check \+6 \(6 in the fixture\)/);
-    assert.match(r.out, /dry run Automation Check: 6 messages/);
+    assert.match(r.out, /poll \(fixture\): Quote portal \+6 \(6 in the fixture\)/);
+    assert.match(r.out, /dry run Quote portal: 6 messages/);
     const prompt = JSON.parse(readFileSync(join(dir, "claude-call.json"), "utf8")).args[1];
-    assert.ok(prompt.includes("Yağmur: [voice note, not transcribed: whisper not installed]"), prompt);
+    assert.ok(prompt.includes("Maya: [voice note, not transcribed: whisper not installed]"), prompt);
     assert.ok(!existsSync(join(dir, "work", "voice")) || readdirSync(join(dir, "work", "voice")).length === 0, "no audio kept");
     const off = await run(["--once", "--no-chrome"], envFor(dir, { WA_VOICE: "0" }));
     assert.match(off.out, /voice: notes won't be transcribed: WA_VOICE is off/);
@@ -189,7 +190,7 @@ test("a failing claude makes --once exit 1 and leaves the messages waiting", asy
   try {
     const r = await run(["--once", "--no-chrome", "--force"], envFor(dir, { FAKE_CLAUDE_MODE: "error" }));
     assert.equal(r.code, 1, r.out);
-    assert.match(r.out, /error triage Automation Check \(claude\): claude failed: Invalid API key/);
+    assert.match(r.out, /error triage Quote portal \(claude\): claude failed: Invalid API key/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -207,18 +208,18 @@ test("Pause: a paused chat isn't read or triaged; on Resume what came in meanwhi
     setPaused(true);
     const r = await run(["--once", "--no-chrome", "--force"], envFor(dir));
     assert.equal(r.code, 0, r.out);
-    assert.match(r.out, /pause Automation Check: paused, nothing in it is read or acted on until it's resumed/);
+    assert.match(r.out, /pause Quote portal: paused, nothing in it is read or acted on until it's resumed/);
     assert.match(r.out, /poll \(fixture\): no groups/);
     assert.match(r.out, /triage: nothing to triage/);
     assert.ok(!existsSync(join(dir, "claude-call.json")), "no Claude for a paused chat");
     let state = JSON.parse(readFileSync(join(dir, "state.json"), "utf8"));
-    assert.deepEqual([state.messages.length, Object.keys(state.paused)], [0, ["Automation Check"]]);
+    assert.deepEqual([state.messages.length, Object.keys(state.paused)], [0, ["Quote portal"]]);
 
     setPaused(false);
     const again = await run(["--once", "--no-chrome", "--force"], envFor(dir));
     assert.equal(again.code, 0, again.out);
-    assert.match(again.out, /pause Automation Check: resumed; what came in while it was paused is kept as read, not acted on/);
-    assert.match(again.out, /poll \(fixture\): Automation Check \+0, 5 from the pause, not acted on \(5 in the fixture\)/);
+    assert.match(again.out, /pause Quote portal: resumed; what came in while it was paused is kept as read, not acted on/);
+    assert.match(again.out, /poll \(fixture\): Quote portal \+0, 5 from the pause, not acted on \(5 in the fixture\)/);
     assert.match(again.out, /triage: nothing to triage/);
     assert.ok(!existsSync(join(dir, "claude-call.json")), "nothing from the pause goes to Claude");
     state = JSON.parse(readFileSync(join(dir, "state.json"), "utf8"));
@@ -229,20 +230,20 @@ test("Pause: a paused chat isn't read or triaged; on Resume what came in meanwhi
   }
 });
 
-test("Replies end to end: an @mana gets Mana's answer on its own, a question to Alex a draft that waits for him", async () => {
+test("Replies end to end, Live and no cockpit: an @mana gets Mana's answer on its own, a question to Alex a draft that waits for him", async () => {
   const dir = home();
   const T = Date.now();
   const g = JSON.parse(readFileSync(join(dir, "groups.json"), "utf8"));
-  Object.assign(g.groups[0], { sheetEnabled: false, manaAnswers: true, draftAnswers: true });
+  g.groups[0].replies = "live";
   writeFileSync(join(dir, "groups.json"), JSON.stringify(g));
-  writeFileSync(join(dir, "fixture.json"), JSON.stringify({ "Automation Check": [
+  writeFileSync(join(dir, "fixture.json"), JSON.stringify({ "Quote portal": [
     { id: "fixture-mana", ts: T - 3 * 60_000, sender: "Elif", text: "@mana Pro paket ne kadar?", links: [], out: false, seenAt: T - 150_000 },
     { id: "fixture-ask", ts: T - 3 * 60_000, sender: "Murat", text: "Alex, toplantı yarın mı?", links: [], out: false, seenAt: T - 150_000 },
   ] }));
-  // The switches have been on for ten minutes, so both messages came after them.
-  writeFileSync(join(dir, "state.json"), JSON.stringify({ version: 1, replies: { "Automation Check": { mana: T - 600_000, ask: T - 600_000 } } }));
+  // Its Replies have been Live for ten minutes, so both messages came after that. No cockpit: Mana answers from the thread.
+  writeFileSync(join(dir, "state.json"), JSON.stringify({ version: 1, replies: { "Quote portal": { mana: T - 600_000, ask: T - 600_000 } } }));
   const port = await freePort();
-  const answer = JSON.stringify({ answer: "Pro paket ayda 40 EUR.", reply: "Evet, yarın 15:00.", to: "Murat", reason: "asks Alex" });
+  const answer = JSON.stringify({ needs: false, language: "tr", answer: "Pro paket ayda 40 EUR.", reply: "Evet, yarın 15:00.", to: "Murat", reason: "asks Alex" });
   const child = spawn(process.execPath, [WATCHER, "--no-chrome"], { env: envFor(dir, { WA_PORT: String(port), FAKE_CLAUDE_ANSWER: answer }), stdio: ["ignore", "pipe", "pipe"] });
   let out = "";
   child.stdout.on("data", (d) => { out += d; });
@@ -250,10 +251,10 @@ test("Replies end to end: an @mana gets Mana's answer on its own, a question to 
   const exited = new Promise((r) => child.on("close", (code) => r(code)));
   try {
     for (let i = 0; i < 100 && !(out.includes("an answer for Alex to approve") && out.includes("send ") && out.includes("failed: no WhatsApp")); i++) await new Promise((r) => setTimeout(r, 100));
-    assert.match(out, /replies Automation Check: Mana answers @mana, 28 chars, draft \S+ \(\$0\.012\)/);
-    assert.match(out, /send \S+ → "Automation Check": Mana's answer to @mana, on its own \(28 chars\)/);
-    assert.match(out, /draft \S+ → "Automation Check": an answer for Alex to approve \(18 chars\)/);
-    assert.doesNotMatch(out, /triage Automation Check/, "neither waited for the triage's quiet window");
+    assert.match(out, /replies Quote portal: Mana answers, 28 chars, draft \S+, from the thread alone \(\$0\.012\)/);
+    assert.match(out, /send \S+ → "Quote portal": Mana's answer, on its own \(28 chars\)/);
+    assert.match(out, /draft \S+ → "Quote portal": an answer for Alex to approve \(18 chars\)/);
+    assert.doesNotMatch(out, /triage Quote portal/, "neither waited for the triage's quiet window");
     const drafts = (await request(port, "/drafts")).json;
     const mana = drafts.find((d) => d.mana);
     const ask = drafts.find((d) => !d.mana);
@@ -262,12 +263,12 @@ test("Replies end to end: an @mana gets Mana's answer on its own, a question to 
     const sent = readFileSync(join(dir, "work", "sent.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
     assert.deepEqual(sent.map((l) => [l.mana, l.auto, l.by, l.answers, l.status]), [[true, true, "auto:mana", "fixture-mana", "failed"]], "an @mana answer is logged as automatic");
     // Telegram: the failed send, as any send nobody was asked about; the draft answer, as any draft.
-    assert.match(out, /it would have sent:\n\*Automation Check\*: Not sent: /);
-    assert.match(out, /it would have sent:\nDraft ready to review in \*Automation Check\*\./);
+    assert.match(out, /it would have sent:\n\*Quote portal\*: Not sent: /);
+    assert.match(out, /it would have sent:\nDraft ready to review in \*Quote portal\*\./);
     const call = JSON.parse(readFileSync(join(dir, "claude-call.json"), "utf8"));
     const flag = (k) => call.args[call.args.indexOf(k) + 1];
     assert.deepEqual([flag("--max-budget-usd"), flag("--tools"), call.args.includes("--mcp-config")], ["0.25", "", false], "no tools, the reply cap");
-    const page = (await request(port, `/messages?chat=${encodeURIComponent("Automation Check")}`)).json;
+    const page = (await request(port, `/messages?chat=${encodeURIComponent("Quote portal")}`)).json;
     assert.deepEqual(page.drafts.filter((d) => d.status === "pending").map((d) => [d.answers, d.asker]), [["fixture-ask", "Murat"]]);
     const state = JSON.parse(readFileSync(join(dir, "state.json"), "utf8"));
     assert.deepEqual(state.messages.map((m) => [m.id, !!m.mana?.draft, !!m.ask?.draft]), [["fixture-mana", true, false], ["fixture-ask", false, true]]);
@@ -309,7 +310,7 @@ test("the loopback server: status without message text, 404s for the QR, guards,
   child.stderr.on("data", (d) => { out += d; });
   const exited = new Promise((r) => child.on("close", (code) => r(code)));
   try {
-    for (let i = 0; i < 100 && !out.includes("dry run Automation Check"); i++) await new Promise((r) => setTimeout(r, 100));
+    for (let i = 0; i < 100 && !out.includes("dry run Quote portal"); i++) await new Promise((r) => setTimeout(r, 100));
     assert.match(out, /http: listening on 127\.0\.0\.1:/);
 
     const s = await request(port, "/status");
@@ -320,13 +321,13 @@ test("the loopback server: status without message text, 404s for the QR, guards,
     assert.equal(s.json.listenProblem, null, "and that's no problem");
     assert.equal(s.json.listenProblemSince, null);
     assert.equal(s.json.lastChange, null);
-    assert.deepEqual(Object.keys(s.json.groups), ["Automation Check"]);
-    assert.equal(s.json.groups["Automation Check"].messages, 5);
-    assert.equal(s.json.groups["Automation Check"].waiting, 5);
-    assert.equal(s.json.groups["Automation Check"].voicePending, 0);
+    assert.deepEqual(Object.keys(s.json.groups), ["Quote portal"]);
+    assert.equal(s.json.groups["Quote portal"].messages, 5);
+    assert.equal(s.json.groups["Quote portal"].waiting, 5);
+    assert.equal(s.json.groups["Quote portal"].voicePending, 0);
     assert.equal(s.json.transcribing, false);
     assert.equal(s.json.sheetsEmail, null, "no Google key, so no email to share the sheets with");
-    assert.doesNotMatch(s.body, /Bakıyorum|Merhaba|Teşekkür|hubspot/, "no message text in the status");
+    assert.doesNotMatch(s.body, /Looking into it|Hi Alex|Thank you|quotes\.example/, "no message text in the status");
     assert.equal(s.type, "application/json");
 
     assert.equal((await request(port, "/status", { headers: { host: `evil.example:${port}` } })).status, 421);
@@ -341,7 +342,7 @@ test("the loopback server: status without message text, 404s for the QR, guards,
     const poll = await request(port, "/poll", { method: "POST" });
     assert.equal(poll.status, 200);
     assert.equal(poll.json.ok, true);
-    assert.equal(poll.json.read, "Automation Check +0 (5 in the fixture)");
+    assert.equal(poll.json.read, "Quote portal +0 (5 in the fixture)");
   } finally {
     child.kill("SIGTERM");
     assert.equal(await exited, 0, out);
@@ -363,19 +364,19 @@ test("a chat renamed in groups.json, the same WhatsApp chat by its id, keeps its
   child.stderr.on("data", (d) => { out += d; });
   const exited = new Promise((r) => child.on("close", (code) => r(code)));
   try {
-    for (let i = 0; i < 100 && !out.includes("dry run Automation Check"); i++) await new Promise((r) => setTimeout(r, 100));
+    for (let i = 0; i < 100 && !out.includes("dry run Quote portal"); i++) await new Promise((r) => setTimeout(r, 100));
     // The page's "Use WhatsApp's name": the same entry, the same id, a new name.
-    data.groups[0].name = "Automation Check 2026";
+    data.groups[0].name = "Quote portal 2026";
     writeFileSync(file, JSON.stringify(data));
     const chats = (await request(port, "/chats")).json;
-    assert.deepEqual(chats.chats.map((c) => [c.name, c.jid, c.type]), [["Automation Check 2026", "120363041234567890@g.us", "group"]]);
-    const page = (await request(port, `/messages?chat=${encodeURIComponent("Automation Check 2026")}`)).json;
+    assert.deepEqual(chats.chats.map((c) => [c.name, c.jid, c.type]), [["Quote portal 2026", "120363041234567890@g.us", "group"]]);
+    const page = (await request(port, `/messages?chat=${encodeURIComponent("Quote portal 2026")}`)).json;
     assert.equal(page.messages.length, 5, "the fixture's five messages moved with it");
-    const old = (await request(port, `/messages?chat=${encodeURIComponent("Automation Check")}`)).json;
+    const old = (await request(port, `/messages?chat=${encodeURIComponent("Quote portal")}`)).json;
     assert.deepEqual([old.chat.kind, old.messages.length], ["send-only", 0], "the old name is still a send-only chat in the example, with no messages of its own");
-    assert.match(out, /groups: "Automation Check" is now "Automation Check 2026", the same WhatsApp chat: 5 message\(s\) and 0 draft\(s\) moved with it/);
+    assert.match(out, /groups: "Quote portal" is now "Quote portal 2026", the same WhatsApp chat: 5 message\(s\) and 0 draft\(s\) moved with it/);
     const state = JSON.parse(readFileSync(join(dir, "state.json"), "utf8"));
-    assert.deepEqual([state.chatIds, state.renamed], [{ "Automation Check 2026": "120363041234567890@g.us", "Automation Check": "title:Automation Check" }, { "Automation Check": "Automation Check 2026" }]);
+    assert.deepEqual([state.chatIds, state.renamed], [{ "Quote portal 2026": "120363041234567890@g.us", "Quote portal": "title:Quote portal" }, { "Quote portal": "Quote portal 2026" }]);
   } finally {
     child.kill("SIGTERM");
     assert.equal(await exited, 0, out);
@@ -388,7 +389,7 @@ test("a chat renamed in groups.json, a group known by its title alone, keeps its
   const file = join(dir, "groups.json");
   const data = JSON.parse(readFileSync(file, "utf8"));
   // As it stands once WhatsApp's new title is in: Mana's own name for it is still the old one.
-  data.groups[0].title = "Automation Check 2026";
+  data.groups[0].title = "Quote portal 2026";
   data.sendTo = [];
   writeFileSync(file, JSON.stringify(data));
   const port = await freePort();
@@ -398,17 +399,17 @@ test("a chat renamed in groups.json, a group known by its title alone, keeps its
   child.stderr.on("data", (d) => { out += d; });
   const exited = new Promise((r) => child.on("close", (code) => r(code)));
   try {
-    for (let i = 0; i < 100 && !out.includes("dry run Automation Check"); i++) await new Promise((r) => setTimeout(r, 100));
-    data.groups[0].name = "Automation Check 2026";
+    for (let i = 0; i < 100 && !out.includes("dry run Quote portal"); i++) await new Promise((r) => setTimeout(r, 100));
+    data.groups[0].name = "Quote portal 2026";
     delete data.groups[0].title;
     writeFileSync(file, JSON.stringify(data));
     const chats = (await request(port, "/chats")).json;
-    assert.deepEqual(chats.chats.map((c) => [c.name, c.jid, c.type]), [["Automation Check 2026", null, null]]);
-    const page = (await request(port, `/messages?chat=${encodeURIComponent("Automation Check 2026")}`)).json;
+    assert.deepEqual(chats.chats.map((c) => [c.name, c.jid, c.type]), [["Quote portal 2026", null, null]]);
+    const page = (await request(port, `/messages?chat=${encodeURIComponent("Quote portal 2026")}`)).json;
     assert.equal(page.messages.length, 5, "the fixture's five messages moved with it");
-    assert.match(out, /groups: "Automation Check" is now "Automation Check 2026", the same WhatsApp chat: 5 message\(s\) and 0 draft\(s\) moved with it/);
+    assert.match(out, /groups: "Quote portal" is now "Quote portal 2026", the same WhatsApp chat: 5 message\(s\) and 0 draft\(s\) moved with it/);
     const state = JSON.parse(readFileSync(join(dir, "state.json"), "utf8"));
-    assert.deepEqual([state.chatIds, state.renamed], [{ "Automation Check 2026": "title:Automation Check 2026" }, { "Automation Check": "Automation Check 2026" }]);
+    assert.deepEqual([state.chatIds, state.renamed], [{ "Quote portal 2026": "title:Quote portal 2026" }, { "Quote portal": "Quote portal 2026" }]);
   } finally {
     child.kill("SIGTERM");
     assert.equal(await exited, 0, out);
@@ -435,7 +436,7 @@ test("drafts end to end: refused, queued, decided with the key or the cockpit's 
   const status = async () => (await request(port, "/status")).json;
   try {
     await waitFor(/drafts: 0 pending; Telegram's buttons open https:\/\/mana\.example\.com; approval bot off; cockpit door open/);
-    await waitFor(/groups: sendTo "Automation Check"/);
+    await waitFor(/groups: sendTo "Quote portal"/);
 
     // (a) a chat that isn't allowed: 403, kept as refused, logged
     const no = await post("/drafts", { chat: "Someone Else", text: "Merhaba", from: "e2e" });
@@ -446,14 +447,14 @@ test("drafts end to end: refused, queued, decided with the key or the cockpit's 
     assert.match(out, /draft refused: "Someone Else" is not in groups\.json sendTo or groups/);
 
     // (b) an allowed one waits for Alex; with no Telegram settings the log shows the message and its button
-    const a = await post("/drafts", { chat: "Automation Check", text: "Yarın 10'da bakalım.\nAlex", from: "e2e" });
+    const a = await post("/drafts", { chat: "Quote portal", text: "Yarın 10'da bakalım.\nAlex", from: "e2e" });
     assert.equal(a.status, 201);
     const A = a.json.draft;
-    assert.deepEqual([A.status, A.chat, A.from, a.json.telegram, "key" in A], ["pending", "Automation Check", "e2e", "skipped", false]);
+    assert.deepEqual([A.status, A.chat, A.from, a.json.telegram, "key" in A], ["pending", "Quote portal", "e2e", "skipped", false]);
     const keyA = keyOf(A.id);
     assert.match(keyA, /^[0-9a-f]{32}$/);
-    await waitFor(new RegExp(`draft ${A.id} → "Automation Check": queued by e2e \\(25 chars\\), waiting for approval`));
-    assert.ok(out.includes("telegram: no telegram settings; it would have sent:\nDraft ready to review in *Automation Check*."), out);
+    await waitFor(new RegExp(`draft ${A.id} → "Quote portal": queued by e2e \\(25 chars\\), waiting for approval`));
+    assert.ok(out.includes("telegram: no telegram settings; it would have sent:\nDraft ready to review in *Quote portal*."), out);
 
     // one draft, by the page's read: the right key only, and a wrong id answers like a wrong key
     assert.equal((await request(port, `/drafts/${A.id}?k=${"0".repeat(32)}`)).status, 404);
@@ -470,22 +471,22 @@ test("drafts end to end: refused, queued, decided with the key or the cockpit's 
     assert.deepEqual((await status()).drafts, { pending: 0, sent: 0, failed: 0 });
 
     // (d) approved: the send runs at once, and with no WhatsApp it fails through the same bookkeeping
-    const B = (await post("/drafts", { chat: "Automation Check", text: "İkinci mesaj", from: "e2e" })).json.draft;
+    const B = (await post("/drafts", { chat: "Quote portal", text: "İkinci mesaj", from: "e2e" })).json.draft;
     assert.deepEqual((await status()).drafts, { pending: 1, sent: 0, failed: 0 });
     const ok = await post(`/drafts/${B.id}/approve`, { key: keyOf(B.id), by: "e2e" });
     assert.deepEqual([ok.status, ok.json.draft.status], [200, "approved"]);
     await waitFor(new RegExp(`send ${B.id} failed: no WhatsApp in fixture mode`));
     const sent = readFileSync(join(dir, "work", "sent.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
     assert.equal(sent.length, 1);
-    assert.deepEqual({ ...sent[0], at: "" }, { at: "", id: B.id, chat: "Automation Check", from: "e2e", by: "e2e", status: "failed", error: "no WhatsApp in fixture mode", chars: 12, auto: false, text: "İkinci mesaj" });
+    assert.deepEqual({ ...sent[0], at: "" }, { at: "", id: B.id, chat: "Quote portal", from: "e2e", by: "e2e", status: "failed", error: "no WhatsApp in fixture mode", chars: 12, auto: false, text: "İkinci mesaj" });
     assert.equal(statSync(join(dir, "work", "sent.jsonl")).mode & 0o777, 0o600);
     assert.equal(statSync(join(dir, "work", "drafts.jsonl")).mode & 0o777, 0o600);
     const s = await status();
-    assert.deepEqual([s.drafts, s.sendTo, s.approvalBot], [{ pending: 0, sent: 0, failed: 1 }, ["Automation Check"], false]);
+    assert.deepEqual([s.drafts, s.sendTo, s.approvalBot], [{ pending: 0, sent: 0, failed: 1 }, ["Quote portal"], false]);
     assert.doesNotMatch(JSON.stringify(s), /İkinci|Yarın|[0-9a-f]{32}/, "counts and names only");
 
     // the cockpit's door: its secret and the signed-in login decide without the key
-    const C = (await post("/drafts", { chat: "Automation Check", text: "Üçüncü" }, { "x-mana-secret": SECRET, "x-mana-user": "alex@example.com" })).json.draft;
+    const C = (await post("/drafts", { chat: "Quote portal", text: "Üçüncü" }, { "x-mana-secret": SECRET, "x-mana-user": "alex@example.com" })).json.draft;
     assert.equal(C.from, "cockpit", "the cockpit didn't say: its door names it");
     assert.equal((await post(`/drafts/${C.id}/reject`, {}, { "x-mana-secret": "not-the-secret-at-all-xx", "x-mana-user": "alex@example.com" })).status, 403);
     assert.equal((await post(`/drafts/${C.id}/reject`, {}, { "x-mana-secret": SECRET })).status, 403, "the secret alone, with no login, isn't the door");
@@ -493,26 +494,25 @@ test("drafts end to end: refused, queued, decided with the key or the cockpit's 
     assert.deepEqual([viaCockpit.status, viaCockpit.json.draft.status, viaCockpit.json.draft.by], [200, "rejected", "cockpit:alex@example.com"]);
 
     // auto: ignored without the secret (the draft waits), and in a chat that doesn't post voice notes back on its
-    // own; honoured with the secret in a chat set to (sent at once; fails here). Its settings in the older shape:
-    // read the same.
-    const waits = await post("/drafts", { chat: "Automation Check", text: "Ses kaydı", from: "transcribe", auto: true });
+    // own; honoured with the secret in a chat whose notes everyone may read (sent at once; fails here).
+    const waits = await post("/drafts", { chat: "Quote portal", text: "Ses kaydı", from: "transcribe", auto: true });
     assert.deepEqual([waits.status, waits.json.draft.status, waits.json.draft.auto], [201, "pending", false]);
     assert.match(out, /auto ignored: no secret/);
-    const asks = await post("/drafts", { chat: "Automation Check", text: "Ses kaydı 2", from: "transcribe", auto: true }, { "x-mana-secret": SECRET });
+    const asks = await post("/drafts", { chat: "Quote portal", text: "Ses kaydı 2", from: "transcribe", auto: true }, { "x-mana-secret": SECRET });
     assert.deepEqual([asks.status, asks.json.draft.status, asks.json.draft.auto], [201, "pending", false]);
-    await waitFor(/auto ignored: "Automation Check" doesn't post voice notes back on its own/);
+    await waitFor(/auto ignored: "Quote portal" doesn't post voice notes back on its own/);
     const groupsFile = join(dir, "groups.json");
     const groups = JSON.parse(readFileSync(groupsFile, "utf8"));
-    groups.groups[0].transcribe = { enabled: true, postBack: "summary", approval: "auto" };
+    groups.groups[0].voice = "everyone";
     writeFileSync(groupsFile, JSON.stringify(groups));
-    const auto = await post("/drafts", { chat: "Automation Check", text: "Ses kaydı: yarın 10'da", from: "transcribe", kind: "summary", auto: true }, { "x-mana-secret": SECRET });
-    assert.deepEqual([auto.status, auto.json.draft.status, auto.json.draft.by, auto.json.draft.auto, auto.json.draft.kind], [201, "approved", "auto:summary", true, "summary"]);
-    await waitFor(new RegExp(`send ${auto.json.draft.id} → "Automation Check": auto:summary`));
+    const auto = await post("/drafts", { chat: "Quote portal", text: "Ses kaydı: yarın 10'da", from: "transcribe", kind: "transcript", auto: true }, { "x-mana-secret": SECRET });
+    assert.deepEqual([auto.status, auto.json.draft.status, auto.json.draft.by, auto.json.draft.auto, auto.json.draft.kind], [201, "approved", "auto:transcribe", true, "transcript"]);
+    await waitFor(new RegExp(`send ${auto.json.draft.id} → "Quote portal": auto:transcribe`));
     await waitFor(new RegExp(`send ${auto.json.draft.id} failed: no WhatsApp in fixture mode`));
     const autoLine = JSON.parse(readFileSync(join(dir, "work", "sent.jsonl"), "utf8").trim().split("\n").at(-1));
-    assert.deepEqual([autoLine.auto, autoLine.kind, autoLine.by], [true, "summary", "auto:summary"]);
+    assert.deepEqual([autoLine.auto, autoLine.kind, autoLine.by], [true, "transcript", "auto:transcribe"]);
     // Nobody was asked about it, so its failure is told; B's, which Alex decided himself, isn't.
-    await waitFor(/\*Automation Check\*: Not sent: this run has no WhatsApp/);
+    await waitFor(/\*Quote portal\*: Not sent: this run has no WhatsApp/);
     assert.doesNotMatch(out, /İkinci mesaj/);
 
     // (e) the list: every draft, newest first, no keys
@@ -533,13 +533,13 @@ test("drafts end to end: refused, queued, decided with the key or the cockpit's 
     assert.equal((await request(port, "/drafts", { headers: { origin: "https://evil.example" } })).status, 403);
     assert.equal((await request(port, "/drafts", { headers: { host: `evil.example:${port}` } })).status, 421);
     assert.equal((await post("/drafts", "not json")).status, 400);
-    assert.equal((await post("/drafts", { chat: "Automation Check", text: "   " })).status, 400);
+    assert.equal((await post("/drafts", { chat: "Quote portal", text: "   " })).status, 400);
     assert.equal((await request(port, `/drafts/${A.id}/approve`)).status, 405);
     assert.equal((await request(port, `/drafts/${A.id}/send`, { method: "POST", body: {} })).status, 404);
     assert.doesNotMatch(out, /Yarın|İkinci|Üçüncü|Ses kaydı/, "no draft text in the log or notification");
     // A fixture run with the secret posts no card to the Pro's own cockpit: the log says what the card would say.
     assert.match(out, /notifications: off \(a fixture run posts only to the cockpit WA_COCKPIT_API names\)\n/);
-    assert.match(out, /notifications: off \(a fixture run posts only to the cockpit WA_COCKPIT_API names\); the card would say: Couldn't send to Automation Check: this run has no WhatsApp\./);
+    assert.match(out, /notifications: off \(a fixture run posts only to the cockpit WA_COCKPIT_API names\); the card would say: Couldn't send to Quote portal: this run has no WhatsApp\./);
   } finally {
     child.kill("SIGTERM");
     assert.equal(await exited, 0, out);
@@ -555,9 +555,9 @@ test("a restart fails what was still approved, rather than sending it again", as
     const base = { from: "e2e", by: "e2e", sentAt: null, waId: null, error: null, auto: false, telegram: { messageId: null }, expiresAt: now + 3_600_000 };
     mkdirSync(join(dir, "work"), { recursive: true });
     writeFileSync(join(dir, "work", "drafts.jsonl"), [
-      { ...base, id: "flying01", key: "a".repeat(32), chat: "Automation Check", text: "half way", createdAt: now - 60_000, status: "approved", decidedAt: now - 30_000 },
-      { ...base, id: "waiting1", key: "b".repeat(32), chat: "Automation Check", text: "still pending", createdAt: now - 60_000, status: "pending", by: null, decidedAt: null },
-      { ...base, id: "too-late", key: "c".repeat(32), chat: "Automation Check", text: "old", createdAt: now - 90_000_000, expiresAt: now - 3_600_000, status: "pending", by: null, decidedAt: null },
+      { ...base, id: "flying01", key: "a".repeat(32), chat: "Quote portal", text: "half way", createdAt: now - 60_000, status: "approved", decidedAt: now - 30_000 },
+      { ...base, id: "waiting1", key: "b".repeat(32), chat: "Quote portal", text: "still pending", createdAt: now - 60_000, status: "pending", by: null, decidedAt: null },
+      { ...base, id: "too-late", key: "c".repeat(32), chat: "Quote portal", text: "old", createdAt: now - 90_000_000, expiresAt: now - 3_600_000, status: "pending", by: null, decidedAt: null },
     ].map((d) => JSON.stringify(d)).join("\n") + "\n");
     const child = spawn(process.execPath, [WATCHER, "--no-chrome"], { env: envFor(dir, { WA_PORT: String(port) }), stdio: ["ignore", "pipe", "pipe"] });
     let out = "";
@@ -566,7 +566,7 @@ test("a restart fails what was still approved, rather than sending it again", as
     const exited = new Promise((r) => child.on("close", (code) => r(code)));
     for (let i = 0; i < 100 && !out.includes("drafts: "); i++) await new Promise((r) => setTimeout(r, 50));
     assert.match(out, /send flying01 failed: the watcher restarted before this was confirmed sent; check the chat/);
-    assert.match(out, /draft too-late → "Automation Check": expired, nothing sent/);
+    assert.match(out, /draft too-late → "Quote portal": expired, nothing sent/);
     assert.match(out, /drafts: 1 pending; .*cockpit door shut \(no WA_COCKPIT_SECRET\)/);
     const list = (await request(port, "/drafts")).json;
     assert.deepEqual(Object.fromEntries(list.map((d) => [d.id, d.status])), { flying01: "failed", waiting1: "pending", "too-late": "expired" });
@@ -582,7 +582,7 @@ test("--once never touches the drafts", async () => {
   const dir = home({ fixture: false });
   try {
     mkdirSync(join(dir, "work"), { recursive: true });
-    const line = JSON.stringify({ id: "flying02", key: "d".repeat(32), chat: "Automation Check", text: "x", from: "e2e", createdAt: Date.now(), expiresAt: Date.now() + 3_600_000, status: "approved", by: "e2e", decidedAt: Date.now(), sentAt: null, waId: null, error: null, auto: false, telegram: { messageId: null } }) + "\n";
+    const line = JSON.stringify({ id: "flying02", key: "d".repeat(32), chat: "Quote portal", text: "x", from: "e2e", createdAt: Date.now(), expiresAt: Date.now() + 3_600_000, status: "approved", by: "e2e", decidedAt: Date.now(), sentAt: null, waId: null, error: null, auto: false, telegram: { messageId: null } }) + "\n";
     writeFileSync(join(dir, "work", "drafts.jsonl"), line);
     const r = await run(["--once", "--no-chrome"], envFor(dir));
     assert.equal(r.code, 0, r.out);
@@ -600,7 +600,7 @@ function pageHome() {
   const dir = home({ fixture: false });
   const now = Date.now();
   const H = 3_600_000;
-  const G = "Automation Check";
+  const G = "Quote portal";
   const msg = (id, ago, extra = {}) => ({ id, group: G, sender: "Elif", ts: now - ago, text: `text ${id}`, links: [], out: false, seenAt: now - ago, triagedAt: null, ...extra });
   const state = {
     version: 1,
@@ -668,13 +668,13 @@ test("the page's routes: the chats, one chat's messages with what Mana did, Alex
     const list = await request(port, "/chats");
     assert.equal(list.status, 200);
     const [chat] = list.json.chats;
-    assert.deepEqual([list.json.chats.length, chat.name, chat.kind, chat.project, chat.pending], [1, "Automation Check", "watched", "Acme Booking", 1]);
+    assert.deepEqual([list.json.chats.length, chat.name, chat.kind, chat.project, chat.pending], [1, "Quote portal", "watched", "", 1]);
     assert.deepEqual([chat.last.id, chat.last.out, chat.last.text], ["true_out1", true, "Yarın bakalım"], "a quoted reply's preview is its own text");
     assert.equal(chat.recent.length, 3, "incoming news only: not the baseline, not Alex's");
     assert.deepEqual(list.json.sendOnly.map((c) => [c.name, c.allowed, c.last.draft]), [["Someone Else", false, "refused"]]);
     assert.ok(list.body.length < 2000, "previews only");
 
-    const page = await request(port, `/messages?chat=${encodeURIComponent("Automation Check")}`);
+    const page = await request(port, `/messages?chat=${encodeURIComponent("Quote portal")}`);
     assert.equal(page.status, 200);
     const { messages, batches, drafts, more } = page.json;
     assert.deepEqual(messages.map((m) => m.id), ["b1", "m1", "m2", "m3", "v1", "true_out1"]);
@@ -693,9 +693,9 @@ test("the page's routes: the chats, one chat's messages with what Mana did, Alex
     assert.deepEqual(drafts.map((d) => [d.id, d.status]), [["pend0001", "pending"]], "the sent reply is its message now; the refusal belongs to its own chat");
     assert.doesNotMatch(page.body, /"key"/);
 
-    const last2 = (await request(port, `/messages?chat=${encodeURIComponent("Automation Check")}&n=2`)).json;
+    const last2 = (await request(port, `/messages?chat=${encodeURIComponent("Quote portal")}&n=2`)).json;
     assert.deepEqual([last2.messages.map((m) => m.id), last2.more], [["v1", "true_out1"], true]);
-    const older = (await request(port, `/messages?chat=${encodeURIComponent("Automation Check")}&n=2&before=v1`)).json;
+    const older = (await request(port, `/messages?chat=${encodeURIComponent("Quote portal")}&n=2&before=v1`)).json;
     assert.deepEqual([older.messages.map((m) => m.id), older.more, older.drafts], [["m2", "m3"], true, []]);
     const refused = (await request(port, `/messages?chat=${encodeURIComponent("Someone Else")}`)).json;
     assert.deepEqual([refused.chat, refused.messages, refused.drafts.map((d) => d.status)], [{ name: "Someone Else", kind: "send-only", title: null, jid: null, phone: null, type: null }, [], ["refused"]]);
@@ -704,40 +704,40 @@ test("the page's routes: the chats, one chat's messages with what Mana did, Alex
     assert.equal((await request(port, "/chats", { headers: { origin: "https://evil.example" } })).status, 403);
 
     // Alex's own message: only through the cockpit's door, only to an allowed chat, and it goes at once
-    const none = await send({ chat: "Automation Check", text: "Merhaba" });
+    const none = await send({ chat: "Quote portal", text: "Merhaba" });
     assert.deepEqual([none.status, none.json.error], [403, "only Alex, signed in to the cockpit, sends their own messages"]);
-    assert.equal((await send({ chat: "Automation Check", text: "Merhaba" }, { "x-mana-secret": SECRET })).status, 403, "the secret alone isn't the door");
-    assert.equal((await send({ chat: "Automation Check", text: "Merhaba" }, { ...DOOR, "x-mana-secret": "not-the-secret-at-all-xx" })).status, 403);
+    assert.equal((await send({ chat: "Quote portal", text: "Merhaba" }, { "x-mana-secret": SECRET })).status, 403, "the secret alone isn't the door");
+    assert.equal((await send({ chat: "Quote portal", text: "Merhaba" }, { ...DOOR, "x-mana-secret": "not-the-secret-at-all-xx" })).status, 403);
     const elsewhere = await send({ chat: "Someone Else", text: "Merhaba" }, DOOR);
     assert.deepEqual([elsewhere.status, elsewhere.json.error], [403, 'chat "Someone Else" is not in sendTo or the watched groups']);
-    assert.equal((await send({ chat: "Automation Check", text: "  " }, DOOR)).status, 400);
-    const own = await send({ chat: "Automation Check", text: "Merhaba, bakıyorum", from: "someone", auto: true }, DOOR);
+    assert.equal((await send({ chat: "Quote portal", text: "  " }, DOOR)).status, 400);
+    const own = await send({ chat: "Quote portal", text: "Merhaba, bakıyorum", from: "someone", auto: true }, DOOR);
     assert.equal(own.status, 201);
     const D = own.json.draft;
     assert.deepEqual([D.status, D.from, D.by, D.direct, D.auto, "key" in D], ["approved", "owner", "cockpit:alex@example.com", true, false, false]);
-    await waitFor(new RegExp(`send ${D.id} → "Automation Check": Alex's own, from the cockpit \\(18 chars\\)`));
+    await waitFor(new RegExp(`send ${D.id} → "Quote portal": Alex's own, from the cockpit \\(18 chars\\)`));
     await waitFor(new RegExp(`send ${D.id} failed: no WhatsApp in fixture mode`));
     const line = JSON.parse(readFileSync(join(dir, "work", "sent.jsonl"), "utf8").trim().split("\n").at(-1));
-    assert.deepEqual({ ...line, at: "" }, { at: "", id: D.id, chat: "Automation Check", from: "owner", by: "cockpit:alex@example.com", status: "failed", error: "no WhatsApp in fixture mode", chars: 18, auto: false, direct: true, text: "Merhaba, bakıyorum" });
+    assert.deepEqual({ ...line, at: "" }, { at: "", id: D.id, chat: "Quote portal", from: "owner", by: "cockpit:alex@example.com", status: "failed", error: "no WhatsApp in fixture mode", chars: 18, auto: false, direct: true, text: "Merhaba, bakıyorum" });
     assert.ok(!out.includes("Merhaba, bakıyorum"), "nobody is asked in Telegram, and the log never gets the text");
-    const after = (await request(port, `/messages?chat=${encodeURIComponent("Automation Check")}`)).json;
+    const after = (await request(port, `/messages?chat=${encodeURIComponent("Quote portal")}`)).json;
     assert.deepEqual(after.drafts.map((d) => [d.status, d.direct ?? false]), [["pending", false], ["failed", true]]);
     // The failed send is a card in Mana's Notifications, with the secret, one for this draft, opening its chat.
     await waitFor(new RegExp(`notifications: posted send:${D.id}`));
     assert.deepEqual(cockpit.calls.filter((c) => c.path.endsWith("/notify")), [{
       path: "/api/whatsapp/actions/notify", secret: SECRET,
-      body: { key: `send:${D.id}`, title: "Couldn't send to Automation Check: this run has no WhatsApp.", body: "“Merhaba, bakıyorum”", chat: "Automation Check" },
+      body: { key: `send:${D.id}`, title: "Couldn't send to Quote portal: this run has no WhatsApp.", body: "“Merhaba, bakıyorum”", chat: "Quote portal" },
     }]);
     // Send to chat under a voice note: the note's own transcript, quoting it, as Alex's
-    const back = await send({ chat: "Automation Check", kind: "transcript", replyTo: "v1" }, DOOR);
+    const back = await send({ chat: "Quote portal", kind: "transcript", replyTo: "v1" }, DOOR);
     assert.equal(back.status, 201, JSON.stringify(back.json));
     const B = back.json.draft;
     assert.deepEqual([B.text, B.kind, B.replyTo, B.direct, B.by], ["Yarın bakalım", "transcript", "v1", true, "cockpit:alex@example.com"]);
-    await waitFor(new RegExp(`send ${B.id} → "Automation Check": Alex's own, the voice note's transcript, from the cockpit \\(13 chars\\)`));
-    const noSummary = await send({ chat: "Automation Check", kind: "summary", replyTo: "v1" }, DOOR);
-    assert.deepEqual([noSummary.status, noSummary.json.error], [400, "summaries are off for this chat"]);
-    const notVoice = await send({ chat: "Automation Check", kind: "transcript", replyTo: "m1" }, DOOR);
-    assert.deepEqual([notVoice.status, notVoice.json.error], [400, 'that voice note isn\'t in Mana\'s copy of "Automation Check"']);
+    await waitFor(new RegExp(`send ${B.id} → "Quote portal": Alex's own, the voice note's transcript, from the cockpit \\(13 chars\\)`));
+    const noSummary = await send({ chat: "Quote portal", kind: "summary", replyTo: "v1" }, DOOR);
+    assert.deepEqual([noSummary.status, noSummary.json.error], [400, "that voice note has no summary"]);
+    const notVoice = await send({ chat: "Quote portal", kind: "transcript", replyTo: "m1" }, DOOR);
+    assert.deepEqual([notVoice.status, notVoice.json.error], [400, 'that voice note isn\'t in Mana\'s copy of "Quote portal"']);
     assert.equal((await request(port, "/send")).status, 405);
     assert.equal((await request(port, "/chats", { method: "POST", body: {} })).status, 405);
     const s = (await request(port, "/status")).json;
@@ -753,7 +753,7 @@ test("the page's routes: the chats, one chat's messages with what Mana did, Alex
 test("Add chat without WhatsApp: search answers from the chats it knows, two Ahmets told apart; resolve only through the cockpit", async () => {
   const dir = home({ fixture: false });
   const g = JSON.parse(readFileSync(join(dir, "groups.json"), "utf8"));
-  g.sendTo = ["Automation Check", { name: "Ahmet", jid: "905321234567@c.us" }, { name: "Ahmet (Dublin)", title: "Ahmet", phone: "+353 87 123 4567" }, { name: "Sam", title: "Sam \u2764\ufe0f", phone: "+60 12-000 0001" }];
+  g.sendTo = ["Quote portal", { name: "Ahmet", jid: "905321234567@c.us" }, { name: "Ahmet (Dublin)", title: "Ahmet", phone: "+353 87 123 4567" }, { name: "Sam", title: "Sam \u2764\ufe0f", phone: "+60 12-000 0001" }];
   writeFileSync(join(dir, "groups.json"), JSON.stringify(g));
   const port = await freePort();
   const SECRET = "e2e-cockpit-secret-0123456789";
@@ -770,7 +770,7 @@ test("Add chat without WhatsApp: search answers from the chats it knows, two Ahm
   const search = (q, headers = DOOR) => request(port, `/search?q=${encodeURIComponent(q)}`, { headers });
   const resolve = (body, headers = DOOR) => request(port, "/resolve", { method: "POST", body, headers });
   try {
-    await waitFor(/groups: sendTo "Automation Check"/);
+    await waitFor(/groups: sendTo "Quote portal"/);
 
     // The two chats WhatsApp calls Ahmet come back as two results, each tagged as the entry it is by its id or number.
     const two = await search("  ahmet ");
@@ -781,8 +781,8 @@ test("Add chat without WhatsApp: search answers from the chats it knows, two Ahm
       [1, "Ahmet", "contact", null, "+353871234567", null, "Ahmet (Dublin)"],
     ]);
     // A title no other result has is tagged by its title; a number finds its contact.
-    const auto = (await search("automation")).json.results;
-    assert.deepEqual(auto.map((r) => [r.name, r.watched, r.sendOnly]), [["Automation Check", "Automation Check", "Automation Check"]]);
+    const auto = (await search("quote")).json.results;
+    assert.deepEqual(auto.map((r) => [r.name, r.watched, r.sendOnly]), [["Quote portal", "Quote portal", "Quote portal"]]);
     assert.deepEqual((await search("353 87")).json.results.map((r) => r.sendOnly), ["Ahmet (Dublin)"]);
     assert.deepEqual((await search("nobody")).json.results, []);
     for (const q of ["x".repeat(101)]) {
@@ -849,9 +849,9 @@ test("a voice post-back draft only alerts Alex which chat to review", async () =
   };
   try {
     await waitFor(/drafts: 1 pending/);
-    const a = (await request(port, "/drafts", { method: "POST", body: { chat: "Automation Check", text: "Murat yarın bakacak.", from: "transcribe", kind: "summary", replyTo: "v1" } })).json.draft;
-    await waitFor(new RegExp(`draft ${a.id} → "Automation Check": queued by transcribe`));
-    assert.ok(out.includes("it would have sent:\nDraft ready to review in *Automation Check*."), out);
+    const a = (await request(port, "/drafts", { method: "POST", body: { chat: "Quote portal", text: "Murat yarın bakacak.", from: "transcribe", kind: "summary", replyTo: "v1" } })).json.draft;
+    await waitFor(new RegExp(`draft ${a.id} → "Quote portal": queued by transcribe`));
+    assert.ok(out.includes("it would have sent:\nDraft ready to review in *Quote portal*."), out);
     assert.doesNotMatch(out, /Voice note in|Murat yarın bakacak|Open in Mana|Transcript:|from transcribe|\[Send|\[Skip/, "no note above it, no sender, no Send or Skip");
   } finally {
     child.kill("SIGTERM");
@@ -898,36 +898,36 @@ test("dev's copy (WA_SNAPSHOT=1): a send, a decision and Telegram happen only in
     assert.deepEqual([st.state, st.mode, st.snapshot, st.approvalBot, st.triageTools, st.sheetsEmail], ["snapshot", "snapshot", { pulledAt: PULLED }, false, "none", null]);
 
     // Alex's own message: sent in the copy only, as his, marked dev, where WhatsApp would have shown it.
-    const own = await post("/send", { chat: "Automation Check", text: "Dev'den merhaba" });
+    const own = await post("/send", { chat: "Quote portal", text: "Dev'den merhaba" });
     assert.equal(own.status, 201);
     const D = own.json.draft;
-    await waitFor(new RegExp(`send ${D.id} → "Automation Check": sent in dev's copy only, nothing reached WhatsApp \\(15 chars\\)`));
+    await waitFor(new RegExp(`send ${D.id} → "Quote portal": sent in dev's copy only, nothing reached WhatsApp \\(15 chars\\)`));
     const sentD = drafts().get(D.id);
     assert.deepEqual([sentD.status, sentD.dev, sentD.waId], ["sent", true, `dev_${D.id}`]);
     const msg = JSON.parse(readFileSync(join(dir, "state.json"), "utf8")).messages.find((m) => m.id === `dev_${D.id}`);
-    assert.deepEqual([msg.group, msg.out, msg.text, msg.dev], ["Automation Check", true, "Dev'den merhaba", true]);
+    assert.deepEqual([msg.group, msg.out, msg.text, msg.dev], ["Quote portal", true, "Dev'den merhaba", true]);
     const line = JSON.parse(readFileSync(join(dir, "work", "sent.jsonl"), "utf8").trim().split("\n").at(-1));
     assert.deepEqual([line.id, line.status, line.dev, line.waId], [D.id, "sent", true, `dev_${D.id}`]);
-    const page = (await request(port, `/messages?chat=${encodeURIComponent("Automation Check")}`)).json;
+    const page = (await request(port, `/messages?chat=${encodeURIComponent("Quote portal")}`)).json;
     const shown = page.messages.find((m) => m.id === `dev_${D.id}`);
     assert.deepEqual([shown.out, shown.text, shown.sent.dev, shown.sent.by], [true, "Dev'den merhaba", true, "owner"]);
 
     // A new draft is told in Telegram: the message goes to the log, its button pointing at the chat in dev's cockpit.
-    const q = await post("/drafts", { chat: "Automation Check", text: "Yarın 10'da?", from: "e2e" }, {});
+    const q = await post("/drafts", { chat: "Quote portal", text: "Yarın 10'da?", from: "e2e" }, {});
     assert.equal(q.status, 201);
-    await waitFor(/telegram \(dev, not sent\): Draft ready to review in \*Automation Check\*\./);
+    await waitFor(/telegram \(dev, not sent\): Draft ready to review in \*Quote portal\*\./);
 
     // An agent's message Alex approved in chat: sent at once, no ask, and nothing in Telegram (it went).
-    const ca = await post("/drafts", { chat: "Automation Check", text: "Mesaj eski haline çevrildi", from: "mcp:acme", approval: "yes send it" }, {});
+    const ca = await post("/drafts", { chat: "Quote portal", text: "Mesaj eski haline çevrildi", from: "mcp:acme", approval: "yes send it" }, {});
     assert.equal(ca.status, 201);
     assert.deepEqual([ca.json.draft.status, ca.json.draft.by, ca.json.draft.approval], ["approved", "chat:acme", "yes send it"]);
-    await waitFor(new RegExp(`send ${ca.json.draft.id} → "Automation Check": sent in dev's copy only`));
+    await waitFor(new RegExp(`send ${ca.json.draft.id} → "Quote portal": sent in dev's copy only`));
     assert.doesNotMatch(out, /telegram \(dev, not sent\):[^\n]*Mesaj eski haline|You said/);
     const caLine = JSON.parse(readFileSync(join(dir, "work", "sent.jsonl"), "utf8").trim().split("\n").at(-1));
     assert.deepEqual([caLine.id, caLine.status, caLine.approval, caLine.by], [ca.json.draft.id, "sent", "yes send it", "chat:acme"]);
-    const caShown = (await request(port, `/messages?chat=${encodeURIComponent("Automation Check")}`)).json.messages.find((m) => m.id === `dev_${ca.json.draft.id}`);
+    const caShown = (await request(port, `/messages?chat=${encodeURIComponent("Quote portal")}`)).json.messages.find((m) => m.id === `dev_${ca.json.draft.id}`);
     assert.deepEqual([caShown.sent.by, caShown.sent.approval], ["mana", "yes send it"]);
-    const noWords = await post("/drafts", { chat: "Automation Check", text: "x", from: "mcp:acme", approval: " " }, {});
+    const noWords = await post("/drafts", { chat: "Quote portal", text: "x", from: "mcp:acme", approval: " " }, {});
     assert.equal(noWords.status, 400, "empty words send nothing");
     const elsewhere = await post("/drafts", { chat: "Someone Else", text: "x", from: "mcp:acme", approval: "send" }, {});
     assert.equal(elsewhere.status, 403, "the same chat allowlist");
@@ -935,16 +935,16 @@ test("dev's copy (WA_SNAPSHOT=1): a send, a decision and Telegram happen only in
     // Send and Skip decide in the copy: the pulled draft is sent there, the new one skipped.
     const ok = await post("/drafts/pend0001/approve", {});
     assert.deepEqual([ok.status, ok.json.draft.status], [200, "approved"]);
-    await waitFor(/send pend0001 → "Automation Check": sent in dev's copy only/);
+    await waitFor(/send pend0001 → "Quote portal": sent in dev's copy only/);
     assert.deepEqual([drafts().get("pend0001").status, drafts().get("pend0001").dev], ["sent", true]);
     const no = await post(`/drafts/${q.json.draft.id}/reject`, {});
     assert.deepEqual([no.status, drafts().get(q.json.draft.id).status], [200, "rejected"]);
-    await waitFor(/telegram \(dev, not sent\): message \d+ rewritten: \*Automation Check\*: Skipped$/m);
+    await waitFor(/telegram \(dev, not sent\): message \d+ rewritten: \*Quote portal\*: Skipped$/m);
 
     // Nothing is read, searched in WhatsApp, triaged or transcribed: the copy answers from what was pulled.
     const poll = await post("/poll", {}, {});
     assert.deepEqual([poll.status, poll.json.read], [200, "dev's copy: nothing is read"]);
-    assert.deepEqual((await request(port, "/search?q=auto")).json.results.map((r) => r.name), ["Automation Check"]);
+    assert.deepEqual((await request(port, "/search?q=quote")).json.results.map((r) => r.name), ["Quote portal"]);
     await new Promise((r) => setTimeout(r, 300));
     assert.ok(!existsSync(join(dir, "claude-call.json")), "Claude was never asked");
     assert.ok(!existsSync(join(dir, "whisper-call.json")), "whisper never ran");

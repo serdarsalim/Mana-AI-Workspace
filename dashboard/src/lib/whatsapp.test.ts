@@ -1,5 +1,6 @@
 // Run: pnpm test (from dashboard/)
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import { tmpdir } from "node:os";
@@ -11,10 +12,12 @@ import {
   timeoutFor, watcherHome, watcherPort,
 } from "./whatsapp";
 import {
-  WA_RETIRED, SHEET_EXAMPLE, WA_EFFORTS, buildActivity, chatClaude, chatProblems, chatType, cleanChat, cleanJid, cleanPhone, dayKey, editKnowledge, foldChat, foldLanguage, foldVoice,
-  kbStarter, phoneOf, rowLink, sendToList, sheetBlockText, sheetLink, sheetOf, switchSheet, takesEffort, transcribeOf, validateChats, waTitle, writtenRange,
-  type WatchedChat,
+  MAX_CHATS, MAX_INSTRUCTIONS, WA_EFFORTS, WA_RETIRED, buildActivity, chatProblems, chatType, cleanChat, cleanJid, cleanPhone, dayKey, doesLines, doesText, foldChat, foldEntry,
+  logOf, phoneOf, readChatSheets, repliesOfAccess, sendToList, sheetIdOf, sheetLink, takesEffort, validateChats, waTitle, writtenRange,
+  type ChatDoes, type WatchedChat,
 } from "./whatsapp-model";
+import { AiProviderOffError } from "./ai";
+import type { Understood } from "./whatsapp-understand";
 import { CLAUDE_MODELS, COMPANION_EFFORTS, modelName, normalizeModelId } from "./models";
 
 const SIGNED_IN = { "tailscale-user-login": "alex@example.com" };
@@ -68,6 +71,7 @@ const happy = watcher((path, method) => {
 
 interface CallOptions {
   role?: string; headers?: Record<string, string>; dev?: boolean; fetch?: typeof fetch; port?: number; body?: string; login?: string;
+  understand?: (o: { chat: string; instructions: string; claude: { model: string; effort: string } }) => Promise<Understood>; mana?: boolean; home?: string; ownerHome?: string;
   restart?: () => Promise<{ ok: boolean; error?: string }>; now?: number; logFile?: string; env?: NodeJS.ProcessEnv;
 }
 async function call(method: string, path: string, o: CallOptions = {}) {
@@ -81,7 +85,9 @@ async function call(method: string, path: string, o: CallOptions = {}) {
   const req = Object.assign(Readable.from(o.body === undefined ? [] : [Buffer.from(o.body)]), { method, headers: o.headers ?? SIGNED_IN });
   await routeWhatsapp(req as never, res as never, new URL(`http://x${path}`), {
     role: o.role ?? "owner", login: o.login ?? "alex@example.com", dev: o.dev ?? false, port: o.port ?? 8846, fetch: o.fetch ?? happy,
-    home: HOME, logFile: o.logFile ?? join(HOME, "watcher.log"), restart: o.restart, now: o.now ? () => o.now! : undefined, env: o.env ?? {},
+    home: o.home ?? HOME, ownerHome: o.ownerHome, mana: o.mana, understand: o.understand ?? (async () => { throw new Error("no Claude in this test"); }),
+    apps: () => [{ id: 1, name: "Quote portal", status: "active", path: null, repo: null }, { id: 2, name: "Harbor (booking app)", status: "active", path: null, repo: null }],
+    logFile: o.logFile ?? join(HOME, "watcher.log"), restart: o.restart, now: o.now ? () => o.now! : undefined, env: o.env ?? {},
     sendJson: (_r, c, obj) => { status = c; json = obj; },
   });
   // A passed-through answer is bytes: read it the way the panel does.
@@ -93,7 +99,7 @@ const ALL: Array<[string, string]> = [
   ...PROXIED, ["GET", "/api/whatsapp/pair"], ["GET", "/api/whatsapp/nope"], ["GET", "/api/whatsapp/approve?id=d1&k=x&do=approve"],
   ["GET", "/api/whatsapp/w/drafts"], ["POST", "/api/whatsapp/w/drafts"], ["GET", "/api/whatsapp/groups"], ["PUT", "/api/whatsapp/groups"],
   ["GET", "/api/whatsapp/activity"], ["GET", "/api/whatsapp/log"], ["POST", "/api/whatsapp/restart"],
-  ["GET", "/api/whatsapp/claude"], ["PATCH", "/api/whatsapp/claude"],
+  ["GET", "/api/whatsapp/claude"], ["PATCH", "/api/whatsapp/claude"], ["PATCH", "/api/whatsapp/chat"], ["GET", "/api/whatsapp/w/sheets?account=owner&chat=Ops"],
 ];
 
 // Nobody but the signed-in owner gets anything, and the watcher isn't even asked.
@@ -276,6 +282,14 @@ assert.deepEqual(asked[0], {
   url: "http://127.0.0.1:8846/send", method: "POST", body: JSON.stringify({ chat: "Ops", text: "On my way" }),
   headers: { "content-type": "application/json", "x-mana-user": "alex@example.com", "x-mana-secret": "s3cret value" },
 });
+// A chat's sheets are named by their links: that read carries the secret too, as saying whether a sheet belongs there does.
+asked = [];
+const sheetWatcher = watcher(() => jsonReply(200, { chat: "Ops", sheets: [], maybe: [], changes: [] }));
+await call("GET", "/api/whatsapp/w/sheets?account=mana&chat=Ops", { fetch: sheetWatcher });
+await call("POST", "/api/whatsapp/w/sheets/decide", { fetch: sheetWatcher, body: JSON.stringify({ account: "owner", chat: "Ops", id: "s1", use: false }) });
+assert.deepEqual(asked.map((a) => [a.method, a.url, a.headers["x-mana-secret"]]), [
+  ["GET", "http://127.0.0.1:8846/sheets?account=mana&chat=Ops", "s3cret value"], ["POST", "http://127.0.0.1:8846/sheets/decide", "s3cret value"],
+]);
 // Another site can't make his browser send, nobody else gets anything, and the watcher isn't asked.
 asked = [];
 assert.equal((await call("POST", "/api/whatsapp/w/send", { fetch: pageWatcher, body: "{}", headers: { ...SIGNED_IN, "sec-fetch-site": "cross-site" } })).status, 403);
@@ -288,126 +302,86 @@ const ownDown = await call("POST", "/api/whatsapp/w/send", { fetch: down, body: 
 assert.deepEqual([ownDown.status, ownDown.json], [503, { error: "watcher not running" }], "the page says the watcher is down");
 
 
-// ── the rules for a watched chat (lib/whatsapp-model.ts), as the watcher's own check plus the panel's keys
-// A chat's sheet settings live in its knowledge base, a json block below its words (tools/whatsapp/lib/sheet-config.mjs).
-const SHEET_URL = "https://docs.google.com/spreadsheets/d/1lLF/edit?gid=1328124966#gid=1328124966";
-const COLUMNS = { date: "B", business: "C", who: "D", problem: "E", link: "F", status: "G", sonuc: "H", no: "I", claude: "J", decision: "K" };
-const SHEET = { url: SHEET_URL, tab: "Acme", dateFormat: "dd.mm.yyyy", newStatus: "Bekliyor", columns: COLUMNS };
-const kb = (sheet: Record<string, unknown>, words = "Acme books consultants.") => `${words}\n\n${sheetBlockText(sheet)}`;
-const CHAT: WatchedChat = { name: "Automation Check", project: "Acme", context: kb(SHEET) };
-// An entry from before the sheet moved into the knowledge base: its sheet in keys of its own, until a save folds them in.
-const LEGACY: WatchedChat = {
-  name: "Automation Check", project: "Acme", timeZone: "Asia/Singapore", spreadsheetId: "1lLF", sheetUrl: SHEET_URL, range: "Acme!A:K",
-  columns: COLUMNS, dateFormat: "dd.mm.yyyy", status: "Bekliyor", businesses: { EI: "Globex Ireland" }, context: "Acme books consultants.",
+// ── the rules for a watched chat (lib/whatsapp-model.ts)
+const SHEET_URL = "https://docs.google.com/spreadsheets/d/1lLF/edit?gid=1328#gid=1328";
+const hashOf = (text: string): string => createHash("sha256").update(text).digest("hex").slice(0, 16);
+const does = (context: string, more: Partial<ChatDoes> = {}): ChatDoes => ({ of: hashOf(context), file: "auto", tasks: "auto", briefs: "auto", notes: [], ...more });
+const WORDS = "Acme books consultants.\n\nMaya runs the office.";
+const CHAT: WatchedChat = { name: "Automation Check", project: "Quote portal", replies: "off", voice: "me", context: WORDS };
+// An older entry: a switch for each habit, and its sheet in a json block in its words.
+const BLOCK = "```json\n" + JSON.stringify({ sheet: { url: SHEET_URL, tab: "Acme", rules: ["Dana's requests go first."] } }, null, 2) + "\n```";
+const LEGACY = {
+  name: "Automation Check", project: "Quote portal", timeZone: "Asia/Singapore", context: `${WORDS}\n\n${BLOCK}`, businesses: { AC: "Acme" }, sheetEnabled: true, tasksEnabled: true, notesEnabled: false,
+  draftAnswers: true, transcribe: { enabled: true, transcript: true, summary: true, postBack: "auto", content: "transcript" }, model: "claude-sonnet-5-6", effort: "high",
 };
+const FOLDED = { name: "Automation Check", project: "Quote portal", timeZone: "Asia/Singapore", context: `${WORDS}\n\nBusiness codes: AC = Acme\n\nDana's requests go first.`, replies: "suggest", voice: "everyone" };
+{
+  // The watcher folds an entry with its own code (tools/whatsapp/lib/chat-entry.mjs): both read every one of these cases.
+  const cases = JSON.parse(readFileSync(new URL("../../../tools/whatsapp/test/fold-cases.json", import.meta.url), "utf8")) as Array<{ name: string; old: unknown; new: unknown; sheet: unknown }>;
+  assert.ok(cases.length > 20, "the shared cases are there");
+  for (const c of cases) {
+    const given = JSON.stringify(c.old);
+    const got = foldEntry(c.old);
+    assert.deepEqual(got, { entry: c.new, sheet: c.sheet }, c.name);
+    assert.deepEqual(foldEntry(got.entry).entry, c.new, `${c.name}: folded twice is folded once`);
+    assert.equal(JSON.stringify(c.old), given, `${c.name}: the entry it was given is left as it was`);
+  }
+}
+assert.deepEqual(foldChat(LEGACY), FOLDED);
+assert.deepEqual(foldEntry(LEGACY).sheet, { url: SHEET_URL, gid: "1328" });
 assert.deepEqual(chatProblems(CHAT), []);
 assert.deepEqual(chatProblems(LEGACY), [], "an older entry reads until it's saved");
-assert.deepEqual(chatProblems({ ...CHAT, name: "+65 9466 5648", sheetEnabled: false, transcribe: { enabled: true, postBack: "summary" } }), [], "a number, sheet off, transcribed with a summary");
-// The block: each broken setting named as the watcher names it, and on a save a key that isn't a setting.
-assert.deepEqual(chatProblems({ ...CHAT, project: " ", context: kb({ ...SHEET, tab: "", columns: { date: "B", problem: "b", no: "1" } }) }), [
-  "sheet.tab is missing", "sheet.columns.date and sheet.columns.problem both use B", "sheet.columns.no is not a column letter: 1",
+assert.deepEqual(chatProblems({ name: "Ops" }), [], "a name is all a chat needs");
+assert.deepEqual(chatProblems({ ...CHAT, replies: "loud", voice: "all", paused: "yes", timeZone: "Mars/Olympus", project: 7 }), [
+  "project must be text", "timeZone is not a time zone: Mars/Olympus", "replies must be off, suggest, live", "voice must be me or everyone", "paused must be true or false",
 ]);
-assert.deepEqual(chatProblems({ ...CHAT, timeZone: "Mars/Olympus", context: kb({ url: "http://x", tab: "Acme", dateFormat: "ymd", columns: { date: "B" } }) }), [
-  "sheet.url is not a Google Sheet link: http://x", "sheet.dateFormat has none of yyyy, mm, dd: ymd", "sheet.columns.problem is missing", "timeZone is not a time zone: Mars/Olympus",
-]);
-assert.deepEqual(chatProblems({ ...CHAT, context: kb({ ...SHEET, newstatus: "Open" }) }), ["sheet.newstatus isn't a sheet setting (url, tab, dateFormat, newStatus, columns, rules)"]);
-assert.match(chatProblems({ ...CHAT, context: 'Acme.\n\n```json\n{ "sheet": { "url": } }\n```' })[0] ?? "", /^the sheet block isn't valid JSON: /);
-assert.deepEqual(chatProblems({ ...CHAT, context: `${kb(SHEET)}\n\n${sheetBlockText(SHEET)}` }), ["the knowledge base has more than one sheet block"]);
-assert.deepEqual(chatProblems({ ...CHAT, context: "Acme books consultants." }), ["the knowledge base has no sheet block"]);
-assert.deepEqual(chatProblems({ ...CHAT, context: kb({ url: SHEET_URL, tab: "Acme" }) }), [], "a link and a tab are all a sheet needs: its header row names the columns");
-assert.deepEqual(chatProblems({ ...LEGACY, range: "A:K", columns: { date: "B", problem: "b", no: "1" } }), [
-  "sheet.tab is missing", "sheet.columns.date and sheet.columns.problem both use B", "sheet.columns.no is not a column letter: 1",
-], "an older entry's keys, read as the block they fold into");
-assert.deepEqual(chatProblems({ ...CHAT, sheetEnabled: "yes", transcribe: { enabled: 1, postBack: "voice" }, businesses: { EI: 3 } }), [
-  "businesses must map codes to names", "sheetEnabled must be true or false", "transcribe.enabled must be true or false", 'transcribe.postBack must be "off" or "auto"',
-]);
+assert.deepEqual(chatProblems({ ...CHAT, context: "x".repeat(MAX_INSTRUCTIONS + 1) }), [`the instructions are longer than ${MAX_INSTRUCTIONS} characters`]);
 assert.deepEqual(chatProblems("Ops"), ["not an object"]);
-// As the watcher checks it: a chat whose sheet is off needs no sheet block, and a broken one waits until it's on.
-assert.deepEqual(chatProblems({ name: "+65 9466 5648", project: "Harbor", sheetEnabled: false }), []);
-assert.deepEqual(chatProblems({ name: "+65 9466 5648", project: "Harbor", sheetEnabled: false, context: '```json\n{ "sheet": 3 }\n```' }), [], "nor checks it");
-assert.deepEqual(chatProblems({ name: "+65 9466 5648", project: "Harbor" }), ["the knowledge base has no sheet block"]);
-const NO_SHEET_CHAT = (): WatchedChat => ({ name: "Ops", sheetEnabled: false });
-// The knowledge base as typed in the chat's settings (editKnowledge). Taking the sheet block out with the sheet on turns
-// the sheet off, and the chat saves; so does an emptied box, which saves as empty (the starter is only its hint).
-const noBlock = editKnowledge(CHAT, "Acme books consultants. No sheet here.");
-assert.equal(noBlock.sheetOff, true);
-assert.deepEqual(noBlock.chat, { ...CHAT, context: "Acme books consultants. No sheet here.", sheetEnabled: false });
-assert.deepEqual(chatProblems(cleanChat(noBlock.chat)), [], "it saves");
-const emptied = editKnowledge(CHAT, "");
-assert.equal(emptied.sheetOff, true);
-assert.deepEqual(cleanChat(emptied.chat), { name: "Automation Check", project: "Acme", sheetEnabled: false }, "an emptied box saves as empty");
-// A block that's there but doesn't read keeps the sheet on: the save refuses and says why, and the text is his as typed.
-const BROKEN_KB = 'Acme books consultants.\n\n```json\n{ "sheet": { "url": } }\n```';
-const broken = editKnowledge(CHAT, BROKEN_KB);
-assert.equal(broken.sheetOff, false);
-assert.deepEqual(broken.chat, { ...CHAT, context: BROKEN_KB });
-assert.match(chatProblems(cleanChat(broken.chat))[0] ?? "", /^the sheet block isn't valid JSON: /);
-assert.deepEqual(editKnowledge({ ...CHAT, context: kb(SHEET, "Old words.") }, CHAT.context!), { chat: CHAT, sheetOff: false }, "words changed, block kept: nothing else changes");
-assert.deepEqual(editKnowledge({ ...NO_SHEET_CHAT(), context: "Old." }, "New."), { chat: { ...NO_SHEET_CHAT(), context: "New." }, sheetOff: false }, "sheet off already: only the words");
-// The switch (switchSheet): off saves the chat as it is, a block in its knowledge base or not, a broken one too.
-assert.deepEqual(switchSheet(CHAT, false), { ...CHAT, sheetEnabled: false }, "the block stays as written");
-assert.deepEqual(chatProblems(cleanChat(switchSheet(CHAT, false))), []);
-assert.deepEqual(chatProblems(cleanChat(switchSheet({ ...CHAT, context: BROKEN_KB }, false))), [], "a broken block waits until the sheet is on");
-// On without a block: the example to fill in, with the starter when there's nothing else; off again before it's filled
-// in, the knowledge base is as it was.
-const on = switchSheet(NO_SHEET_CHAT(), true);
-assert.equal(on.context, `${kbStarter({ sheet: true })}\n\n${SHEET_EXAMPLE}`);
-assert.equal(switchSheet(on, false).context, "");
-assert.equal(switchSheet(switchSheet({ ...NO_SHEET_CHAT(), context: "Ops chat." }, true), false).context, "Ops chat.");
-assert.equal(switchSheet(CHAT, true).context, CHAT.context, "a block already there stays");
-// Voice notes: today's keys, and an older entry's that read.
-assert.deepEqual(chatProblems({ ...CHAT, transcribe: { enabled: true, summary: true, telegram: false, postBack: "auto", content: "summary" } }), []);
-assert.deepEqual(chatProblems({ ...CHAT, transcribe: { enabled: true, postBack: "summary", approval: "ask" } }), []);
-assert.deepEqual(chatProblems({ ...CHAT, transcribe: { enabled: true, approval: "later" } } as never), ['transcribe.approval must be "auto" or "ask"']);
-assert.deepEqual(chatProblems({ ...CHAT, transcribe: { summary: "yes", content: "both" } } as never), ["transcribe.summary must be true or false", 'transcribe.content must be "transcript" or "summary"']);
-assert.deepEqual(chatProblems({ ...CHAT, transcribe: { telegram: { transcript: 1, summary: false } } } as never), ["transcribe.telegram.transcript must be true or false"]);
-assert.deepEqual(chatProblems({ ...CHAT, transcribe: { telegram: "yes" } } as never), ["transcribe.telegram must be true or false"]);
-const OFF = { enabled: false, transcript: false, summary: false, postBack: "off", content: "transcript" };
-assert.deepEqual(transcribeOf({}), OFF, "a new chat: processing and both displays off, nothing posted back");
-assert.deepEqual(transcribeOf({ transcribe: { enabled: true, summary: true, telegram: false, postBack: "auto", content: "summary" } }),
-  { enabled: true, transcript: true, summary: true, postBack: "auto", content: "summary" });
-assert.equal(transcribeOf({ transcribe: { summary: false, postBack: "auto", content: "summary" } }).postBack, "off", "legacy post-back stays off when transcription was off");
-assert.deepEqual(transcribeOf({ transcribe: { enabled: "yes", summary: 1, telegram: "no", postBack: "loud", content: "x" } } as never), OFF);
-// An older entry reads as it worked, as the watcher reads it (tools/whatsapp/test/voice.test.mjs has the same cases).
-const olderReads = (t: Record<string, unknown>) => transcribeOf({ transcribe: { enabled: true, ...t } } as never);
-assert.deepEqual(olderReads({ postBack: "transcript" }), { ...OFF, enabled: true, transcript: true, postBack: "auto" }, "a transcript that went out on its own still does");
-assert.deepEqual(olderReads({ postBack: "transcript", approval: "ask" }), { ...OFF, enabled: true, transcript: true }, "one that waited for a yes: off");
-assert.deepEqual(olderReads({ postBack: "summary", approval: "auto" }), { ...OFF, enabled: true, transcript: true, summary: true, postBack: "auto", content: "summary" });
-assert.deepEqual(olderReads({ postBack: "summary" }), { ...OFF, enabled: true, transcript: true, summary: true, content: "summary" }, "a summary that waited: off, still made for Send to chat");
-assert.deepEqual(olderReads({ postBack: "none", telegram: { transcript: false, summary: true } }), { ...OFF, enabled: true, transcript: true, summary: true });
-assert.deepEqual(olderReads({ telegram: { transcript: false, summary: false } }), { ...OFF, enabled: true, transcript: true });
-assert.deepEqual(olderReads({ telegram: { summary: "yes" } }), { ...OFF, enabled: true, transcript: true }, "anything but true is no summary");
-// The fold writes that down, once; today's shape and keys it doesn't know stay.
+// A save keeps what it doesn't know and a does that reads, drops empty text and a does that doesn't, and writes today's shape.
+assert.deepEqual(cleanChat({ ...CHAT, project: "  ", later: { a: 1 }, does: does(WORDS, { notes: ["Answers in Turkish"] }) }), { name: "Automation Check", replies: "off", voice: "me", context: WORDS, later: { a: 1 }, does: does(WORDS, { notes: ["Answers in Turkish"] }) });
+for (const broken of [3, {}, { ...does(WORDS), file: "maybe" }, { ...does(WORDS), notes: "x" }, { ...does(WORDS), of: 1 }]) assert.equal("does" in (cleanChat({ ...CHAT, does: broken }) as object), false, JSON.stringify(broken));
+assert.deepEqual(validateChats([LEGACY]).chats, [FOLDED]);
+
+// Mana's own account keeps Replies as the chat's access.
+assert.deepEqual(["open", "ignored", undefined, "held", "owner"].map(repliesOfAccess), ["live", "off", "suggest", "suggest", "live"]);
+
+// A chat's sheets, as the watcher tells them: only what reads, and a link only to Google.
+const SHEETS = readChatSheets({
+  chat: "Automation Check",
+  sheets: [
+    { id: "1lLF", name: "Quote portal backlog", url: SHEET_URL, gid: 1328, job: "log", canEdit: true, how: "project", why: "It's named like the project." },
+    { id: "2abc", name: "Price list 2027", url: "javascript:alert(1)", gid: null, job: "reference", canEdit: false, how: "linked", why: "Dana linked it." },
+    { id: "bad id", name: "x" }, { id: "3", name: "" }, "nope",
+  ],
+  maybe: [{ id: "4def", name: "Holiday plan", why: "Ben is in it." }, { name: "no id" }],
+  changes: [{ at: 5, op: "change", tab: "Acme", no: 7, by: "Dana", changed: [{ column: "Status", from: "Open", to: "Done" }] }, { op: "add" }],
+});
+assert.deepEqual(SHEETS.sheets.map((x) => [x.id, x.url, x.gid, x.job, x.canEdit]), [
+  ["1lLF", SHEET_URL, "1328", "log", true], ["2abc", "https://docs.google.com/spreadsheets/d/2abc/edit", null, "reference", false],
+]);
+assert.deepEqual([SHEETS.maybe.length, SHEETS.changes.length, SHEETS.changes[0]?.changed[0]?.to], [1, 1, "Done"]);
+assert.deepEqual(readChatSheets(null), { chat: "", sheets: [], maybe: [], changes: [] });
+assert.deepEqual([sheetIdOf(SHEET_URL), sheetIdOf("https://example.com/d/1"), sheetIdOf(3)], ["1lLF", null, null]);
+assert.equal(sheetLink(logOf(SHEETS)!, 25), "https://docs.google.com/spreadsheets/d/1lLF/edit#gid=1328&range=25:25");
+assert.equal(sheetLink(logOf(SHEETS)!), "https://docs.google.com/spreadsheets/d/1lLF/edit#gid=1328");
+assert.equal(sheetLink(SHEETS.sheets[1]!, 25), "https://docs.google.com/spreadsheets/d/2abc/edit", "no tab known: the sheet, not a guess at the tab");
+
+// What Mana does in a chat, in lines.
 {
-  const older = { ...CHAT, transcribe: { enabled: true, postBack: "summary" as const, approval: "auto" as const, telegram: { transcript: true, summary: false }, extra: 1 } };
-  const folded = foldVoice(older);
-  assert.deepEqual(folded.transcribe, { enabled: true, extra: 1, transcript: true, summary: true, postBack: "auto", content: "summary" });
-  assert.equal(foldVoice(folded), folded, "folded once is folded");
-  assert.deepEqual(foldChat(older).transcribe, folded.transcribe, "foldChat folds it too");
-  assert.equal(foldChat(folded), folded);
-  const asked = foldVoice({ ...CHAT, transcribe: { enabled: true, postBack: "transcript" as const, approval: "ask" as const } });
-  assert.deepEqual(asked.transcribe, { enabled: true, transcript: true, summary: false, postBack: "off", content: "transcript" });
-  const none = foldVoice({ ...CHAT, transcribe: { enabled: false, postBack: "none" as const } });
-  assert.deepEqual(none.transcribe, { enabled: false, transcript: false, summary: false, postBack: "off", content: "transcript" });
-  const today = { ...CHAT, transcribe: { transcript: true, postBack: "off" as const } };
-  assert.equal(foldVoice(today), today, "today's shape: the same object");
-  assert.equal(foldVoice(CHAT), CHAT, "no voice settings: the same object");
-  const broken = { ...CHAT, transcribe: { postBack: "transcript", approval: "later" } };
-  assert.equal(foldVoice(broken as never), broken, "an older entry that doesn't read is left for chatProblems");
-  const saved = validateChats([older]).chats[0]!;
-  assert.deepEqual(saved.transcribe, folded.transcribe, "a save writes today's shape");
+  const lines = (chat: Partial<WatchedChat>, o: { sheets?: typeof SHEETS | null; app?: string | null; mana?: boolean } = {}) => doesLines({ chat, sheets: o.sheets ?? null, app: o.app ?? null, mana: o.mana }).map(doesText);
+  const TASKS = "Adds a task to your week when something needs you";
+  const FILES = "Files what's reported here in that project's sheet, and looks into it for you";
+  const ANY = "Sends real pieces of work to the project they're about as a brief";
+  const BRIEFS = "Sends real pieces of work to Quote portal as a brief";
+  assert.deepEqual(lines({}), [FILES, TASKS, ANY], "no sheet, no project, no instructions: the project is the message's");
+  assert.deepEqual(lines({ context: WORDS }), [FILES, TASKS, ANY]);
+  assert.deepEqual(lines({ project: "Quote portal" }, { app: "Quote portal" }), [FILES, TASKS, BRIEFS]);
+  assert.deepEqual(lines({}, { sheets: SHEETS }), ["Files problems and requests in Quote portal backlog", "Looks things up in Price list 2027", TASKS, ANY]);
+  assert.deepEqual(lines({ context: WORDS, does: does(WORDS, { file: "off", tasks: "off", notes: ["Answers in Turkish"] }) }, { sheets: SHEETS, app: "Quote portal" }),
+    ["Looks things up in Quote portal backlog", "Looks things up in Price list 2027", BRIEFS, "Answers in Turkish"], "a sheet it doesn't file into is still looked up");
+  assert.deepEqual(lines({ does: does("", { tasks: "off" }) }), [FILES, TASKS, ANY], "without instructions nothing was read from them");
+  assert.deepEqual(lines({ context: WORDS }, { sheets: SHEETS, mana: true }), ["Looks things up in Quote portal backlog", "Looks things up in Price list 2027", TASKS], "Mana's own account files nothing by itself");
 }
-// What Claude can do: the task and note switches need nothing else, and are true or false.
-assert.deepEqual(chatProblems({ name: "Ops", sheetEnabled: false, tasksEnabled: true, notesEnabled: false }), []);
-assert.deepEqual(chatProblems({ name: "Ops", sheetEnabled: false, tasksEnabled: "yes", notesEnabled: 1 } as never), ["tasksEnabled must be true or false", "notesEnabled must be true or false"]);
-// Replies and Pause are switches too.
-assert.deepEqual(chatProblems({ name: "Ops", sheetEnabled: false, draftAnswers: true, manaAnswers: false, paused: true }), []);
-assert.deepEqual(chatProblems({ name: "Ops", sheetEnabled: false, draftAnswers: "on", manaAnswers: 1, paused: "yes" } as never), ["draftAnswers must be true or false", "manaAnswers must be true or false", "paused must be true or false"]);
-assert.deepEqual(validateChats([{ name: "Ops", sheetEnabled: false, tasksEnabled: true, notesEnabled: true }]).chats, [{ name: "Ops", sheetEnabled: false, tasksEnabled: true, notesEnabled: true }], "kept as they are");
-// No chat needs a project: without one it validates, and an empty one is dropped.
-assert.deepEqual(chatProblems({ name: "Ops", sheetEnabled: false }), []);
-assert.deepEqual(chatProblems({ ...CHAT, project: 7 } as never), ["project must be text"]);
-assert.equal("project" in (validateChats([{ ...CHAT, project: "  " }]).chats[0] ?? {}), false, "an empty project is dropped");
 // WhatsApp ids and numbers
 assert.equal(cleanJid(" 6591234567@S.WhatsApp.net "), "6591234567@c.us");
 assert.equal(cleanJid("120363041234567890@g.us"), "120363041234567890@g.us");
@@ -428,13 +402,13 @@ assert.equal(waTitle({ name: " Ops ", title: " " }), "Ops");
 assert.deepEqual(chatProblems({ ...CHAT, jid: "ahmet", phone: "call me", title: 3 } as never), ["title must be text of at most 200 characters", "jid is not a WhatsApp id: ahmet", "phone is not a number: call me"]);
 {
   // Two contacts called Ahmet: two entries (their own names in Mana) with one title, told apart by their ids.
-  const A = { name: "Ahmet SG", title: "Ahmet", jid: "6591234567@c.us", sheetEnabled: false };
-  const B = { name: "Ahmet TR", title: "Ahmet", jid: "905321234567@c.us", sheetEnabled: false };
+  const A = { name: "Ahmet SG", title: "Ahmet", jid: "6591234567@c.us" };
+  const B = { name: "Ahmet TR", title: "Ahmet", jid: "905321234567@c.us" };
   assert.deepEqual(validateChats([A, B]).problems, []);
   assert.deepEqual(validateChats([A, { ...B, jid: undefined }]).problems[0]?.problems, ["has the same WhatsApp title as Ahmet SG; pick each in Add chat so Mana can tell them apart"]);
   assert.deepEqual(validateChats([A, { ...B, jid: " 6591234567@s.whatsapp.net " }]).problems[0]?.problems, ["is the same WhatsApp chat as Ahmet SG"]);
-  const v = validateChats([{ name: "Ahmet", title: "Ahmet", jid: "6591234567@S.WHATSAPP.NET", phone: "+65 9123 4567", sheetEnabled: false }]);
-  assert.deepEqual(v.chats, [{ name: "Ahmet", jid: "6591234567@c.us", phone: "+6591234567", sheetEnabled: false }], "a title that is the name is dropped; id and number tidied");
+  const v = validateChats([{ name: "Ahmet", title: "Ahmet", jid: "6591234567@S.WHATSAPP.NET", phone: "+65 9123 4567" }]);
+  assert.deepEqual(v.chats, [{ name: "Ahmet", jid: "6591234567@c.us", phone: "+6591234567", replies: "off", voice: "me", context: "" }], "a title that is the name is dropped; id and number tidied");
 }
 {
   const s = sendToList(["Ops", { name: " Ahmet ", jid: "6591234567@c.us", phone: "+65 9123 4567" }, { name: "Ops" }, { name: "Twin", jid: "6591234567@c.us" }, { name: "Bad", jid: "x" }, 7]);
@@ -443,75 +417,23 @@ assert.deepEqual(chatProblems({ ...CHAT, jid: "ahmet", phone: "call me", title: 
   assert.deepEqual(sendToList("Ops").problems, ["sendTo must be a list"]);
 }
 {
-  const v = validateChats([{ ...LEGACY, name: " Automation Check ", businesses: { " EI ": " Globex Ireland ", "": "x" }, columns: { problem: "e" }, replies: { enabled: false } }, { ...CHAT }, { ...CHAT, name: "" }]);
+  const v = validateChats([{ ...CHAT, name: " Automation Check " }, { ...CHAT }, { ...CHAT, name: "" }]);
   assert.deepEqual(v.problems, [{ index: 1, name: "Automation Check", problems: ["listed twice"] }, { index: 2, name: "", problems: ["name is missing"] }]);
-  assert.equal(v.chats.length, 1);
-  const c = v.chats[0]!;
-  assert.deepEqual([c.name, c.replies, "businesses" in c, "columns" in c, "spreadsheetId" in c], ["Automation Check", { enabled: false }, false, false, false],
-    "trimmed, the sheet's keys and the codes folded into the knowledge base, an unknown key kept");
-  assert.equal(c.context, `Acme books consultants.\n\nBusiness codes: EI = Globex Ireland\n\n${sheetBlockText({ url: SHEET_URL, tab: "Acme", dateFormat: "dd.mm.yyyy", newStatus: "Bekliyor", columns: { problem: "E" } })}`,
-    "codes tidied, letters upper case, the block last");
-  assert.equal("context" in (validateChats([{ ...CHAT, context: "  ", sheetEnabled: false }]).chats[0] ?? {}), false, "an empty knowledge base is dropped");
+  assert.deepEqual(v.chats, [CHAT], "trimmed");
   assert.equal(validateChats("x").problems[0]?.problems[0], "groups must be a list");
-  assert.equal(validateChats(Array.from({ length: 51 }, () => CHAT)).problems[0]?.problems[0], "at most 50 chats");
+  // Mana's own account: whether it talks in a chat, kept on a save.
+  const NEW = { replies: "off", voice: "me", context: "" } as const;
+  assert.deepEqual(validateChats([{ name: "Maya", access: "open" }]).chats, [{ name: "Maya", access: "open", ...NEW }]);
+  assert.deepEqual(chatProblems({ name: "Maya", access: "owner" }), ["access must be open or ignored"]);
+  // And the owner's own chat there: a contact with a number, in the watcher's words (own-chat.test.mjs), kept on a save.
+  const mine = { name: "Alex Ireland", phone: "+447700900123", owner: true, ...NEW };
+  assert.deepEqual(validateChats([mine]), { chats: [mine], problems: [] });
+  assert.deepEqual(chatProblems({ ...mine, owner: false }), ["owner must be true or left out"]);
+  for (const who of [{ phone: undefined }, { phone: undefined, jid: "120363041234567890@g.us" }, { phone: undefined, jid: "201234567890123@lid" }]) {
+    assert.deepEqual(chatProblems({ ...mine, ...who }), ["owner needs a contact chat with a number"]);
+  }
+  assert.equal(validateChats(Array.from({ length: MAX_CHATS + 1 }, () => CHAT)).problems[0]?.problems[0], `at most ${MAX_CHATS} chats`);
 }
-// A chat's language left its settings: an older entry's becomes a line after its knowledge base's words, before its
-// sheet block (which stays last), once.
-{
-  const KB = `Acme books consultants.\n\nLanguage: Turkish\n\n${sheetBlockText(SHEET)}`;
-  const old = { ...CHAT, language: " Turkish " };
-  const folded = foldLanguage(old);
-  assert.deepEqual(folded, { ...CHAT, context: KB }, "the line added before the block, the field gone");
-  assert.deepEqual(old.language, " Turkish ", "the chat it was given is left as it was");
-  assert.equal(foldLanguage(folded), folded, "a chat with no language comes back as it was: twice is once");
-  assert.deepEqual(foldLanguage({ ...folded, language: "turkish" }), folded, "a knowledge base that says it already gets no second line");
-  assert.deepEqual(foldLanguage({ ...CHAT, context: "Acme.\n", language: "Turkish" }).context, "Acme.\n\nLanguage: Turkish");
-  assert.deepEqual(foldLanguage({ name: "Ops", language: "English" }), { name: "Ops", context: "Language: English" }, "no knowledge base yet: the line is all of it");
-  assert.deepEqual(foldLanguage({ name: "Ops", context: "  ", language: "English" }), { name: "Ops", context: "Language: English" });
-  assert.deepEqual(foldLanguage({ name: "Ops", language: "  " }), { name: "Ops" }, "an empty one is only dropped");
-  assert.deepEqual(foldLanguage({ name: "Ops", language: null }), { name: "Ops" });
-  assert.deepEqual(foldLanguage({ name: "Ops", language: 3 }), { name: "Ops", language: 3 }, "not text: left for the check to name");
-  assert.deepEqual(foldLanguage({ name: "Ops", language: "English", context: 3 }), { name: "Ops", language: "English", context: 3 });
-  assert.deepEqual(chatProblems(foldLanguage({ name: "Ops", sheetEnabled: false, language: 3 })), ["language must be text"]);
-  assert.deepEqual(validateChats([old]).chats, [{ ...CHAT, context: KB }], "a save folds it");
-  assert.deepEqual(validateChats([{ ...CHAT, sheetEnabled: false, context: undefined, language: "Turkish" }]).chats[0]?.context,
-    "What this chat is: …\nWho's who and where they're based: …\nLanguage: Turkish", "a knowledge base with no words: under the starter");
-  assert.equal(foldLanguage("Ops"), "Ops");
-}
-// An older entry's sheet left its settings: a save folds its keys into a block at the end of its knowledge base, and
-// its business codes into a line before the block (the page reads it folded too: GET, below).
-{
-  const BLOCK = sheetBlockText(SHEET);
-  const FOLDED = { name: "Automation Check", project: "Acme", timeZone: "Asia/Singapore", context: `Acme books consultants.\n\nBusiness codes: EI = Globex Ireland\n\n${BLOCK}` };
-  assert.deepEqual(foldChat(LEGACY), FOLDED, "an older entry's time zone stays: its dates keep their clock");
-  assert.equal(foldChat(FOLDED), FOLDED, "folded once is folded");
-  assert.equal(foldChat(CHAT), CHAT, "nothing to fold");
-  assert.deepEqual(sheetOf(FOLDED), sheetOf(LEGACY), "the same sheet, read either way");
-  assert.equal(foldChat({ ...LEGACY, language: "Turkish" }).context, `Acme books consultants.\n\nLanguage: Turkish\n\nBusiness codes: EI = Globex Ireland\n\n${BLOCK}`);
-  // No words of its own: a starter for Alex to fill in above the folded lines; the sheet's line only with the sheet on.
-  assert.equal(foldChat({ ...LEGACY, context: undefined, language: "Turkish" }).context, [
-    "What this chat is: …", "Who's who and where they're based: …",
-    "What Claude should do with messages here: file each reported problem as a row in the sheet below; skip chit-chat.",
-    "Language: Turkish", "Business codes: EI = Globex Ireland", "", BLOCK,
-  ].join("\n"));
-  assert.equal(kbStarter({ sheet: false }), "What this chat is: …\nWho's who and where they're based: …\nLanguage: …");
-  // A block already there wins: the keys are only dropped. A broken one keeps them, for the check to name.
-  const both = foldChat({ ...LEGACY, context: kb({ url: SHEET_URL, tab: "Other" }) });
-  assert.deepEqual([both.context, "spreadsheetId" in both], [`Acme books consultants.\n\nBusiness codes: EI = Globex Ireland\n\n${sheetBlockText({ url: SHEET_URL, tab: "Other" })}`, false]);
-  const broken = { ...LEGACY, context: 'Acme.\n\n```json\n{ "sheet": [ }\n```' };
-  assert.equal(foldChat(broken), broken);
-  assert.match(chatProblems(broken)[0] ?? "", /^the sheet block isn't valid JSON: /);
-  assert.deepEqual(validateChats([LEGACY]).chats, [FOLDED], "a save writes it folded");
-}
-// links into the sheet: the block's link (it carries the tab), a row by the tab's gid
-assert.equal(sheetLink(CHAT), SHEET_URL);
-assert.equal(sheetLink(LEGACY), SHEET_URL, "an older entry: its own link, for the same spreadsheet");
-assert.equal(sheetLink({ ...LEGACY, spreadsheetId: "other" }), "https://docs.google.com/spreadsheets/d/other/edit#gid=1328124966");
-assert.equal(sheetLink({ spreadsheetId: "" }), null);
-assert.equal(sheetLink({ context: kb({ url: "https://example.com/sheet", tab: "T" }) }), null, "not a Google Sheet");
-assert.equal(rowLink(CHAT, 25, "B", "K"), "https://docs.google.com/spreadsheets/d/1lLF/edit#gid=1328124966&range=B25:K25");
-assert.equal(rowLink({ context: kb({ url: "https://docs.google.com/spreadsheets/d/1lLF/edit", tab: "Acme" }) }, 25, "B", "K"), "https://docs.google.com/spreadsheets/d/1lLF/edit", "no gid: the sheet, not a guess at the tab");
-assert.equal(rowLink({ spreadsheetId: "1lLF" }, 25, "B", "K"), "https://docs.google.com/spreadsheets/d/1lLF/edit");
 assert.deepEqual(writtenRange("Acme!B25:K26"), { firstCol: "B", lastCol: "K", firstRow: 25 });
 assert.deepEqual(writtenRange("'Tab 2'!$B$7"), { firstCol: "B", lastCol: "B", firstRow: 7 });
 assert.equal(writtenRange(""), null);
@@ -535,13 +457,13 @@ assert.deepEqual(g1.json.memory, { "Automation Check": { seen: 3, lastRead: new 
 assert.doesNotMatch(JSON.stringify(g1.json), /never sent/, "counts, never message text");
 assert.deepEqual(chatMemory(join(HOME, "nowhere")), {});
 
-const NUMBER: WatchedChat = { ...CHAT, name: "+65 9466 5648", sheetEnabled: false, transcribe: { enabled: true, summary: true, transcript: true, postBack: "off", content: "summary" } };
-const put = await call("PUT", "/api/whatsapp/groups", { body: JSON.stringify({ groups: [{ ...CHAT, replies: { enabled: false } }, NUMBER], version: g1.json.version }) });
+const NUMBER: WatchedChat = { ...CHAT, name: "+65 9466 5648", replies: "live", voice: "everyone", does: does(WORDS, { tasks: "off" }) };
+const put = await call("PUT", "/api/whatsapp/groups", { body: JSON.stringify({ groups: [{ ...CHAT, later: { enabled: false } }, NUMBER], version: g1.json.version }) });
 assert.equal(put.status, 200, JSON.stringify(put.json));
 assert.notEqual(put.json.version, g1.json.version);
 const written = JSON.parse(readFileSync(join(HOME, "groups.json"), "utf8"));
 assert.equal(written.note, "kept", "the file's other keys stay");
-assert.deepEqual(written.groups, [{ ...CHAT, replies: { enabled: false } }, NUMBER], "keys the panel doesn't know stay too");
+assert.deepEqual(written.groups, [{ ...CHAT, later: { enabled: false } }, NUMBER], "keys the panel doesn't know stay too");
 assert.equal(readFileSync(join(HOME, "groups.json.bak"), "utf8"), HAND, "the old file is kept");
 assert.equal((await call("GET", "/api/whatsapp/groups")).json.version, put.json.version);
 // Saved over a version that's gone: refused, nothing written.
@@ -549,9 +471,9 @@ const before = readFileSync(join(HOME, "groups.json"), "utf8");
 const stale = await call("PUT", "/api/whatsapp/groups", { body: JSON.stringify({ groups: [CHAT], version: g1.json.version }) });
 assert.equal(stale.status, 409);
 assert.equal(stale.json.version, put.json.version);
-const bad = await call("PUT", "/api/whatsapp/groups", { body: JSON.stringify({ groups: [CHAT, { ...CHAT }, { ...NUMBER, project: "", transcribe: { postBack: "loud" } }] }) });
+const bad = await call("PUT", "/api/whatsapp/groups", { body: JSON.stringify({ groups: [CHAT, { ...CHAT }, { ...NUMBER, timeZone: "Mars/Olympus" }] }) });
 assert.equal(bad.status, 400);
-assert.equal(bad.json.error, 'Automation Check: listed twice | +65 9466 5648: transcribe.postBack must be "off" or "auto"');
+assert.equal(bad.json.error, "Automation Check: listed twice | +65 9466 5648: timeZone is not a time zone: Mars/Olympus");
 assert.deepEqual(bad.json.problems.map((p: { index: number }) => p.index), [1, 2]);
 assert.equal((await call("PUT", "/api/whatsapp/groups", { body: "groups=1" })).status, 400);
 assert.equal((await call("PUT", "/api/whatsapp/groups", { body: JSON.stringify({ groups: [CHAT] }), headers: { ...SIGNED_IN, "sec-fetch-site": "cross-site" } })).status, 403);
@@ -569,63 +491,161 @@ const keepTo = await call("PUT", "/api/whatsapp/groups", { body: JSON.stringify(
 assert.equal(keepTo.status, 200);
 assert.deepEqual(JSON.parse(readFileSync(join(HOME, "groups.json"), "utf8")).sendTo, ["Ops", { name: "Ahmet", jid: "6591234567@c.us" }], "a save without sendTo keeps the file's");
 {
-  // An older file, a chat with its language and its sheet in keys of its own, and one with the older voice settings:
-  // the page reads them folded (the knowledge base, today's voice settings), and its next save writes them so.
+  // An older file: the page reads it in today's shape, and its next save writes it so. The sheet it had settled stays on
+  // the entry as its link until the watcher has it in sheets.json.
   const kept = readFileSync(join(HOME, "groups.json"), "utf8");
-  const OLD = `${JSON.stringify({ groups: [{ ...LEGACY, language: "Turkish" }, { ...NUMBER, transcribe: { enabled: true, postBack: "summary" } }] }, null, 2)}\n`;
+  const OLD = `${JSON.stringify({ groups: [LEGACY, { ...LEGACY, name: "Ops", sheetEnabled: false }] }, null, 2)}\n`;
   writeFileSync(join(HOME, "groups.json"), OLD);
-  const FOLDED = { name: "Automation Check", project: "Acme", timeZone: "Asia/Singapore", context: `Acme books consultants.\n\nLanguage: Turkish\n\nBusiness codes: EI = Globex Ireland\n\n${sheetBlockText(SHEET)}` };
   const read = await call("GET", "/api/whatsapp/groups");
-  assert.deepEqual(read.json.groups, [FOLDED, NUMBER]);
+  const OPS = { ...FOLDED, name: "Ops" };
+  assert.deepEqual(read.json.groups, [FOLDED, OPS]);
+  assert.deepEqual(read.json.apps, { "Quote portal": "Quote portal" }, "each project's name in the directory");
+  assert.equal("shared" in read.json, false, "only Mana's own account says which groups are the owner's too");
   assert.equal(readFileSync(join(HOME, "groups.json"), "utf8"), OLD, "a read writes nothing");
-  const saved = await call("PUT", "/api/whatsapp/groups", { body: JSON.stringify({ groups: read.json.groups, version: read.json.version }) });
-  assert.equal(saved.status, 200, JSON.stringify(saved.json));
-  assert.deepEqual(JSON.parse(readFileSync(join(HOME, "groups.json"), "utf8")).groups, [FOLDED, NUMBER], "the save writes it folded");
-  // A page that still sends the fields: the save folds them the same way, and nothing is added twice.
-  const resent = await call("PUT", "/api/whatsapp/groups", { body: JSON.stringify({ groups: [{ ...FOLDED, language: "Turkish", status: "Bekliyor", businesses: { EI: "Globex Ireland" } }, NUMBER], version: saved.json.version }) });
-  assert.equal(resent.status, 200, JSON.stringify(resent.json));
-  assert.deepEqual(resent.json.groups, [FOLDED, NUMBER]);
-  writeFileSync(join(HOME, "groups.json"), kept);
-}
-{
-  // Alex Singapore's knowledge base edited in its settings (2026-12-09): a line deleted, words edited, then the box
-  // emptied, each saved over the version the last save returned, as the page does. Each reaches the file, and the
-  // list read again (the page's refresh) shows it as saved: nothing folds the old text back.
-  const kept = readFileSync(join(HOME, "groups.json"), "utf8");
-  const KB = "Test chat (contact Alex Morgan is Alex himself). Links are HubSpot contact records.\n\n"
-    + "Language: Turkish or English, answer in the language of the message\n\n"
-    + "Business codes: EI = Globex Ireland (Turkish students to Ireland); ES = Initech (international students); AD = Accommodation Dublin";
-  const SG: WatchedChat = {
-    name: "Alex Singapore", project: "Private", timeZone: "Asia/Singapore", phone: "+6594665648",
-    transcribe: { enabled: true, postBack: "off", transcript: true, summary: true, content: "transcript" },
-    sheetEnabled: false, tasksEnabled: true, notesEnabled: true, manaAnswers: true, context: KB,
+  const onDisk = () => JSON.parse(readFileSync(join(HOME, "groups.json"), "utf8")).groups as unknown[];
+  const save = async (groups: unknown[], version: string) => {
+    const r = await call("PUT", "/api/whatsapp/groups", { body: JSON.stringify({ groups, version }) });
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    return r;
   };
-  writeFileSync(join(HOME, "groups.json"), `${JSON.stringify({ groups: [SG] }, null, 2)}\n`);
-  let read = await call("GET", "/api/whatsapp/groups");
-  assert.deepEqual(read.json.groups, [SG], "read as stored");
-  const noKb: WatchedChat = { ...SG };
-  delete noKb.context;
-  const lineOut = KB.slice(0, KB.lastIndexOf("\n\n"));
-  for (const [what, text] of [
-    ["a line deleted", lineOut],
-    ["words edited", lineOut.replace("Turkish or English", "English")],
-    ["everything deleted", ""],
-  ] as const) {
-    const put = await call("PUT", "/api/whatsapp/groups", {
-      body: JSON.stringify({ groups: [editKnowledge(read.json.groups[0], text).chat], version: read.json.version }),
-    });
-    assert.equal(put.status, 200, `${what}: ${JSON.stringify(put.json)}`);
-    const want = text ? { ...SG, context: text } : noKb;
-    assert.deepEqual(JSON.parse(readFileSync(join(HOME, "groups.json"), "utf8")).groups, [want], `${what}: written`);
-    read = await call("GET", "/api/whatsapp/groups");
-    assert.equal(read.json.version, put.json.version, `${what}: the refresh reads the version the save returned`);
-    assert.deepEqual(read.json.groups, [want], `${what}: the refresh shows it as saved`);
-  }
+  const saved = await save(read.json.groups, read.json.version);
+  assert.deepEqual(onDisk(), [{ ...FOLDED, sheetUrl: SHEET_URL }, OPS], "the save writes it folded, a sheet that was switched off left out");
+  assert.deepEqual(saved.json.groups, [FOLDED, OPS], "the page never sees the link");
+  // A page from before this one still sends the old shape: it is folded the same way.
+  const resent = await save([LEGACY, OPS], saved.json.version);
+  assert.deepEqual(onDisk(), [{ ...FOLDED, sheetUrl: SHEET_URL }, OPS]);
+  writeFileSync(join(HOME, "sheets.json"), JSON.stringify({ version: 1, sheets: { "1lLF": { chats: [{ chat: "Automation Check", gid: "1328" }] } } }));
+  const settled = await save(resent.json.groups, resent.json.version);
+  assert.deepEqual(onDisk(), [FOLDED, OPS], "settled: today's shape and nothing more");
+  writeFileSync(join(HOME, "groups.json"), OLD);
+  writeFileSync(join(HOME, "sheets.json"), JSON.stringify({ version: 1, sheets: { "1lLF": { chats: [], no: ["Automation Check"] } } }));
+  await save(settled.json.groups, (await call("GET", "/api/whatsapp/groups")).json.version);
+  assert.deepEqual(onDisk(), [FOLDED, OPS], "a sheet he took away doesn't come back");
+  rmSync(join(HOME, "sheets.json"));
+
+  // What Mana understood counts only for the words it was read from.
+  const READ = { ...CHAT, does: does(WORDS, { file: "off" }) };
+  writeFileSync(join(HOME, "groups.json"), JSON.stringify({ groups: [READ, { ...READ, name: "Ops", context: "Other words." }] }));
+  const known = await call("GET", "/api/whatsapp/groups");
+  assert.deepEqual(known.json.groups, [READ, { ...CHAT, name: "Ops", context: "Other words." }]);
+  await save([{ ...READ, context: "New words." }, known.json.groups[1]], known.json.version);
+  assert.equal("does" in (onDisk()[0] as object), false, "new words: read again");
   writeFileSync(join(HOME, "groups.json"), kept);
 }
 
-// ── which Claude: a chat's own model and effort, else the default for every chat (claude.json, GET and PATCH
-// /api/whatsapp/claude), else WA_MODEL from the watcher's env file at normal effort
+// ── PATCH /api/whatsapp/chat: one chat's instructions, replies and voice
+{
+  const kept = readFileSync(join(HOME, "groups.json"), "utf8");
+  const LATER = { name: "Ops", later: 1, draftAnswers: true };
+  const reset = (...groups: unknown[]) => writeFileSync(join(HOME, "groups.json"), JSON.stringify({ note: "kept", groups }));
+  const disk = () => JSON.parse(readFileSync(join(HOME, "groups.json"), "utf8")) as { note: string; groups: WatchedChat[] };
+  const patch = (body: unknown, o: CallOptions = {}) => call("PATCH", "/api/whatsapp/chat", { ...o, body: JSON.stringify(body) });
+  const version = async () => (await call("GET", "/api/whatsapp/groups")).json.version as string;
+  reset(CHAT, LATER);
+
+  // The three, on their own; the other chat's entry isn't touched, whatever its shape. No Claude for a choice.
+  const v0 = await version();
+  const live = await patch({ chat: "automation check", replies: "live", voice: "everyone" });
+  assert.deepEqual([live.status, live.json.chat, live.json.account, live.json.replies, live.json.voice, live.json.read, live.json.was], [200, "Automation Check", "owner", "live", "everyone", undefined, v0]);
+  assert.equal(live.json.version, await version());
+  assert.deepEqual(disk(), { note: "kept", groups: [{ ...CHAT, replies: "live", voice: "everyone" }, LATER] });
+  assert.deepEqual(live.json.lines, ["Files what's reported here in that project's sheet, and looks into it for you", "Adds a task to your week when something needs you", "Sends real pieces of work to Quote portal as a brief"]);
+
+  // Instructions are saved, then read by the account's Claude; what it says of replies and voice only comes back.
+  let seen: unknown;
+  const NEW = "Only look things up here.\nPost voice notes back.";
+  const reads = async (o: unknown): Promise<Understood> => { seen = o; assert.equal(disk().groups[0]?.context, NEW, "saved before it's read"); return { does: { file: "off", tasks: "off", briefs: "auto", notes: ["Checks the price list first"] }, asks: ["voice"] }; };
+  const v1 = await version();
+  const told = await patch({ chat: "Automation Check", instructions: `  ${NEW}\n` }, { understand: reads });
+  assert.deepEqual(seen, { chat: "Automation Check", instructions: NEW, claude: { model: "claude-opus-5-6", effort: "normal" } });
+  assert.deepEqual([told.json.read, told.json.asks, told.json.voice, told.json.was, told.json.version], ["ok", ["voice"], "everyone", v1, await version()]);
+  assert.deepEqual(told.json.does, does(NEW, { file: "off", tasks: "off", notes: ["Checks the price list first"] }));
+  assert.deepEqual(told.json.lines, ["Sends real pieces of work to Quote portal as a brief", "Checks the price list first"]);
+  assert.deepEqual(disk().groups[0], { ...CHAT, replies: "live", voice: "everyone", context: NEW, does: told.json.does });
+
+  // It can't be read: the words are saved, and why comes back. Off is its own answer: trying again won't help.
+  const failed = await patch({ chat: "Automation Check", instructions: "Newer words." }, { understand: async () => { throw new Error("claude took longer than 40s and was stopped"); } });
+  assert.deepEqual([failed.status, failed.json.read, failed.json.problem, failed.json.does], [200, "failed", "claude took longer than 40s and was stopped", null]);
+  assert.deepEqual([disk().groups[0]?.context, disk().groups[0]?.does], ["Newer words.", undefined]);
+  const off = await patch({ chat: "Automation Check", instructions: "Newer words." }, { understand: async () => { throw new AiProviderOffError("Claude is off here."); } });
+  assert.deepEqual([off.json.read, off.json.problem], ["off", "Claude is off here."]);
+  // No words need no Claude (the stand-in throws).
+  const empty = await patch({ chat: "Automation Check", instructions: "  " });
+  assert.deepEqual([empty.json.read, empty.json.instructions, disk().groups[0]?.context], [undefined, "", ""]);
+
+  // The page saves the words itself and only has them read: nothing it sends can bring old words back.
+  const v2 = await version();
+  const reread = await patch({ chat: "Automation Check", read: true });
+  assert.deepEqual([reread.status, reread.json.read, reread.json.was, await version()], [200, undefined, v2, v2], "no words, nothing to read and nothing written");
+  reset({ ...CHAT, context: "Words on the page." }, LATER);
+  const again = await patch({ chat: "Automation Check", read: true }, { understand: async (o: unknown) => { seen = o; return { does: { file: "auto", tasks: "off", briefs: "auto", notes: [] }, asks: [] }; } });
+  assert.deepEqual([(seen as { instructions: string }).instructions, again.json.read, disk().groups[0]?.context, disk().groups[0]?.does?.tasks], ["Words on the page.", "ok", "Words on the page.", "off"]);
+
+  // Changed while Claude read: the newer words win, nothing understood of the old ones is kept, and the page is told the
+  // file moved under it.
+  const raced = await patch({ chat: "Automation Check", instructions: "First words." }, { understand: async () => { reset({ ...CHAT, context: "Second words." }, LATER); return { does: { file: "off", tasks: "off", briefs: "off", notes: [] }, asks: [] }; } });
+  assert.deepEqual([raced.json.instructions, raced.json.does, raced.json.was, disk().groups[0]], ["Second words.", null, null, { ...CHAT, context: "Second words." }]);
+
+  // From Mana's own tools in the owner's chat with it: the cockpit token, no login. Nothing else opens to them, and the
+  // lines name the chat's sheets.
+  const withSheets = watcher((path) => (path === "/sheets" ? jsonReply(200, { chat: "Automation Check", sheets: [{ id: "1lLF", name: "Quote portal backlog", gid: "1328", job: "log", canEdit: true }] }) : jsonReply(404, {})));
+  const byMana = await patch({ chat: "Automation Check", replies: "suggest" }, { mana: true, headers: {}, fetch: withSheets });
+  assert.deepEqual([byMana.status, byMana.json.lines[0]], [200, "Files problems and requests in Quote portal backlog"]);
+  assert.equal((await patch({ chat: "Automation Check", replies: "live" }, { mana: true, headers: {}, role: "member" })).status, 403);
+  assert.equal((await call("GET", "/api/whatsapp/groups", { mana: true, headers: {} })).status, 403);
+
+  // Refused, and nothing written.
+  const text = readFileSync(join(HOME, "groups.json"), "utf8");
+  for (const [body, status, error] of [
+    [{ replies: "live" }, 404, "say which chat"], [{ chat: "Nobody", replies: "live" }, 404, "no watched chat is called Nobody"],
+    [{ chat: "Ops" }, 400, "send instructions, replies or voice"], [{ chat: "Ops", replies: "loud" }, 400, "replies must be off, suggest, live"],
+    [{ chat: "Ops", voice: true }, 400, "voice must be me or everyone"], [{ chat: "Ops", instructions: 3 }, 400, `instructions must be text of at most ${MAX_INSTRUCTIONS} characters`],
+    [{ chat: "Ops", replies: "live", paused: true }, 400, "a chat has instructions, replies and voice to set here, not paused"], [["Ops"], 400, "send the change as JSON"],
+  ] as const) {
+    const r = await patch(body);
+    assert.deepEqual([r.status, r.json.error], [status, error], JSON.stringify(body));
+  }
+  assert.equal((await patch({ chat: "Ops", replies: "live" }, { headers: { ...SIGNED_IN, "sec-fetch-site": "cross-site" } })).status, 403);
+  assert.equal((await call("POST", "/api/whatsapp/chat", { body: "{}" })).status, 405);
+  assert.equal(readFileSync(join(HOME, "groups.json"), "utf8"), text);
+
+  // Mana's own account. A group both are in has one set of instructions, the owner's, and Replies is whether Mana's
+  // account talks there: its watcher writes that down, and the owner's entry keeps the same word.
+  const base = mkdtempSync(join(tmpdir(), "wa-shared-"));
+  const [home, hers] = [join(base, "whatsapp"), join(base, "whatsapp-mana")];
+  mkdirSync(home);
+  mkdirSync(hers);
+  writeFileSync(join(home, "env"), "WA_COCKPIT_SECRET=s3cret\n");
+  const at = (dir: string) => JSON.parse(readFileSync(join(dir, "groups.json"), "utf8")).groups as WatchedChat[];
+  writeFileSync(join(home, "groups.json"), JSON.stringify({ groups: [{ ...CHAT, title: "Portal \u{1F3D7}\ufe0f team" }, { ...CHAT, name: "Maya", phone: "+447700900123" }] }));
+  writeFileSync(join(hers, "groups.json"), JSON.stringify({ groups: [{ name: "Portal \u{1F3D7} team" }, { name: "Dana", phone: "+447700900124", access: "ignored" }, { name: "Maya", phone: "+447700900123" }] }));
+  const manaSide = { home: hers, ownerHome: home, port: 8847 };
+  assert.deepEqual((await call("GET", "/api/whatsapp/groups", manaSide)).json.shared, { "Portal \u{1F3D7} team": "Automation Check" }, "by the group's title, never two chats with one person");
+  const gate = watcher((path) => (path === "/access" ? jsonReply(200, { ok: true, gate: { access: "open" } }) : jsonReply(404, {})));
+  asked = [];
+  const fromHis = await patch({ chat: "Automation Check", replies: "live" }, { home, fetch: gate });
+  assert.deepEqual([fromHis.status, fromHis.json.account, fromHis.json.replies, at(home)[0]?.replies], [200, "owner", "live", "live"]);
+  assert.deepEqual(asked.map((a) => [a.url, a.body, a.headers["x-mana-secret"], a.headers["x-mana-user"]]), [["http://127.0.0.1:8847/access", JSON.stringify({ chat: "Portal \u{1F3D7} team", decision: "open" }), "s3cret", "alex@example.com"]]);
+  asked = [];
+  const fromHers = await patch({ chat: "Portal \u{1F3D7} team", replies: "off", instructions: "Be brief." }, { ...manaSide, fetch: gate, understand: async () => ({ does: { file: "auto", tasks: "auto", briefs: "auto", notes: [] }, asks: [] }) });
+  assert.deepEqual([fromHers.json.chat, fromHers.json.account, at(home)[0]?.replies, at(home)[0]?.context, at(hers)[0]], ["Automation Check", "owner", "off", "Be brief.", { name: "Portal \u{1F3D7} team" }]);
+  assert.deepEqual([JSON.parse(asked[0]!.body).decision, new URL(asked[0]!.url).port], ["ignore", "8847"]);
+  // Only on Mana's account, asked from his side too.
+  asked = [];
+  const dana = await patch({ chat: "Dana", replies: "suggest", instructions: "A supplier." }, { home, fetch: gate });
+  assert.deepEqual([dana.json.account, dana.json.replies, "voice" in dana.json, at(hers)[1]?.context, JSON.parse(asked[0]!.body).decision], ["mana", "suggest", false, "A supplier.", "hold"]);
+  assert.deepEqual([(await patch({ chat: "Dana", voice: "everyone" }, { home, fetch: gate })).json.error], ["voice notes are only written out in the owner's own chats"]);
+  // Its watcher is down: nothing changes on either side.
+  const was = readFileSync(join(home, "groups.json"), "utf8");
+  const dark = await patch({ chat: "Automation Check", replies: "live", instructions: "x" }, { home, fetch: down });
+  assert.deepEqual([dark.status, dark.json.error], [502, "Couldn't change whether Mana's own account replies there: the watcher isn't running. Nothing was changed."]);
+  assert.equal(readFileSync(join(home, "groups.json"), "utf8"), was);
+  rmSync(base, { recursive: true, force: true });
+  writeFileSync(join(HOME, "groups.json"), kept);
+}
+
+// ── which Claude: the default for every chat (claude.json, GET and PATCH /api/whatsapp/claude), else WA_MODEL from the
+// watcher's env file at normal effort
 {
   const envBefore = readFileSync(join(HOME, "env"), "utf8");
   const CLAUDE = join(HOME, "claude.json");
@@ -638,7 +658,6 @@ assert.deepEqual(JSON.parse(readFileSync(join(HOME, "groups.json"), "utf8")).sen
   // WA_MODEL in the watcher's env file, as the watcher reads it.
   writeFileSync(join(HOME, "env"), "WA_MODEL='claude-sonnet-5-6'\n");
   assert.deepEqual((await call("GET", "/api/whatsapp/claude")).json, { model: "claude-sonnet-5-6", effort: "normal", problem: null });
-  assert.deepEqual((await call("GET", "/api/whatsapp/groups")).json.claude, { model: "claude-sonnet-5-6", effort: "normal" }, "the chats' page gets it too");
 
   // Saved from Account settings › WhatsApp: over WA_MODEL; each of the two on its own.
   const NOW = Date.parse("2026-12-09T10:00:00Z");
@@ -647,7 +666,6 @@ assert.deepEqual(JSON.parse(readFileSync(join(HOME, "groups.json"), "utf8")).sen
   assert.deepEqual(JSON.parse(readFileSync(CLAUDE, "utf8")), { model: "claude-fable-5-2", updatedAt: "2026-12-09T10:00:00.000Z" });
   const high = await call("PATCH", "/api/whatsapp/claude", { body: JSON.stringify({ effort: "high" }), now: NOW + 1000 });
   assert.deepEqual(high.json, { ok: true, model: "claude-fable-5-2", effort: "high", problem: null }, "the model stays");
-  assert.deepEqual((await call("GET", "/api/whatsapp/groups")).json.claude, { model: "claude-fable-5-2", effort: "high" });
 
   // Refused, and nothing written: a model the claude CLI can't run, an effort the chat panel doesn't offer, nothing to
   // change, another site, another method.
@@ -684,27 +702,6 @@ assert.deepEqual(JSON.parse(readFileSync(join(HOME, "groups.json"), "utf8")).sen
   assert.equal((await call("PATCH", "/api/whatsapp/claude", { body: JSON.stringify({ effort: "medium" }), now: NOW })).status, 200);
   assert.deepEqual(JSON.parse(readFileSync(CLAUDE, "utf8")), { effort: "medium", updatedAt: "2026-12-09T10:00:00.000Z" });
 
-  // A chat's own pick wins over the default, each of the two on its own (claudeFor in tools/whatsapp/lib/claude.mjs).
-  const dflt = { model: "claude-sonnet-5-6", effort: "high" } as const;
-  assert.deepEqual(chatClaude({}, dflt), dflt);
-  assert.deepEqual(chatClaude({ model: "claude-fable-5-2", effort: "low" }, dflt), { model: "claude-fable-5-2", effort: "low" });
-  assert.deepEqual(chatClaude({ effort: "normal" }, dflt), { model: "claude-sonnet-5-6", effort: "normal" }, "only its effort");
-  assert.deepEqual(chatClaude({ model: "gpt-6-luna", effort: "max" }, dflt), dflt, "a pick the CLI can't run falls through");
-  // Saved in groups.json: checked as the watcher checks it; an empty pick is the default's, so it's dropped.
-  assert.deepEqual(chatProblems({ name: "Ops", sheetEnabled: false, model: "claude-sonnet-5-6", effort: "high" }), []);
-  assert.deepEqual(chatProblems({ name: "Ops", sheetEnabled: false, model: "gpt-6-luna", effort: "max" }), [
-    "model must be a Claude model id, like claude-opus-5-6", "effort must be one of normal, low, medium, high",
-  ]);
-  assert.deepEqual(cleanChat({ name: "Ops", sheetEnabled: false, model: " ", effort: "" }), { name: "Ops", sheetEnabled: false });
-  assert.deepEqual(cleanChat({ name: "Ops", sheetEnabled: false, model: " claude-fable-5-2 " }), { name: "Ops", sheetEnabled: false, model: "claude-fable-5-2" });
-  const picked = await call("PUT", "/api/whatsapp/groups", {
-    body: JSON.stringify({ groups: [CHAT, { ...NUMBER, model: "claude-sonnet-5-6", effort: "low" }], version: (await call("GET", "/api/whatsapp/groups")).json.version }),
-  });
-  assert.equal(picked.status, 200, JSON.stringify(picked.json));
-  assert.deepEqual(JSON.parse(readFileSync(join(HOME, "groups.json"), "utf8")).groups[1], { ...NUMBER, model: "claude-sonnet-5-6", effort: "low" });
-  const wrong = await call("PUT", "/api/whatsapp/groups", { body: JSON.stringify({ groups: [{ ...CHAT, model: "gpt-6-luna" }] }) });
-  assert.deepEqual([wrong.status, wrong.json.error], [400, "Automation Check: model must be a Claude model id, like claude-opus-5-6"]);
-
   // The lists WhatsApp offers: the chat panel's Claude models, no GPT, and its efforts, one list; names for people;
   // Haiku 4 takes no effort; a retired id runs its successor, by the same map as the chat's.
   assert.deepEqual(CLAUDE_MODELS.map((m) => m.id), ["claude-opus-5-6", "claude-fable-5-2", "claude-sonnet-5-6", "claude-haiku-5-5"]);
@@ -712,7 +709,6 @@ assert.deepEqual(JSON.parse(readFileSync(join(HOME, "groups.json"), "utf8")).sen
   assert.deepEqual([modelName("claude-fable-5-2"), modelName("claude-opus-5"), modelName("claude-new-6")], ["Fable 5.2", "Opus 5.6", "claude-new-6"]);
   assert.deepEqual([takesEffort("claude-haiku-4-5-20251001"), takesEffort("claude-haiku-5-5"), takesEffort("claude-sonnet-5-6")], [false, true, true]);
   for (const [old, now] of Object.entries(WA_RETIRED)) assert.deepEqual([normalizeModelId(old), CLAUDE_MODELS.some((m) => m.id === now)], [now, true], old);
-  assert.deepEqual(chatClaude({ model: "claude-haiku-4-5-20251001" }, dflt), { model: "claude-haiku-5-5", effort: "high" });
 
   rmSync(CLAUDE);
   writeFileSync(join(HOME, "env"), envBefore);
@@ -744,13 +740,13 @@ assert.deepEqual(act.json.runs.map((r: { at: string; day: string; group: string 
 ], "newest first, days in Singapore, the 40-day-old run and the broken lines left out");
 const [first, own, old, tenDays] = act.json.runs;
 assert.deepEqual(first.rows, [
-  { no: 22, problem: `${long.slice(0, 80).trimEnd()}…`, business: "EI", who: "Ezgi", row: 25, url: "https://docs.google.com/spreadsheets/d/1lLF/edit#gid=1328124966&range=B25:K25", updated: false },
-  { no: 23, problem: "Takvim iki kez yaziyor", business: "ES", who: "Jordan", row: 26, url: "https://docs.google.com/spreadsheets/d/1lLF/edit#gid=1328124966&range=B26:K26", updated: false },
+  { no: 22, problem: `${long.slice(0, 80).trimEnd()}…`, business: "EI", who: "Ezgi", row: 25, updated: false },
+  { no: 23, problem: "Takvim iki kez yaziyor", business: "ES", who: "Jordan", row: 26, updated: false },
 ]);
 assert.deepEqual(first.skips, [{ who: "Ezgi", reason: "a thank-you" }], "the skip line repeats the run's own skip: once");
-assert.deepEqual([first.costUsd, first.cached, first.sheet], [0.041, false, SHEET_URL]);
+assert.deepEqual([first.costUsd, first.cached], [0.041, false]);
 assert.deepEqual([own.rows, own.skips, own.costUsd], [[], [{ who: "Alex", reason: "only Alex's own messages" }], 0], "only his own messages: a run of its own, free");
-assert.deepEqual([old.rows[0].row, old.rows[0].url, old.sheet], [10, null, null], "a chat no longer watched has no link");
+assert.equal(old.rows[0].row, 10);
 assert.equal(tenDays.cached, true);
 assert.deepEqual(act.json.totals, {
   today: { costUsd: 0.041, runs: 2, rows: 2, updated: 0, tasks: 0, notes: 0 },
@@ -763,32 +759,35 @@ assert.deepEqual(todayOnly.json.totals, act.json.totals, "the totals don't depen
 const utc = await call("GET", "/api/whatsapp/activity?tz=UTC", { now: NOW });
 assert.deepEqual([utc.json.totals.today.runs, utc.json.runs[1].day], [1, "2026-12-06"], "the day turns over in the reader's own zone");
 assert.equal((await call("GET", "/api/whatsapp/activity?tz=Nowhere/Land", { now: NOW })).status, 200, "an unknown zone falls back to the server's");
-assert.deepEqual(buildActivity([], [], [], { now: NOW, tz: "UTC" }).runs, []);
+assert.deepEqual(buildActivity([], [], { now: NOW, tz: "UTC" }).runs, []);
 {
   // An issue that went on with a row already in the sheet: the run names that row, marked updated, and the totals
   // count it apart from the new rows.
   const a = buildActivity([
     { at: "2026-12-07T08:30:00.000Z", group: "Automation Check", ids: ["u1"], range: "Acme!B30:K30", costUsd: 0.01,
       items: [{ kind: "issue", no: 31, row: 30, problem: "Yeni" }, { kind: "issue", no: 12, row: 12, updated: true, problem: "Hâlâ" }] },
-  ], [], [CHAT], { now: NOW, tz: "Asia/Singapore" });
-  assert.deepEqual(a.runs[0]?.rows.map((r) => [r.no, r.row, r.updated, r.url]), [
-    [31, 30, false, "https://docs.google.com/spreadsheets/d/1lLF/edit#gid=1328124966&range=B30:K30"],
-    [12, 12, true, "https://docs.google.com/spreadsheets/d/1lLF/edit#gid=1328124966&range=B12:K12"],
-  ]);
+  ], [], { now: NOW, tz: "Asia/Singapore" });
+  assert.deepEqual(a.runs[0]?.rows.map((r) => [r.no, r.row, r.updated]), [[31, 30, false], [12, 12, true]]);
   assert.deepEqual(a.totals.today, { costUsd: 0.01, runs: 1, rows: 1, updated: 1, tasks: 0, notes: 0 });
 }
 {
-  // What Claude can do: the week tasks added and notes written, per run and in the totals; a chat with its sheet off
-  // (Mana's own numbers) files no rows and has no sheet link.
+  // The week tasks added and notes written, per run and in the totals; a chat with no sheet to file into (Mana's own
+  // numbers) files no rows.
   const a = buildActivity([
     { at: "2026-12-07T08:30:00.000Z", group: "Automation Check", ids: ["t1"], range: "Acme!B30:K30", costUsd: 0.02,
       items: [{ kind: "issue", no: 31, row: 30, task: { id: 5, added: true, title: "Fix" }, note: { name: "a.md", added: true } }, { kind: "issue", no: 12, row: 12, updated: true, task: { id: 4 }, note: { name: "b.md" } }] },
     { at: "2026-12-07T09:30:00.000Z", group: "Automation Check", ids: ["n1"], range: "", sheet: false, costUsd: 0.01,
       items: [{ kind: "issue", no: 1, note: { name: "c.md", appended: true } }] },
-  ], [], [CHAT], { now: NOW, tz: "Asia/Singapore" });
+  ], [], { now: NOW, tz: "Asia/Singapore" });
   const [noted, filed] = a.runs;
   assert.deepEqual([filed?.tasks, filed?.notes, filed?.rows.length], [1, 1, 2]);
-  assert.deepEqual([noted?.tasks, noted?.notes, noted?.rows, noted?.sheet], [undefined, 1, [], null]);
+  assert.deepEqual([noted?.tasks, noted?.notes, noted?.rows], [undefined, 1, []]);
+  // Several projects in one batch: only what was written to a sheet is a row.
+  const mixed = buildActivity([{ at: "2026-12-07T08:30:00.000Z", group: "Automation Check", ids: ["x1"], sheets: [{ id: "s1", name: "Backlog", gid: "7" }], costUsd: 0.01, items: [
+    { kind: "issue", no: 31, row: 30, sheet: "s1" }, { kind: "issue", no: 9, row: 8, sheet: "s1", updated: true }, { kind: "issue", no: 4, row: 5, sheet: "s1", known: true },
+    { kind: "issue", no: 2 }, { kind: "issue", no: null, asked: true },
+  ] }], [], { now: NOW, tz: "Asia/Singapore" });
+  assert.deepEqual([mixed.runs[0]?.rows.map((r) => r.no), mixed.totals.today.rows, mixed.totals.today.updated], [[31, 9], 1, 1]);
   assert.deepEqual(a.totals.today, { costUsd: 0.03, runs: 2, rows: 1, updated: 1, tasks: 1, notes: 2 });
 }
 assert.equal((await call("POST", "/api/whatsapp/activity")).status, 405);
@@ -867,7 +866,7 @@ assert.equal((await open(async () => { throw new TypeError("Failed to fetch"); }
 assert.equal((await open(answer(200, { state: "loading" }))).s.textContent, "WhatsApp Web is loading.");
 assert.equal((await open(answer(200, { state: "unknown" }))).s.textContent, "WhatsApp Web: unknown");
 
-console.log(`WhatsApp: the signed-in owner gate; the watcher through loopback (aliases, the generic proxy with its body, login and secret, Telegram approve links, 503/504 when it is down or stuck); groups.json checked and written atomically with a .bak; the default Claude in claude.json under a chat's own; activity merged with cost totals; the log; restart; and the ${bytes}-byte pairing page.`);
+console.log(`WhatsApp: the signed-in owner gate; the watcher through loopback (aliases, the generic proxy with its body, login and secret, Telegram approve links, 503/504 when it is down or stuck); groups.json checked and written atomically with a .bak; one chat's instructions, replies and voice, for the page and for Mana; the default Claude in claude.json; activity merged with cost totals; the log; restart; and the ${bytes}-byte pairing page.`);
 
 // Mana's own account: the owner's routes over its folder, the port after the owner's, and a job and log of its own.
 {
@@ -884,7 +883,7 @@ console.log(`WhatsApp: the signed-in owner gate; the watcher through loopback (a
   const base = mkdtempSync(join(tmpdir(), "wa-accounts-"));
   const home = join(base, "whatsapp");
   mkdirSync(home);
-  writeFileSync(join(home, "groups.json"), JSON.stringify({ groups: [{ name: "Ops", sheetEnabled: false }] }));
+  writeFileSync(join(home, "groups.json"), JSON.stringify({ groups: [{ name: "Ops" }] }));
   writeFileSync(join(home, "env"), `WA_COCKPIT_SECRET=${"s".repeat(32)}\n`);
   let sent: Record<string, string> = {};
   let port = "";
@@ -902,7 +901,7 @@ console.log(`WhatsApp: the signed-in owner gate; the watcher through loopback (a
   };
   assert.equal((await ask("GET", "/api/whatsapp/groups")).accounts, null);
   mkdirSync(manaHome(home));
-  writeFileSync(join(manaHome(home), "groups.json"), JSON.stringify({ groups: [{ name: "Portal", sheetEnabled: false }] }));
+  writeFileSync(join(manaHome(home), "groups.json"), JSON.stringify({ groups: [{ name: "Portal" }] }));
   const owner = await ask("GET", "/api/whatsapp/groups");
   assert.deepEqual([owner.accounts, owner.groups[0].name], [{ owner: "Alex" }, "Ops"]);
   assert.equal((await ask("GET", "/api/whatsapp-mana/groups")).groups[0].name, "Portal");

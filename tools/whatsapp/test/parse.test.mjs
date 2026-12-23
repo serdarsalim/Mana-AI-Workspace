@@ -102,6 +102,34 @@ test("JS_READ_MESSAGES reads a chat: senders, times, replies, emoji, links, own 
   ]);
 });
 
+// The line WhatsApp Web draws in a forwarded message's bubble, beside its text: its icon, then the word in WhatsApp's language.
+const icon = (name) => new El("span", { "aria-hidden": "true" }, [new El("svg", { viewBox: "0 0 24 24" }, [new El("title", {}, [name]), new El("path", {})])]);
+const forwardedLine = (word, { named = true, drawn = true } = {}) => new El("div", named ? { "data-testid": "forwarded-header" } : {}, [...(drawn ? [icon("ic-fast-forward")] : []), new El("span", {}, [word])]);
+function passedOn(row, line) {
+  row.childNodes[0].append(line);
+  return row;
+}
+
+test("JS_READ_MESSAGES: a forwarded message, by WhatsApp's own name for its mark, in any language", () => {
+  const pre = "[10:02, 07/12/2026] Alex: ";
+  const photo = (id, button) => { const r = message({ id, media: true }); r.childNodes[0].append(new El("div", { role: "button", "aria-label": "Forward media" }, [new El("span", { "data-icon": "forward-refreshed" }), icon(button)])); return r; };
+  const rows = runPage(wa.JS_READ_MESSAGES, chat([
+    passedOn(message({ id: "text", pre, text: "Can we move the call?" }), forwardedLine("Forwarded")),
+    passedOn(message({ id: "turkish", pre, text: "Toplantı kaçta?" }), forwardedLine("Birçok kez iletildi")),
+    passedOn(voiceNote("voice", { time: "10:03" }), forwardedLine("Forwarded")),
+    passedOn(photo("photo", "ic-forward"), forwardedLine("Forwarded")),
+    passedOn(message({ id: "no-icon", pre, text: "And Friday?" }), forwardedLine("Forwarded", { drawn: false })), // either one is enough: the line's name
+    passedOn(message({ id: "no-name", pre, text: "Is it still on?" }), forwardedLine("Forwarded", { named: false })), // or its icon
+    message({ id: "his", pre, text: "Forwarded you the invoice, ic-fast-forward it" }),
+    photo("his-photo", "ic-forward"), // the button that forwards a photo isn't the mark
+    message({ id: "answer", pre, quoted: "Forwarded", text: "yes" }),
+  ]));
+  assert.deepEqual(rows.map((r) => [r.id, r.text, r.forwarded]), [
+    ["text", "Can we move the call?", true], ["turkish", "Toplantı kaçta?", true], ["voice", "[voice note]", true], ["photo", "[media]", true], ["no-icon", "And Friday?", true], ["no-name", "Is it still on?", true],
+    ["his", "Forwarded you the invoice, ic-fast-forward it", undefined], ["his-photo", "[media]", undefined], ["answer", "(reply to: Forwarded) yes", undefined],
+  ], "marked, and the word itself is never part of what was written");
+});
+
 test("JS_READ_MESSAGES: a page of US dates, and the browser's language when every date reads both ways", () => {
   const us = chat([
     message({ id: "false_a", pre: "[9:00 AM, 11/25/2026] A: ", text: "one" }),

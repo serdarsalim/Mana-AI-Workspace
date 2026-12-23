@@ -24,7 +24,7 @@ import type { IsoWeek, OpsAction, OpsAddedKind } from "@shared/types";
 type LiveRef = { kind: OpsAddedKind; id: number };
 type LiveView = "goals" | "week" | "ideas";
 type LiveEvent =
-  | { type: "change"; scope: LiveView | "notifications" | "publisher" | "notes" | "projects"; origin: string | null; file?: string }
+  | { type: "change"; scope: LiveView | "notifications" | "publisher" | "notes" | "projects" | "chat"; origin: string | null; file?: string }
   | { type: "open"; href: string }
   | { type: "ui"; id: string; req: UiRequest }
   | { type: "agent"; view: LiveView; note: string; week?: IsoWeek; changed: LiveRef[]; added?: LiveRef; removed?: Array<LiveRef & { title: string }>; stay?: boolean };
@@ -89,6 +89,11 @@ function onMessage(e: MessageEvent<string>): void {
   try { ev = JSON.parse(e.data) as LiveEvent; } catch { return; }
   if (ev.type === "change" && ev.scope === "notifications") {
     if (ev.origin !== CLIENT_ID) scheduleNotificationsReload();
+    return;
+  }
+  // Something was said in his running conversation with Mana, on WhatsApp or in another tab.
+  if (ev.type === "change" && ev.scope === "chat") {
+    if (ev.origin !== CLIENT_ID) void manaStore.getState().chatChanged().catch(() => {});
     return;
   }
   // Chat or a background pass changed a Publisher draft: only the Publisher refetches.

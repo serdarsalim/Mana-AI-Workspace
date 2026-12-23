@@ -348,6 +348,15 @@ test("Mana's answer to an @mana: approved at once (by auto:mana), only to a watc
   assert.equal(q.addManaAnswer([], { chat: "Ops Group", text: "Mana: ok", answers: "has space" }, ALLOW).draft.answers, undefined, "answers must be a message id");
 });
 
+test("an answer made with his memory carries his number, and keeps it in the file", () => {
+  const own = { ...ALLOW, own: true };
+  const d = q.addManaAnswer([], { chat: "Ops Group", text: "Milk is on the list.", answers: "m1", owner: "+353 87 000 0001" }, own).draft;
+  assert.equal(d.owner, "+353870000001");
+  assert.deepEqual(q.normalizeDraft(JSON.parse(JSON.stringify(d))), d);
+  assert.equal(q.addManaAnswer([], { chat: "Ops Group", text: "Hello.", answers: "m1" }, own).draft.owner, undefined);
+  for (const owner of ["", "Alex", true]) assert.equal(q.addManaAnswer([], { chat: "Ops Group", text: "Milk.", owner }, own).code, 400, "never queued as anyone's");
+});
+
 test("a draft answer to a question to Alex waits for him: pending, never auto, sent only once he approves", () => {
   const drafts = [];
   const r = q.addAnswerDraft(drafts, { chat: "Ops Group", text: "Evet, yarın açıyoruz.", answers: "m1" }, ALLOW);

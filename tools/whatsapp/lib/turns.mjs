@@ -10,3 +10,18 @@ export function turns() {
     return run;
   };
 }
+
+/** At most n at a time, the rest in the order they asked: how many turns of Claude the chats' answers run beside each other. */
+export function atMost(n) {
+  let running = 0;
+  const waiting = [];
+  const next = () => {
+    if (running >= n || !waiting.length) return;
+    running++;
+    waiting.shift()();
+  };
+  return (fn) => new Promise((resolve, reject) => {
+    waiting.push(() => Promise.resolve().then(fn).then(resolve, reject).finally(() => { running--; next(); }));
+    next();
+  });
+}

@@ -11,7 +11,9 @@
 //                                 login) and x-mana-secret (WA_COCKPIT_SECRET from the watcher's env file), which
 //                                 is what lets the cockpit approve a draft without the Telegram link's key, and
 //                                 send the owner's own message (POST /w/send). The page reads its chats and their
-//                                 messages the same way (GET /w/chats, GET /w/messages?chat=).
+//                                 messages the same way (GET /w/chats, GET /w/messages?chat=), and which Google
+//                                 Sheets a chat has (GET /w/sheets?account=&chat=, POST /w/sheets/decide; both on the
+//                                 owner's watcher, for a chat of either account).
 //   GET  /api/whatsapp/status     aliases of the same: the JSON status,
 //   GET  /api/whatsapp/qr.png       the pairing QR (the watcher's 404 JSON when it isn't showing one),
 //   GET  /api/whatsapp/shot.png     a screenshot of the WhatsApp Web page,
@@ -19,17 +21,20 @@
 //   GET  /api/whatsapp/approve      a Telegram approval link (?id, k, do), answered by the watcher as a page
 //   GET  /api/whatsapp/pair       a small page: the status, the QR every 10 s while it waits, the chats once linked
 // From its folder on disk (WA_HOME, else ~/.mana/whatsapp), so they work while the watcher is down:
-//   GET  /api/whatsapp/groups     groups.json, with what state.json knows per chat; an older chat's language and
-//                                 sheet keys show folded into its knowledge base (foldChat in whatsapp-model.ts: the
-//                                 sheet as a json block, its business codes as a line), and the next save writes it
-//                                 so (validateChats). The read itself writes nothing. With it, claude: the default
-//                                 Claude for every chat (GET /api/whatsapp/claude), which a chat's Model starts at.
+//   GET  /api/whatsapp/groups     groups.json, with what state.json knows per chat. An older entry shows in today's
+//                                 shape (foldChat in whatsapp-model.ts), and the next save writes it so; the read
+//                                 itself writes nothing. A does that was read from other instructions is left out. With
+//                                 it: apps, each project's name in the directory; on Mana's own account, shared, the
+//                                 groups that are in the owner's list too, by their name there.
 //   PUT  /api/whatsapp/groups     groups.json, checked, written atomically, the old one kept as groups.json.bak; its
-//                                 sendTo only when the body has one. A chat whose sheet is on needs a sheet block that
-//                                 reads (sheetProblems): a 400 names what's wrong, and nothing is written
-//   GET  /api/whatsapp/claude     the model and effort for everything Mana does in WhatsApp chats, unless a chat
-//                                 picks its own (Account settings › WhatsApp): claude.json's, else WA_MODEL from the
-//                                 watcher's env file at normal effort. { model, effort, problem }
+//                                 sendTo only when the body has one. A 400 names what's wrong, and nothing is written
+//   PATCH /api/whatsapp/chat      { chat, instructions?, replies?, voice?, read? }: one chat's three choices, for the page
+//                                 and for Mana in the owner's own chat with it (patchChat below). New instructions are
+//                                 saved and then read by Claude (whatsapp-understand.ts) into does; read: true has it
+//                                 read the ones that are there.
+//   GET  /api/whatsapp/claude     the model and effort for everything Mana does in WhatsApp chats (Account settings ›
+//                                 WhatsApp): claude.json's, else WA_MODEL from the watcher's env file at normal effort.
+//                                 { model, effort, problem }
 //   PATCH /api/whatsapp/claude    { model?, effort? } into claude.json, checked, written atomically; the watcher reads
 //                                 it before each Claude call, so it counts from the next one without a restart
 //   GET  /api/whatsapp/activity   triage.jsonl and skipped.jsonl as runs, newest first, with cost totals
@@ -42,7 +47,8 @@
 //
 // Who gets in: the owner through a signed-in door, never the loopback owner fallback (signedInOwner below). The
 // screenshot shows his chats, the QR links a phone and a draft sends as him, so no job on the Pro gets them by
-// being local.
+// being local. One exception: PATCH /api/whatsapp/chat also takes Mana's own tools (deps.mana, the cockpit token), which
+// reads nothing of a chat but what it just set.
 
 import type http from "node:http";
 import { execFile } from "node:child_process";
@@ -50,10 +56,21 @@ import { createHash } from "node:crypto";
 import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+// @ts-ignore: plain JS shared with the MCP (no types); the signatures are pinned just below
+import { buildDirectory as buildDirectoryJs, displayName as displayNameJs, resolve as resolveJs } from "../../../mcp/src/directory.js";
+import { calledName, directoryAliases } from "./directory-aliases";
+import { AiProviderOffError } from "./ai";
 import {
-  WA_EFFORTS, WA_MODEL_DEFAULT, buildActivity, currentWaModel, foldChat, problemsText, sendToEntry, sendToList, validWaEffort, validWaModel, validateChats,
-  type SendToChat, type WaClaude, type WatchedChat,
+  ACCESS_DECISION, MAX_INSTRUCTIONS, REPLIES, VOICES, WA_EFFORTS, WA_MODEL_DEFAULT, buildActivity, chatProblems, chatType, cleanChat, currentWaModel, doesLines, doesText, foldEntry,
+  problemsText, readChatSheets, repliesOfAccess, sendToEntry, sendToList, sheetIdOf, validWaEffort, validWaModel, validateChats, waTitle,
+  type ChatSheets, type Replies, type SendToChat, type Voice, type WaClaude, type WatchedChat,
 } from "./whatsapp-model";
+import { understand, type Ask, type Understood } from "./whatsapp-understand";
+
+type AppRef = { id: number; name: string; status: string; path: string | null; repo: string | null };
+const buildDirectory: (apps: AppRef[], o: { aliases?: unknown }) => object = buildDirectoryJs;
+const resolveApp: (dir: object, query: string) => { app?: AppRef | null } = resolveJs;
+const appName: (app: AppRef) => string = displayNameJs;
 
 type SendJson = (res: http.ServerResponse, code: number, obj: unknown) => void;
 
@@ -67,6 +84,9 @@ export interface WhatsappDeps {
   ownerHome?: string; // on Mana's own account: the owner's folder, whose secret and default Claude hold for both
   label?: string; // the watcher's launchd job, LAUNCHD_LABEL
   owner?: string; // what the owner is called, for the page's switch between the two accounts
+  mana?: boolean; // Mana's own tools are asking: from this machine, with the cockpit token (PATCH /api/whatsapp/chat only)
+  apps?: () => AppRef[]; // the office directory, for the app a chat's project names
+  understand?: (o: { chat: string; instructions: string; claude: WaClaude }) => Promise<Understood>; // tests stand in for Claude
   logFile?: string; // the watcher's log, WATCHER_LOG
   fetch?: typeof fetch; // tests stand a fake watcher here
   restart?: () => Promise<{ ok: boolean; error?: string }>; // tests stand in for launchctl
@@ -201,8 +221,9 @@ export const PROXY_TIMEOUT_MS = 5_000;
 export const UPSTREAM_HEADER = "x-mana-upstream";
 // A status asks Chrome for the page's state and a picture takes a screenshot: a few seconds on a busy page. A poll
 // opens every chat before it answers; Cloudflare gives up at 100 s. A search types into WhatsApp's search box and
-// waits for its results, after any read or send that holds Chrome; resolving opens the chat a search found.
-const SLOW: Record<string, number> = { "/status": 10_000, "/qr.png": 10_000, "/shot.png": 10_000, "/poll": 90_000, "/search": 45_000, "/resolve": 75_000 };
+// waits for its results, after any read or send that holds Chrome; resolving opens the chat a search found. A sheet he
+// says belongs to a chat is read on Google first.
+const SLOW: Record<string, number> = { "/sheets": 10_000, "/sheets/decide": 30_000, "/access": 10_000, "/status": 10_000, "/qr.png": 10_000, "/shot.png": 10_000, "/poll": 90_000, "/search": 45_000, "/resolve": 75_000 };
 export const timeoutFor = (path: string): number => SLOW[path] ?? PROXY_TIMEOUT_MS;
 const MAX_BODY = 64 * 1024;
 // A watcher page (approve) runs on the cockpit's origin: nothing from elsewhere, no framing, its link's key never
@@ -237,9 +258,10 @@ async function proxy(req: http.IncomingMessage, res: http.ServerResponse, deps: 
       headers["content-type"] = "application/json";
     }
   }
-  // Browse can reveal the previews of chats outside Mana. Give only this read the same owner door as the pick.
-  const browsing = path === "/search" && !(new URLSearchParams(search).get("q") ?? "").trim();
-  if (method === "POST" || browsing) {
+  // Browse can reveal the previews of chats outside Mana, and a chat's sheets are named by their links. Give only these
+  // reads the same owner door as the pick.
+  const guarded = path === "/sheets" || (path === "/search" && !(new URLSearchParams(search).get("q") ?? "").trim());
+  if (method === "POST" || guarded) {
     const login = (deps.login || String(req.headers["tailscale-user-login"] ?? "")).trim();
     if (login) headers["x-mana-user"] = login;
     const secret = cockpitSecret(deps.ownerHome ?? deps.home ?? watcherHome(), deps.env);
@@ -345,9 +367,70 @@ function jsonLines(text: string): unknown[] {
 }
 
 const listOf = (data: Record<string, unknown> | null): unknown[] => (Array.isArray(data?.groups) ? data.groups : []);
+const nameOf = (g: unknown): string => {
+  const name = g && typeof g === "object" ? (g as { name?: unknown }).name : null;
+  return typeof name === "string" ? name.trim() : "";
+};
 const chatsOf = (data: Record<string, unknown> | null): WatchedChat[] =>
-  listOf(data).filter((g): g is WatchedChat => !!g && typeof g === "object" && typeof (g as { name?: unknown }).name === "string")
-    .map((g) => ({ ...g, name: g.name.trim() }));
+  listOf(data).filter((g): g is WatchedChat => nameOf(g) !== "").map((g) => ({ ...g, name: nameOf(g) }));
+
+/** An entry in today's shape, its does only while it was read from the instructions the chat has now. */
+function currentChat(g: unknown): unknown {
+  const e = foldEntry(g).entry;
+  if (!e || typeof e !== "object" || !("does" in e)) return e;
+  const { does, ...rest } = e as WatchedChat;
+  return does && typeof does === "object" && does.of === hash(String(rest.context ?? "")) ? { ...rest, does } : rest;
+}
+
+/** The spreadsheets the watcher has settled a chat's part in (sheets.json): used there, or refused. */
+function settledSheets(home: string, chat: string): Set<string> {
+  let sheets: unknown;
+  try { sheets = (JSON.parse(readFileSync(join(home, "sheets.json"), "utf8")) as { sheets?: unknown }).sheets; } catch { return new Set(); }
+  if (!sheets || typeof sheets !== "object") return new Set();
+  return new Set(Object.entries(sheets as Record<string, { chats?: unknown; no?: unknown }>).filter(([, s]) =>
+    (Array.isArray(s?.chats) && s.chats.some((c) => (c as { chat?: unknown } | null)?.chat === chat)) || (Array.isArray(s?.no) && s.no.includes(chat))).map(([id]) => id));
+}
+
+/** An entry as it goes into the file. The sheet an older one had settled (was: the entry on disk) stays on it as its link
+ *  until the watcher has it in sheets.json: today's shape has no place for it, and saving must not lose it. */
+function toDisk(home: string, chat: WatchedChat, was: unknown[]): WatchedChat {
+  const link = was.map((g) => foldEntry(g).sheet).find((s) => s)?.url;
+  const clean = currentChat(chat) as WatchedChat;
+  return link && !settledSheets(home, chat.name).has(sheetIdOf(link) ?? "") ? { ...clean, sheetUrl: link } : clean;
+}
+
+/** Writes groups.json whole and renames it into place, the old one kept as groups.json.bak. → its new version. */
+function writeGroups(home: string, now: { text: string | null }, data: Record<string, unknown>): string {
+  const text = `${JSON.stringify(data, null, 2)}\n`;
+  const file = join(home, "groups.json");
+  mkdirSync(home, { recursive: true, mode: 0o700 });
+  if (now.text != null) writeFileSync(`${file}.bak`, now.text, { mode: 0o600 });
+  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
+  writeFileSync(tmp, text, { mode: 0o600 });
+  renameSync(tmp, file); // the watcher reads it often (tools/whatsapp/lib/listen.mjs): it sees the old file or the new one, never half
+  return hash(text);
+}
+
+/** The app each project in the list names in the directory: { "Quote portal": "Quote portal" }, without the ones it doesn't know. */
+function appsFor(chats: WatchedChat[], apps: WhatsappDeps["apps"]): Record<string, string> {
+  const names = new Set(chats.map((c) => String(c.project ?? "").trim()).filter(Boolean));
+  if (!names.size || !apps) return {};
+  const dir = buildDirectory(apps(), { aliases: directoryAliases() });
+  return Object.fromEntries([...names].flatMap((n) => { const app = resolveApp(dir, n).app; return app ? [[n, calledName(appName(app)) ?? appName(app)]] : []; }));
+}
+
+// ── one group on both accounts ───────────────────────────────────────────────────────────────────────────────
+
+// A title as the watcher compares two (tools/whatsapp/lib/title.mjs titleKey): WhatsApp Web shows no group's id, so a
+// group is known by its title.
+const titleKey = (s: string): string => s.normalize("NFC").replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufe0e\ufe0f\ufeff]/g, "").replace(/\s+/g, " ").trim();
+
+/** The chat in the other account's list that is the same WhatsApp group (manaIsIn in tools/whatsapp/lib/mana-account.mjs). */
+export function sameGroup(chat: WatchedChat, others: WatchedChat[]): WatchedChat | null {
+  if (chatType(chat) === "contact") return null;
+  const key = titleKey(waTitle(chat));
+  return key ? others.find((c) => chatType(c) !== "contact" && titleKey(waTitle(c)) === key) ?? null : null;
+}
 
 // 30 days of triage is a few hundred lines; the cap keeps a year of them from being read on every open.
 const JSONL_TAIL = 4 * 1024 * 1024;
@@ -373,6 +456,135 @@ export function sendToOf(data: Record<string, unknown> | null): SendToChat[] {
   return sendToList(data?.sendTo).chats;
 }
 
+// ── one chat's choices ───────────────────────────────────────────────────────────────────────────────────────
+
+interface Side { home: string; port: number; mana: boolean; chat: WatchedChat }
+
+/** Asks a watcher something in the owner's name. → its answer, or a sentence for why there's none. */
+async function askWatcher(deps: WhatsappDeps, port: number, path: string, body?: unknown): Promise<{ data: unknown; error: string }> {
+  const secret = cockpitSecret(deps.ownerHome ?? deps.home ?? watcherHome(), deps.env);
+  try {
+    const r = await (deps.fetch ?? fetch)(`http://127.0.0.1:${port}${path}`, {
+      method: body === undefined ? "GET" : "POST", signal: AbortSignal.timeout(timeoutFor(path.split("?")[0]!)),
+      headers: { ...(secret ? { "x-mana-secret": secret } : {}), "x-mana-user": deps.login || "owner", ...(body === undefined ? {} : { "content-type": "application/json" }) },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    const data = (await r.json().catch(() => null)) as { error?: unknown } | null;
+    return r.ok ? { data, error: "" } : { data: null, error: typeof data?.error === "string" ? data.error : `the watcher answered ${r.status}` };
+  } catch { return { data: null, error: "the watcher isn't running" }; }
+}
+
+/** PATCH /api/whatsapp/chat { chat, instructions?, replies?, voice?, read? } → { ok, chat, account, does, lines, read, … }.
+ *
+ *  The chat is one of the owner's, else one on Mana's own account; under /api/whatsapp-mana/ only one of Mana's. A group
+ *  both are in has one set of instructions and one Replies choice: the instructions are the owner's entry's, and Replies
+ *  is whether Mana's own account talks there (POST /access on its watcher), with the owner's entry kept the same so his
+ *  drafts agree.
+ *
+ *  What he chose is saved first and stands whatever comes after. Then Claude reads new instructions, or with read: true
+ *  the ones in the file (the page's way: its own save has written them, and a late request can't bring old words back).
+ *  What it understood is written only if the chat still has those words. In the answer, read: "ok", "failed" (problem says why), "off" (no Claude here, always
+ *  so in dev), or absent when nothing was read. asks: the choices the text talks about that only he sets on the page. was:
+ *  the file's version before this, so a page that had that one can take version for its own. */
+async function patchChat(req: http.IncomingMessage, res: http.ServerResponse, deps: WhatsappDeps, home: string): Promise<void> {
+  const no = (code: number, error: string): void => deps.sendJson(res, code, { error });
+  if (crossSite(req.headers)) return no(403, "same-origin only");
+  let body: Record<string, unknown>;
+  try { body = (await readJsonBody(req, 256 * 1024)) as Record<string, unknown>; } catch { return no(400, "send the change as JSON"); }
+  if (!body || typeof body !== "object" || Array.isArray(body)) return no(400, "send the change as JSON");
+  const extra = Object.keys(body).filter((k) => !["chat", "instructions", "replies", "voice", "read"].includes(k));
+  if (extra.length) return no(400, `a chat has instructions, replies and voice to set here, not ${extra.join(", ")}`);
+  const { instructions, replies, voice } = body as { instructions?: unknown; replies?: unknown; voice?: unknown };
+  const reread = body.read === true;
+  if (instructions === undefined && replies === undefined && voice === undefined && !reread) return no(400, "send instructions, replies or voice");
+  if (instructions !== undefined && (typeof instructions !== "string" || instructions.length > MAX_INSTRUCTIONS)) return no(400, `instructions must be text of at most ${MAX_INSTRUCTIONS} characters`);
+  if (replies !== undefined && !(REPLIES as readonly unknown[]).includes(replies)) return no(400, `replies must be ${REPLIES.join(", ")}`);
+  if (voice !== undefined && !(VOICES as readonly unknown[]).includes(voice)) return no(400, `voice must be ${VOICES.join(" or ")}`);
+
+  const owners = { home: deps.ownerHome ?? home, port: deps.ownerHome ? deps.port - 1 : deps.port, mana: false };
+  const manas = { home: manaHome(owners.home), port: owners.port + 1, mana: true };
+  const [ownerChats, manaChats] = [owners, manas].map((s) => chatsOf(readGroupsFile(s.home).data)) as [WatchedChat[], WatchedChat[]];
+  const want = typeof body.chat === "string" ? body.chat.trim() : "";
+  const pick = (list: WatchedChat[]) => list.find((c) => c.name === want) ?? list.find((c) => c.name.toLowerCase() === want.toLowerCase());
+  const asked: Side | null = (() => {
+    const own = deps.ownerHome ? undefined : pick(ownerChats);
+    if (own) return { ...owners, chat: own };
+    const hers = pick(manaChats);
+    return hers ? { ...manas, chat: hers } : null;
+  })();
+  if (!want || !asked) return no(404, want ? `no watched chat is called ${want}` : "say which chat");
+  // The same group in the other account's list.
+  const twin = sameGroup(asked.chat, asked.mana ? ownerChats : manaChats);
+  const own: Side | null = asked.mana ? (twin ? { ...owners, chat: twin } : null) : asked;
+  const talks: Side | null = asked.mana ? asked : twin ? { ...manas, chat: twin } : null;
+  if (voice !== undefined && !own) return no(400, "voice notes are only written out in the owner's own chats");
+
+  let said = repliesOfAccess(talks?.chat.owner === true ? "owner" : talks?.chat.access);
+  if (replies !== undefined && talks && replies !== said) {
+    const a = await askWatcher(deps, talks.port, "/access", { chat: talks.chat.name, decision: ACCESS_DECISION[replies as Replies] });
+    if (a.error) return no(502, `Couldn't change whether Mana's own account replies there: ${a.error}. Nothing was changed.`);
+    said = replies as Replies;
+  }
+
+  // His words and choices go to the owner's entry when there is one.
+  const side = own ?? asked;
+  const name = side.chat.name;
+  const change = (edit: (c: WatchedChat) => WatchedChat): { chat: WatchedChat; was: string | null; version: string } | string => {
+    const now = readGroupsFile(side.home);
+    const at = listOf(now.data).findIndex((g) => nameOf(g) === name);
+    if (at < 0) return `${name} isn't watched any more`;
+    const list = listOf(now.data);
+    const next = cleanChat(edit(currentChat(cleanChat(list[at])) as WatchedChat)) as WatchedChat;
+    const problems = chatProblems(next);
+    if (problems.length) return `${name}: ${problems.join("; ")}`;
+    const saved = toDisk(side.home, next, [list[at]]);
+    if (JSON.stringify(saved) === JSON.stringify(list[at])) return { chat: saved, was: now.version, version: now.version! };
+    try { return { chat: saved, was: now.version, version: writeGroups(side.home, now, { ...now.data, groups: list.map((g, i) => (i === at ? saved : g)) }) }; }
+    catch (e) { return `Couldn't write groups.json: ${(e as Error).message}`; }
+  };
+  const first = change((c) => ({
+    ...c,
+    ...(instructions !== undefined ? { context: (instructions as string).trim() } : {}),
+    ...(replies !== undefined && own ? { replies: replies as Replies } : {}),
+    ...(voice !== undefined ? { voice: voice as Voice } : {}),
+  }));
+  if (typeof first === "string") return no(500, first);
+  let { chat, version } = first;
+  let was = first.was;
+
+  let read: "ok" | "failed" | "off" | undefined;
+  let problem = "";
+  let asks: Ask[] = [];
+  const text = chat.context ?? "";
+  if ((instructions !== undefined || reread) && text) {
+    try {
+      const u = await (deps.understand ?? understand)({ chat: name, instructions: text, claude: accountClaude(owners.home).claude });
+      asks = u.asks;
+      read = "ok";
+      const of = hash(text);
+      const second = change((c) => ((c.context ?? "") === text ? { ...c, does: { of, ...u.does } } : c));
+      if (typeof second === "string") { read = "failed"; problem = second; } else {
+        if (second.was !== version) was = null;
+        ({ chat, version } = second);
+      }
+    } catch (e) {
+      read = e instanceof AiProviderOffError || (e as Error)?.name === "AiProviderOffError" ? "off" : "failed";
+      problem = (e as Error).message;
+    }
+  }
+  const sheets: ChatSheets | null = deps.mana
+    ? await askWatcher(deps, owners.port, `/sheets?account=${side.mana ? "mana" : "owner"}&chat=${encodeURIComponent(name)}`).then((a) => (a.data ? readChatSheets(a.data) : null))
+    : null;
+  const now = currentChat(chat) as WatchedChat;
+  const app = appsFor([now], deps.apps)[String(now.project ?? "").trim()] ?? null;
+  deps.sendJson(res, 200, {
+    ok: true, chat: name, account: side.mana ? "mana" : "owner", instructions: now.context ?? "",
+    replies: talks ? said : now.replies ?? "off", ...(side.mana ? {} : { voice: now.voice ?? "me" }),
+    does: now.does ?? null, lines: doesLines({ chat: now, sheets, app, mana: side.mana }).map(doesText),
+    ...(read ? { read } : {}), ...(problem ? { problem } : {}), ...(asks.length ? { asks } : {}), was, version,
+  });
+}
+
 async function routeDisk(req: http.IncomingMessage, res: http.ServerResponse, url: URL, deps: WhatsappDeps): Promise<boolean> {
   const done = (code: number, obj: unknown): true => { deps.sendJson(res, code, obj); return true; };
   const home = deps.home ?? watcherHome();
@@ -382,9 +594,12 @@ async function routeDisk(req: http.IncomingMessage, res: http.ServerResponse, ur
   if (p === "/api/whatsapp/groups") {
     if (req.method === "GET") {
       const f = readGroupsFile(home);
+      const chats = chatsOf(f.data);
+      const owners = deps.ownerHome ? chatsOf(readGroupsFile(deps.ownerHome).data) : [];
       return done(200, {
-        groups: listOf(f.data).map(foldChat), sendTo: sendToOf(f.data), version: f.version, missing: f.text == null && !f.error, problem: f.error, memory: chatMemory(home),
-        claude: accountClaude(claudeHome).claude,
+        groups: listOf(f.data).map(currentChat), apps: appsFor(chats, deps.apps),
+        ...(deps.ownerHome ? { shared: Object.fromEntries(chats.flatMap((c) => { const o = sameGroup(c, owners); return o ? [[c.name, o.name]] : []; })) } : {}),
+        sendTo: sendToOf(f.data), version: f.version, missing: f.text == null && !f.error, problem: f.error, memory: chatMemory(home),
         // Mana's own account, once it's set up here: the page then switches between the two.
         accounts: deps.ownerHome || existsSync(manaHome(home)) ? { owner: deps.owner ?? "" } : null,
       });
@@ -403,18 +618,20 @@ async function routeDisk(req: http.IncomingMessage, res: http.ServerResponse, ur
     if (body.version !== undefined && body.version !== now.version) {
       return done(409, { error: "The chats changed since this page read them. Reload and make your change again.", version: now.version });
     }
-    const text = `${JSON.stringify({ ...(now.data ?? {}), ...(sendTo ? { sendTo: sendTo.chats.map(sendToEntry) } : {}), groups: chats }, null, 2)}\n`;
-    const file = join(home, "groups.json");
-    try {
-      mkdirSync(home, { recursive: true, mode: 0o700 });
-      if (now.text != null) writeFileSync(`${file}.bak`, now.text, { mode: 0o600 });
-      const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
-      writeFileSync(tmp, text, { mode: 0o600 });
-      renameSync(tmp, file); // the watcher reads it often (tools/whatsapp/lib/listen.mjs): it sees the old file or the new one, never half
-    } catch (e) {
+    const byName = (list: unknown[]) => new Map(list.map((g) => [nameOf(g), g]));
+    const [sent, saved] = [byName(body.groups as unknown[]), byName(listOf(now.data))];
+    const groups = chats.map((c) => toDisk(home, c, [sent.get(c.name), saved.get(c.name)]));
+    let version: string;
+    try { version = writeGroups(home, now, { ...(now.data ?? {}), ...(sendTo ? { sendTo: sendTo.chats.map(sendToEntry) } : {}), groups }); } catch (e) {
       return done(500, { error: `Couldn't write groups.json: ${(e as Error).message}` });
     }
-    return done(200, { ok: true, groups: chats, sendTo: sendTo ? sendTo.chats : sendToOf(now.data), version: hash(text) });
+    return done(200, { ok: true, groups: groups.map(currentChat), sendTo: sendTo ? sendTo.chats : sendToOf(now.data), version });
+  }
+
+  if (p === "/api/whatsapp/chat") {
+    if (req.method !== "PATCH") return done(405, { error: "use PATCH" });
+    await patchChat(req, res, deps, home);
+    return true;
   }
 
   if (p === "/api/whatsapp/claude") {
@@ -458,7 +675,6 @@ async function routeDisk(req: http.IncomingMessage, res: http.ServerResponse, ur
     const activity = buildActivity(
       jsonLines(readTail(join(home, "triage.jsonl"), JSONL_TAIL)),
       jsonLines(readTail(join(home, "skipped.jsonl"), JSONL_TAIL)),
-      chatsOf(readGroupsFile(home).data),
       { now: (deps.now ?? Date.now)(), days, tz: url.searchParams.get("tz") || undefined },
     );
     return done(200, activity);
@@ -487,7 +703,8 @@ export async function routeWhatsapp(req: http.IncomingMessage, res: http.ServerR
   const { sendJson } = deps;
   // Live and private: nothing here goes into a cache.
   res.setHeader("cache-control", "no-store");
-  if (!signedInOwner(deps.role, req.headers, deps.dev)) return sendJson(res, 403, { error: "Only the owner, signed in, can see WhatsApp." });
+  const manaSetting = deps.mana === true && deps.role === "owner" && req.method === "PATCH" && url.pathname === "/api/whatsapp/chat";
+  if (!manaSetting && !signedInOwner(deps.role, req.headers, deps.dev)) return sendJson(res, 403, { error: "Only the owner, signed in, can see WhatsApp." });
 
   if (url.pathname === "/api/whatsapp/pair") {
     if (req.method !== "GET") return sendJson(res, 405, { error: "use GET" });

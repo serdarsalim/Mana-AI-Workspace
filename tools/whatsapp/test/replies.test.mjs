@@ -5,7 +5,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   mentionsMana, isManaText, looksLikeQuestion, namesOwner, asksOwner, noteReplies, repliesReady, cleanAnswer,
-  MANA_SYSTEM, ASK_SYSTEM, MANA_PER_HOUR, MANA_MAX_AGE_MS, ASK_SETTLE_MS, ASK_GAP_MS, RETRY_MS, HOUR_MS,
+  MANA_SYSTEM, ASK_SYSTEM, MANA_PER_HOUR, MANA_MAX_AGE_MS, ASK_SETTLE_MS, ASK_GAP_MS, RETRY_MS, HOUR_MS, ROOM_TRIES,
+  languageOf, roomThread, sendsItself,
 } from "../lib/replies.mjs";
 import { emptyState } from "../lib/state.mjs";
 
@@ -18,11 +19,13 @@ const chat = (extra = {}) => ({ name: G, jid: GROUP_JID, project: "Portal", cont
 const msg = (id, agoMs, extra = {}) => ({ id, group: G, sender: "Elif", ts: NOW - agoMs, text: `text ${id}`, links: [], out: false, seenAt: NOW - agoMs, triagedAt: null, ...extra });
 
 // A state with the chat's switches on since an hour ago, and a ctx whose Claude answers with `answers` in turn.
-function world({ messages = [], answers = [], since = NOW - HOUR_MS, sentIds = [], queue = {} } = {}) {
+// room: what the cockpit answers, in turn: a result, or an error to throw. Without it every answer comes from the thread.
+function world({ messages = [], answers = [], room = null, since = NOW - HOUR_MS, sentIds = [], queue = {} } = {}) {
   const state = emptyState();
   state.messages = messages;
   state.replies[G] = { mana: since, ask: since };
   const calls = [];
+  const asked = [];
   const queued = [];
   const lines = [];
   const cards = [];
@@ -35,6 +38,12 @@ function world({ messages = [], answers = [], since = NOW - HOUR_MS, sentIds = [
       const a = answers.shift() ?? { answer: "{}" };
       return { answer: "", costUsd: 0.01, error: null, ...a };
     },
+    ...(room ? { room: async (g, o) => {
+      asked.push({ chat: g.name, ...structuredClone(o) });
+      const r = room.shift() ?? { answer: "ok" };
+      if (r instanceof Error) throw r;
+      return { did: [], costUsd: 0.05, ...r };
+    } } : {}),
     sentIds: () => new Set(sentIds),
     answerMana: (o) => { queued.push({ kind: "mana", ...o }); return queue.mana ?? { id: `d${queued.length}` }; },
     draftAnswer: (o) => { queued.push({ kind: "ask", ...o }); return queue.ask ?? { id: `d${queued.length}` }; },
@@ -44,7 +53,7 @@ function world({ messages = [], answers = [], since = NOW - HOUR_MS, sentIds = [
     save: () => {},
     stopping: () => false,
   };
-  return { state, ctx, calls, queued, lines, cards };
+  return { state, ctx, calls, asked, queued, lines, cards };
 }
 
 test("@mana: its own word in the message's own text, any case; never in a quote, never inside another word", () => {
@@ -76,17 +85,17 @@ test("who asks Alex: in a contact chat any question; in a group also a message n
   assert.equal(asksOwner({ text: "Murat bakabilir" }, { name: "No id yet" }), false, "a chat Mana can't tell is taken for a group");
 });
 
-test("since when: a switch counts from when it's seen on, again after a Resume, and is forgotten when off", () => {
+test("since when: his own calls from when a chat is watched, others' from Suggest or Live on, again after a Resume", () => {
   const s = emptyState();
-  assert.equal(noteReplies(s, [{ name: G, manaAnswers: true }, { name: "Off" }], NOW), true);
-  assert.deepEqual(s.replies, { [G]: { mana: NOW } });
-  assert.equal(noteReplies(s, [{ name: G, manaAnswers: true, draftAnswers: true }], NOW + 1), true);
+  assert.equal(noteReplies(s, [{ name: G, replies: "off" }, { name: "Shared", replies: "suggest", manaHere: true }, { name: "Not hers", replies: "live", manaHere: true, manaAccess: "ignored" }], NOW), true);
+  assert.deepEqual(s.replies, { [G]: { mana: NOW }, Shared: { ask: NOW }, "Not hers": { mana: NOW, ask: NOW } });
+  noteReplies(s, [{ name: G, replies: "live" }], NOW + 1);
   assert.deepEqual(s.replies, { [G]: { mana: NOW, ask: NOW + 1 } });
-  assert.equal(noteReplies(s, [{ name: G, manaAnswers: true, draftAnswers: true }], NOW + 2), false, "nothing changed");
-  noteReplies(s, [{ name: G, manaAnswers: true, draftAnswers: true }], NOW + 3, [G]);
+  assert.equal(noteReplies(s, [{ name: G, replies: "suggest" }], NOW + 2), false, "nothing changed");
+  noteReplies(s, [{ name: G, replies: "live" }], NOW + 3, [G]);
   assert.deepEqual(s.replies, { [G]: { mana: NOW + 3, ask: NOW + 3 } }, "resumed: only what comes after counts");
-  noteReplies(s, [{ name: G, draftAnswers: true }], NOW + 4);
-  assert.deepEqual(s.replies, { [G]: { ask: NOW + 3 } });
+  noteReplies(s, [{ name: G, replies: "off" }], NOW + 4);
+  assert.deepEqual(s.replies, { [G]: { mana: NOW + 3 } });
   noteReplies(s, [], NOW + 5);
   assert.deepEqual(s.replies, {});
 });
@@ -96,7 +105,7 @@ test("@mana: answered on the first pass, from the knowledge base and the thread,
     messages: [msg("q0", 5 * MIN, { text: "Merhaba" }), msg("q1", 0, { text: "@mana Pro paket ne kadar?" })],
     answers: [{ answer: 'Sure:\n{"answer": "Mana: Pro paket ayda 40 EUR."}', costUsd: 0.021 }],
   });
-  const r = await repliesReady([chat({ manaAnswers: true })], w.ctx);
+  const r = await repliesReady([chat({ replies: "live" })], w.ctx);
   assert.deepEqual(r.results.map((x) => [x.kind, x.status, x.ids]), [["mana", "sent", ["q1"]]]);
   assert.equal(r.nextAt, Infinity);
   assert.deepEqual(w.queued.map((q) => [q.kind, q.text, q.answers]), [["mana", "Mana: Pro paket ayda 40 EUR.", "q1"]]);
@@ -107,7 +116,7 @@ test("@mana: answered on the first pass, from the knowledge base and the thread,
   assert.match(call.prompt, /\n\[2026-12-09 \d\d:\d\d UTC\+08:00\] Elif: Merhaba/);
   assert.deepEqual(w.state.messages[1].mana, { at: NOW, draft: "d1", costUsd: 0.021 });
   assert.equal(w.state.messages[0].mana, undefined);
-  const again = await repliesReady([chat({ manaAnswers: true })], w.ctx);
+  const again = await repliesReady([chat({ replies: "live" })], w.ctx);
   assert.deepEqual([again.results, w.calls.length], [[], 1], "answered once");
 });
 
@@ -120,13 +129,13 @@ test("@mana: a fresh mention goes ahead while an earlier failed call waits for i
     ],
     answers: [{ answer: '{"answer":"Fresh answer"}' }, { answer: '{"answer":"Retried answer"}' }],
   });
-  const r = await repliesReady([chat({ manaAnswers: true })], w.ctx);
+  const r = await repliesReady([chat({ replies: "live" })], w.ctx);
   assert.deepEqual(r.results.map((x) => x.ids), [["fresh"]]);
   assert.equal(r.nextAt, failedAt + RETRY_MS);
   assert.equal(w.state.messages[0].mana.tries, 1);
 
   w.ctx.now = () => r.nextAt;
-  const retried = await repliesReady([chat({ manaAnswers: true })], w.ctx);
+  const retried = await repliesReady([chat({ replies: "live" })], w.ctx);
   assert.deepEqual(retried.results.map((x) => x.ids), [["retry"]]);
   assert.deepEqual(w.queued.map((q) => q.answers), ["fresh", "retry"]);
 });
@@ -139,7 +148,7 @@ test("@mana: a fresh mention keeps its own retry when an earlier retry is alread
     ],
     answers: [{ error: "overloaded" }, { error: "overloaded" }],
   });
-  const r = await repliesReady([chat({ manaAnswers: true })], w.ctx);
+  const r = await repliesReady([chat({ replies: "live" })], w.ctx);
   assert.deepEqual(r.results.map((x) => [x.ids, x.status]), [[["fresh"], "retry"], [["retry"], "failed"]]);
   assert.equal(r.nextAt, NOW + RETRY_MS);
   assert.equal(w.state.messages[1].mana.tries, 1);
@@ -155,7 +164,7 @@ test("@mana: never Mana's own message, nor a send for someone else; Alex's own @
     sentIds: ["agent-sent"],
     answers: [{ answer: '{"answer":"40 EUR"}' }],
   });
-  const r = await repliesReady([chat({ manaAnswers: true })], w.ctx);
+  const r = await repliesReady([chat({ replies: "live" })], w.ctx);
   assert.deepEqual(r.results.map((x) => x.ids), [["own"]]);
   assert.match(w.calls[0].prompt, /\] Mana: Mana: ask @mana anytime/, "Claude reads Mana's own answer as Mana's");
 });
@@ -163,21 +172,21 @@ test("@mana: never Mana's own message, nor a send for someone else; Alex's own @
 test("@mana: at most MANA_PER_HOUR answers per chat in any hour; past it, not answered and no Claude", async () => {
   const done = Array.from({ length: MANA_PER_HOUR }, (_, i) => msg(`a${i}`, (50 - i) * MIN, { text: "@mana x", mana: { at: NOW - (50 - i) * MIN, draft: `old${i}` } }));
   const w = world({ messages: [...done, msg("q", 30 * SEC, { text: "@mana one more" })] });
-  const r = await repliesReady([chat({ manaAnswers: true })], w.ctx);
+  const r = await repliesReady([chat({ replies: "live" })], w.ctx);
   assert.deepEqual(r.results.map((x) => x.status), ["limit"]);
   assert.deepEqual([w.calls.length, w.state.messages.at(-1).mana], [0, { at: NOW, skipped: "limit" }]);
   assert.match(w.lines.join("\n"), /Mana answered 5 times here in the last hour/);
   // An hour on, the first answers no longer count.
   const later = world({ messages: [...done.map((m) => ({ ...m, mana: { ...m.mana, at: m.mana.at - 15 * MIN } })), msg("q", 30 * SEC, { text: "@mana one more" })], answers: [{ answer: '{"answer":"ok"}' }] });
-  assert.deepEqual((await repliesReady([chat({ manaAnswers: true })], later.ctx)).results.map((x) => x.status), ["sent"]);
+  assert.deepEqual((await repliesReady([chat({ replies: "live" })], later.ctx)).results.map((x) => x.status), ["sent"]);
 });
 
 test("@mana: a failed call is tried once more, then given up with the reason; an empty answer sends nothing", async () => {
   const w = world({ messages: [msg("q", 30 * SEC, { text: "@mana hi" })], answers: [{ error: "claude failed: overloaded", costUsd: 0 }, { error: "claude failed: overloaded" }] });
-  let r = await repliesReady([chat({ manaAnswers: true })], w.ctx);
+  let r = await repliesReady([chat({ replies: "live" })], w.ctx);
   assert.deepEqual([r.results[0].status, r.nextAt], ["retry", NOW + RETRY_MS]);
   w.ctx.now = () => NOW + RETRY_MS;
-  r = await repliesReady([chat({ manaAnswers: true })], w.ctx);
+  r = await repliesReady([chat({ replies: "live" })], w.ctx);
   assert.equal(r.results[0].status, "failed");
   assert.deepEqual(w.state.messages[0].mana, { at: NOW + RETRY_MS, error: "claude failed: overloaded", tries: 2, final: true, costUsd: 0.01 });
   assert.equal(w.queued.length, 0);
@@ -185,11 +194,11 @@ test("@mana: a failed call is tried once more, then given up with the reason; an
   assert.equal(w.cards.length, 1);
   assert.deepEqual({ ...w.cards[0], key: w.cards[0].key.replace(/[0-9a-f]{12}$/, "<tag>") }, { key: "reply:<tag>", title: `Mana couldn't answer @mana in ${G}: Claude said: overloaded.`, chat: G });
   const q = world({ messages: [msg("q", 30 * SEC, { text: "@mana hi" })], answers: [{ answer: '{"answer":"Yes"}' }], queue: { mana: { error: "the chat was paused" } } });
-  await repliesReady([chat({ manaAnswers: true })], q.ctx);
+  await repliesReady([chat({ replies: "live" })], q.ctx);
   assert.deepEqual(q.cards.map((c) => c.title), [`Mana couldn't answer @mana in ${G}: Mana couldn't queue its answer.`]);
 
   const e = world({ messages: [msg("q", 30 * SEC, { text: "@mana 👍" })], answers: [{ answer: '{"answer":""}' }] });
-  assert.deepEqual((await repliesReady([chat({ manaAnswers: true })], e.ctx)).results.map((x) => x.status), ["none"]);
+  assert.deepEqual((await repliesReady([chat({ replies: "live" })], e.ctx)).results.map((x) => x.status), ["none"]);
   assert.equal(e.queued.length, 0);
   assert.equal(e.state.messages[0].mana.none, true);
 });
@@ -205,11 +214,9 @@ test("@mana: only what came after the switch, not history or a pause, not too ol
       msg("voice", 60 * SEC, { text: "[voice, transcribed] at mana", voice: { status: "done" } }),
     ],
   });
-  assert.deepEqual((await repliesReady([chat({ manaAnswers: true })], w.ctx)).results, []);
+  assert.deepEqual((await repliesReady([chat({ replies: "live" })], w.ctx)).results, []);
   const p = world({ messages: [msg("q", 60 * SEC, { text: "@mana hi" })] });
-  assert.deepEqual((await repliesReady([chat({ manaAnswers: true, paused: true })], p.ctx)).results, []);
-  const off = world({ messages: [msg("q", 60 * SEC, { text: "@mana hi" })] });
-  assert.deepEqual((await repliesReady([chat({ draftAnswers: true })], off.ctx)).results.map((x) => x.kind), [], "the switch is off: an @mana that asks nothing of Alex isn't drafted either");
+  assert.deepEqual((await repliesReady([chat({ replies: "live", paused: true })], p.ctx)).results, []);
 });
 
 test("a question to Alex gets a draft that waits for him: never Mana's own send", async () => {
@@ -217,7 +224,7 @@ test("a question to Alex gets a draft that waits for him: never Mana's own send"
     messages: [msg("q0", 10 * MIN, { sender: "Murat", text: "Deploy bitti" }), msg("q1", 3 * MIN, { text: "Alex, portal yarın açılır mı?" })],
     answers: [{ answer: '{"reply":"Evet, yarın sabah açıyoruz.","to":"Elif","reason":"asks Alex about the launch"}', costUsd: 0.03 }],
   });
-  const r = await repliesReady([chat({ draftAnswers: true })], w.ctx);
+  const r = await repliesReady([chat({ replies: "suggest" })], w.ctx);
   assert.deepEqual(r.results.map((x) => [x.kind, x.status, x.ids]), [["ask", "drafted", ["q1"]]]);
   assert.deepEqual(w.queued.map((q) => [q.kind, q.text, q.answers]), [["ask", "Evet, yarın sabah açıyoruz.", "q1"]], "draftAnswer, never answerMana");
   assert.equal(w.calls[0].systemPrompt, ASK_SYSTEM);
@@ -228,39 +235,39 @@ test("a question to Alex gets a draft that waits for him: never Mana's own send"
 
 test("a question: waits for 2 quiet minutes and 10 minutes after the chat's last call; Alex's own answer ends it", async () => {
   const fresh = world({ messages: [msg("q", 60 * SEC, { text: "Can you check?" })] });
-  assert.equal((await repliesReady([chat({ draftAnswers: true })], fresh.ctx)).nextAt, NOW - 60 * SEC + ASK_SETTLE_MS);
+  assert.equal((await repliesReady([chat({ replies: "suggest" })], fresh.ctx)).nextAt, NOW - 60 * SEC + ASK_SETTLE_MS);
   const gap = world({ messages: [msg("old", 20 * MIN, { text: "Where?", ask: { at: NOW - 5 * MIN, none: true } }), msg("q", 3 * MIN, { text: "Can you check?" })] });
-  assert.equal((await repliesReady([chat({ draftAnswers: true })], gap.ctx)).nextAt, NOW - 5 * MIN + ASK_GAP_MS);
+  assert.equal((await repliesReady([chat({ replies: "suggest" })], gap.ctx)).nextAt, NOW - 5 * MIN + ASK_GAP_MS);
   const answered = world({ messages: [msg("q", 4 * MIN, { text: "Can you check?" }), msg("me", 3 * MIN, { out: true, sender: "", text: "Bakıyorum" })] });
-  const r = await repliesReady([chat({ draftAnswers: true })], answered.ctx);
+  const r = await repliesReady([chat({ replies: "suggest" })], answered.ctx);
   assert.deepEqual([r.results.map((x) => x.status), answered.calls.length, answered.state.messages[0].ask.answered], [["answered"], 0, true]);
   const none = world({ messages: [msg("q", 4 * MIN, { text: "Elif, how is it?" })], answers: [{ answer: '{"reply":"","to":"","reason":"asks Elif"}' }] });
-  assert.deepEqual((await repliesReady([chat({ draftAnswers: true })], none.ctx)).results.map((x) => x.status), ["none"]);
+  assert.deepEqual((await repliesReady([chat({ replies: "suggest" })], none.ctx)).results.map((x) => x.status), ["none"]);
   assert.equal(none.queued.length, 0);
 });
 
-test("both switches on: an @mana is Mana's to answer, a question to Alex his draft", async () => {
+test("live: an @mana is Mana's to answer, a question to Alex his draft", async () => {
   const w = world({
     messages: [msg("m", 3 * MIN, { text: "@mana fiyat ne?" }), msg("q", 3 * MIN, { sender: "Murat", text: "Alex, toplantı kaçta?" })],
     answers: [{ answer: '{"answer":"40 EUR"}' }, { answer: '{"reply":"15:00","to":"Murat","reason":"x"}' }],
   });
-  const r = await repliesReady([chat({ manaAnswers: true, draftAnswers: true })], w.ctx);
+  const r = await repliesReady([chat({ replies: "live" })], w.ctx);
   assert.deepEqual(r.results.map((x) => [x.kind, x.ids]), [["mana", ["m"]], ["ask", ["q"]]]);
   assert.deepEqual(w.queued.map((q) => [q.kind, q.answers]), [["mana", "m"], ["ask", "q"]]);
 });
 
-test("the chat's Claude answers its @mana and drafts its answers; without one, WA_MODEL at the CLI's own effort", async () => {
+test("the owner's Claude for all chats answers and drafts; without one, WA_MODEL at the CLI's own effort", async () => {
   const w = world({
     messages: [msg("m", 3 * MIN, { text: "@mana fiyat ne?" }), msg("q", 3 * MIN, { sender: "Murat", text: "Alex, toplantı kaçta?" })],
     answers: [{ answer: '{"answer":"40 EUR"}' }, { answer: '{"reply":"15:00","to":"Murat","reason":"x"}' }],
   });
   const asked = [];
-  w.ctx.claude = (g) => { asked.push(g.name); return { model: "claude-haiku-5-5", effort: "low" }; };
-  await repliesReady([chat({ manaAnswers: true, draftAnswers: true })], w.ctx);
-  assert.deepEqual(asked, [G, G]);
+  w.ctx.claude = () => { asked.push(1); return { model: "claude-haiku-5-5", effort: "low" }; };
+  await repliesReady([chat({ replies: "live" })], w.ctx);
+  assert.equal(asked.length, 2);
   assert.deepEqual(w.calls.map((c) => [c.model, c.effort]), [["claude-haiku-5-5", "low"], ["claude-haiku-5-5", "low"]]);
   const plain = world({ messages: [msg("m", 3 * MIN, { text: "@mana fiyat ne?" })], answers: [{ answer: '{"answer":"40 EUR"}' }] });
-  await repliesReady([chat({ manaAnswers: true })], plain.ctx);
+  await repliesReady([chat({ replies: "live" })], plain.ctx);
   assert.deepEqual([plain.calls[0].model, plain.calls[0].effort], ["m", "normal"]);
 });
 
@@ -269,4 +276,134 @@ test("cleanAnswer: Claude's own \"Mana:\" start goes, a long answer is cut", () 
   assert.equal(cleanAnswer("*Mana*: x"), "x");
   assert.equal(cleanAnswer("x".repeat(2000)).length, 1500);
   assert.equal(cleanAnswer(undefined), "");
+});
+
+// --- The room -----------------------------------------------------------------------------------------------------
+
+const refusal = (o) => Object.assign(new Error("the cockpit said no"), { retry: false, started: null, why: "", ...o });
+
+test("an @mana goes to the cockpit with the thread and what's marked; what it did is noted on the messages", async () => {
+  const w = world({
+    messages: [msg("q0", 5 * MIN, { text: "Row 9 is fixed" }), msg("me", 4 * MIN, { out: true, sender: "", text: "Thanks" }), msg("q1", 0, { text: "@mana set 9 to done", links: ["https://a.example/9"] })],
+    room: [{ answer: "Mana: No 9 is Done now, it was Open.", did: [{ did: "changed", from: ["q1"], no: "9" }] }],
+  });
+  const r = await repliesReady([chat({ replies: "live" })], w.ctx);
+  assert.deepEqual(r.results.map((x) => [x.status, x.ids]), [["sent", ["q1"]]]);
+  assert.deepEqual([w.calls.length, w.asked.length], [0, 1], "a sure call needs no judging");
+  assert.deepEqual(w.asked[0], {
+    chat: G, key: `owner/${G}#q1`, sender: "Elif", asks: ["q1"], thread: [
+      { id: "q0", at: NOW - 5 * MIN, sender: "Elif", text: "Row 9 is fixed" }, { id: "me", at: NOW - 4 * MIN, sender: "Alex Morgan", text: "Thanks", mine: true },
+      { id: "q1", at: NOW, sender: "Elif", text: "@mana set 9 to done\nhttps://a.example/9" },
+    ],
+  });
+  assert.deepEqual(w.queued.map((q) => [q.kind, q.text, q.answers]), [["mana", "Mana: No 9 is Done now, it was Open.", "q1"]]);
+  const [q0, , q1] = w.state.messages;
+  assert.deepEqual([q0.did, q1.did, q1.mana], [undefined, ["changed"], { at: NOW, room: `owner/${G}#q1`, draft: "d1", costUsd: 0.05 }]);
+});
+
+test("off: only his own @mana. Suggest: someone else's call waits for his Send. His account is quiet where Mana's own is", async () => {
+  const messages = () => [msg("hers", 2 * MIN, { text: "@mana what's open?" }), msg("his", 60 * SEC, { out: true, sender: "", text: "@mana what's open?" }), msg("name", 30 * SEC, { out: true, sender: "", text: "mana, and closed?" })];
+  const run = async (entry) => {
+    const w = world({ messages: messages(), room: [{ answer: "Three" }, { answer: "Three" }] });
+    const r = await repliesReady([chat(entry)], w.ctx);
+    return r.results.map((x) => [x.status, ...x.ids]).concat(w.queued.map((q) => q.kind));
+  };
+  // Hers came before his own message: he has answered it himself, as far as Mana can tell.
+  assert.deepEqual(await run({ replies: "off" }), [["sent", "his"], "mana"]);
+  assert.deepEqual(await run({ replies: "off", manaHere: true }), []);
+  assert.deepEqual(await run({ replies: "live", manaHere: true }), []);
+  assert.deepEqual(await run({ replies: "live", manaHere: true, manaAccess: "ignored" }), [["sent", "his"], "mana"], "Mana doesn't read it from its own account");
+  const w = world({ messages: [msg("hers", 0, { text: "@mana what's open?" })], room: [{ answer: "Three" }] });
+  assert.deepEqual((await repliesReady([chat({ replies: "suggest" })], w.ctx)).results.map((x) => x.status), ["drafted"]);
+  assert.deepEqual(w.queued.map((q) => [q.kind, q.text]), [["ask", "Mana: Three"]]);
+  const quiet = world({ messages: [msg("hers", 0, { text: "@mana what's open?" })], room: [] });
+  assert.deepEqual([(await repliesReady([chat({ replies: "off" })], quiet.ctx)).results, quiet.asked], [[], []]);
+  assert.deepEqual([sendsItself({ replies: "live" }, {}), sendsItself({ replies: "suggest" }, {}), sendsItself({ replies: "off" }, { out: true }), sendsItself({ replies: "live", manaHere: true }, { out: true }), sendsItself({}, {}, true)], [true, false, true, false, true]);
+});
+
+test("a plain \"mana\" is judged first, by a small call; only one that's for Mana goes to the cockpit", async () => {
+  const w = world({ messages: [msg("q", 0, { text: "Mana, row 9 bitti" })], answers: [{ answer: '{"mine": true}', costUsd: 0.004 }], room: [{ answer: "Tamam" }] });
+  await repliesReady([chat({ replies: "live" })], w.ctx);
+  assert.match(w.calls[0].prompt, /"mine" is true when one talks to you/);
+  assert.deepEqual([w.asked.length, w.state.messages[0].mana.costUsd], [1, 0.054]);
+  for (const answer of ['{"mine": false}', '{"mine": "yes"}']) {
+    const no = world({ messages: [msg("q", 0, { text: "kelimenin mana farkı var" })], answers: [{ answer }], room: [] });
+    assert.deepEqual((await repliesReady([chat({ replies: "live" })], no.ctx)).results.map((x) => x.status), ["none"]);
+    assert.deepEqual([no.asked.length, no.queued.length], [0, 0]);
+  }
+});
+
+test("no turn runs twice: the key is on the messages before the cockpit is asked, and goes with every retry", async () => {
+  const w = world({ messages: [msg("q", 0, { text: "@mana add a row" })], room: [refusal({ retry: true, started: false, why: "busy" }), { answer: "Added" }] });
+  const ask = w.ctx.room;
+  w.ctx.room = (g, o) => { assert.deepEqual([w.state.messages[0].mana.waiting, w.state.messages[0].mana.room], [true, o.key]); return ask(g, o); };
+  let r = await repliesReady([chat({ replies: "live" })], w.ctx);
+  assert.deepEqual([r.results.map((x) => x.status), r.nextAt, w.queued.length], [["retry"], NOW + RETRY_MS, 0]);
+  assert.deepEqual((await repliesReady([chat({ replies: "live" })], w.ctx)).results, [], "not before its time");
+  w.state.messages.push(msg("new", -RETRY_MS, { text: "@mana and another", mana: { at: NOW, none: true } }));
+  w.ctx.now = () => NOW + RETRY_MS;
+  r = await repliesReady([chat({ replies: "live" })], w.ctx);
+  assert.deepEqual([r.results.map((x) => x.status), w.asked[1].key, w.asked[1].asks], [["sent"], w.asked[0].key, ["q"]]);
+  // Stopped in the middle: the next start asks for the same turn.
+  const s = world({ messages: [msg("q", 0, { text: "@mana add a row" })], room: [{ answer: "Added" }, { answer: "Added" }] });
+  let on = true;
+  s.ctx.stopping = () => !on;
+  const real = s.ctx.room;
+  s.ctx.room = async (g, o) => { const x = await real(g, o); on = false; return x; };
+  assert.deepEqual((await repliesReady([chat({ replies: "live" })], s.ctx)).results.map((x) => x.status), ["stopped"]);
+  Object.assign(s.ctx, { room: real, stopping: () => false });
+  assert.deepEqual((await repliesReady([chat({ replies: "live" })], s.ctx)).results.map((x) => x.status), ["sent"]);
+  assert.deepEqual([s.asked[0].key === s.asked[1].key, s.queued.length], [true, 1]);
+  // Paused, or turned off, since: it's left alone.
+  const off = world({ messages: [msg("q", 0, { text: "@mana add a row", mana: { at: NOW, room: "k", waiting: true } })], room: [] });
+  delete off.state.replies[G].ask;
+  assert.deepEqual((await repliesReady([chat({ replies: "off" })], off.ctx)).results.map((x) => x.status), ["off"]);
+  assert.deepEqual([off.asked.length, off.state.messages[0].mana], [0, { at: NOW, skipped: "off" }]);
+});
+
+test("no cockpit: a question is answered from the thread; what needs doing gets one line in the chat's language, and a card", async () => {
+  const down = () => refusal({ retry: true, started: null, why: "Mana's cockpit isn't answering" });
+  const run = async (o, entry = {}, text = "@mana 9 numarayı kapat") => {
+    const w = world({ messages: [msg("q", 0, { text })], room: Array.from({ length: ROOM_TRIES }, down), ...o });
+    let r;
+    for (let i = 0; i < ROOM_TRIES; i++) {
+      const at = NOW + i * RETRY_MS;
+      w.ctx.now = () => at;
+      r = await repliesReady([chat({ replies: "live", ...entry })], w.ctx);
+    }
+    return { ...w, status: r.results[0].status };
+  };
+  const fine = await run({ answers: [{ answer: '{"needs": false, "language": "tr", "answer": "40 EUR"}' }] });
+  assert.match(fine.calls[0].prompt, /You can only write right now/);
+  assert.deepEqual([fine.status, fine.queued.map((q) => q.text), fine.cards.length], ["sent", ["Mana: 40 EUR"], 0]);
+  const needs = await run({ answers: [{ answer: '{"needs": true, "language": "tr", "answer": ""}' }] });
+  assert.deepEqual([needs.status, needs.queued.map((q) => q.text)], ["failed", ["Mana: Bunu şu an yapamıyorum. Lütfen biraz sonra tekrar deneyin."]]);
+  assert.deepEqual(needs.cards.map((c) => c.title), [`Mana couldn't answer @mana in ${G}: Mana's cockpit isn't answering.`]);
+  assert.deepEqual([needs.state.messages[0].mana.final, needs.state.messages[0].mana.draft], [true, "d1"]);
+  const both = await run({ answers: [{ error: "claude failed: overloaded" }] }, {}, "@mana bitte die Zeile löschen");
+  assert.deepEqual(both.queued.map((q) => q.text), ["Mana: Das kann ich gerade nicht machen. Bitte versuch es später noch einmal."]);
+  // What waits for him is his to say: the card is enough.
+  const draft = await run({ answers: [{ answer: '{"needs": true}' }] }, { replies: "suggest" });
+  assert.deepEqual([draft.status, draft.queued.length, draft.cards.length], ["failed", 0, 1]);
+});
+
+test("a turn cut off part way: not asked again, said so, and what it did is noted", async () => {
+  const w = world({ messages: [msg("q", 0, { text: "@mana add two rows" })], room: [refusal({ started: true, why: "it was stopped", did: [{ did: "added", from: ["q"], no: "10" }] })] });
+  const r = await repliesReady([chat({ replies: "live" })], w.ctx);
+  assert.deepEqual([r.results[0].status, w.calls.length, w.state.messages[0].did], ["failed", 0, ["added"]]);
+  assert.match(w.queued[0].text, /^Mana: Something went wrong while I was doing that, and part of it may be done already/);
+  assert.deepEqual((await repliesReady([chat({ replies: "live" })], w.ctx)).results, []);
+});
+
+test("a room's thread: the last messages and what's asked; with one person the chat is theirs", async () => {
+  const many = Array.from({ length: 40 }, (_, i) => msg(`m${i}`, (40 - i) * MIN));
+  assert.deepEqual([roomThread(many, [many[0]]).length, roomThread(many, [many[0]])[0].id], [31, "m0"]);
+  assert.deepEqual(roomThread([msg("a", 0, { out: true, sender: "" })], [], true)[0].sender, "Mana");
+  const w = world({ messages: [msg("q", 0, { sender: "Maya", text: "@mana hi" })], room: [{ answer: "" }] });
+  assert.deepEqual((await repliesReady([chat({ jid: undefined, phone: "+447700900123", replies: "live" })], w.ctx)).results.map((x) => x.status), ["none"]);
+  assert.equal(w.asked[0].sender, G);
+});
+
+test("the language a line goes out in", () => {
+  assert.deepEqual(["Bunu ekle lütfen", "geldi mi", "Bitte füge das hinzu", "add this", "(reply to: Maya: lütfen) add it", "Ekle", "das ist ok"].map((t) => languageOf([t])), ["tr", "tr", "de", "en", "en", "tr", "de"]);
 });

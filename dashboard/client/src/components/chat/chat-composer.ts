@@ -20,11 +20,12 @@
 import { html, nothing } from "lit";
 import { customElement, property, state, query } from "lit/decorators.js";
 import { TailwindElement } from "@/base/tailwind-element";
-import { manaStore, activePersona, PERSONA_LABELS } from "@/store/mana-store";
+import { mainThread, manaStore, activePersona, PERSONA_LABELS, type ViewContext } from "@/store/mana-store";
 import { bindStore } from "@/store/lit-binding";
 import { api } from "@/api/client";
 import { streamChat } from "@/api/sse";
 import { findChatModel, contextWindowFor } from "@/lib/model-ids";
+import { selectedIn, selectedInFrames, SKIP } from "@/lib/screen-reader";
 import { availableChatModels, onAiProvidersChange, runningChatModel, whyModelCantRun } from "@/lib/ai-providers";
 import "@/components/ui";
 import { Recorder } from "@/components/companion/recorder";
@@ -52,7 +53,7 @@ const SLASH_HELP = [
   "",
   "_Run locally — never sent through the chat:_",
   "- `/help` — this list",
-  "- `/clear` or `/new` — start a fresh thread on the current persona",
+  "- `/clear` or `/new` — start a separate chat, beside the running conversation with Mana",
   "- `/stop` or `/cancel` — force-stop the current turn and drop anything queued",
   "- `/mana [message]` — open a new Workshop thread (owner only). With a message, sends it as the first turn.",
   "- `/goals [message]` — open a new Goals advisor thread. With a message, sends it as the first turn.",
@@ -140,7 +141,7 @@ export class ChatComposer extends TailwindElement {
   private recorder = new Recorder();
   private takeTimer: ReturnType<typeof setTimeout> | null = null;
   /** Selected text to send along: `from` names where it came from ("the note "X"", "your reply"). */
-  @state() private quote: { text: string; from: string; range: Range | null; topic?: string } | null = null;
+  @state() private quote: { text: string; from: string; range: Range | null; topic?: string; around?: string; frame?: Document } | null = null;
   /** Ask Mana started a new chat: the chat that was open, for "Continue previous chat instead". */
   @state() private quotePrevThread: number | null = null;
   /** The topic of the quote just sent into a brand-new chat, tagged once it gets its id. */
@@ -221,6 +222,7 @@ export class ChatComposer extends TailwindElement {
   // landed in whatever unrelated chat was open). It continues the open chat
   // only when that chat was started from the same thing (same task, same
   // surah); otherwise it starts a new one, with a link back for the rare miss.
+  // Where his talk with Mana is one running conversation, it goes there.
   private onQuoteRequest = (e: Event): void => {
     const detail = (e as CustomEvent<{ text?: string; from?: string; topic?: string }>).detail;
     const text = detail?.text?.trim().slice(0, 4000);
@@ -228,7 +230,9 @@ export class ChatComposer extends TailwindElement {
     const topic = detail.topic || undefined;
     const current = manaStore.getState().currentThreadId;
     this.quotePrevThread = null;
-    if (topic && current != null && chatTopic(current) !== topic) {
+    if (manaStore.getState().oneChat) {
+      if (current == null || current !== mainThread(manaStore.getState())?.id) void manaStore.getState().selectThread(null);
+    } else if (topic && current != null && chatTopic(current) !== topic) {
       this.quotePrevThread = current;
       void manaStore.getState().selectThread(null);
     }
@@ -243,8 +247,10 @@ export class ChatComposer extends TailwindElement {
     void this.updateComplete.then(() => this.textarea?.focus());
   };
 
-  /** A selection in a note, Publisher field or chat message becomes the quote;
-   * clicking back in that surface clears it. Focus moving here leaves it. */
+  /** Text selected anywhere on the page becomes the quote, whatever the tool
+   * (lib/screen-reader); clicking elsewhere on the page clears it. Focus moving
+   * here leaves it. A row, a note and a chat message say themselves what they
+   * are; the rest goes by what's open. */
   private onSelection = (): void => {
     const field = document.activeElement;
     // A weekly task or parked item being edited: its source rides on the field.
@@ -279,11 +285,20 @@ export class ChatComposer extends TailwindElement {
     const message = prose ? null : el?.closest("chat-message");
     // Planner rows (weekly tasks, parked items) name their own source.
     const row = prose || message ? null : el?.closest<HTMLElement>("[data-quote-from]");
-    if (!sel || (!prose && !message && !row)) return;
-    const text = sel.toString().trim().slice(0, 4000);
-    if (sel.isCollapsed || !text || !sel.rangeCount) { this.quote = null; return; }
+    const own = !!(prose || message || row);
+    if (!sel || !el || (!own && el.closest(`${SKIP}, chat-pane, chat-composer, input, textarea, [contenteditable="true"], mana-companion`))) return;
+    const picked = selectedIn(document);
+    if (!picked) {
+      // A passage a tool handed over (Ask Mana) has no range: a click on the page leaves it. A passage whose page
+      // closed (its range collapsed with it: he turned from it to the chat) stays too.
+      if (own || (this.quote?.range && !this.quote.range.collapsed)) this.quote = null;
+      return;
+    }
+    const { text } = picked;
     let from: string;
-    if (row) {
+    if (!own) {
+      from = this.openScreen();
+    } else if (row) {
       from = row.dataset.quoteFrom!;
     } else if (prose) {
       const note = prose.firstElementChild?.textContent?.trim().slice(0, 120) ?? "";
@@ -291,8 +306,27 @@ export class ChatComposer extends TailwindElement {
     } else {
       from = message!.chatRole === "user" ? "my earlier message" : "your reply";
     }
-    this.quote = { text, from, range: sel.getRangeAt(0).cloneRange() };
+    this.quote = { text, from, range: picked.range, around: picked.around };
   };
+
+  /** What's open, in the tool's own words ("Finance · October tab"). */
+  private openScreen(): string {
+    const { viewContext, rightPaneMode } = manaStore.getState();
+    return (viewContext?.summary || rightPaneMode || "the open screen").slice(0, 120);
+  }
+
+  /** A frame (a book's page) tells the page nothing when text in it is selected: looked for when he turns to the chat. */
+  private readonly onFocusIn = (): void => {
+    if (this.quote && !this.quote.frame) return;
+    const picked = selectedInFrames();
+    this.quote = picked ? { text: picked.text, from: this.openScreen(), range: null, around: picked.around, frame: picked.doc } : null;
+  };
+
+  /** Done with the quote. In a frame the selection itself goes too, or it would come back with the next message. */
+  private dropQuote(): void {
+    this.quote?.frame?.getSelection()?.removeAllRanges();
+    this.quote = null;
+  }
 
   override updated(changed: Map<string, unknown>): void {
     super.updated?.(changed);
@@ -301,8 +335,8 @@ export class ChatComposer extends TailwindElement {
     else CSS.highlights.delete("chat-quote");
   }
 
-  // Cmd/Ctrl+N starts a fresh thread on the current persona, anywhere in the
-  // app. Focus the composer so you can type right away. The browser may grab
+  // Cmd/Ctrl+N goes to the running conversation from anywhere in the app, or
+  // starts a fresh thread for who has none. Focus the composer so you can type right away. The browser may grab
   // Cmd+N for a new window in some shells, but inside the cockpit web/app it
   // lands here. Cmd+K opens chat search (the shell handles it).
   private onGlobalKeyDown = (e: KeyboardEvent): void => {
@@ -311,7 +345,7 @@ export class ChatComposer extends TailwindElement {
       this.startNewChat();
     }
   };
-  // The sidebar's "+ New" button asks for the same thing.
+  // The title bar's button asks for the same thing.
   private startNewChat = (): void => {
     void manaStore.getState().selectThread(null);
     void this.updateComplete.then(() => this.textarea?.focus());
@@ -533,7 +567,7 @@ export class ChatComposer extends TailwindElement {
         return true;
       case "clear":
       case "new": {
-        await manaStore.getState().selectThread(null);
+        await manaStore.getState().selectThread(null, { fresh: true });
         emit("New thread.");
         return true;
       }
@@ -618,6 +652,7 @@ export class ChatComposer extends TailwindElement {
     text: string;
     attachments: SendAttachment[];
     bubbleAttachments: Array<{ url: string }>;
+    view: ViewContext | undefined;
   }> = [];
 
   /** Force-stop the in-flight turn: drop any queued messages, abort the local
@@ -660,14 +695,18 @@ export class ChatComposer extends TailwindElement {
     }
     this.quotePrevThread = null;
     this.pendingTopic = null;
-    if (this.quote?.topic && text) {
+    if (this.quote?.topic && text && !manaStore.getState().oneChat) {
       const tid = manaStore.getState().currentThreadId;
       if (tid == null) this.pendingTopic = this.quote.topic;
       else if (!chatTopic(tid)) setChatTopic(tid, this.quote.topic);
     }
+    // Where he is as he writes it: a queued message keeps the screen it was about.
+    const open = manaStore.getState().viewContext;
+    let view = open ?? undefined;
     if (this.quote && text) {
       const q = this.quote;
       text = `Selected in ${q.from}:\n${q.text.split("\n").map((l) => `> ${l}`).join("\n")}\n\n${text}`;
+      if (open && q.around) view = { ...open, summary: `${open.summary.slice(0, 90)} · What he selected sits in: "${q.around}"` };
     }
     const payloadAttachments: SendAttachment[] = ready.map((a) => ({
       path: a.path as string,
@@ -684,7 +723,7 @@ export class ChatComposer extends TailwindElement {
     this.text = "";
     if (this.textarea) this.textarea.style.height = "auto";
     this.attachments = [];
-    this.quote = null;
+    this.dropQuote();
 
     // A turn is already in flight. Show this message immediately as a queued
     // preview bubble and fire it when the current turn finishes. Showing it
@@ -692,7 +731,7 @@ export class ChatComposer extends TailwindElement {
     // happened, hits Enter again, and we double-send.
     if (this.sending) {
       const qid = uid();
-      this.queue.push({ id: qid, text, attachments: payloadAttachments, bubbleAttachments });
+      this.queue.push({ id: qid, text, attachments: payloadAttachments, bubbleAttachments, view });
       this.dispatchEvent(
         new CustomEvent("queue-add", {
           detail: { id: qid, text, attachments: bubbleAttachments },
@@ -705,7 +744,7 @@ export class ChatComposer extends TailwindElement {
 
     this.sending = true;
     try {
-      await this.runTurn(text, payloadAttachments, bubbleAttachments);
+      await this.runTurn(text, payloadAttachments, bubbleAttachments, view);
       // Drain anything the user queued while we were streaming. Each queued
       // item already has a preview bubble; graduate it into a live turn.
       while (this.queue.length > 0) {
@@ -718,7 +757,7 @@ export class ChatComposer extends TailwindElement {
             composed: true,
           }),
         );
-        await this.runTurn(next.text, next.attachments, next.bubbleAttachments);
+        await this.runTurn(next.text, next.attachments, next.bubbleAttachments, next.view);
       }
     } finally {
       this.sending = false;
@@ -733,6 +772,7 @@ export class ChatComposer extends TailwindElement {
     text: string,
     payloadAttachments: SendAttachment[],
     bubbleAttachments: Array<{ url: string }>,
+    view: ViewContext | undefined,
   ): Promise<void> {
     const store = manaStore.getState();
     const threadId = store.currentThreadId;
@@ -762,7 +802,8 @@ export class ChatComposer extends TailwindElement {
         message: text,
         attachments: payloadAttachments,
         persona,
-        view: store.viewContext ?? undefined,
+        fresh: threadId == null && store.freshChat,
+        view,
         signal: this.abortController.signal,
       })) {
         switch (ev.type) {
@@ -1029,7 +1070,7 @@ export class ChatComposer extends TailwindElement {
                   @click=${this.continuePrevious}>New chat · continue the previous one instead</button>` : nothing}
             </div>
             <button type="button" class="shrink-0 w-6 h-6 -mr-1 flex items-center justify-center rounded-md hover:bg-hover hover:text-ink"
-              aria-label="Don't include the highlighted text" @click=${() => { this.quote = null; this.quotePrevThread = null; }}>×</button>
+              aria-label="Don't include the highlighted text" @click=${() => { this.dropQuote(); this.quotePrevThread = null; }}>×</button>
           </div>
 ` : nothing}
         <!-- input box: textarea + send/voice button, both inside the border
@@ -1045,7 +1086,7 @@ export class ChatComposer extends TailwindElement {
             @input=${this.onInput}
             @keydown=${this.onKeyDown}
             @paste=${(e: ClipboardEvent) => void this.onPaste(e)}
-            @focus=${() => { this.inputFocused = true; }}
+            @focus=${() => { this.inputFocused = true; this.onFocusIn(); }}
             @blur=${() => { this.inputFocused = false; }}
           ></textarea>
 

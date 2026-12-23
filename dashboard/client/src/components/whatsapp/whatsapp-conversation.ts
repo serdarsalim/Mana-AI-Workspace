@@ -1,37 +1,39 @@
 // One chat on the WhatsApp page: its messages oldest first on the chat paper, the drafts waiting for the owner's yes at
 // the foot, and the composer. What Mana did about each incoming batch (the watcher's own record,
 // tools/whatsapp/lib/chats.mjs: nothing here is guessed) and who sent a message Mana wrote are small grey tags in the
-// bubble's footer, beside its time; a tag's reason (Not an issue: Claude's) shows under the bubble on a click, and
-// nothing else sits under a bubble. No error shows in the chat: a message that never went out is left out (notSent),
-// and Mana's Notifications tell a failure. What he types goes out at once: his Send is the approval
-// (the watcher's POST /send). A voice note shows its summary, transcript, or both according to the chat's settings.
-// When both are available, Transcript opens the full text below the summary. Each bubble's menu opens from its
-// chevron or with a right-click. It can send any visible voice text back as his own message, quoting the note, and
+// bubble's footer, beside its time; a tag's reason (Not an issue: Claude's) shows under the bubble on a click. Under a
+// batch's last bubble a quiet block says which sheet its issues were filed in, as which numbers, and what Mana found when
+// it looked into them, with a reply he can put in the composer (Use this reply: it never sends). No failed send shows in
+// the chat: a message that never went out is left out (notSent), and Mana's Notifications tell it. What he types goes out
+// at once: his Send is the approval (the watcher's POST /send). A voice note shows its text, with a long one's summary
+// above and the text under Transcript. Each bubble's menu opens from its chevron or with a right-click. It can send any visible voice text back as his own message, quoting the note, and
 // copy the transcript when shown. The chat's name
 // in the header opens its settings. In dev's copy of production (status snapshot) sends are simulated, and what went
 // out that way says "Dev, not sent".
 //
 // It reads GET /api/whatsapp/w/messages when it opens, when the page's status says something moved (tick), and every
-// 2.5 s while a message is on its way. Older messages come on request.
+// 2.5 s while a message is on its way, or 30 s while Mana looks into what was reported. Older messages come on request.
 
 import { html, nothing, type PropertyValues } from "lit";
 import { customElement, property, query, state } from "lit/decorators.js";
 import { TailwindElement } from "@/base/tailwind-element";
 import "@/components/ui/sc-icon";
 import { composer } from "./composer";
-import { chatType, cleanPhone, phoneOf, rowLink, sheetLink, waTitle, writtenRange } from "@shared/lib/whatsapp-model";
+import { chatType, cleanPhone, phoneOf, sheetLink, waTitle } from "@shared/lib/whatsapp-model";
 import {
-  DEMO_TOAST, MAX_TEXT, ask, clock, dayName, duration, markSeen, messagesUrl, myLogin, readProblem, working,
-  type ChatPage, type IssueDone, type ListChat, type Outcome, type PageDraft, type PageMessage, type PageVoice, type ReplyKind, type WatchedChat, type WatcherStatus,
+  DEMO_TOAST, MAX_TEXT, ask, clock, dayName, decideAccess, duration, markSeen, messagesUrl, myLogin, readProblem, working,
+  type AccessDecision, type ChatPage, type Gate, type IssueDone, type ListChat, type Look, type Outcome, type PageDraft, type PageMessage, type PageVoice, type ReplyKind, type WatchedChat, type WatcherStatus,
 } from "./whatsapp-api";
 import { openMessageMenu, type MenuEntry } from "./whatsapp-menu";
-import { BTN_PRIMARY, BTN_QUIET, BTN_SECONDARY, chatAvatar, linkify, messageAttachment } from "./whatsapp-ui";
-import { messageMenu, notSent, voiceView, type MenuItem } from "./whatsapp-view";
+import { BTN_PRIMARY, BTN_QUIET, BTN_SECONDARY, chatAvatar, linkify, messageAttachment, senderAvatar } from "./whatsapp-ui";
+import { filedLines, messageMenu, notSent, voiceView, withReply, type FiledIn, type FiledIssue, type FiledWhat, type MenuItem } from "./whatsapp-view";
 
 const PAGE_N = 60;
 const MAX_N = 200;
 const FAST_MS = 2_500;
 const FAST_FOR_MS = 120_000;
+const LOOK_MS = 30_000;
+const LOOK_FOR_MS = 15 * 60_000;
 const OPEN = new Set(["pending", "approved"]);
 
 type Item = { t: number; m: PageMessage; d?: undefined } | { t: number; d: PageDraft; m?: undefined };
@@ -46,15 +48,11 @@ function visible(el: HTMLElement): boolean {
 }
 
 /** A small grey tag in a bubble's footer, beside its time: what Mana did about the message, or who sent it. One with
- *  an href opens what it names (a row in the sheet, a plan in Notes); one with a reason (why) shows the reason under
- *  the bubble on a click, and folds it again on the next. */
+ *  an href opens what it names (a plan in Notes); one with a reason (why) shows the reason under the bubble on a click,
+ *  and folds it again on the next. */
 interface Tag {
   text: string;
   href?: string;
-  /** Opens in a new tab: the sheet. */
-  external?: boolean;
-  /** What public Mana says instead of opening it: its sheets and plans are made up. */
-  demo?: string;
   title?: string;
   /** The reason a click shows, and the key it's open under (reasonsOpen). */
   why?: { key: string; lines: string[] };
@@ -64,11 +62,12 @@ interface Tag {
 const whyId = (key: string): string => `wa-why-${key.replace(/[^\w-]/g, "_")}`;
 const upper = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** An issue's tag: "Issue #21" by its No (the team's number in the sheet, Mana's own in a chat without one), "Row 23"
- *  when the sheet keeps no No, "updated" when the batch went on with it. */
-function issueText(no: number | null, row: number | null, updated = false): string {
-  return `${no != null ? `Issue #${no}` : row != null ? `Row ${row}` : "Issue"}${updated ? " updated" : ""}`;
-}
+/** The tag of an issue no sheet holds: "Issue #3" by Mana's own number, "updated" when the batch went on with it. */
+const issueText = (no: number | null, updated = false): string => `${no != null ? `Issue #${no}` : "Issue"}${updated ? " updated" : ""}`;
+/** What the block under a batch says before an issue's numbers. "in <sheet>" goes with the first two. */
+const FILED_WORDS: Record<Exclude<FiledWhat, "noted">, string> = { filed: "Filed", updated: "Updated", known: "Already answered" };
+
+const looksOf = (o: Outcome): Look[] => ((o.kind === "filed" || o.kind === "noted") && Array.isArray(o.look) ? o.look : []);
 
 /** Who sent a message Mana wrote, as its tag: an agent on the owner's say-so in their chat with it (approval; who, and their
  *  words, on hover), Mana's own answer to an @mana (a chat's Replies), or Mana, on its own (a voice note posted back)
@@ -78,7 +77,7 @@ function sentTag(s: { from?: string; approval?: string; mana?: boolean }): Tag {
     const who = s.from?.replace(/^mcp:/, "");
     return { text: "On your chat approval", title: `Sent${who ? ` by ${who}` : ""} on your chat approval. You said: ${s.approval}` };
   }
-  if (s.mana) return { text: "Mana's answer", title: "Mana's answer when it was called, sent on its own" };
+  if (s.mana) return { text: "Mana's answer", title: "Mana's answer to a message meant for it, sent on its own" };
   return { text: "Sent by Mana" };
 }
 
@@ -111,6 +110,8 @@ export class WhatsappConversation extends TailwindElement {
   @state() private sendError = "";
   @state() private chars = 0;
   @state() private deciding: ReadonlySet<string> = new Set();
+  /** A choice in the bar over the composer, on its way. */
+  @state() private gating = false;
   /** A voice note's summary or transcript on its way to the watcher from its menu: "<message id>:<transcript|summary>". */
   @state() private posting: ReadonlySet<string> = new Set();
   /** Voice notes whose transcript is open (Transcript, Show more), by message id; all folded in a chat just opened. */
@@ -126,6 +127,7 @@ export class WhatsappConversation extends TailwindElement {
   private menuToken: object | null = null;
   private seq = 0;
   private fastUntil = 0;
+  private lookUntil = 0;
   private fastTimer?: ReturnType<typeof setTimeout>;
   private keep: { mode: "bottom" | "stay" | "older"; height: number; top: number } | null = null;
   // The pane's width decides how many lines a transcript takes, so a resize measures them again.
@@ -153,6 +155,7 @@ export class WhatsappConversation extends TailwindElement {
       this.expanded = new Set();
       this.reasonsOpen = new Set();
       this.fastUntil = 0;
+      this.lookUntil = 0;
       clearTimeout(this.fastTimer);
       if (this.input) { this.input.value = ""; this.chars = 0; }
       void this.load();
@@ -227,12 +230,17 @@ export class WhatsappConversation extends TailwindElement {
     };
   }
 
-  /** While a message is on its way (an approved draft), the chat is read every few seconds, for two minutes at most. */
+  /** While a message is on its way (an approved draft), the chat is read every few seconds, for two minutes at most. While
+   *  Mana looks into a batch's issues, which takes minutes, now and then, for a quarter of an hour. */
   private schedule(): void {
     clearTimeout(this.fastTimer);
     const flying = this.page?.drafts.some((d) => d.status === "approved");
-    if (!flying || Date.now() > this.fastUntil) return;
-    this.fastTimer = setTimeout(() => { if (document.visibilityState === "visible") void this.load(); else this.schedule(); }, FAST_MS);
+    const looking = Object.values(this.page?.batches ?? {}).some((b) => looksOf(b).some((l) => l.running));
+    if (looking) this.lookUntil ||= Date.now() + LOOK_FOR_MS;
+    else this.lookUntil = 0;
+    const wait = flying && Date.now() <= this.fastUntil ? FAST_MS : looking && Date.now() <= this.lookUntil ? LOOK_MS : 0;
+    if (!wait) return;
+    this.fastTimer = setTimeout(() => { if (document.visibilityState === "visible") void this.load(); else this.schedule(); }, wait);
   }
 
   /** The newest message counts as read here, while the chat is in view. */
@@ -307,6 +315,20 @@ export class WhatsappConversation extends TailwindElement {
     void this.load();
   }
 
+  /** On Mana's own account: whether Mana talks in this chat, or that it's the owner's own (renderGate). */
+  private async letIn(decision: AccessDecision): Promise<void> {
+    const chat = this.chat;
+    if (!chat || this.gating) return;
+    this.gating = true;
+    const a = await decideAccess(chat.name, decision);
+    this.gating = false;
+    if (a.demo) return this.toast(DEMO_TOAST);
+    if (!a.ok) return this.toast(`Couldn't save it: ${a.error}`, "error");
+    if (decision === "open" || decision === "once") this.fastUntil = Date.now() + FAST_FOR_MS;
+    this.emit("wa-changed");
+    if (chat.name === this.chat?.name) void this.load();
+  }
+
   private onKey(e: KeyboardEvent): void {
     // Enter sends on a keyboard; on a phone Enter is a new line and the button sends.
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !matchMedia("(pointer: coarse)").matches) {
@@ -326,6 +348,19 @@ export class WhatsappConversation extends TailwindElement {
     const next = new Set(this[set]);
     if (next.has(key)) next.delete(key); else next.add(key);
     this[set] = next;
+  }
+
+  /** Use this reply: the reply Mana got ready, in the composer for him to read, change and send. What he had typed stays. */
+  private useReply(reply: string): void {
+    const el = this.input;
+    if (!el) return this.toast(this.cantSend() || "There's nowhere to write here right now.", "error");
+    el.value = withReply(el.value, reply);
+    this.chars = el.value.trim().length;
+    this.sendError = "";
+    this.grow();
+    el.focus();
+    el.setSelectionRange(el.value.length, el.value.length);
+    el.scrollTop = el.scrollHeight;
   }
 
   // Public Mana's sheet and plan notes are made up: their links say so instead of opening Google's "file not found"
@@ -395,21 +430,7 @@ export class WhatsappConversation extends TailwindElement {
 
   // ── what Mana did ──────────────────────────────────────────────────────────────────────────────────────────
 
-  /** A batch filed in the sheet: a tag per issue ("Issue #13", "Issue #12 updated" when it went on with a row already
-   *  there), each opening its row, then what the chat's switches did for them. */
-  private filedTags(o: Extract<Outcome, { kind: "filed" }>): Tag[] {
-    const c = this.config;
-    const span = writtenRange(o.range);
-    const issues = o.rows.flatMap((r): Tag[] => {
-      if (r.no == null && r.row == null) return [];
-      const url = c ? (r.row != null && span ? rowLink(c, r.row, span.firstCol, span.lastCol) : sheetLink(c)) : null;
-      const tag: Tag = { text: issueText(r.no, r.row, r.updated) };
-      return [url ? { ...tag, href: url, external: true, title: r.row != null ? `Row ${r.row} in the sheet` : "The sheet" } : tag];
-    });
-    return [...(issues.length ? issues : [{ text: "Filed in the sheet" }]), ...this.doneTags(o.rows)];
-  }
-
-  /** What the chat's switches did for a batch's issues: "Task" ("2 tasks") for tasks in the owner's week, and "Plan" for
+  /** What else Mana did for a batch's issues: "Task" ("2 tasks") for tasks in the owner's week, and "Plan" for
    *  each plan, opening its note ("Plan #21" when there are several). */
   private doneTags(items: ReadonlyArray<{ no: number | null } & IssueDone>): Tag[] {
     const tasks = items.filter((r) => r.task).length;
@@ -419,22 +440,23 @@ export class WhatsappConversation extends TailwindElement {
     for (const r of notes) {
       tags.push({
         text: notes.length === 1 ? "Plan" : `Plan #${r.no ?? "?"}`, title: "The plan in your notes",
-        href: `#/notes/${encodeURIComponent(r.note.replace(/\.md$/i, ""))}`, demo: "Demo: the plan note is made up",
+        href: `#/notes/${encodeURIComponent(r.note.replace(/\.md$/i, ""))}`,
       });
     }
     return tags;
   }
 
-  /** What Mana did with a batch of incoming messages, as the tags on its last message: the issues it filed or noted,
-   *  Not an issue (Claude's reasons on a click), or why it hasn't looked yet. Never an error: a triage that keeps
-   *  failing says so in the chat's header and in Mana's Notifications; here it only says when Mana looks again. */
+  /** What Mana did with a batch of incoming messages, as the tags on its last message: the issues it noted, the tasks and
+   *  plans it made, Not an issue (Claude's reasons on a click), or why it hasn't looked yet. What it filed is in the block
+   *  under the bubble (did). Never an error: a triage that keeps failing says so in the chat's header and in Mana's
+   *  Notifications; here it only says when Mana looks again. */
   private outcomeTags(key: string, o: Outcome): Tag[] {
     const now = Date.now();
     switch (o.kind) {
-      case "filed": return this.filedTags(o);
-      case "noted": return [...o.issues.map((r): Tag => ({ text: issueText(r.no, null, r.updated) })), ...this.doneTags(o.issues)];
+      case "filed": return this.doneTags(o.rows);
+      case "noted": return [...o.issues.filter((r) => !r.asked).map((r): Tag => ({ text: issueText(r.no, r.updated) })), ...this.doneTags(o.issues)];
       case "not-issue": return [o.reasons.length ? { text: "Not an issue", why: { key, lines: o.reasons } } : { text: "Not an issue" }];
-      case "sheet-off": return [{ text: "Not sorted", why: { key, lines: ["Nothing is switched on for this chat."] } }];
+      case "sheet-off": return [{ text: "Not sorted", why: { key, lines: ["This chat had nothing to file into then."] } }];
       case "checked": return [o.reason ? { text: "Checked", why: { key, lines: [upper(o.reason)] } } : { text: "Checked" }];
       case "baseline": return [{ text: "Before watching" }];
       case "history": return [{ text: "Older history", title: "Older history, not filed" }];
@@ -450,8 +472,7 @@ export class WhatsappConversation extends TailwindElement {
   private tags(tags: Tag[]) {
     return tags.map((t) => {
       if (t.href) {
-        return html`<a class="wa-tag" href=${t.href} target=${t.external ? "_blank" : nothing} rel=${t.external ? "noopener" : nothing}
-          title=${t.title ?? nothing} data-demo=${t.demo ?? nothing} @click=${this.demoLink}>${t.text}</a>`;
+        return html`<a class="wa-tag" href=${t.href} title=${t.title ?? nothing} data-demo="Demo: the plan note is made up" @click=${this.demoLink}>${t.text}</a>`;
       }
       const why = t.why;
       if (!why) return html`<span class="wa-tag" title=${t.title ?? nothing}>${t.text}</span>`;
@@ -460,11 +481,48 @@ export class WhatsappConversation extends TailwindElement {
     });
   }
 
-  /** Under a bubble, the one thing that sits there: a tag's reason, once the tag is clicked. */
+  /** Under a bubble: a tag's reason, once the tag is clicked. */
   private reasons(tags: Tag[]) {
     return tags.map((t) => (t.why
       ? html`<ul class="wa-why" id=${whyId(t.why.key)} ?hidden=${!this.reasonsOpen.has(t.why.key)}>${t.why.lines.map((l) => html`<li>${l}</li>`)}</ul>`
       : nothing));
+  }
+
+  /** A sheet, or a row in it, as a link; just its words when the record doesn't say which tab. */
+  private sheetRef(text: string, sheet: FiledIn | null, row: number | null = null) {
+    return sheet ? html`<a class="wa-link" href=${sheetLink(sheet, row)} target="_blank" rel="noopener noreferrer" @click=${this.demoLink}>${text}</a>` : text;
+  }
+
+  /** "Filed in Quote portal backlog as 31, 32." The number is the sheet's own, or the row's place when it keeps none. */
+  private filedSentence(what: FiledWhat, issues: FiledIssue[], sheet: FiledIn | null, named: boolean) {
+    if (what === "noted") return html`Noted as ${issues.length === 1 ? "issue" : "issues"} ${issues.map((i) => i.no ?? "?").join(", ")}, since there's no sheet for ${issues.length === 1 ? "it" : "them"}.`;
+    const refs = issues.filter((i) => i.no != null || i.row != null)
+      .map((i, n) => html`${n ? ", " : ""}${this.sheetRef(i.no != null ? `${i.no}` : `row ${i.row}`, sheet && { ...sheet, gid: i.gid ?? sheet.gid }, i.row)}`);
+    const at = named && what !== "known" ? html` in ${sheet ? this.sheetRef(sheet.name, sheet) : "the sheet"}` : nothing;
+    return what === "updated" ? html`Updated ${refs.length ? refs : "a row"}${at}.` : html`${FILED_WORDS[what]}${at}${refs.length ? html` as ${refs}` : nothing}.`;
+  }
+
+  /** What a look into the project's code found. Only he sees it, and nothing of it goes out by itself. */
+  private look(l: Look, several: boolean) {
+    const at = several && l.project ? ` ${l.project}` : "";
+    if (l.running) return html`<p class="wa-did-quiet">Looking into ${at ? `it in${at}` : "it"}…</p>`;
+    if (l.error) return html`<p class="wa-did-quiet">Couldn't look into it${at ? ` in${at}` : ""}. ${l.error}</p>`;
+    if (!l.text) return nothing;
+    return html`<p class="wa-did-look">${at ? html`<strong>${l.project}:</strong> ` : nothing}${linkify(l.text)}</p>
+      ${l.reply ? html`<button type="button" class="${BTN_SECONDARY} wa-did-use" @click=${() => this.useReply(l.reply!)}>Use this reply</button>` : nothing}`;
+  }
+
+  /** The quiet block under a batch's last bubble: where its issues went, and what Mana found about them. */
+  private did(o: Outcome) {
+    const filed = o.kind === "filed" ? filedLines(o.rows, o.sheets) : null;
+    const unsure = filed?.unsure ?? (o.kind === "noted" ? o.issues.filter((i) => i.asked).length : 0);
+    const looks = looksOf(o);
+    if (!filed && !unsure && !looks.length) return nothing;
+    return html`<div class="wa-did">
+      ${filed?.lines.map((l) => html`<p>${l.parts.map((x, i) => html`${i ? " " : ""}${this.filedSentence(x.what, x.issues, l.sheet, i === 0)}`)}</p>`) ?? nothing}
+      ${unsure ? html`<p>${unsure} not filed: Mana wasn't sure which project ${unsure === 1 ? "it's" : "they're"} about.</p>` : nothing}
+      ${looks.map((l) => this.look(l, looks.length > 1))}
+    </div>`;
   }
 
   // ── drawing ────────────────────────────────────────────────────────────────────────────────────────────────
@@ -506,7 +564,7 @@ export class WhatsappConversation extends TailwindElement {
   }
 
   /** A message: its bubble, with what Mana did about its batch (on the batch's last message), what Replies didn't do
-   *  and who sent it as tags beside its time, and under it only a tag's reason once clicked. */
+   *  and who sent it as tags beside its time; under it a tag's reason once clicked, and what the batch became. */
   private message(m: PageMessage, start: boolean, named: boolean, lastOfBatch: boolean) {
     const side = m.out ? "out" : "in";
     const dev = m.sent?.dev === true;
@@ -518,10 +576,11 @@ export class WhatsappConversation extends TailwindElement {
     ];
     const showSender = named && !m.out;
     return html`<div class="vc-row is-${side} ${start ? "is-start" : ""} ${showSender ? "wa-group-message" : ""}">
-        ${start && showSender && m.sender ? html`${chatAvatar(m.sender, m.avatar)}<span class="vc-who">${m.sender}</span>` : nothing}
+        ${start && showSender && m.sender ? html`${senderAvatar(m.sender, m.avatar)}<span class="vc-who">${m.sender}</span>` : nothing}
         ${this.bubble(m.id, side, messageMenu(m), this.body(m), html`${this.tags(tags)}${dev ? DEV_MARK : nothing}${clock(m.ts)}`, m)}
         ${m.reactions?.length ? html`<span class="wa-reactions" aria-label=${`Reactions: ${m.reactions.join(" ")}`}>${m.reactions.join(" ")}</span>` : nothing}
         ${this.reasons(tags)}
+        ${batch ? this.did(batch) : nothing}
       </div>`;
   }
 
@@ -547,14 +606,16 @@ export class WhatsappConversation extends TailwindElement {
       </div>`;
     }
     const busy = this.deciding.has(d.id);
-    const label = d.kind ? `${KIND_WORD[d.kind]} of the voice note`
+    // Someone Mana doesn't talk with yet: the choices at the foot decide this one too (renderGate).
+    const suggested = d.id === this.gate()?.draft;
+    const label = suggested ? "Suggested reply" : d.kind ? `${KIND_WORD[d.kind]} of the voice note`
       : d.answers ? `Draft answer${d.asker ? ` to ${d.asker}` : ""}` : `Draft from ${d.from && d.from !== "cockpit" ? d.from : "Mana"}`;
     return html`<div class="vc-row is-out wa-draft ${start ? "is-start" : ""}">
       ${this.bubble(`draft:${d.id}`, "out", messageMenu({ text: d.text }), html`<span class="wa-label">${label}</span>${text}`, clock(d.createdAt))}
-      <div class="wa-draft-actions">
+      ${suggested ? nothing : html`<div class="wa-draft-actions">
         <button type="button" class=${BTN_QUIET} ?disabled=${busy} @click=${() => void this.decide(d, "reject")}>Skip</button>
         <button type="button" class=${BTN_PRIMARY} ?disabled=${busy} @click=${() => void this.decide(d, "approve")}>Send</button>
-      </div>
+      </div>`}
     </div>`;
   }
 
@@ -608,11 +669,45 @@ export class WhatsappConversation extends TailwindElement {
     return "";
   }
 
+  private gate(): Gate | null {
+    const p = this.page?.chat;
+    return p && p.name === this.chat?.name ? p.gate ?? null : null;
+  }
+
+  /** A chat Mana's own account doesn't talk in by itself: who it is and what they want, and the owner's choice, in the words of
+   *  the chat's Replies (Off, Suggest, Live; it's on one of the first two). Their own chat, known by its number, until
+   *  they've confirmed it. */
+  private renderGate() {
+    const g = this.gate();
+    if (!g || g.access === "open" || (g.access === "owner" && g.confirmed)) return nothing;
+    const button = (decision: AccessDecision, label: string, cls: string) => html`<button type="button" class=${cls} ?disabled=${this.gating} @click=${() => void this.letIn(decision)}>${label}</button>`;
+    if (g.access === "owner") {
+      return html`<section class="wa-gate" aria-label="Your own chat with Mana">
+        <p>This looks like your own chat${g.phone ? `, ${g.phone}` : ""}. <span>Confirm it and Mana answers with your memory, and can change your goals, calendar and notes.</span></p>
+        <div class="wa-gate-actions">${button("mine", "It's mine", BTN_PRIMARY)}</div>
+      </section>`;
+    }
+    const group = g.kind === "group";
+    const held = g.access === "held";
+    const who = !held ? "Off." : group ? `${g.addedBy ? `${g.addedBy} added Mana` : "Mana was added"} to this group.` : g.wants ? `${g.wants.replace(/[.\s]+$/, "")}.` : "Someone new.";
+    const then = !held ? "Mana doesn't read this chat." : g.draft ? "Mana suggests a reply. Live sends it too, and Mana answers by itself from then on."
+      : `${g.hello ? "Mana told them it passes this on. " : ""}Mana says nothing here unless you send it. Live lets it answer by itself.`;
+    return html`<section class="wa-gate" aria-label="Who may talk with Mana">
+      <p>${g.known && held ? html`<strong>${g.known}</strong> ` : nothing}${who} <span>${then}</span></p>
+      <div class="wa-gate-actions">
+        ${held ? button("ignore", "Off", BTN_QUIET) : button("hold", "Suggest", BTN_SECONDARY)}
+        ${held && g.draft ? button("once", "Send this one", BTN_SECONDARY) : nothing}
+        ${button("open", "Live", BTN_PRIMARY)}
+      </div>
+    </section>`;
+  }
+
   private renderFoot() {
     const c = this.chat;
     if (!c) return nothing;
     const why = this.cantSend();
     return html`<div class="wa-foot">
+      ${this.renderGate()}
       ${this.sendError ? html`<p class="vc-pill is-error" role="alert">${this.sendError}</p>` : nothing}
       ${why ? html`<p class="vc-pill">${why}</p>` : composer({
         placeholder: "Message", label: `Message ${c.name}`, busy: this.sending, max: MAX_TEXT, chars: this.chars, canSend: this.chars > 0,

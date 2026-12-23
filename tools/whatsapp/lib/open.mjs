@@ -13,7 +13,10 @@
 // What the open chat shows comes from three page scripts (lib/wa.mjs), passed in as io so the tests can stand
 // in for the page: io.open(text, { index, force, any }) → JS_OPEN_CHAT's { result, count, title };
 // io.facts() → JS_CHAT_FACTS's { title, jid, via }, clicking nothing; io.info() → JS_CONTACT_INFO's { phone,
-// group }, which clicks the header and is asked only when the rest can't decide.
+// group, sure }, which clicks the header and is asked only when the rest can't decide.
+//
+// The owner's own chat with Mana (lib/assistant.mjs) is held to more, since what's said there is answered with his
+// memory: openProven and readProven, at the end.
 import { cleanJid, cleanPhone, phoneOf, waTitle, hasIdentity, identityMatch } from "./jid.mjs";
 import { sameTitle } from "./title.mjs";
 
@@ -63,7 +66,7 @@ export async function openVerified(entry, io, o = {}) {
       const i = (await io.info().catch(() => null)) || {};
       // A group's info lists its members' numbers: none of them is the group's.
       if (i.group === true) facts.group = true;
-      else if (cleanPhone(i.phone)) { facts.phone = cleanPhone(i.phone); facts.via ||= "info"; }
+      else if (cleanPhone(i.phone)) { facts.phone = cleanPhone(i.phone); facts.via ||= "info"; facts.sure = i.sure === true; }
       v = identityMatch(entry, facts);
     }
     return { facts, v };
@@ -153,6 +156,86 @@ export async function openVerified(entry, io, o = {}) {
   }
   if (keys[0] && keys.every((k) => k === keys[0])) return done(last, facts, { count });
   return fail("ambiguous", { count });
+}
+
+// --- The owner's own chat with Mana ------------------------------------------------------------------------------------
+// openVerified takes a chat's word for who it is in places a stranger can write: a title that is a number, a message's
+// id, any number in the contact info. That's enough to tell two chats apart, and too little for the one chat whose
+// messages reach his memory. There only WhatsApp's own number for the contact counts (lib/wa.mjs JS_CONTACT_INFO, sure),
+// and nothing shown makes up for one that isn't there.
+
+/** Why a chat of his wasn't opened that means it couldn't be shown to be his, and not that WhatsApp Web was in the way. */
+export const UNPROVEN = new Set(["unconfirmed", "mismatch", "not-found"]);
+
+/** Whether the open chat is the entry's, by its number alone. → { v: "match" | "mismatch" | "unknown", facts }. Only
+ *  "match" is his chat. What the page says besides can only speak against it. */
+export async function prove(entry, io) {
+  const want = phoneOf(entry);
+  const f = (await io.facts().catch(() => null)) || {};
+  const facts = { title: String(f.title || "").trim(), jid: null, phone: null, via: "info" };
+  if (!want) return { v: "unknown", facts };
+  const titled = cleanPhone(facts.title);
+  if ((titled && titled !== want) || identityMatch(entry, { jid: f.jid }) === "mismatch") return { v: "mismatch", facts };
+  // Asked twice at most: a panel that came up slowly would cost him the listener's half minute until the next read.
+  for (let i = 0; i < 2; i++) {
+    const info = (await io.info().catch(() => null)) || {};
+    if (info.group === true) return { v: "mismatch", facts: { ...facts, group: true } };
+    const phone = info.sure === true ? cleanPhone(info.phone) : null;
+    if (phone) return { v: phone === want ? "match" : "mismatch", facts: { ...facts, phone, sure: true } };
+  }
+  return { v: "unknown", facts };
+}
+
+/** Opens the entry's chat by its number and proves it's the one. → as openVerified; "unconfirmed" when WhatsApp showed no
+ *  sure number, "mismatch" when it was another chat. Its title opens nothing: another chat can have it. */
+export async function openProven(entry, io) {
+  const want = phoneOf(entry);
+  const title = waTitle(entry);
+  const fail = (result) => ({ ok: false, result, count: null, facts: null, learn: null, retitled: null });
+  const done = (result, facts) => ({ ok: true, result, count: null, facts, learn: null, retitled: facts.title && !sameTitle(facts.title, title) ? facts.title : null });
+  if (!want) return fail("unconfirmed");
+  const cur = (await io.facts().catch(() => null)) || {};
+  if (sameTitle(cur.title, title)) {
+    const { v, facts } = await prove(entry, io);
+    if (v === "match") return done("already", facts);
+  }
+  let result = "mismatch";
+  let count = 1;
+  for (let i = 0; i < count; i++) {
+    const r = await io.open(want.slice(1), { index: i, force: true, any: true });
+    if (i === 0) count = Math.min(r.count ?? 1, 5);
+    if (!OPENED.has(r.result)) {
+      if (count <= 1) return fail(r.result);
+      continue; // another result may be his
+    }
+    const { v, facts } = await prove(entry, io);
+    if (v === "match") return done("opened", facts);
+    if (v === "unknown") result = "unconfirmed";
+  }
+  return fail(result);
+}
+
+/** Reads the entry's chat only as itself: proven before its rows are read and again after, since another chat, or one
+ *  with the same title, may come up between, and going on from what was read there before (sameHistory). io also has
+ *  rows(fresh, title) → { rows, … }; stored: the chat's messages from such reads; since: the last of them. → as openProven,
+ *  with read, what io.rows gave. A chat with a new title isn't read yet: its entry takes the title first. */
+export async function readProven(entry, io, { stored = [], since = 0 } = {}) {
+  const o = await openProven(entry, io);
+  if (!o.ok || o.retitled) return o;
+  const read = await io.rows(o.result === "opened", waTitle(entry));
+  const { v } = await prove(entry, io);
+  if (v === "match" && sameHistory(read.rows, stored, since)) return { ...o, read };
+  return { ...o, ok: false, result: v === "unknown" ? "unconfirmed" : "mismatch" };
+}
+
+/** Whether rows can be from the chat stored came from: one of its messages is there, or everything there came after since.
+ *  A witness of its own beside the contact info: another chat has messages from before then, and none of these. One is
+ *  known by its id, or by its minute and words, should WhatsApp ever write its ids another way. */
+export function sameHistory(rows, stored, since) {
+  if (!stored.length || !since) return true;
+  const words = (m) => `${Number(m.ts) || 0} ${m.out === true} ${m.text}`;
+  const known = new Set(stored.flatMap((m) => [m.id, words(m)]));
+  return rows.some((r) => known.has(r.id) || known.has(words(r))) || !rows.some((r) => Number(r.ts) > 0 && Number(r.ts) < since - 2 * 60_000);
 }
 
 // The words for a chat that couldn't be opened as itself, for the log, a send's failure and the cockpit.

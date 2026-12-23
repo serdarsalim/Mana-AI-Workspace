@@ -1,14 +1,15 @@
 // Mana's chat works the screen the person has in front of them (2026-12-06: "open
 // 1984" stopped at Books because the chat could switch screens but not press
 // anything on them). Four moves, the same for every tool, so a new tool needs
-// no wiring: look (what's on screen), click, type, scroll.
+// no wiring: look (what's on screen: its words and its controls), click, type, scroll.
 //
 // The chat's MCP tools ask the cockpit, the cockpit sends the request down the
 // live feed, the tab he's looking at runs it here and posts the answer back.
 // The chat panel itself is never looked at or pressed. Pressing anything that
 // deletes, sends or publishes needs `confirmed`, given only after his yes.
 
-const SKIP = ".mana-chat-card, .mana-chat-head, [data-ui-driver-skip]";
+import { screenText, shadowOf, SKIP } from "./screen-reader";
+
 const INTERACTIVE = [
   "button", "a[href]", "input:not([type=hidden])", "textarea", "select", "summary", "[contenteditable=true]",
   "[role=button]", "[role=link]", "[role=tab]", "[role=menuitem]", "[role=option]", "[role=switch]",
@@ -28,11 +29,12 @@ type Item = { ref: string; kind: string; label: string; value?: string; state?: 
 // Refs from the last look, so "click e12" presses exactly what it saw.
 let refs = new Map<string, Element>();
 
-/** Every element under root, through open shadow roots too. */
+/** Every element under root, through shadow roots too. */
 function* walk(root: ParentNode): Generator<Element> {
   for (const el of Array.from(root.querySelectorAll("*"))) {
     yield el;
-    if (el.shadowRoot) yield* walk(el.shadowRoot);
+    const shadow = shadowOf(el);
+    if (shadow) yield* walk(shadow);
   }
 }
 
@@ -124,10 +126,14 @@ function look(filter?: string) {
   }
   const headings = Array.from(walk(document)).filter((h) => /^H[1-3]$/.test(h.tagName) && visible(h)).map((h) => squash(h.textContent)).filter(Boolean).slice(0, 12);
   const dialog = Array.from(walk(document)).find((d) => (d.getAttribute("role") === "dialog" || (d instanceof HTMLDialogElement && d.open)) && visible(d));
+  // A filter looks for something to press: the words would only be in the way.
+  const read = words.length ? null : screenText();
   return {
     screen: location.hash || "#/",
     title: document.title,
     headings,
+    ...(read ? { text: read.text } : {}),
+    ...(read?.cut ? { text_cut: "The screen shows more words than these." } : {}),
     ...(dialog ? { dialog: labelOf(dialog).slice(0, 80) } : {}),
     items,
     ...(more ? { more: `${more} more; look again with a filter` } : {}),

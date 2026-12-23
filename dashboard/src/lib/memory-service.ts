@@ -6,17 +6,20 @@
 //
 // Every write lands in a canonical file first, then reindexes that file
 // immediately. Recall is hybrid search (memory-index.ts) ranked and cut by
-// a threshold calibrated on the eval (memory-rank.ts).
+// a threshold calibrated on the eval (memory-rank.ts); for agents a small
+// model also rephrases the question and picks the answers (memory-reader.ts).
 import { promises as fs } from "node:fs";
 import { appForFormerName } from "./directory-aliases";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
+import { openaiUnavailable, runResponses } from "./ai";
 import { generateMemoryResponse, extractionStatus } from "./memory-provider";
 import { appendLog, factFile, newFact, pendingFactId, readAllFacts, readFact, readLog, removeFact, saveFact, sameStatement, setOverride, type Fact, type FactKind } from "./memory-facts";
 import { embedPassage, embedQuery, EMBEDDING, findPoint, hybridSearch, indexStatus, isIndexBuilding, isIndexReady, neighbours, projectAliases, rebuildIndex, reconcileIndex, reindexFiles, startIndexMaintenance, vocabulary, type Payload } from "./memory-index";
 import { CAPTURE_CONTRACT, capturePrompt, planCapture, readCaptureDecisions, type CaptureDecision, type CaptureItem, type Known } from "./memory-judge";
 import { coverage, isForeign, queryVector, terms } from "./memory-lexical";
 import { rankRecall, RECALL_TUNING } from "./memory-rank";
+import { isQuestion, readRecall, withRules, type ReaderTask } from "./memory-reader";
 import { fitContext, resolveScope, type MemoryScope } from "./sentinel-policy";
 
 export { projectAliases };
@@ -36,7 +39,7 @@ export interface MemoryInput {
   /** Who is writing: the MCP client's name, "cockpit", "distill". */
   writerAgent?: string;
 }
-export interface Match { id: string; memory: string; score?: number; metadata: { domain: string; project: string | null; source: string; recordedAt: string | null; observedAt: string | null; kind: string; status: string } }
+export interface Match { id: string; memory: string; score?: number; metadata: { domain: string; project: string | null; source: string; recordedAt: string | null; observedAt: string | null; kind: string; status: string; /** Set on a memory in doubt: what is in doubt. */ doubt?: string } }
 
 // The owner's standing rule (2026-11-27): agents decide what to save about him,
 // personal things included, and he corrects it afterwards.
@@ -134,10 +137,14 @@ async function storeStatements(vault: string, statements: string[], ctx: { scope
   const by = agentName(ctx.input.writerAgent);
   const now = new Date().toISOString();
   const confirm = async (fact: Fact, text: string) => {
-    // A repeat confirms the fact, and brings back one waiting for a check.
-    const reactivate = fact.status === "needs_check";
-    const prev = { status: fact.status, last_confirmed_at: fact.last_confirmed_at };
-    Object.assign(fact, { last_confirmed_at: now, status: "active" });
+    // A repeat confirms the fact as of the day it was said, which can be weeks
+    // ago when an old transcript is read. So it settles a doubt only when it
+    // was said after the doubt was raised.
+    const doubted = fact.status === "needs_check" ? (await readLog(vault, fact.id)).filter(e => e.op === "check").at(-1)?.at ?? "" : null;
+    const reactivate = doubted !== null && Date.parse(ctx.observedAt) > (Date.parse(doubted) || 0);
+    const prev = { status: fact.status, doubt: fact.doubt, last_confirmed_at: fact.last_confirmed_at };
+    const said = new Date(Math.max(Date.parse(ctx.observedAt) || 0, Date.parse(fact.last_confirmed_at || "") || 0)).toISOString();
+    Object.assign(fact, { last_confirmed_at: said }, reactivate ? { status: "active", doubt: null } : {});
     await saveFact(vault, fact);
     await appendLog(vault, { op: reactivate ? "reactivate" : "confirm", id: fact.id, by, source: ctx.input.source, prev });
     if (reactivate) changed.add(factFile(fact.id));
@@ -148,6 +155,9 @@ async function storeStatements(vault: string, statements: string[], ctx: { scope
   for (const text of statements.map(redactSecrets)) {
     const exact = facts.find(f => live(f) && f.domain === ctx.scope.domain && (f.project ?? null) === (ctx.scope.project ?? null) && sameStatement(f.text, text));
     if (exact) { await confirm(exact, exact.text); continue; }
+    // Said before the same statement was replaced or dropped: old news, not a new fact.
+    const settled = facts.find(f => (f.status === "superseded" || f.status === "forgotten") && f.valid_to && Date.parse(ctx.observedAt) <= Date.parse(f.valid_to) && f.domain === ctx.scope.domain && (f.project ?? null) === (ctx.scope.project ?? null) && sameStatement(f.text, text));
+    if (settled && !ctx.input.authorization) { saved.push({ id: "", memory: text, event: "NONE", action: "SKIP" }); continue; }
     let candidates: Fact[] = [];
     // Shared objects with `facts`, so a change one statement makes is seen by the next.
     try { candidates = (await similarFacts(vault, text, ctx.scope)).map(c => facts.find(f => f.id === c.id) ?? c); }
@@ -282,7 +292,7 @@ async function dropPointer(vault: string, captureId: string, source: string): Pr
 // ── recall ───────────────────────────────────────────────────────────────────
 const toMatch = (id: string, p: Payload, score?: number): Match => ({
   id, memory: p.text, ...(score !== undefined ? { score } : {}),
-  metadata: { domain: p.domain, project: p.project, source: p.source, recordedAt: p.recorded_at, observedAt: p.observed_at, kind: p.kind, status: p.status },
+  metadata: { domain: p.domain, project: p.project, source: p.source, recordedAt: p.recorded_at, observedAt: p.observed_at, kind: p.kind, status: p.status, ...(p.doubt ? { doubt: p.doubt } : {}) },
 });
 
 // An explicit scope (the caller passed project or domain) is a filter,
@@ -291,7 +301,9 @@ const toMatch = (id: string, p: Payload, score?: number): Match => ({
 // question's words is a ranking boost instead (memory-rank.ts), so a
 // question that names no project still reaches that project's memories.
 function recallFilter(scope: MemoryScope | null, folders?: string[]) {
-  const must: Array<Record<string, unknown>> = [{ key: "status", match: { value: "active" } }];
+  // A memory in doubt (needs_check) is recalled too, with what is in doubt next to it: most doubted
+  // memories hold, and an agent that can't see one can't settle it.
+  const must: Array<Record<string, unknown>> = [{ key: "status", match: { any: ["active", "needs_check"] } }];
   if (folders?.length) must.push({ key: "folder", match: { any: folders } });
   if (!scope) return { must };
   return {
@@ -303,8 +315,13 @@ function recallFilter(scope: MemoryScope | null, folders?: string[]) {
   };
 }
 
+// Age alone puts nothing in doubt: an old situation is recalled with its date
+// and a reminder that it can have changed since.
+const AGED_DAYS = 90;
+const aged = (m: Match) => m.metadata.kind === "state" && !!m.metadata.observedAt && Date.now() - Date.parse(m.metadata.observedAt) > AGED_DAYS * 86_400_000;
+
 function renderMemory(m: Match): string {
-  return `- ${m.memory}\n  Source: ${m.metadata.source || "recorded memory"}; observed ${m.metadata.observedAt || "date unknown"}. ${m.metadata.kind === "pattern" ? "Pattern, not a diagnosis." : ""}`;
+  return `- ${m.memory}\n  Source: ${m.metadata.source || "recorded memory"}; observed ${m.metadata.observedAt || "date unknown"}. ${m.metadata.kind === "pattern" ? "Pattern, not a diagnosis." : aged(m) ? "The situation then; it may have changed." : ""}${m.metadata.doubt ? `\n  In doubt: ${m.metadata.doubt} Check before relying on it, then settle it with revise_memory (id ${m.id}).` : ""}`;
 }
 
 function withTimeout<T>(work: Promise<T>, ms: number, message: string): Promise<T> {
@@ -320,8 +337,25 @@ export interface RecallOptions extends Partial<MemoryScope> {
   folders?: string[];
   /** At most this many memories (default RECALL_TUNING.maxResults, at most 30); the byte budget still applies. */
   maxMatches?: number;
-  /** Also return every hybrid-search candidate with its scores, for eval calibration. */
+  /** Also return every hybrid-search candidate with its scores, for eval calibration. Ranks by the rules alone. */
   explain?: boolean;
+  /** Let a small model rephrase the question and read the candidates (memory-reader.ts). Takes about
+   *  4 seconds, so it's for agents' recall, not for the memory pasted into every chat message. */
+  reader?: boolean;
+}
+
+// The reader's model, over the OpenAI connection the owner set up (ai/openai.ts).
+// MANA_MEMORY_READER=off turns it off. After a failure recall goes by the
+// rules for a minute, so a connection that's down doesn't slow every question.
+let readerRestsUntil = 0;
+const readerOn = () => process.env.MANA_MEMORY_READER !== "off" && Date.now() >= readerRestsUntil && !openaiUnavailable("memory");
+async function askReader(task: ReaderTask): Promise<string> {
+  try {
+    return (await runResponses({
+      call: "memory", model: process.env.MANA_MEMORY_READER_MODEL || "gpt-6-luna", effort: "none",
+      instructions: task.instructions, input: task.input, schema: { name: task.name, schema: task.schema, strict: true }, timeoutMs: task.timeoutMs,
+    })).text;
+  } catch (error) { readerRestsUntil = Date.now() + 60_000; throw error; }
 }
 
 export async function memoryContext(vault: string, query = "", options: RecallOptions = {}) {
@@ -340,6 +374,7 @@ export async function memoryContext(vault: string, query = "", options: RecallOp
   let candidates: Array<Match & { dense: number; fused: number; lexical: number; curated: boolean }> | undefined;
   let foreign = false;
   let degraded = false;
+  let readByModel = false;
   if (query.trim()) {
     try {
       // After a restart the first reconcile loads the catalog. A full
@@ -352,11 +387,23 @@ export async function memoryContext(vault: string, query = "", options: RecallOp
       const stats = vocabulary(vault);
       const queryTerms = terms(query);
       foreign = isForeign(queryTerms, stats);
-      const hits = (await hybridSearch(vault, { dense: await embedQuery(query), sparse: queryVector(query) }, recallFilter(explicit ? scope : null, options.folders), 24))
-        .map(h => ({ ...h, lexical: coverage(queryTerms, h.payload.text, stats), domain: h.payload.domain, project: h.payload.project, observedAt: h.payload.observed_at, curated: h.payload.folder !== "facts" }));
+      const filter = recallFilter(explicit ? scope : null, options.folders);
+      const search = async (wording: string) => (await hybridSearch(vault, { dense: await embedQuery(wording), sparse: queryVector(wording) }, filter, 24))
+        .map(h => ({ ...h, text: h.payload.text, source: h.payload.source, lexical: coverage(queryTerms, h.payload.text, stats), domain: h.payload.domain, project: h.payload.project, observedAt: h.payload.observed_at, curated: h.payload.folder !== "facts", doubt: h.payload.doubt }));
+      const own = search(query);
+      const reading = options.reader && !options.explain && isQuestion(query) && readerOn()
+        ? readRecall(query, Math.min(cap, RECALL_TUNING.maxResults), { search: wording => wording === query ? own : search(wording), ask: askReader }).catch(error => {
+          console.error(`[memory] the recall reader failed, ranking by the rules: ${error instanceof Error ? error.message : error}`);
+          return null;
+        })
+        : null;
+      const hits = await own;
       if (options.explain) candidates = hits.map(h => ({ ...toMatch(h.id, h.payload, h.dense), dense: h.dense, fused: h.fused, lexical: h.lexical, curated: h.curated }));
       const seen = new Set<string>();
-      matches = rankRecall(hits, { scope, foreign }).map(h => toMatch(h.id, h.payload, Math.round(h.dense * 1000) / 1000))
+      const ruled = rankRecall(hits, { scope, foreign });
+      const picked = await reading;
+      readByModel = !!picked;
+      matches = (picked ? withRules(picked.hits, ruled, cap) : ruled).map(h => toMatch(h.id, h.payload, Math.round(h.dense * 1000) / 1000))
         .filter(m => { const key = m.memory.toLowerCase().replace(/\s+/g, " "); if (seen.has(key)) return false; seen.add(key); return true; });
       matches = fitContext(matches, renderMemory, Math.max(0, budget - Buffer.byteLength(base) - 500)).slice(0, cap);
     } catch (error) {
@@ -370,8 +417,8 @@ export async function memoryContext(vault: string, query = "", options: RecallOp
   const context = [base, instructions, query ? `Relevant memory (${scope.project || scope.domain}):\n${matches.map(renderMemory).join("\n") || (degraded ? "Recall temporarily unavailable." : "No supported memory matched; do not invent context.")}` : "For this conversation call recall with its topic or project to retrieve relevant memories."].join("\n\n");
   // Source evidence is fetched explicitly through inspect_memory, never
   // carried in every recall response.
-  const compactMatches = matches.map(m => ({ id: m.id, memory: m.memory, score: m.score, metadata: { domain: m.metadata.domain, project: m.metadata.project, source: m.metadata.source, recordedAt: m.metadata.recordedAt, observedAt: m.metadata.observedAt, kind: m.metadata.kind } }));
-  return { context, scope, matches: compactMatches, bytes: Buffer.byteLength(context), budgetBytes: budget, degraded, ...(candidates ? { candidates, foreign } : {}) };
+  const compactMatches = matches.map(m => ({ id: m.id, memory: m.memory, score: m.score, metadata: { domain: m.metadata.domain, project: m.metadata.project, source: m.metadata.source, recordedAt: m.metadata.recordedAt, observedAt: m.metadata.observedAt, kind: m.metadata.kind, ...(m.metadata.doubt ? { doubt: m.metadata.doubt } : {}) } }));
+  return { context, scope, matches: compactMatches, bytes: Buffer.byteLength(context), budgetBytes: budget, degraded, ...(options.reader ? { reader: readByModel } : {}), ...(candidates ? { candidates, foreign } : {}) };
 }
 
 // ── inspect, revise, forget ──────────────────────────────────────────────────
@@ -432,8 +479,8 @@ export async function reviseMemory(vault: string, id: string, input: MemoryInput
     if (old.status !== "active" && old.status !== "needs_check") throw new Error(`Memory is ${old.status}${old.superseded_by ? `; its current version is ${old.superseded_by}` : ""}.`);
     if (old.status === "needs_check" && sameStatement(old.text, input.text)) {
       // Revising a flagged fact to its own text confirms it: it's still true.
-      const prev = { status: old.status, last_confirmed_at: old.last_confirmed_at };
-      await saveFact(vault, { ...old, status: "active", last_confirmed_at: now });
+      const prev = { status: old.status, doubt: old.doubt, last_confirmed_at: old.last_confirmed_at };
+      await saveFact(vault, { ...old, status: "active", doubt: null, last_confirmed_at: now });
       await appendLog(vault, { op: "reactivate", id, by, source: input.source, authorization: input.authorization, prev });
       await reindexSoon(vault, [factFile(id)]);
       return { revised: false, confirmed: true, id, memory: old.text };

@@ -14,7 +14,7 @@ const {
   DONE_MARK, PENDING_TEXT, FETCH_ATTEMPTS, FETCH_SPACING_MS, RETRY_MS, doneText, failedText, shortReason, clock, seconds, voiceOnArrival, voiceToFetch, nextFetchAt,
   voiceFetched, voiceFetchFailed, nextVoiceJob, voiceRunFailed, voiceDone, holdsThread, expireVoice, countPending, encodeWav, mixDown,
   toBase64, isWav, PAGE_WAV, JS_FETCH_VOICE, voiceFile, saveWav, sweepVoiceFiles, fetchVoiceNotes, whisperArgs, whisperText,
-  whisperMissing, transcribe, transcribeNext, postBack, transcribeOf, checkTranscribe, voiceOffFor,
+  whisperMissing, transcribe, transcribeNext, postBack, postsBack,
   voiceSwitchedOff, voiceGate, wavSeconds, fixtureVoice, fetchSummary, voiceQueue, postBacker,
 } = voice;
 
@@ -55,54 +55,15 @@ test("lengths: 168 seconds is 2:48, and back", () => {
   assert.ok(Number.isNaN(seconds("")) && Number.isNaN(seconds("2:4")) && Number.isNaN(seconds(null)));
 });
 
-test("the voice settings: processing and both displays off, nothing posted back, unless the entry says so", () => {
-  const OFF = { enabled: false, transcript: false, summary: false, postBack: "off", content: "transcript" };
-  assert.deepEqual(transcribeOf({}), OFF);
-  assert.deepEqual(transcribeOf({ transcribe: { transcript: false, summary: true } }), { ...OFF, enabled: true, summary: true });
-  assert.deepEqual(transcribeOf({ transcribe: { transcript: false, summary: false, postBack: "auto", content: "summary" } }),
-    { ...OFF, enabled: true, postBack: "auto", content: "summary" });
-
-  assert.deepEqual(transcribeOf({ transcribe: { enabled: true } }), { ...OFF, enabled: true, transcript: true });
-  assert.deepEqual(transcribeOf({ transcribe: { enabled: true, summary: true, telegram: false, postBack: "auto", content: "summary" } }),
-    { enabled: true, transcript: true, summary: true, postBack: "auto", content: "summary" });
-  assert.deepEqual(transcribeOf({ transcribe: { enabled: "yes", summary: 1, telegram: "no", postBack: "all", content: "both" } }), OFF, "what doesn't read is the default");
-  assert.equal(transcribeOf({ transcribe: { summary: false, postBack: "auto", content: "summary" } }).postBack, "off", "legacy post-back stays off when transcription was off");
-  // An older entry reads as it worked: on its own stays on its own, asking first is off now, a summary still made.
-  const old = (t) => transcribeOf({ transcribe: { enabled: true, ...t } });
-  assert.deepEqual(old({ postBack: "none", approval: "ask" }), { ...OFF, enabled: true, transcript: true });
-  assert.deepEqual(old({ postBack: "transcript" }), { ...OFF, enabled: true, transcript: true, postBack: "auto" }, "saved before approval existed: its transcript went out on its own, and still does");
-  assert.deepEqual(old({ postBack: "transcript", approval: "ask" }), { ...OFF, enabled: true, transcript: true });
-  assert.deepEqual(old({ postBack: "summary", approval: "auto" }), { ...OFF, enabled: true, transcript: true, summary: true, postBack: "auto", content: "summary" });
-  assert.deepEqual(old({ postBack: "summary" }), { ...OFF, enabled: true, transcript: true, summary: true, content: "summary" }, "a summary that waited for his yes: off, the summary still made for Send to chat");
-  assert.deepEqual(old({ postBack: "summary", approval: "sometimes" }).postBack, "off");
-  assert.deepEqual(old({ telegram: { transcript: false, summary: true } }), { ...OFF, enabled: true, transcript: true, summary: true });
-  assert.deepEqual(old({ telegram: { transcript: false, summary: false } }), { ...OFF, enabled: true, transcript: true });
-  assert.deepEqual(old({ telegram: { transcript: "no", summary: 1 } }), { ...OFF, enabled: true, transcript: true }, "the old default: the transcript to Telegram");
-  // Both shapes check.
-  assert.deepEqual(checkTranscribe(undefined), []);
-  assert.deepEqual(checkTranscribe({}), []);
-  assert.deepEqual(checkTranscribe({ enabled: true, summary: false, telegram: true, postBack: "auto", content: "summary" }), []);
-  assert.deepEqual(checkTranscribe({ enabled: false, postBack: "transcript" }), []);
-  assert.deepEqual(checkTranscribe({ enabled: true, postBack: "summary", approval: "auto", telegram: { transcript: false, summary: true } }), []);
-  assert.deepEqual(checkTranscribe({ enabled: "true", summary: "no", postBack: "everything", content: "all" }), [
-    "transcribe.enabled must be true or false", "transcribe.summary must be true or false", "transcribe.postBack must be one of off, auto: everything", "transcribe.content must be one of transcript, summary: all",
-  ]);
-  assert.deepEqual(checkTranscribe({ telegram: { summary: "yes" } }), ["transcribe.telegram.summary must be true or false"]);
-  assert.deepEqual(checkTranscribe({ telegram: "yes" }), ["transcribe.telegram must be true or false"]);
-  assert.equal(checkTranscribe({ telegram: [] }).length, 1);
-  assert.deepEqual(checkTranscribe({ approval: "later" }), ["transcribe.approval must be one of auto, ask: later"]);
-  assert.equal(checkTranscribe(true).length, 1);
-  assert.equal(checkTranscribe(["x"]).length, 1);
-  assert.equal(voiceOffFor({ transcribe: { enabled: true } }), "");
-  assert.equal(voiceOffFor({}), "transcription is off for this chat");
-  assert.equal(voiceOffFor({ transcribe: { enabled: true } }, "whisper not installed"), "whisper not installed");
+test("a note's text goes back into its chat only when the chat says everyone", () => {
+  assert.deepEqual([{ voice: "everyone" }, { voice: "me" }, {}, undefined].map(postsBack), [true, false, false, false]);
 });
 
 test("a voice note arrives pending, or failed when its chat doesn't transcribe; fixture rows bring a status", () => {
   assert.equal(voiceOnArrival({ id: "a", text: "hi" }, NOW), null);
   assert.deepEqual(voiceOnArrival({ id: "a", voice: true, duration: "2:48" }, NOW), { voice: { since: NOW, attempts: 0, runs: 0, seconds: 168, status: "pending" }, text: PENDING_TEXT });
   assert.deepEqual(voiceOnArrival({ id: "a", voice: true }, NOW, "whisper not installed"), { voice: { since: NOW, attempts: 0, runs: 0, status: "failed", error: "whisper not installed" }, text: "[voice note, not transcribed: whisper not installed]" });
-  const done = voiceOnArrival({ id: "a", voice: { status: "done" }, text: "[voice, transcribed] Merhaba" }, NOW, "transcription is off for this chat");
+  const done = voiceOnArrival({ id: "a", voice: { status: "done" }, text: "[voice, transcribed] Merhaba" }, NOW, "transcription is switched off");
   assert.deepEqual(done, { voice: { since: NOW, attempts: 0, runs: 0, status: "done" }, text: "[voice, transcribed] Merhaba" }, "a transcript the fixture brings stays, whatever the chat's setting");
   assert.equal(voiceOnArrival({ id: "a", voice: { status: "done" }, text: "Merhaba" }, NOW).text, "[voice, transcribed] Merhaba", "the marker is added when missing");
   assert.equal(voiceOnArrival({ id: "a", voice: { status: "failed", error: "too quiet" } }, NOW).text, "[voice note, not transcribed: too quiet]");
@@ -579,10 +540,9 @@ test("postBacker: only for a chat that posts back automatically, never from a dr
   const note = { id: "n", group: G };
   const answers = [];
   const post = async (o) => { posted.push(o); return answers.shift(); };
-  const on = (t = {}) => ({ name: G, transcribe: { enabled: true, postBack: "auto", ...t } });
+  const on = () => ({ name: G, voice: "everyone" });
   const back = postBacker({ port: 1, secret: SECRET, log: (l) => logs.push(l), post });
-  assert.equal(await back(on({ postBack: "off" }), note, "Merhaba Alex"), "none");
-  assert.equal(await back(on({ postBack: "summary", approval: "ask" }), note, "Merhaba Alex"), "none", "an older chat that asked first: off now");
+  assert.equal(await back({ name: G, voice: "me" }, note, "Merhaba Alex"), "none");
   assert.equal(await back(undefined, note, "Merhaba Alex"), "none", "a chat gone from groups.json posts nothing");
   assert.equal(await postBacker({ port: 1, secret: SECRET, dry: "fixture run", log: (l) => logs.push(l), post })(on(), note, "Merhaba Alex"), "dry");
   assert.deepEqual(posted, []);
@@ -613,7 +573,7 @@ test("postBacker: without a secret the queue will take, transcripts still go, pl
     const logs = [];
     const posted = [];
     const back = postBacker({ port: 1, secret, log: (l) => logs.push(l), post: async (o) => { posted.push(o); return { ok: true, status: 201, draft: "pending" }; } });
-    const group = { name: G, transcribe: { enabled: true, postBack: "transcript" } };
+    const group = { name: G, voice: "everyone" };
     await back(group, { group: G }, "bir");
     await back(group, { group: G }, "iki");
     assert.deepEqual(posted.map((o) => o.secret), ["", ""], `"${secret}" isn't sent: the queue would call it wrong`);
@@ -625,27 +585,8 @@ test("postBacker: without a secret the queue will take, transcripts still go, pl
   }
   const logs = [];
   const off = postBacker({ port: 1, secret: "", log: (l) => logs.push(l), post: async () => assert.fail("nothing posted") });
-  assert.equal(await off({ name: G, transcribe: { enabled: true, postBack: "off" } }, { group: G }, "bir"), "none");
-  assert.equal(await off({ name: G, transcribe: { enabled: true, postBack: "transcript", approval: "ask" } }, { group: G }, "bir"), "none", "an older chat that asked first: off now");
+  assert.equal(await off({ name: G, voice: "me" }, { group: G }, "bir"), "none");
   assert.deepEqual(logs, [], "a chat that posts nothing back on its own misses no secret");
-});
-
-test("replyPlan: only a chat that posts back automatically; a summary only for a note of 20 seconds or more", () => {
-  const chat = (t) => ({ name: G, transcribe: { enabled: true, ...t } });
-  const long = { voice: { seconds: 20 } };
-  const short = { voice: { seconds: 19 } };
-  assert.equal(voice.replyPlan(chat({ postBack: "off", content: "summary" }), long, "x"), null);
-  assert.equal(voice.replyPlan(chat({}), long, "x"), null);
-  assert.equal(voice.replyPlan(undefined, long, "x"), null);
-  assert.deepEqual(voice.replyPlan(chat({ postBack: "auto", content: "summary" }), long, "x"), { kind: "summary", auto: true });
-  assert.equal(voice.replyPlan(chat({ postBack: "auto", content: "summary" }), short, "x".repeat(2000)), null, "a short note never posts a full transcript in summary mode");
-  assert.equal(voice.replyPlan(chat({ postBack: "auto", content: "summary" }), {}, "x".repeat(299)), null, "no length known: a short transcript counts as a short note");
-  assert.deepEqual(voice.replyPlan(chat({ postBack: "auto", content: "summary" }), {}, "x".repeat(300)), { kind: "summary", auto: true });
-  assert.deepEqual(voice.replyPlan(chat({ postBack: "auto" }), long, "x"), { kind: "transcript", auto: true });
-  // An older entry: on its own still goes; one that asked first posts nothing now.
-  assert.deepEqual(voice.replyPlan(chat({ postBack: "summary", approval: "auto" }), long, "x"), { kind: "summary", auto: true });
-  assert.deepEqual(voice.replyPlan(chat({ postBack: "transcript" }), long, "x"), { kind: "transcript", auto: true });
-  assert.equal(voice.replyPlan(chat({ postBack: "transcript", approval: "ask" }), long, "x"), null);
 });
 
 test("summarizer: Claude with no tools and its own role, the answer cleaned to three short lines", async () => {
@@ -656,117 +597,38 @@ test("summarizer: Claude with no tools and its own role, the answer cleaned to t
   assert.deepEqual({ ...calls[0], prompt: "" }, { claudeBin: "claude", model: "haiku", effort: "normal", capUsd: voice.SUMMARY_CAP_USD, mcpConfig: "", systemPrompt: voice.SUMMARY_SYSTEM, prompt: "", timeoutMs: voice.SUMMARY_TIMEOUT_MS });
   assert.match(calls[0].prompt, /2 or 3 short lines, in the language it was spoken in/);
   assert.ok(calls[0].prompt.endsWith("Transkript metni"));
-  // The note's chat picks its Claude: claude(group) decides the model and effort of that call.
-  const seen = [];
-  const claude = (g) => { seen.push(g?.name); return { model: "claude-sonnet-5-6", effort: "high" }; };
-  await voice.summarizer({ run, claudeBin: "claude", model: "haiku", claude })("Transkript", { name: "Ops" });
-  assert.deepEqual([seen, calls[1].model, calls[1].effort], [["Ops"], "claude-sonnet-5-6", "high"]);
+  await voice.summarizer({ run, claudeBin: "claude", model: "haiku", claude: () => ({ model: "claude-sonnet-5-6", effort: "high" }) })("Transkript");
+  assert.deepEqual([calls[1].model, calls[1].effort], ["claude-sonnet-5-6", "high"], "the account's Claude");
   await assert.rejects(voice.summarizer({ run: async () => ({ answer: "", error: "claude reached the $0.15 cap before answering" }), claudeBin: "c", model: "m" })("t"), /cap/);
   await assert.rejects(voice.summarizer({ run: async () => ({ answer: "  \n " }), claudeBin: "c", model: "m" })("t"), /came back empty/);
   assert.equal(voice.cleanSummary("x".repeat(700)).length, voice.SUMMARY_MAX_CHARS);
   assert.equal(voice.cleanSummary("1. bir\n2) iki"), "bir\niki");
 });
 
-test("postBacker: a summary is Claude's, sent as the chat says; a failed one posts nothing and the note says why", async () => {
-  const SECRET = "e2e-cockpit-secret-0123456789";
+test("noteSummary: a long note's, made once and kept on it; a short one gets none and a dry run asks nothing", async () => {
   const logs = [];
-  const posted = [];
-  let saves = 0;
-  const post = async (o) => { posted.push(o); return { ok: true, status: 201, draft: o.secret ? "approved" : "pending", id: `d${posted.length}xxxxxx` }; };
-  const summaries = [{ text: "Kısa özet.", costUsd: 0.003 }, new Error("claude reached the $0.15 cap before answering")];
-  const summarize = async () => { const s = summaries.shift(); if (s instanceof Error) throw s; return s; };
-  const back = postBacker({ port: 1, secret: SECRET, log: (l) => logs.push(l), post, summarize, save: () => { saves++; }, now: () => NOW });
-  const chat = { name: G, transcribe: { enabled: true, postBack: "summary", approval: "auto" } };
-  const noteA = { id: "a", group: G, voice: { status: "done", seconds: 95 } };
-  assert.equal(await back(chat, noteA, "Uzun bir transkript"), "approved");
-  assert.deepEqual(posted[0], { port: 1, note: noteA, text: "Kısa özet.", secret: SECRET, kind: "summary" });
-  assert.deepEqual(noteA.voice.reply, { kind: "summary", draft: "d1xxxxxx", at: NOW });
-  const noteB = { id: "b", group: G, voice: { status: "done", seconds: 95 } };
-  assert.equal(await back(chat, noteB, "Uzun bir transkript"), "failed");
-  assert.equal(posted.length, 1, "no summary, nothing posted: never the transcript in its place");
-  assert.deepEqual(noteB.voice.reply, { kind: "summary", error: "no summary: claude reached the $0.15 cap before answering", at: NOW });
-  const noteC = { id: "c", group: G, voice: { status: "done", seconds: 8 } };
-  assert.equal(await back(chat, noteC, "Kısa"), "none", "a short note: no post-back in summary mode");
-  assert.equal(posted.length, 1);
-  assert.equal(saves, 2);
-  assert.deepEqual(logs, [
-    "voice Automation Check: summary of 19 chars in 10 chars, $0.003",
-    "voice Automation Check: posted back a summary of 10 chars, going out now",
-    "error voice Automation Check: no summary (claude reached the $0.15 cap before answering); nothing posted back",
-  ]);
-  const dry = [];
-  assert.equal(await postBacker({ port: 1, secret: SECRET, dry: "fixture run", log: (l) => dry.push(l), post, summarize: async () => { throw new Error("never asked"); } })(chat, noteA, "x"), "dry");
-  assert.deepEqual(dry, ["voice Automation Check: would post back a summary (fixture run)"], "a dry run asks Claude for nothing");
-});
-
-test("wantsSummary: the chat's Summary (or its post-back of summaries), never for a short note", () => {
-  const chat = (t) => ({ name: G, transcribe: { enabled: true, ...t } });
-  const long = { voice: { seconds: 95 } };
-  assert.equal(voice.shortNote({ voice: { seconds: 19 } }, "x".repeat(900)), true);
-  assert.equal(voice.shortNote({}, "x".repeat(300)), false, "no length known: the transcript's");
-  assert.equal(voice.wantsSummary(chat({ summary: true }), long, "x"), true);
-  assert.equal(voice.wantsSummary(chat({ summary: false, postBack: "auto", content: "summary" }), long, "x"), true);
-  assert.equal(voice.wantsSummary(chat({ summary: false, postBack: "auto" }), long, "x"), false);
-  assert.equal(voice.wantsSummary(chat({ postBack: "none", telegram: { summary: true } }), long, "x"), true, "an older chat's summary for Telegram");
-  assert.equal(voice.wantsSummary(chat({ postBack: "transcript" }), long, "x"), false);
-  assert.equal(voice.wantsSummary(chat({ summary: true }), { voice: { seconds: 12 } }, "x"), false);
-  assert.equal(voice.wantsSummary(undefined, long, "x"), false);
-});
-
-test("noteSummary: made once, kept on the note, reused by the post-back; a dry run asks nothing", async () => {
-  const SECRET = "e2e-cockpit-secret-0123456789";
-  let asked = 0;
-  const summarize = async (t) => { asked++; return { text: `Özet (${t.length})`, costUsd: 0.002 }; };
-  const both = { name: G, transcribe: { enabled: true, postBack: "summary", approval: "auto", telegram: { transcript: true, summary: true } } };
-  const n = { id: "a", group: G, sender: "Elif", text: doneText("Uzun bir transkript"), voice: { status: "done", seconds: 95 } };
-  const logs = [];
-  const s = await voice.noteSummary({ group: both, note: n, text: "Uzun bir transkript", summarize, log: (l) => logs.push(l), now: () => NOW });
-  assert.deepEqual([s, n.voice.summary], [{ text: "Özet (19)", costUsd: 0.002 }, { text: "Özet (19)", at: NOW }]);
-  const posted = [];
-  const back = postBacker({ port: 1, secret: SECRET, log: (l) => logs.push(l), post: async (o) => { posted.push(o); return { ok: true, status: 201, draft: "approved" }; }, summarize, now: () => NOW });
-  assert.equal(await back(both, n, "Uzun bir transkript", { summary: s }), "approved");
-  assert.deepEqual([asked, posted[0].text, posted[0].kind], [1, "Özet (19)", "summary"], "Claude was asked once");
-  assert.deepEqual(logs, ["voice Automation Check: summary of 19 chars in 9 chars, $0.002", "voice Automation Check: posted back a summary of 9 chars, going out now"]);
-
-  // For the cockpit and Telegram alone: made all the same; its failure is said here, and the post-back (the
-  // transcript) goes on.
-  const tgOnly = { name: G, transcribe: { enabled: true, postBack: "transcript", approval: "auto", telegram: { summary: true } } };
-  const m = { id: "b", group: G, voice: { status: "done", seconds: 40 } };
+  const log = (l) => logs.push(l);
+  const n = { id: "a", group: G, voice: { status: "done", seconds: 95 } };
+  assert.deepEqual(await voice.noteSummary({ note: n, text: "Uzun bir transkript", summarize: async (t) => ({ text: `Özet (${t.length})`, costUsd: 0.002 }), log, now: () => NOW }), { text: "Özet (19)", costUsd: 0.002 });
+  assert.deepEqual(n.voice.summary, { text: "Özet (19)", at: NOW });
   const failing = async () => { throw new Error("claude reached the $0.15 cap before answering"); };
-  const lines = [];
-  const e = await voice.noteSummary({ group: tgOnly, note: m, text: "metin", summarize: failing, log: (l) => lines.push(l), now: () => NOW });
-  assert.ok(e instanceof Error);
+  const m = { id: "b", group: G, voice: { status: "done", seconds: 40 } };
+  assert.equal(await voice.noteSummary({ note: m, text: "metin", summarize: failing, log, now: () => NOW }), null);
   assert.deepEqual(m.voice.summary, { error: "claude reached the $0.15 cap before answering", at: NOW });
-  assert.deepEqual(lines, ["error voice Automation Check: no summary (claude reached the $0.15 cap before answering)"]);
-  // The same failure for the chat's post-back is said once, by the post-back.
-  const k = { id: "c", group: G, voice: { status: "done", seconds: 40 } };
-  const said = [];
-  const err = await voice.noteSummary({ group: both, note: k, text: "metin", summarize: failing, log: (l) => said.push(l), now: () => NOW });
-  assert.equal(await postBacker({ port: 1, secret: SECRET, log: (l) => said.push(l), post: async () => assert.fail("nothing posted"), now: () => NOW })(both, k, "metin", { summary: err }), "failed");
-  assert.deepEqual(said, ["error voice Automation Check: no summary (claude reached the $0.15 cap before answering); nothing posted back"]);
-
-  assert.equal(await voice.noteSummary({ group: both, note: { group: G, voice: { seconds: 8 } }, text: "kısa", summarize }), null, "a short note gets none");
-  const dry = [];
-  assert.equal(await voice.noteSummary({ group: tgOnly, note: { group: G, voice: { seconds: 40 } }, text: "x", summarize: failing, dry: "fixture run", log: (l) => dry.push(l) }), null);
-  assert.deepEqual(dry, ["voice Automation Check: would make a summary (fixture run)"]);
-  assert.equal(asked, 1);
+  const never = () => assert.fail("not asked");
+  assert.equal(await voice.noteSummary({ note: { group: G, voice: { seconds: 19 } }, text: "x".repeat(900), summarize: never }), null);
+  assert.equal(await voice.noteSummary({ note: { group: G }, text: "x".repeat(299), summarize: never }), null, "no length known: the transcript's");
+  assert.equal(await voice.noteSummary({ note: { group: G, voice: { seconds: 40 } }, text: "x", summarize: never, dry: "fixture run", log }), null);
+  assert.deepEqual(logs, ["voice Automation Check: summary of 19 chars in 9 chars, $0.002", "error voice Automation Check: no summary (claude reached the $0.15 cap before answering)", "voice Automation Check: would make a summary (fixture run)"]);
 });
 
-test("a short note in summary mode does not post a transcript or call the summarizer", async () => {
-  const group = { name: G, transcribe: { transcript: false, summary: false, postBack: "auto", content: "summary" } };
-  const note = { id: "short", group: G, voice: { status: "done", seconds: 12 } };
-  const back = postBacker({ port: 1, log: () => {}, post: () => assert.fail("no post"), summarize: () => assert.fail("no summarization") });
-  assert.equal(await back(group, note, "A short transcript"), "none");
-  assert.equal(note.voice.reply, undefined);
-});
-
-test("voiceSwitchedOff: a chat's pending notes fail once its transcription is off; others stay", () => {
+test("voiceSwitchedOff: a chat's pending notes fail once transcription is off; others stay", () => {
   const a = note("a", 3, { wav: "/v/a.wav" });
   const b = note("b", 2, {}, { group: "Other" });
   const c = note("c", 1, { status: "done" });
   assert.deepEqual(voiceSwitchedOff([a, b, c], G, "", NOW), []);
-  assert.deepEqual(voiceSwitchedOff([a, b, c], G, "transcription is off for this chat", NOW).map((m) => m.id), ["a"]);
-  assert.deepEqual([a.voice.status, a.voice.wav, a.text], ["failed", undefined, "[voice note, not transcribed: transcription is off for this chat]"]);
+  assert.deepEqual(voiceSwitchedOff([a, b, c], G, "transcription is switched off", NOW).map((m) => m.id), ["a"]);
+  assert.deepEqual([a.voice.status, a.voice.wav, a.text], ["failed", undefined, "[voice note, not transcribed: transcription is switched off]"]);
   assert.deepEqual([b.voice.status, c.voice.status], ["pending", "done"]);
 });
 

@@ -383,7 +383,7 @@ export class ManaApp extends TailwindElement {
       if (next.messages === previous.messages) return;
       const grew = next.currentThreadId === previous.currentThreadId && previous.messages.length > 0 && next.messages.length > previous.messages.length;
       const away = window.matchMedia("(min-width: 1024px)").matches ? this.chatMinimized : this.mobileTab !== "chat";
-      if (grew && away && next.messages.at(-1)?.role === "mentor") this.unreadReply = true;
+      if (grew && away && next.messages.at(-1)?.role === "mentor" && next.messages.at(-1)?.tool_calls?.channel !== "whatsapp") this.unreadReply = true;
       this.requestUpdate();
     });
 
@@ -888,7 +888,7 @@ export class ManaApp extends TailwindElement {
   // is Mana's, not the tool's, so it follows you instead of moving you.
   private onThreadOpen = async (e: Event): Promise<void> => {
     this.drawerOpen = false;
-    const { id } = (e as CustomEvent<{ id: number; tool: string | null }>).detail;
+    const { id } = (e as CustomEvent<{ id: number | null; tool: string | null }>).detail;
     await this.revealChat();
     await manaStore.getState().selectThread(id);
   };

@@ -4,12 +4,11 @@
 //
 // When the chat picked is in Mana already (the same id or number), it says so, opens its settings, and offers
 // WhatsApp's name when Mana still looks for an old one. When a chat in Mana has its title but no id yet, Mana can't
-// tell whether it's this one: it asks. A new watched chat takes the first chat's sheet and starts with everything else
-// off, as before; its settings open once it's added.
+// tell whether it's this one: it asks. A new watched chat needs no setup: Mana says nothing in it until the owner picks
+// so in its settings, which open once it's added.
 
 import { html, nothing, type PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
-import { live } from "lit/directives/live.js";
 import { TailwindElement } from "@/base/tailwind-element";
 import "@/components/ui/sc-icon";
 import "./whatsapp-search";
@@ -19,11 +18,15 @@ import {
   type ChatChange, type ChatLists, type ChatsFile, type ManaChat, type Resolved,
 } from "./whatsapp-api";
 import type { Picked } from "./whatsapp-search";
-import { BTN_PRIMARY, BTN_QUIET, BTN_SECONDARY, FIELD, TYPE_WORD, facts, infoTip, knownBy, paneHead, seg, type PaneNav } from "./whatsapp-ui";
+import { BTN_PRIMARY, BTN_QUIET, BTN_SECONDARY, TYPE_WORD, facts, infoTip, knownBy, paneHead, seg, type PaneNav } from "./whatsapp-ui";
 
 type How = "watch" | "send";
 const HOW: ReadonlyArray<[How, string]> = [["watch", "Watch it"], ["send", "Only send to it"]];
-const HOW_HELP = "Watching reads each new message, files the issues in it and transcribes voice notes. A send-only chat isn't read: Mana only sends to it.";
+/** What the picked one does, in the line under the choice. */
+const HOW_LINE: Record<How, string> = {
+  watch: "Mana reads each new message, files the problems in it and writes out voice notes for you. It says nothing there until you let it.",
+  send: "Mana only sends to it and never reads it.",
+};
 
 /** WhatsApp's name for the chat, or, when another chat in Mana has it, that name and the end of its number. */
 function uniqueName(p: Resolved, taken: Set<string>): string {
@@ -41,7 +44,6 @@ export class WhatsappAddChat extends TailwindElement {
   @property({ attribute: false }) fileError = "";
 
   @state() private picked: Resolved | null = null;
-  @state() private project = "";
   @state() private how: How = "watch";
   @state() private saving = false;
   @state() private error = "";
@@ -62,7 +64,6 @@ export class WhatsappAddChat extends TailwindElement {
   private onPicked = (e: CustomEvent<Picked>): void => {
     e.stopPropagation();
     this.picked = e.detail.chat;
-    this.project = "";
     this.error = "";
     this.done = "";
   };
@@ -96,7 +97,6 @@ export class WhatsappAddChat extends TailwindElement {
     const name = uniqueName(p, takenNames(this.lists));
     const id = identityOf(name, p);
     const how = this.how;
-    const project = this.project.trim();
     const change: ChatChange = (now) => {
       if (takenNames(now).has(name)) return `Another chat in Mana is called ${name}.`;
       const twin = sameChat(now, p);
@@ -106,7 +106,7 @@ export class WhatsappAddChat extends TailwindElement {
         const bad = sendToList(sendTo).problems;
         return bad.length ? bad.map(plainProblem).join(". ") : { sendTo };
       }
-      const groups = [...now.groups, { ...newChat(name), ...id, ...(project ? { project } : {}) }];
+      const groups = [...now.groups, { ...newChat(name), ...id }];
       const { problems } = validateChats(groups);
       if (!problems.length) return { groups };
       return problems.map((x) => `${x.index === groups.length - 1 ? "" : `${x.name}: `}${x.problems.map(plainProblem).join(". ")}`).join(". ");
@@ -203,14 +203,11 @@ export class WhatsappAddChat extends TailwindElement {
     const p = this.picked;
     const name = p ? uniqueName(p, takenNames(this.lists)) : "";
     const ready = !!name && !this.saving;
-    const enter = (e: KeyboardEvent) => { if (e.key === "Enter") { e.preventDefault(); void this.add(); } };
     return html`${p && name !== p.name.trim() ? html`<p class="wa-note mt-4">Another chat in Mana is called ${p.name.trim()}, so this one shows as ${name}.</p>` : nothing}
-      <div class="wa-field mt-4"><span>What Mana does ${infoTip("wa-help-how", HOW_HELP)}</span>
+      <div class="wa-field mt-4"><span>What Mana does</span>
         ${seg("What Mana does", HOW, this.how, (v) => { this.how = v; this.error = ""; })}
+        <p class="wa-note">${HOW_LINE[this.how]}</p>
       </div>
-      ${this.how === "watch" ? html`<label class="wa-field"><span>Project</span>
-        <input name="project" type="text" autocomplete="off" placeholder="Optional" class=${FIELD}
-          .value=${live(this.project)} @input=${(e: Event) => { this.project = (e.target as HTMLInputElement).value; }} @keydown=${enter} /></label>` : nothing}
       <div class="mt-4 flex justify-end">
         <button type="button" class=${BTN_PRIMARY} ?disabled=${!ready} @click=${() => void this.add()}>
           ${this.saving ? "Adding…" : this.how === "watch" ? "Watch chat" : "Add as send-only"}</button>

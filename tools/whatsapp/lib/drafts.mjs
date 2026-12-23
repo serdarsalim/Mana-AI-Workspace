@@ -20,7 +20,9 @@
 // went out, "set" (quoted) or "fallback" (a plain message with the "Re voice note" start). approval: only on a
 // draft sent on the owner's approval in an agent's chat, his words approving it (by is then "chat:<agent>"). answers: only
 // on a chat's Replies (lib/replies.mjs), the id of the message it answers; mana: true on Mana's answer to an @mana, which
-// goes out on its own (addManaAnswer), never on a draft answer to a question to the owner, which waits for him.
+// goes out on its own (addManaAnswer), never on a draft answer to a question to the owner, which waits for him. owner: on
+// an answer made with the owner's memory (lib/assistant.mjs), the number of the chat he confirmed as his: it goes nowhere
+// else.
 // status: pending → approved → sent | failed; or rejected; expired (pending past expiresAt); refused (the
 // chat isn't allowed: kept, so the cockpit can show the refusal).
 //
@@ -29,7 +31,7 @@ import { ME } from "./owner.mjs";
 import { randomBytes, createHash, timingSafeEqual } from "node:crypto";
 import { readFileSync, writeFileSync, appendFileSync, renameSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import { cleanJid } from "./jid.mjs";
+import { cleanJid, cleanPhone } from "./jid.mjs";
 
 export const STATUSES = ["pending", "approved", "sent", "failed", "rejected", "expired", "refused"];
 export const MAX_CHAT = 100;
@@ -136,7 +138,7 @@ export function refusal(chat, sendTo, groupNames) {
 
 // auto: true lets the transcriber's reply skip the approval, and only that: from "transcribe", to a group
 // the watcher reads (where the voice note came from), set to post its voice notes back on its own (autoChats:
-// transcribe.postBack "auto"), with the cockpit secret. Anything less and the flag is ignored, not refused:
+// voice "everyone"), with the cockpit secret. Anything less and the flag is ignored, not refused:
 // the draft waits for the owner like any other, and ignored says what was missing.
 export function autoDecision({ auto, from, chat }, { groupNames, autoChats = groupNames, secretOk }) {
   if (auto !== true) return { auto: false };
@@ -244,28 +246,30 @@ export function addChatApproved(drafts, input, { sendTo = [], groupNames = [], n
 const MANA_START = /^Mana: \S/;
 const cleanAnswers = (v) => (typeof v === "string" && v.trim() && v.length <= MAX_REPLY_TO && !/[\s\u0000-\u001f\u007f-\u009f]/.test(v.trim()) ? v.trim() : null);
 
-// Mana's answer to an @mana in a watched chat whose "Mana answers @mana" is on (lib/replies.mjs). It goes out at once,
+// Mana's answer to an @mana in a watched chat that lets it go by itself (lib/replies.mjs). It goes out at once,
 // with nobody asked (docs/decisions/0039: an @mana invites Mana's answer, and its "Mana: " start keeps it from passing
 // as the owner's words): from "mana", by "auto:mana", auto and mana true. answers: the id of the message it answers. Only a
-// watched chat (groupNames), never one that is only in sendTo. → { code: 201, draft }, or { code: 400 | 403, error }
-// and nothing kept.
+// watched chat (groupNames), never one that is only in sendTo. input.owner: the owner's number, when the answer was made
+// with his memory. → { code: 201, draft }, or { code: 400 | 403, error } and nothing kept.
 export function addManaAnswer(drafts, input, { groupNames = [], now, ttlMs, own = false }) {
   const c = checkDraft({ chat: input?.chat, text: input?.text, from: "mana" });
   if (c.error) return { code: 400, error: c.error };
   if (!own && !MANA_START.test(c.text)) return { code: 400, error: 'Mana\'s answer to @mana starts with "Mana: "' };
   if (!groupNames.includes(c.chat)) return { code: 403, error: `"${c.chat}" is not a watched chat` };
   const answers = cleanAnswers(input?.answers);
+  const owner = cleanPhone(input?.owner);
+  if (input?.owner != null && !owner) return { code: 400, error: "owner must be a number" };
   const d = {
     id: freshId(drafts), chat: c.chat, text: c.text, from: "mana", createdAt: now, expiresAt: now + ttlMs,
     status: "approved", by: "auto:mana", decidedAt: now, sentAt: null, waId: null, error: null, auto: true,
     telegram: { messageId: null }, key: newKey(), kind: null, replyTo: null, replyAt: null, direct: false, quote: null, jid: null, dev: false,
-    mana: true, ...(answers ? { answers } : {}),
+    mana: true, ...(answers ? { answers } : {}), ...(owner ? { owner } : {}),
   };
   drafts.push(d);
   return { code: 201, draft: d };
 }
 
-// A draft answer to a question to the owner, in a watched chat whose "Draft answers when someone asks me something" is on
+// A draft answer to a question to the owner, in a watched chat whose Replies are Suggest or Live
 // (lib/replies.mjs). It waits for his approval like any draft, and nothing approves it but him: never auto. from
 // "mana"; answers: the id of the message it answers. → { code: 201, draft }, or { code: 400 | 403, error } and nothing
 // kept.
@@ -384,6 +388,8 @@ export function normalizeDraft(d) {
     // A chat's Replies (addManaAnswer, addAnswerDraft): the message it answers, and whether it's Mana's own answer.
     ...(cleanAnswers(d.answers) ? { answers: cleanAnswers(d.answers) } : {}),
     ...(d.mana === true ? { mana: true } : {}),
+    // An answer made with the owner's memory: his number, which its chat has to have when it's sent.
+    ...(cleanPhone(d.owner) ? { owner: cleanPhone(d.owner) } : {}),
   };
 }
 

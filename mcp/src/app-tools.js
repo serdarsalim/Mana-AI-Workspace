@@ -37,7 +37,7 @@ export const appTools = [
   },
   {
     name: "app_look",
-    description: "See the screen " + OWNER.firstName + " has in front of him in Mana: which screen it is, its headings, an open dialog, and every button, link, tab and field with its label, value and state (each with a ref like 'e12'). Use it to do anything on a screen: open a particular book, verse, note, tab or menu, read what he's looking at, find what to press. Then app_click, app_type or app_scroll. Look again after the screen changes; refs last until the next look. `filter` keeps only labels containing those words.",
+    description: "See the screen " + OWNER.firstName + " has in front of him in Mana: which screen it is, its headings, an open dialog, the words on it, and every button, link, tab and field with its label, value and state (each with a ref like 'e12'). Use it to do anything on a screen: open a particular book, verse, note, tab or menu, read what he's looking at, find what to press. Then app_click, app_type or app_scroll. Look again after the screen changes; refs last until the next look. `filter` keeps only labels containing those words.",
     annotations: RO,
     inputSchema: { type: "object", properties: { filter: { type: "string", description: "Optional words to narrow the list ('1984', 'play')." } }, additionalProperties: false }
   },
@@ -119,7 +119,8 @@ export function needsConfirmation(method, path) {
 }
 
 export function blockedPath(path) {
-  return BLOCKED.test(path) || /\.\.|\/\/|[\s\\]/.test(path);
+  // fetch reads an encoded dot as a dot, so %2e%2e is a step up too, and drops what follows a #.
+  return BLOCKED.test(path) || /\.\.|\/\/|[\s\\#]/.test(path) || /\/(\.|%2e)+(\/|\?|$)/i.test(path);
 }
 
 // ── The route list, read from the cockpit's source ────────────────────────

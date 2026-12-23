@@ -3,8 +3,8 @@
 //
 // Owner: the memory consolidation in the cockpit (lib/memory-consolidate.ts),
 // called over HTTP so its writes share the capture queue and the derived
-// index. It merges duplicate facts, supersedes replaced ones, flags stale
-// states and junk, and suggests edits to hand-written notes.
+// index. It merges duplicate facts, supersedes replaced ones, marks the ones in
+// doubt, and suggests edits to hand-written notes.
 //
 // Members (legacy, below): the nightly distill pass appends; this pass rewrites. Without it the vault only grows: profile.md became a
 // 479-line dated journal with live contradictions, and 40_Patterns/ sprawled
@@ -253,12 +253,12 @@ async function consolidateOwner(login: string, dryRun: boolean): Promise<string>
   try {
     const response = await postAndWait(`${base}/api/memory/consolidate?wait=1${dryRun ? "&dryRun=1" : ""}`,
       { "tailscale-user-login": login }, 55 * 60_000);
-    const r = JSON.parse(response.text) as { error?: string; merged?: unknown[]; superseded?: unknown[]; checks?: unknown[]; suggestions?: unknown[]; errors?: string[]; report?: string };
+    const r = JSON.parse(response.text) as { error?: string; merged?: unknown[]; superseded?: unknown[]; doubts?: unknown[]; suggestions?: unknown[]; errors?: string[]; report?: string };
     if (!response.ok) throw new Error(r.error || `HTTP ${response.status}`);
     // A failed model call skips that step; the job still reports failure so
     // a broken provider doesn't go quiet for weeks.
     if (r.errors?.length) process.exitCode = 1;
-    return `consolidation${dryRun ? " (dry run)" : ""}: ${r.merged?.length ?? 0} merged, ${r.superseded?.length ?? 0} replaced, ${r.checks?.length ?? 0} to check, ${r.suggestions?.length ?? 0} note edits suggested${r.errors?.length ? `, ${r.errors.length} errors: ${r.errors[0]}` : ""}; ${r.report}`;
+    return `consolidation${dryRun ? " (dry run)" : ""}: ${r.merged?.length ?? 0} merged, ${r.superseded?.length ?? 0} replaced, ${r.doubts?.length ?? 0} in doubt, ${r.suggestions?.length ?? 0} note edits suggested${r.errors?.length ? `, ${r.errors.length} errors: ${r.errors[0]}` : ""}; ${r.report}`;
   } catch (e) {
     process.exitCode = 1;
     return `error: consolidation failed: ${e instanceof Error ? e.message : String(e)}`;

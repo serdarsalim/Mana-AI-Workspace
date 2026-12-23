@@ -185,14 +185,14 @@ test("draft.mjs against the real watcher (--no-chrome): queued, refused, listed"
   try {
     for (let i = 0; i < 100 && !log.includes("drafts: "); i++) await new Promise((r) => setTimeout(r, 50));
     const opts = { home: dir, env: { WA_PORT: String(port) } };
-    const q = await run(["Automation Check", "Merhaba, yarın 10'da."], opts);
+    const q = await run(["Quote portal", "Merhaba, yarın 10'da."], opts);
     assert.equal(q.code, 0, q.err + log);
-    assert.match(q.out, /^queued [A-Za-z0-9_-]{8} → "Automation Check"; waiting for approval in the cockpit \(Telegram isn't set up, so the watcher's log has the message\)\n$/);
+    assert.match(q.out, /^queued [A-Za-z0-9_-]{8} → "Quote portal"; waiting for approval in the cockpit \(Telegram isn't set up, so the watcher's log has the message\)\n$/);
     const no = await run(["Someone Else", "Merhaba"], opts);
     assert.deepEqual([no.code, no.err], [1, `refused: chat "Someone Else" is not in sendTo or the watched groups\n`]);
     const list = await run(["--list"], opts);
     assert.equal(list.code, 0, list.err);
-    assert.match(list.out, /^id {8}status {3}chat {14}from {2}age\n[A-Za-z0-9_-]{8} {2}refused  Someone Else {6}cli {3}0m\n[A-Za-z0-9_-]{8} {2}pending  Automation Check  cli {3}0m\n$/);
+    assert.match(list.out, /^id {8}status {3}chat {10}from {2}age\n[A-Za-z0-9_-]{8} {2}refused  Someone Else {2}cli {3}0m\n[A-Za-z0-9_-]{8} {2}pending  Quote portal  cli {3}0m\n$/);
   } finally {
     child.kill("SIGTERM");
     assert.equal(await exited, 0, log);

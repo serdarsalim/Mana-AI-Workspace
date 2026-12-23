@@ -18,6 +18,8 @@
 //   type(title, text)  empties the composer and types text → "typed:<n>" or why not (JS_COMPOSER_TYPE)
 //   paste(title, text) replaces the composer through its paste handler (JS_COMPOSER_PASTE)
 //   composer()         the composer's text, or null (JS_COMPOSER_READ)
+//   prove()            only for an answer made with the owner's memory: whether the open chat is his beyond doubt, asked
+//                      with the text in its composer → "match", "mismatch" or "unknown" (lib/open.mjs prove)
 //   press(title)       clicks send → "clicked", "no-button" or "wrong-chat" (JS_SEND_BUTTON)
 //   focus(title)       focuses the composer for Enter → "focused" or why not (JS_COMPOSER_FOCUS)
 //   enter()            presses Enter
@@ -122,6 +124,8 @@ export async function deliverDraft(d, want, io) {
         await typeIn(text);
         await here();
       }
+      // The press checks the title and the text, which only this chat's composer has: what's proven here is what's sent to.
+      if (io.prove && (await io.prove()) !== "match") throw failure("couldn't confirm this is the owner's own chat");
       const pressed = await io.press(title, text);
       if (pressed === "wrong-chat") throw chatLost();
       if (pressed === "wrong-text") throw failure("composer text differs");

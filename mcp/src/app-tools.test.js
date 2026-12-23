@@ -53,11 +53,14 @@ test("app_api_call holds a delete until confirmed, then runs it", async () => {
 
 test("app_api_call refuses blocked paths and tricks", async () => {
   const { calls, cockpitFetch } = fakeCockpit();
-  for (const path of ["/api/members", "/api/chat", "/api/live/open", "/api/grocery/../members", "/api//members"]) {
+  for (const path of ["/api/members", "/api/chat", "/api/live/open", "/api/grocery/../members", "/api//members", "/api/members#x", "/api/x/%2e%2e/members", "/api/x/.%2E/voice", "/api/x/%2e%2e"]) {
     const r = await callAppTool("app_api_call", { method: "POST", path, confirmed: true }, { cockpitFetch });
     assert.match(r.error, /don't call/, path);
   }
   assert.equal(calls.length, 0);
+  for (const path of ["/api/notes/files/%C3%A7ay.md", "/api/notes/files/v1.2.md", "/api/notes/search?q=a%2e"]) {
+    assert.equal((await callAppTool("app_api_call", { method: "GET", path }, { cockpitFetch })).ok, true, path);
+  }
 });
 
 test("a member's chat can't drive the app", async () => {

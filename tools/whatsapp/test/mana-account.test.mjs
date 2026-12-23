@@ -10,15 +10,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fakeClaude } from "./fake-claude.mjs";
-import { manaIsIn, newChats, ownEntry, readManaAccount, writtenByMana, MAX_CHATS } from "../lib/mana-account.mjs";
+import { manaIsIn, newChats, ownEntry, readChats, readManaAccount, stateReader, writtenByMana, MAX_CHATS } from "../lib/mana-account.mjs";
 import { manaHome, ownerHome } from "../lib/env.mjs";
-import { callsMana, namesMana, repliesReady, HOUR_MS, MAYBE_PER_HOUR, OWN_PER_HOUR, OWN_TOTAL_PER_HOUR, RETRY_MS } from "../lib/replies.mjs";
+import { callsMana, namesMana, repliesReady, CONTEXT_PER_HOUR, FOLLOW_MS, HOUR_MS, MAYBE_PER_HOUR, OWN_PER_HOUR, OWN_TOTAL_PER_HOUR, RETRY_MS } from "../lib/replies.mjs";
 import { emptyState } from "../lib/state.mjs";
+import { atMost } from "../lib/turns.mjs";
 
 const G = "Portal team";
 const NOW = Date.UTC(2026, 11, 23, 6, 0);
 const MIN = 60_000;
-const group = (extra = {}) => ({ name: G, jid: "120363041234567890@g.us", manaAnswers: true, ...extra });
+const group = (extra = {}) => ({ name: G, jid: "120363041234567890@g.us", replies: "live", ...extra });
 const msg = (id, agoMs, extra = {}) => ({ id, group: G, sender: "Elif", ts: NOW - agoMs, text: `text ${id}`, links: [], out: false, seenAt: NOW - agoMs, triagedAt: null, ...extra });
 
 function world({ messages, answers = [], own = false, now = NOW, fromMana } = {}) {
@@ -26,17 +27,23 @@ function world({ messages, answers = [], own = false, now = NOW, fromMana } = {}
   state.messages = messages;
   for (const name of new Set([G, ...messages.map((m) => m.group)])) state.replies[name] = { mana: NOW - HOUR_MS, ask: NOW - HOUR_MS };
   const calls = [];
+  const judged = [];
   const queued = [];
   const cards = [];
   const ctx = {
     state, own, fromMana, cfg: { claudeBin: "claude", model: "m", capUsd: 0.25, names: ["Alex"] }, now: () => now,
-    run: async (o) => { calls.push(o); return { answer: '{"answer":""}', costUsd: 0.01, error: null, ...answers.shift() }; },
+    // The answers say what comes back for the message itself; judged first, one with an answer is for Mana.
+    run: async (o) => {
+      if (/"mine"/.test(o.prompt)) { judged.push(o); return answers[0]?.error ? answers.shift() : { answer: JSON.stringify({ mine: answers.length > 0 }), costUsd: 0.01, error: null }; }
+      calls.push(o);
+      return { answer: '{"answer":""}', costUsd: 0.01, error: null, ...answers.shift() };
+    },
     sentIds: () => new Set(),
     answerMana: (o) => { queued.push(o); return { id: `d${queued.length}` }; },
     draftAnswer: (o) => { queued.push({ draft: true, ...o }); return { id: `a${queued.length}` }; },
     notices: { post: async (n) => { cards.push(n); } }, log: () => {}, save: () => {}, stopping: () => false,
   };
-  return { ctx, calls, queued, cards, state };
+  return { ctx, calls, judged, queued, cards, state };
 }
 
 test("plain Mana: a word of its own, never part of another, nor in a quote", () => {
@@ -52,36 +59,36 @@ test("plain Mana from the owner's account: Claude judges it with the thread, and
   const r = await repliesReady([group()], w.ctx);
   assert.deepEqual(r.results.map((x) => x.status), ["sent"]);
   assert.equal(w.queued[0].text, "Mana: Cuma.");
-  assert.match(w.calls[0].prompt, /First decide whether a >> message talks to you/);
-  assert.match(w.calls[0].prompt, /or \\"\\" to stay silent/);
-  assert.match(w.calls[0].prompt, /\n>> \[[^\]]+\] Elif: Mana, deadline ne zaman\?/);
+  assert.match(w.judged[0].prompt, /Decide whether a >> message talks to you/);
+  assert.match(w.judged[0].prompt, /\n>> \[[^\]]+\] Elif: Mana, deadline ne zaman\?/);
   const sure = world({ messages: [msg("q", MIN, { text: "@mana deadline?" })], answers: [{ answer: '{"answer":"Cuma."}' }] });
   await repliesReady([group()], sure.ctx);
-  assert.doesNotMatch(sure.calls[0].prompt, /First decide/, "an @mana is a call: nothing to judge");
+  assert.deepEqual([sure.judged.length, sure.calls.length], [0, 1], "an @mana is a call: nothing to judge");
 });
 
 test("plain Mana that isn't for Mana: silence, no card, asked once, and only so often an hour", async () => {
   const w = world({ messages: [msg("q", MIN, { text: "bunun ne mana ifade ettiğini bilmiyorum" })] });
   assert.deepEqual((await repliesReady([group()], w.ctx)).results.map((x) => x.status), ["none"]);
   await repliesReady([group()], w.ctx);
-  assert.deepEqual([w.calls.length, w.queued.length, w.cards.length], [1, 0, 0]);
+  assert.deepEqual([w.judged.length, w.calls.length, w.queued.length, w.cards.length], [1, 0, 0, 0]);
   const failing = world({ messages: [msg("q", MIN, { text: "di mana?", mana: { at: NOW - RETRY_MS, error: "overloaded", tries: 1 } })], answers: [{ error: "overloaded" }] });
   assert.deepEqual((await repliesReady([group()], failing.ctx)).results.map((x) => x.status), ["failed"]);
   assert.equal(failing.cards.length, 0, "a plain word that couldn't be judged isn't worth a card");
   const done = Array.from({ length: MAYBE_PER_HOUR }, (_, i) => msg(`n${i}`, 20 * MIN, { text: "di mana", mana: { at: NOW - 20 * MIN, none: true } }));
   const many = world({ messages: [...done, msg("m", MIN, { text: "di mana?" }), ] });
   await repliesReady([group()], many.ctx);
-  assert.equal(many.calls.length, 0);
+  assert.equal(many.judged.length, 0);
   const called = world({ messages: [...done, msg("m", MIN, { text: "@mana?" })], answers: [{ answer: '{"answer":"Yes"}' }] });
   await repliesReady([group()], called.ctx);
   assert.equal(called.queued.length, 1, "an @mana still gets through");
 });
 
 test("on Mana's own account: no prefix, a one-to-one chat needs no name, a group does", async () => {
-  const dm = { name: "+60 12-345 6789", manaAnswers: true };
+  const dm = { name: "+60 12-345 6789", replies: "live" };
   assert.equal(callsMana({ text: "what's new?" }, dm, true), "sure");
   assert.equal(callsMana({ text: "what's new?" }, dm, false), "", "the owner's own chats never work that way");
-  assert.equal(callsMana({ text: "what's new?" }, group(), true), "");
+  assert.equal(callsMana({ text: "what's new?" }, group(), true), "context", "judged by the conversation");
+  assert.equal(callsMana({ text: "👍" }, group(), true), "", "nothing to judge in an emoji");
   assert.equal(callsMana({ text: "@You what's new?" }, group(), true), "sure", "a tapped mention of the account");
   assert.equal(callsMana({ text: "(reply to: You: Cuma.) and yearly?" }, group(), true), "maybe", "a reply to Mana's message");
   const w = world({ own: true, answers: [{ answer: '{"answer":"Friday."}' }], messages: [msg("mine", 3 * MIN, { out: true, sender: "", text: "Ask me, Mana, anytime" }), msg("q", MIN, { text: "@mana when?" })] });
@@ -89,6 +96,44 @@ test("on Mana's own account: no prefix, a one-to-one chat needs no name, a group
   assert.deepEqual(w.queued.map((q) => [q.text, q.answers]), [["Friday.", "q"]], "and it never answers itself");
   assert.match(w.calls[0].prompt, /\] Mana: Ask me, Mana, anytime/);
   assert.match(w.calls[0].systemPrompt, /from your own account/);
+});
+
+test("a group Mana's account is in: a message without its name is judged with the thread, and answered when it's for Mana", async () => {
+  const messages = [msg("a", 3 * MIN, { text: "Mana, are you there?", mana: { at: NOW - 3 * MIN, draft: "d0" } }), msg("b", 2 * MIN, { out: true, sender: "", text: "I'm here." }), msg("q", MIN, { text: "Stay where you are, ok?" })];
+  const w = world({ own: true, messages, answers: [{ answer: '{"answer":"Ok."}' }] });
+  await repliesReady([group()], w.ctx);
+  assert.deepEqual(w.queued.map((q) => [q.text, q.answers]), [["Ok.", "q"]]);
+  assert.match(w.judged[0].prompt, /Decide whether a >> message talks to you\. Nobody has to write your name/);
+  const talk = world({ own: true, messages: [msg("x", MIN, { text: "Elif, did you send the file?" })] });
+  assert.deepEqual((await repliesReady([group()], talk.ctx)).results.map((r) => r.status), ["none"]);
+  assert.deepEqual([talk.state.messages[0].mana.context, talk.queued.length, talk.cards.length], [true, 0, 0]);
+  await repliesReady([group()], talk.ctx);
+  assert.equal(talk.judged.length, 1, "judged once");
+});
+
+test("ordinary talk has a limit of its own: past it a message is let go, and Mana's name still gets through", async () => {
+  const done = Array.from({ length: CONTEXT_PER_HOUR }, (_, i) => msg(`n${i}`, 20 * MIN, { mana: { at: NOW - 20 * MIN - i, none: true, context: true } }));
+  const talk = world({ own: true, messages: [...done, msg("m", MIN, { text: "see you tomorrow" })] });
+  await repliesReady([group()], talk.ctx);
+  assert.equal(talk.judged.length, 0);
+  const named = world({ own: true, messages: [...done, msg("m", MIN, { text: "Mana, when?" })], answers: [{ answer: '{"answer":"Friday."}' }] });
+  await repliesReady([group()], named.ctx);
+  assert.equal(named.queued.length, 1);
+});
+
+test("in the owner's chats a message without the name is for Mana only soon after Mana spoke", async () => {
+  const said = (agoMs) => msg("b", agoMs, { out: true, sender: "", text: "Mana: Cuma." });
+  const soon = world({ messages: [said(2 * MIN), msg("q", MIN, { text: "peki saat kaçta?" })], answers: [{ answer: '{"answer":"Beşte."}' }] });
+  await repliesReady([group()], soon.ctx);
+  assert.deepEqual(soon.queued.map((q) => q.text), ["Mana: Beşte."]);
+  const mine = world({ messages: [said(2 * MIN), msg("q", MIN, { out: true, sender: "", text: "peki saat kaçta?" })], answers: [{ answer: '{"answer":"Beşte."}' }] });
+  await repliesReady([group()], mine.ctx);
+  assert.equal(mine.queued.length, 1, "the owner goes on with Mana too");
+  for (const messages of [[said(FOLLOW_MS + 2 * MIN), msg("q", MIN, { text: "peki saat kaçta?" })], [msg("q", MIN, { text: "peki saat kaçta?" })]]) {
+    const w = world({ messages });
+    await repliesReady([group()], w.ctx);
+    assert.equal(w.judged.length + w.calls.length, 0);
+  }
 });
 
 test("on Mana's own account: its limits, per chat and in all of them", async () => {
@@ -101,18 +146,18 @@ test("on Mana's own account: its limits, per chat and in all of them", async () 
 
 test("the owner's account where Mana is: nothing drafted for an @mana, nor for what Mana's account wrote", async () => {
   const w = world({ messages: [msg("m", 10 * MIN, { text: "@mana when?" }), msg("x", 10 * MIN, { sender: "~ Mana", text: "Which one do you mean?" })], fromMana: (m) => writtenByMana(m, { phone: null }) });
-  await repliesReady([group({ manaAnswers: false, manaHere: true, draftAnswers: true })], w.ctx);
-  assert.deepEqual([w.calls.length, w.queued.length], [0, 0]);
+  await repliesReady([group({ manaHere: true })], w.ctx);
+  assert.deepEqual([w.judged.length + w.calls.length, w.queued.length], [0, 0]);
 });
 
 test("which chats are new in Mana's WhatsApp, and which rows aren't chats with people", () => {
   const rows = ["Portal team", "+60 12-345 6789", "Family ❤️", "WhatsApp", "WhatsApp Business", "Meta AI", "+65 9000 0000 (You)", "", "Family ❤️"].map((name) => ({ name }));
   assert.deepEqual(newChats([{ name: "Portal team" }], rows), [
-    { name: "+60 12-345 6789", sheetEnabled: false, phone: "+60123456789" }, { name: "Family ❤️", sheetEnabled: false },
+    { name: "+60 12-345 6789", phone: "+60123456789" }, { name: "Family ❤️" },
   ]);
   assert.deepEqual(newChats([{ name: "+60123456789" }], [{ name: "+60 12-345 6789" }]), [], "the same number spaced another way");
   assert.equal(newChats(Array.from({ length: MAX_CHATS }, (_, i) => ({ name: `c${i}` })), [{ name: "one more" }]).length, 0);
-  assert.deepEqual([ownEntry({ name: "A", draftAnswers: true, sheetEnabled: true }).manaAnswers, ownEntry({ name: "A", draftAnswers: true }).draftAnswers], [true, false]);
+  assert.deepEqual(ownEntry({ name: "A", draftAnswers: true, sheetEnabled: true, context: "Be brief", access: "open" }), { name: "A", context: "Be brief", access: "open", replies: "live", voice: "me" });
 });
 
 test("where Mana is itself, and what it wrote there", () => {
@@ -143,7 +188,7 @@ test("both watchers on one group: Mana's account answers in its own name, the ow
   const T = Date.now();
   const rows = JSON.stringify({ [G]: [{ id: "q1", ts: T - MIN, sender: "Elif", text: "@mana when?", links: [], out: false, seenAt: T }] });
   for (const dir of [owner, mana]) {
-    writeFileSync(join(dir, "groups.json"), JSON.stringify({ groups: [{ name: G, sheetEnabled: false, ...(dir === owner ? { manaAnswers: true } : {}) }] }));
+    writeFileSync(join(dir, "groups.json"), JSON.stringify({ groups: [{ name: G, ...(dir === owner ? { replies: "live" } : { access: "open" }) }] }));
     writeFileSync(join(dir, "fixture.json"), rows);
     writeFileSync(join(dir, "state.json"), JSON.stringify({ version: 1, replies: { [G]: { mana: T - 600_000 } } }));
   }
@@ -162,7 +207,7 @@ test("both watchers on one group: Mana's account answers in its own name, the ow
   try {
     const [o, m] = both;
     for (let i = 0; i < 100 && !(m.out.includes("failed: no WhatsApp") && o.out.includes("poll (fixture)")); i++) await new Promise((r) => setTimeout(r, 100));
-    assert.match(m.out, /Mana answers a message to it, 7 chars/, m.out);
+    assert.match(m.out, /Mana answers, 7 chars/, m.out);
     const sent = readFileSync(join(mana, "work", "sent.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
     assert.deepEqual(sent.map((l) => l.text), ["Friday."], "no \"Mana: \" from its own account");
     assert.match(m.out, /Mana's own WhatsApp: /, "Telegram says which account it's about");
@@ -175,4 +220,36 @@ test("both watchers on one group: Mana's account answers in its own name, the ow
     await Promise.all(both.map((w) => w.exited));
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("the other account's files: read as they are now, never written, and nothing when they aren't there", () => {
+  const dir = mkdtempSync(join(tmpdir(), "wa-other-"));
+  try {
+    const read = stateReader(dir);
+    assert.deepEqual([read(), readChats(dir)], [{}, []]);
+    writeFileSync(join(dir, "groups.json"), JSON.stringify({ groups: [{ name: G, manaAnswers: true }, { nope: 1 }] }));
+    assert.deepEqual(readChats(dir).map((c) => [c.name, c.replies]), [[G, "live"]], "an older entry in today's shape");
+    writeFileSync(join(dir, "state.json"), JSON.stringify({ version: 1, messages: [{ id: "a", group: G, text: "hi", ts: 1, seenAt: 1, sender: "Dana", links: [], out: false }] }));
+    assert.deepEqual(read().messages.map((m) => m.id), ["a"]);
+    writeFileSync(join(dir, "state.json"), "{ half");
+    assert.deepEqual(read().messages.map((m) => m.id), ["a"], "one being written: as it was");
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("at most so many answers at a time, the rest in the order they came, a failed one making room too", async () => {
+  const run = atMost(2);
+  const order = [];
+  const open = [];
+  const job = (n) => run(() => { order.push(n); return new Promise((ok, no) => open.push(n === 1 ? () => no(new Error("no")) : () => ok(n))); }).catch((e) => e.message);
+  const all = [1, 2, 3, 4].map(job);
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(order, [1, 2]);
+  open[0]();
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(order, [1, 2, 3]);
+  open[1]();
+  open[2]();
+  await new Promise((r) => setImmediate(r));
+  open[3]();
+  assert.deepEqual(await Promise.all(all), ["no", 2, 3, 4]);
 });

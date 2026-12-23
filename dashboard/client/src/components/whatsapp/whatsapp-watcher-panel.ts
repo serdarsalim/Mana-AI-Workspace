@@ -39,12 +39,12 @@ const SPLIT_WORD = {
 const HELP_READ = "Messages from other people in the chats Mana watches. Your own aren't counted, nor what a chat showed before Mana started watching it.";
 const HELP_VOICE = "Voice notes Mana turned into text, yours included.";
 const HELP_UPDATED = "Rows already in a sheet that Mana updated, because the issue came up again.";
-const HELP_TASKS = "Tasks Mana added to your week, in chats with Add tasks to my week on.";
-const HELP_NOTES = "Plan notes Mana wrote in Notes, or added an update to, in chats with Write a plan in my notes on.";
-const HELP_DRAFTED = "Replies Mana wrote for you when someone asked you something, in chats with Draft answers on. None goes out until you send it.";
-const HELP_MANA = "Mana's answers when someone called it, in chats where Mana answers. They go out without your tap. From your account they start with \"Mana:\".";
+const HELP_TASKS = "Tasks Mana added to your week, because something in a chat needed you.";
+const HELP_NOTES = "Plans Mana wrote in Notes for a piece of work someone asked for, or added an update to.";
+const HELP_DRAFTED = "Replies Mana wrote for you when someone asked you something, in chats set to Suggest or Live. None goes out until you send it.";
+const HELP_MANA = "Mana's answers when you called it, or when anyone did in a chat set to Live. They go out without your tap. From your account they start with \"Mana:\".";
 const HELP_COST = "What Mana's Claude calls would cost at API prices: sorting the chats into issues, and the replies it drafts or sends. It runs on your Claude subscription, so this isn't billed. Voice-note summaries aren't in it: their cost is only in the log.";
-const HELP_SENT = "Approved: drafts you sent from here, or from an older Telegram message. On chat approval: an agent's message you approved in your chat with it. From voice notes: a transcript or summary posted back into its chat, on its own or with Send to chat under the note. Typed by you: what you wrote in the box under a chat. Answering @mana: Mana's own answer to an @mana, sent without your tap.";
+const HELP_SENT = "Approved: drafts you sent from here, or from an older Telegram message. On chat approval: an agent's message you approved in your chat with it. From voice notes: a note's text posted back into its chat, on its own (Voice notes as text: Everyone in the chat) or from the note's menu. Typed by you: what you wrote in the box under a chat. Answering @mana: Mana's own answer to an @mana, sent without your tap.";
 const HELP_LISTEN = "A new message in a watched chat is read within seconds.";
 
 interface Trouble { label: string; detail: string }

@@ -22,6 +22,8 @@ import { upcomingMeetingsBlock } from "./calendar";
 import { activeGoals, archivedGoals, keyResults, weeklyCommitments, isoWeek, listGrocery, listOfficeApps, listIdeas, getSetting, listLearnSkills, listLearnLessons, listLearnJournal, listPublisherVerticals, listPublisherDrafts } from "./db";
 import { getBaseCurrency, listFinanceCategories, listFinanceBudgets, listFinanceTransactions, listFinanceAccounts, listFinanceRecurring } from "./db";
 import { listCircles, listPeople, peopleWithOpenActions, listActions, listFacts, listNotes, getCircleFocus } from "./circle";
+import { truncateTokens } from "./character/context";
+import { parseFront } from "./character/store";
 import { OWNER } from "./owner";
 import { APP_DATA, appDataPath, isCodePath, manaPaths } from "./paths";
 import type { MentorEvent, StreamMentorArgs, IsoWeek as IsoWeekT } from "../types";
@@ -124,9 +126,10 @@ export async function buildSystemPrompt(
   // turn actually needs (persona voice, who's talking, live goals) and excerpts
   // the big identity files rather than sending them whole. Text turns (Claude /
   // GPT) have no such cap and always get the full prompt (compact = false).
-  opts: { compact?: boolean; lean?: boolean } = {},
+  // whatsapp, with lean: the owner's own WhatsApp chat, on its own doc.
+  opts: { compact?: boolean; lean?: boolean; whatsapp?: boolean } = {},
 ): Promise<string> {
-  const docPath = opts.lean ? LEAN_CHAT_DOC : PERSONA_DOCS[persona] || PERSONA_DOCS["goals-advisor"];
+  const docPath = opts.lean ? (opts.whatsapp ? WHATSAPP_CHAT_DOC : LEAN_CHAT_DOC) : PERSONA_DOCS[persona] || PERSONA_DOCS["goals-advisor"];
   const [advisor, profile, currentState, observations, decisions, patterns] = await Promise.all([
     tryRead(docPath, isCodePath(docPath) ? PATHS.code : vaultRoot),
     tryRead("00_Core/context.md", vaultRoot),
@@ -250,7 +253,16 @@ export async function buildSystemPrompt(
     // exist). How he uses them is one usage_get call away; static, so cached.
     const appsBlock = ["## Mana's own apps (built into this cockpit)", "", appGuideBlock(), "",
       "These are features of Mana itself, not projects. For how he actually uses one (what, how often, last used, what isn't recorded), call usage_get from the app tools; answer from that data and say what it can't show."];
-    return [voiceDirective, advisor, "", ...appsBlock, "", "## Who you're talking to", "", operatorLine, "", "### Essential personal context", profileBlock].join("\n");
+    const whoBlock = ["## Who you're talking to", "", operatorLine, "", "### Essential personal context", profileBlock];
+    if (opts.whatsapp) {
+      // Its doc says how it talks, so voiceDirective, which overrides the doc's tone, stays out. Without the doc it has
+      // none of its rules, so it doesn't start: a vault apart from the code takes the code's copy.
+      const doc = advisor || await tryRead(docPath, PATHS.code);
+      if (!doc) throw new Error(`${docPath} is missing, so Mana doesn't answer on WhatsApp`);
+      return [doc, "", ...appsBlock, "", ...whoBlock, ...(await ownNotes(vaultRoot))].join("\n").trim();
+    }
+    // The owner's chat is the same Mana in both windows, so it has the same notes on itself.
+    return [voiceDirective, advisor, "", ...appsBlock, "", ...whoBlock, ...(operator.isOwner ? await ownNotes(vaultRoot) : [])].join("\n").trim();
   }
   const head: string[] = [
     voiceDirective,
@@ -327,6 +339,8 @@ export async function buildSystemPrompt(
 // vault's CLAUDE.md), 6.6k lean. Older house threads keep the old setup: their
 // sessions started with the old prompt, which a resume can't change.
 const LEAN_CHAT_DOC = "60_Agent-System/mana-chat.md";
+// The owner's own WhatsApp chat (whatsapp-assistant.ts) is a lean chat too, with its own doc and fewer tools.
+const WHATSAPP_CHAT_DOC = "60_Agent-System/mana-whatsapp.md";
 // Built-in tools the chat keeps: files for notes and canvas, the web, and
 // ToolSearch, which loads Mana's MCP tools on demand (without it every MCP
 // tool definition loads up front: 20k tokens). No Bash: the chat is not a
@@ -334,35 +348,64 @@ const LEAN_CHAT_DOC = "60_Agent-System/mana-chat.md";
 // loopback port as the owner. Members also lose WebFetch for the same reason.
 const LEAN_TOOLS_OWNER = "Read,Write,Edit,Glob,Grep,WebSearch,WebFetch,ToolSearch";
 const LEAN_TOOLS_MEMBER = "Read,Write,Edit,Glob,Grep,WebSearch,ToolSearch";
+// WhatsApp: no file tools. What he quotes and forwards there was written by others, and his notes go through Mana's own
+// tools, which can't reach anything else on the machine.
+const LEAN_TOOLS_WHATSAPP = "WebSearch,WebFetch,ToolSearch";
+// A WhatsApp room (whatsapp-room.ts), where other people write: a search and nothing that opens an address, since an
+// address can carry what's in the chat to whoever wrote it there. Its few MCP tools load up front.
+const LEAN_TOOLS_ROOM = "WebSearch";
 // What a member's app tools may do: their own goals, the household's grocery
 // and finance, their own people. Calendar, apps, Publisher and the office
 // character are the owner's.
 const MEMBER_APP_TOOL_PREFIXES = "goals_,grocery_,finance_,people_,usage_";
-const COCKPIT_LOOPBACK = `http://127.0.0.1:${process.env.MANA_DASHBOARD_PORT || process.env.PORT || 7317}`;
+// On WhatsApp there's no screen to open, read or click: all but the app_ tools that drive one, and the office
+// character's own (its context alone stays).
+const WHATSAPP_APP_TOOL_PREFIXES = "goals_,calendar_,grocery_,finance_,people_,publisher_,apps_,usage_,app_api_,character_context";
+/** The cockpit as its own processes reach it. */
+export const COCKPIT_LOOPBACK = `http://127.0.0.1:${process.env.MANA_DASHBOARD_PORT || process.env.PORT || 7317}`;
 const MANA_MCP_JS = process.env.MANA_MCP_SERVER_JS || path.join(PATHS.code, "mcp/src/server.js");
 
-interface LeanChat { isOwner: boolean; login: string }
+interface LeanChat {
+  isOwner: boolean;
+  login: string;
+  /** The owner's own WhatsApp chat. askFirst: the folder where deleting, sending and spending wait for his yes
+   * (mcp/src/ask-first.js); its turn.json is written before each turn. */
+  whatsapp?: { askFirst: string };
+  /** A WhatsApp room: one turn in a process of its own, with that chat's tools and none of the owner's. file: what ties
+   * them to the chat (mcp/src/room-tools.js). */
+  room?: { file: string };
+}
 
 /** The chat's MCP servers, passed inline with --strict-mcp-config so nothing
- * else on the machine loads. Owner: memory + apps. Member: apps only, acting
+ * else on the machine loads. A room: its own alone. Owner: memory + apps. Member: apps only, acting
  * as them (the cockpit scopes every call to that login), limited to their
- * tools; their memories still arrive pasted, from their own vault. */
-export function leanMcpConfig(lean: LeanChat): string {
-  const base = { MANA_VAULT_ROOT: VAULT_ROOT, MANA_COCKPIT_URL: COCKPIT_LOOPBACK, MANA_MCP_CLIENT_NAME: "mana-chat" };
+ * tools; their memories still arrive pasted, from their own vault. On
+ * WhatsApp both servers ask first, for this session alone. */
+export function leanMcpConfig(lean: LeanChat, sessionId: string): string {
+  if (lean.room) return JSON.stringify({ mcpServers: { room: { command: process.execPath, args: [MANA_MCP_JS], env: { MANA_MCP_SURFACE: "room", MANA_MCP_ROOM: lean.room.file } } } });
+  const base = {
+    MANA_VAULT_ROOT: VAULT_ROOT, MANA_COCKPIT_URL: COCKPIT_LOOPBACK, MANA_MCP_CLIENT_NAME: "mana-chat",
+    ...(lean.whatsapp ? { MANA_MCP_ASK_FIRST: lean.whatsapp.askFirst, MANA_MCP_ASK_FIRST_SESSION: sessionId } : {}),
+  };
   const servers: Record<string, unknown> = {};
   if (lean.isOwner) servers.mana = { command: process.execPath, args: [MANA_MCP_JS], env: base };
   servers["mana-apps"] = {
     command: process.execPath,
     args: [MANA_MCP_JS],
-    env: { ...base, MANA_MCP_SURFACE: "cockpit", ...(lean.isOwner ? {} : { MANA_ACT_AS_LOGIN: lean.login, MANA_MCP_TOOL_PREFIXES: MEMBER_APP_TOOL_PREFIXES }) },
+    env: {
+      ...base, MANA_MCP_SURFACE: "cockpit",
+      ...(lean.isOwner ? {} : { MANA_ACT_AS_LOGIN: lean.login, MANA_MCP_TOOL_PREFIXES: MEMBER_APP_TOOL_PREFIXES }),
+      ...(lean.whatsapp ? { MANA_MCP_TOOL_PREFIXES: WHATSAPP_APP_TOOL_PREFIXES } : {}),
+    },
   };
   return JSON.stringify({ mcpServers: servers });
 }
 
 /** Per message in a lean chat: the time, and the state of the open tool only
  * where no tool can fetch it yet (Learn, Publisher's ids, the Notes article
- * rules). Everything else the chat looks up. */
-function leanTurnBlock(isOwner: boolean, view?: { tool: string; item?: number | null; note?: string | null } | null): string {
+ * rules). Everything else the chat looks up. On WhatsApp, with no tool open,
+ * it's the time alone. */
+export function leanTurnBlock(isOwner: boolean, view?: { tool: string; item?: number | null; note?: string | null } | null): string {
   const parts = [`<now>${ymdhhmOwner()} (${OWNER.timeZone}), ISO week ${isoWeek()}</now>`];
   if (view?.tool === "learn") parts.push(learnLiveStateBlock());
   if (isOwner && view?.tool === "publisher") parts.push(publisherLiveStateBlock(view.item ?? null));
@@ -373,6 +416,18 @@ function leanTurnBlock(isOwner: boolean, view?: { tool: string; item?: number | 
 /** A lean chat's message as the model gets it: time, open tool, then his words. */
 export function leanUserMessage(isOwner: boolean, view: { tool: string; summary: string; item?: number | null; note?: string | null } | null | undefined, text: string): string {
   return `${leanTurnBlock(isOwner, view)}${buildActiveToolBlock("house", view)}${buildViewingBlock(view)}${text}`;
+}
+
+/** Mana's own notes (70_Self): what it values and what it has written about itself, for a chat that is the same Mana as
+ * the companion in the cockpit. About 1500 tokens at most; [] when there are none. */
+const OWN_NOTES_TOKENS = 1500;
+async function ownNotes(vaultRoot: string): Promise<string[]> {
+  const [values, self] = await Promise.all([tryRead("70_Self/values.md", vaultRoot), tryRead("70_Self/self.md", vaultRoot)]);
+  const valued = values.split(/\r?\n/).filter((l) => l.trim() && !/^\s*(#|<!--)/.test(l)).join("\n").trim();
+  const written = parseFront(self).body;
+  if (!valued && !written) return [];
+  const notes = [valued && `What you value:\n${valued}`, written && `What you've written about yourself:\n${written}`].filter(Boolean).join("\n\n");
+  return ["", "## Your own notes", "", `You wrote these over your time with ${OWNER.firstName}. They say who you are: speak from them, don't recite them. Where they mention a body, a branch or a screen, that's you as the companion on the cockpit's screen, not in this chat.`, "", truncateTokens(notes, OWN_NOTES_TOKENS)];
 }
 
 // Drop the long origin-story chapters from the profile before it goes into the
@@ -1011,8 +1066,14 @@ interface ClaudeUsage {
 
 interface ClaudeResultEvent {
   type: "result";
+  /** "success", or which error ended the turn; is_error also marks an API error that came back as text. */
+  subtype?: string;
+  is_error?: boolean;
+  errors?: string[];
   usage?: ClaudeUsage;
   result?: string | null;
+  /** All the process has cost so far, over its turns. */
+  total_cost_usd?: number;
 }
 
 interface ClaudeTextDelta {
@@ -1056,7 +1117,7 @@ type ClaudeStreamJsonEvent =
 // streamed deltas vs the final aggregated assistant message.
 type ParsedMentorEvent =
   | { type: "text"; text: string; source: "delta" | "assistant" }
-  | { type: "done"; tokensIn: number | null; tokensOut: number | null; cacheRead: number | null; cacheCreate: number | null; result: string | null; source?: undefined };
+  | { type: "done"; tokensIn: number | null; tokensOut: number | null; cacheRead: number | null; cacheCreate: number | null; result: string | null; failed: string | null; totalCostUsd: number | null; source?: undefined };
 
 // Stream a turn from OpenAI: on the ChatGPT login through the Codex backend
 // (what OpenClaw and the Codex CLI use), or on the owner's OpenAI key through
@@ -1399,6 +1460,8 @@ interface WarmTurnEvent {
   startTokens?: number | null;
   contextWindow?: number | null;
   result?: string | null;
+  costUsd?: number | null;
+  failed?: string | null;
 }
 
 interface WarmChild {
@@ -1417,13 +1480,15 @@ interface WarmChild {
   systemPrompt: string; // the --system-prompt it was spawned with, fixed like model
   used: boolean;        // ran a turn, so its session exists and can be resumed
   thinkingTokens: number | null; // the last turn's, as the CLI reports them
+  costUsd: number;      // all it has cost so far, as the CLI reports it
 }
 
 interface PersistentTurnArgs {
   claudeSessionId: string;
   resumeSession: boolean;
   systemPrompt: string;
-  enrichedUserMessage: string;
+  /** A promise is waited for while the process starts. */
+  enrichedUserMessage: string | Promise<string>;
   model?: string;
   /** The CLI's --effort; unset is its default. Mana, the companion, passes Settings › Mana effort. */
   effort?: string;
@@ -1475,9 +1540,9 @@ function spawnWarmChild(key: string, opts: PersistentTurnArgs): WarmChild {
       : opts.lean
       // Lean chat: a few built-ins, Mana's MCP servers and nothing else on
       // the machine (no settings, plugins or CLAUDE.md; env below).
-      ? ["--tools", opts.lean.isOwner ? LEAN_TOOLS_OWNER : LEAN_TOOLS_MEMBER, "--strict-mcp-config", "--mcp-config", leanMcpConfig(opts.lean), "--setting-sources", "", "--disable-slash-commands", "--add-dir", opts.vaultRoot, "--dangerously-skip-permissions"]
+      ? ["--tools", opts.lean.room ? LEAN_TOOLS_ROOM : opts.lean.whatsapp ? LEAN_TOOLS_WHATSAPP : opts.lean.isOwner ? LEAN_TOOLS_OWNER : LEAN_TOOLS_MEMBER, "--strict-mcp-config", "--mcp-config", leanMcpConfig(opts.lean, key), "--setting-sources", "", "--disable-slash-commands", ...(opts.lean.room ? ["--no-session-persistence"] : opts.lean.whatsapp ? [] : ["--add-dir", opts.vaultRoot]), "--dangerously-skip-permissions"]
       : ["--allowedTools", opts.allowedTools, "--disable-slash-commands", "--disallowedTools", "Agent", "--add-dir", opts.vaultRoot, "--dangerously-skip-permissions"]),
-    "--max-budget-usd", "5.00", // per warm session (many turns), not per turn
+    "--max-budget-usd", opts.lean?.room ? "1.00" : "5.00", // per warm session (many turns), not per turn; a room's is one turn
   ];
 
   // CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC skips the autoupdater/telemetry
@@ -1488,8 +1553,10 @@ function spawnWarmChild(key: string, opts: PersistentTurnArgs): WarmChild {
     cwd: opts.vaultRoot,
     env: {
       ...process.env, FORCE_COLOR: "0", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
-      // Lean chat: skip every CLAUDE.md, and load MCP tools only when searched for.
-      ...(opts.lean ? { CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1", ENABLE_TOOL_SEARCH: "true" } : {}),
+      // Lean chat: skip every CLAUDE.md, and load MCP tools only when searched for (a room has few enough to load at once).
+      ...(opts.lean ? { CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1", ENABLE_TOOL_SEARCH: opts.lean.room ? "false" : "true" } : {}),
+      // The CLI attaches the file a message names as @path, whatever --tools says. Not one somebody else's message names.
+      ...(opts.lean?.whatsapp || opts.lean?.room ? { CLAUDE_CODE_DISABLE_FILE_MENTIONS: "1" } : {}),
     },
   });
 
@@ -1498,7 +1565,7 @@ function spawnWarmChild(key: string, opts: PersistentTurnArgs): WarmChild {
   const w: WarmChild = {
     child, model: opts.model, effort: opts.effort, busy: false, dead: false, ready,
     queue: [], notify: null, idleTimer: null, lastUsed: Date.now(), stderr: "",
-    persona: opts.persona, systemPrompt: opts.systemPrompt, used: false, thinkingTokens: null,
+    persona: opts.persona, systemPrompt: opts.systemPrompt, used: false, thinkingTokens: null, costUsd: 0,
   };
 
   // Tracks each turn's first/last model-call prompt size; see claude-usage.ts
@@ -1526,27 +1593,33 @@ function spawnWarmChild(key: string, opts: PersistentTurnArgs): WarmChild {
       if (parsed.type === "text") {
         pushWarmEvent(w, { kind: "text", text: parsed.text, source: parsed.source });
       } else {
+        // The CLI counts what the process has cost over all its turns; this turn's is what it added.
+        const costUsd = parsed.totalCostUsd === null ? null : Math.max(0, parsed.totalCostUsd - w.costUsd);
+        if (parsed.totalCostUsd !== null) w.costUsd = parsed.totalCostUsd;
         pushWarmEvent(w, {
           kind: "done", tokensIn: parsed.tokensIn, tokensOut: parsed.tokensOut, cacheRead: parsed.cacheRead, cacheCreate: parsed.cacheCreate,
           contextTokens: turnCtx?.contextTokens ?? null, startTokens: turnCtx?.startTokens ?? null, contextWindow: turnCtx?.contextWindow ?? null,
-          result: parsed.result,
+          result: parsed.result, costUsd, failed: parsed.failed,
         });
       }
     }
   });
   child.stderr.on("data", (c: Buffer | string) => { w.stderr += c.toString(); });
+  // A child gone before it read a long message: its close says so below. Unheard, the pipe's error would stop the cockpit.
+  child.stdin.on("error", () => {});
 
   const die = (): void => {
     w.dead = true;
     resolveReady(); // unblock anyone awaiting readiness
-    if (w.busy) pushWarmEvent(w, { kind: "done", tokensIn: null, tokensOut: null, result: null });
+    if (w.busy) pushWarmEvent(w, { kind: "done", tokensIn: null, tokensOut: null, result: null, failed: "claude stopped before the turn was done" });
     if (w.idleTimer) { clearTimeout(w.idleTimer); w.idleTimer = null; }
     if (WARM_POOL.get(key) === w) WARM_POOL.delete(key);
   };
   child.on("close", die);
   child.on("error", die);
 
-  WARM_POOL.set(key, w);
+  // A room's process has one turn: it takes no warm one's place.
+  if (!opts.lean?.room) WARM_POOL.set(key, w);
   return w;
 }
 
@@ -1612,7 +1685,7 @@ export async function* runPersistentTurn(opts: PersistentTurnArgs): AsyncGenerat
   if (off) { yield { type: "error", error: off.message }; return; }
   const key = opts.claudeSessionId;
   const t0 = Date.now();
-  const { w, warm } = ensureWarmChild(key, opts);
+  const { w, warm } = opts.lean?.room ? { w: spawnWarmChild(key, opts), warm: false } : ensureWarmChild(key, opts);
 
   // Do NOT wait for an init event before writing: in --input-format stream-json
   // mode the CLI emits nothing until it receives the first user turn, so gating
@@ -1637,13 +1710,15 @@ export async function* runPersistentTurn(opts: PersistentTurnArgs): AsyncGenerat
   }
 
   // Send the user turn over stdin.
+  let sent = 0;
   try {
-    w.child.stdin.write(
-      JSON.stringify({ type: "user", message: { role: "user", content: opts.enrichedUserMessage } }) + "\n"
-    );
+    const content = await opts.enrichedUserMessage;
+    sent = content.length;
+    w.child.stdin.write(JSON.stringify({ type: "user", message: { role: "user", content } }) + "\n");
   } catch {
     w.dead = true;
     if (WARM_POOL.get(key) === w) WARM_POOL.delete(key);
+    if (opts.lean?.room) onAbort();
     yield { type: "error", error: "lost the claude session — send it again" };
     return;
   }
@@ -1674,7 +1749,7 @@ export async function* runPersistentTurn(opts: PersistentTurnArgs): AsyncGenerat
         yield {
           type: "done", tokensIn: doneTokensIn, tokensOut: doneTokensOut, cacheRead: ev.cacheRead ?? null, cacheCreate: ev.cacheCreate ?? null,
           contextTokens: ev.contextTokens ?? null, startTokens: ev.startTokens ?? null, contextWindow: ev.contextWindow ?? null,
-          result: ev.result ?? null,
+          result: ev.result ?? null, costUsd: ev.costUsd ?? null, failed: ev.failed ?? null,
         };
         turnDone = true;
       }
@@ -1683,8 +1758,9 @@ export async function* runPersistentTurn(opts: PersistentTurnArgs): AsyncGenerat
     if (opts.signal) opts.signal.removeEventListener("abort", onAbort);
     w.busy = false;
     w.lastUsed = Date.now();
+    if (opts.lean?.room) onAbort();
     // Arm the idle reaper. unref so it never holds the process open.
-    if (!w.dead) {
+    else if (!w.dead) {
       w.idleTimer = setTimeout(() => {
         try { w.child.kill("SIGKILL"); } catch { /* gone */ }
         if (WARM_POOL.get(key) === w) WARM_POOL.delete(key);
@@ -1695,7 +1771,7 @@ export async function* runPersistentTurn(opts: PersistentTurnArgs): AsyncGenerat
     console.error(
       `[mentor:timing] persona=${opts.persona} model=${opts.model || "default"} effort=${opts.effort || "default"} warm=${warm} ` +
       `ttft=${ttftMs || (Date.now() - t0)}ms total=${Date.now() - t0}ms ` +
-      `sysprompt=${opts.systemPrompt.length}B usermsg=${opts.enrichedUserMessage.length}B ` +
+      `sysprompt=${opts.systemPrompt.length}B usermsg=${sent}B ` +
       `tokensIn=${doneTokensIn ?? "?"} tokensOut=${doneTokensOut ?? "?"} thinking=${w.thinkingTokens ?? "?"}`
     );
   }
@@ -1714,8 +1790,11 @@ function parseClaudeEvent(event: ClaudeStreamJsonEvent): ParsedMentorEvent | nul
   // Final result event
   if (event.type === "result") {
     const ev = event as ClaudeResultEvent;
+    const wrong = ev.is_error === true || (!!ev.subtype && ev.subtype !== "success");
     return {
       type: "done",
+      failed: wrong ? ev.result?.trim() || ev.errors?.join("; ") || ev.subtype || "error" : null,
+      totalCostUsd: typeof ev.total_cost_usd === "number" ? ev.total_cost_usd : null,
       tokensIn: ev.usage?.input_tokens ?? null,
       tokensOut: ev.usage?.output_tokens ?? null,
       cacheRead: ev.usage?.cache_read_input_tokens ?? null,

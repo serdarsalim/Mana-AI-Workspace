@@ -10,7 +10,7 @@ import { fakeClaude } from "./fake-claude.mjs";
 const after = (name, args) => args[args.indexOf(name) + 1];
 
 test("claudeArgs without memory: no tools, no MCP servers at all", () => {
-  const a = claudeArgs({ model: "claude-opus-5-6", capUsd: 0.6, mcpConfig: "", prompt: "PROMPT" });
+  const a = claudeArgs({ model: "claude-opus-5-6", capUsd: 0.6, mcpConfig: "", prompt: "PROMPT", systemPrompt: "ROLE" });
   assert.deepEqual(a.slice(0, 2), ["-p", "PROMPT"]);
   assert.equal(after("--model", a), "claude-opus-5-6");
   assert.equal(after("--output-format", a), "json");
@@ -38,20 +38,16 @@ test("claudeArgs for a voice note's summary: its own role, and no tools whatever
   assert.equal(after("--system-prompt", a), "You summarise.");
   assert.equal(after("--tools", a), "");
   assert.ok(!a.includes("--mcp-config") && !a.includes("--allowedTools"));
-  assert.match(after("--system-prompt", claudeArgs({ model: "m", capUsd: 0.6, prompt: "P" })), /^You sort messages from a work WhatsApp group/, "the triage keeps its own");
 });
 
-test("claudeFor: the chat's own pick, else Alex's default for all chats, else WA_MODEL; model and effort each on its own", () => {
-  const account = { model: "claude-sonnet-5-6", effort: "high" };
-  assert.deepEqual(claudeFor({ name: "Ops", model: "claude-fable-5-2", effort: "low" }, account, "claude-opus-5-6"), { model: "claude-fable-5-2", effort: "low" }, "the chat wins");
-  assert.deepEqual(claudeFor({ name: "Ops" }, account, "claude-opus-5-6"), { model: "claude-sonnet-5-6", effort: "high" }, "then the default for all chats");
-  assert.deepEqual(claudeFor({ name: "Ops" }, {}, "claude-opus-5-6"), { model: "claude-opus-5-6", effort: "normal" }, "then WA_MODEL, at the CLI's own effort");
-  assert.deepEqual(claudeFor({ name: "Ops", effort: "medium" }, account, "e"), { model: "claude-sonnet-5-6", effort: "medium" }, "a chat may pick only its effort");
-  assert.deepEqual(claudeFor({ name: "Ops", model: "claude-haiku-5-5" }, { effort: "low" }, "e"), { model: "claude-haiku-5-5", effort: "low" }, "or only its model");
-  assert.deepEqual(claudeFor({ name: "Ops", model: "gpt-6-luna", effort: "max" }, account, "e"), account, "a pick the CLI can't run falls through");
-  assert.equal(claudeFor({ name: "Ops", model: "claude-haiku-4-5-20251001" }, account, "e").model, "claude-haiku-5-5", "a retired pick runs its successor");
-  assert.equal(claudeFor({}, {}, "claude-opus-5-5").model, "claude-opus-5-6", "WA_MODEL too");
-  assert.deepEqual(claudeFor(undefined, undefined, "claude-opus-5-6"), { model: "claude-opus-5-6", effort: "normal" });
+test("claudeFor: Alex's default for all chats, else WA_MODEL; model and effort each on its own", () => {
+  assert.deepEqual(claudeFor({ model: "claude-sonnet-5-6", effort: "high" }, "claude-opus-5-6"), { model: "claude-sonnet-5-6", effort: "high" });
+  assert.deepEqual(claudeFor({}, "claude-opus-5-6"), { model: "claude-opus-5-6", effort: "normal" }, "WA_MODEL, at the CLI's own effort");
+  assert.deepEqual(claudeFor({ effort: "medium" }, "e"), { model: "e", effort: "medium" });
+  assert.deepEqual(claudeFor({ model: "gpt-6-luna", effort: "max" }, "e"), { model: "e", effort: "normal" }, "a pick the CLI can't run falls through");
+  assert.equal(claudeFor({ model: "claude-haiku-4-5-20251001" }, "e").model, "claude-haiku-5-5", "a retired pick runs its successor");
+  assert.equal(claudeFor({}, "claude-opus-5-5").model, "claude-opus-5-6", "WA_MODEL too");
+  assert.deepEqual(claudeFor(undefined, "claude-opus-5-6"), { model: "claude-opus-5-6", effort: "normal" });
   assert.equal(claudeText({ model: "claude-sonnet-5-6", effort: "high" }), "claude-sonnet-5-6 at high effort");
   assert.equal(claudeText({ model: "claude-opus-5-6", effort: "normal" }), "claude-opus-5-6");
 });
@@ -104,25 +100,19 @@ test("the dollar guard: sized for Opus 5.6, 2.5 times higher on Fable, which cos
   assert.equal(after("--max-budget-usd", claudeArgs({ model: "claude-opus-5-6", effort: "high", capUsd: 0.6, prompt: "P" })), "0.6", "effort doesn't move it");
 });
 
-// The cockpit checks a chat's pick and the default by the same rules when it saves them (dashboard/src/lib/
-// whatsapp-model.ts), and shows what Use default means by them. Node strips the model's TypeScript types itself (Node
+// The cockpit checks the default by the same rules when it saves it (dashboard/src/lib/whatsapp-model.ts). Node strips the model's TypeScript types itself (Node
 // 23.6 and later); an older Node skips this.
 const cockpit = await import("../../../dashboard/src/lib/whatsapp-model.ts").catch(() => null);
 
-test("the cockpit and the watcher agree on what a chat may pick and what runs", { skip: cockpit ? false : "this Node can't import the cockpit's TypeScript" }, () => {
+test("the cockpit and the watcher agree on what he may pick and what runs", { skip: cockpit ? false : "this Node can't import the cockpit's TypeScript" }, () => {
   assert.deepEqual([...cockpit.WA_EFFORTS], EFFORTS);
   for (const v of ["claude-opus-5-6", " claude-sonnet-5-6 ", "claude-haiku-5-5", "gpt-6-luna", "claude-", "claude-opus-5-6; rm", "", 7, null, `claude-${"x".repeat(120)}`]) {
     assert.equal(cockpit.validWaModel(v), validModel(v), JSON.stringify(v));
   }
   assert.deepEqual({ ...cockpit.WA_RETIRED }, RETIRED);
-  for (const m of ["claude-haiku-4-5-20251001", "claude-haiku-5-5", "claude-opus-5-6", "claude-fable-5-2"]) assert.equal(cockpit.takesEffort(m), effortArgs(m, "high").length > 0, m);
-  const dflt = { model: "claude-sonnet-5-6", effort: "high" };
-  for (const chat of [{}, { model: "claude-fable-5-2" }, { effort: "low" }, { model: "gpt-6-luna", effort: "max" }, { model: "claude-haiku-4-5-20251001" }, { model: " claude-opus-5-5 ", effort: "normal" }]) {
-    assert.deepEqual(cockpit.chatClaude(chat, dflt), claudeFor(chat, dflt, "claude-opus-5-6"), JSON.stringify(chat));
-  }
 });
 
-test("runTriage passes the chat's model and effort through to claude, and names the guard it reached", async () => {
+test("runTriage passes the model and effort through to claude, and names the guard it reached", async () => {
   const dir = mkdtempSync(join(tmpdir(), "wa-claude-"));
   const saved = { ...process.env };
   try {

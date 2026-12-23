@@ -58,6 +58,14 @@ test("re-reads don't duplicate: only new ids become messages", () => {
   assert.deepEqual(s.messages[2], { id: "c", group: G, sender: "Elif", ts: NOW - 60_000, text: "text c", links: [], out: false, seenAt: NOW + 90_000, triagedAt: null });
 });
 
+test("a forwarded message stays marked: in the history, as news, seen late, and when a later read misses the mark", () => {
+  const s = emptyState();
+  mergeRead(s, G, [row("a", undefined, { forwarded: true }), row("b")], NOW);
+  mergeRead(s, G, [row("a"), row("b"), row("c", undefined, { forwarded: true }), row("d"), row("e", undefined, { forwarded: "yes" })], NOW + 90_000);
+  mergeRead(s, G, [row("c"), row("d", undefined, { forwarded: true })], NOW + 180_000);
+  assert.deepEqual(loadStateRoundTrip(s).messages.map((m) => [m.id, m.forwarded]), [["a", true], ["b", undefined], ["c", true], ["d", true], ["e", undefined]]);
+});
+
 test("a message without a time takes the time it was seen; fixture rows can bring seenAt", () => {
   const s = emptyState();
   const r = mergeRead(s, G, [row("a", 0), row("b", 5, { seenAt: 1234 }), { id: "c" }, { nope: 1 }, null], NOW, { baseline: false });
@@ -203,16 +211,23 @@ test("normalizeState drops what it can't use", () => {
   assert.deepEqual([t.paused, t.rebase, t.replies], [{ [G]: NOW }, { [G]: NOW }, { [G]: { mana: NOW } }]);
 });
 
+test("a failure from an older version is tried again at once, and its kept answer asked for again", () => {
+  const raw = "sheet: sheets GET 1Ab/values/Old%20tab!B:K: HTTP 400 {\"error\":{\"message\":\"Unable to parse range\"}}";
+  const s = normalizeState({ failures: { [G]: { count: 31, nextAt: NOW + 50 * 60_000, error: raw, at: NOW, notified: true } }, answers: { [G]: { ids: ["a"], items: [{ kind: "issue", problem: "x", update: null }], costUsd: 0.1, at: NOW } } });
+  assert.deepEqual([s.failures[G], canTriage(s, G, NOW), s.answers], [{ count: 31, nextAt: 0, says: "Mana is trying again now.", at: NOW, notified: true }, true, {}]);
+  assert.deepEqual(normalizeState(JSON.parse(JSON.stringify(s))).failures, s.failures);
+});
+
 test("a chat renamed in groups.json keeps what the watcher knows about it", () => {
   const s = normalizeState({
     messages: [{ id: "a", group: "Old" }, { id: "b", group: "Old" }, { id: "c", group: "Other" }],
-    ids: { Old: ["a", "b"], New: ["z"] }, lastRead: { Old: 5, New: 3 }, failures: { Old: { count: 2 } }, answers: { Old: { ids: ["a"] } }, renamed: { Older: "Old" },
+    ids: { Old: ["a", "b"], New: ["z"] }, lastRead: { Old: 5, New: 3 }, failures: { Old: { count: 2, says: "x" } }, answers: { Old: { version: 2, ids: ["a"] } }, renamed: { Older: "Old" },
     paused: { Old: 7 }, replies: { Old: { mana: 8 } },
   });
   assert.equal(renameChat(s, "Old", "New"), 2);
   assert.deepEqual([s.paused, s.replies], [{ New: 7 }, { New: { mana: 8 } }], "a paused chat stays paused under its new name");
   assert.deepEqual(s.messages.map((m) => m.group), ["New", "New", "Other"]);
-  assert.deepEqual([s.ids, s.lastRead, s.failures, s.answers], [{ New: ["z", "a", "b"] }, { New: 5 }, { New: { count: 2 } }, { New: { ids: ["a"] } }]);
+  assert.deepEqual([s.ids, s.lastRead, s.failures, s.answers], [{ New: ["z", "a", "b"] }, { New: 5 }, { New: { count: 2, says: "x" } }, { New: { version: 2, ids: ["a"] } }]);
   assert.deepEqual(s.renamed, { Older: "New", Old: "New" }, "an older name follows to the newest");
   assert.equal(renameChat(s, "New", "New"), 0);
   assert.equal(JSON.parse(readFileSync(new URL("../groups.example.json", import.meta.url), "utf8")).groups.length, 1);
@@ -224,8 +239,8 @@ test("a chat without a sheet: Mana numbers its issues, an update keeps its numbe
   const first = noteIssues(s, G, [{ kind: "issue", who: "Elif", problem: "Takvim boş" }, { kind: "issue", who: "Murat", problem: "Form" }], { now: NOW, date: "07.12.2026" });
   assert.deepEqual(first.items.map((it) => [it.no, it.updated]), [[1, undefined], [2, undefined]]);
   assert.deepEqual(recentIssues(s, G, NOW), [
-    { no: 1, cells: { date: "07.12.2026", who: "Elif", problem: "Takvim boş" } },
-    { no: 2, cells: { date: "07.12.2026", who: "Murat", problem: "Form" } },
+    { no: 1, date: "07.12.2026", who: "Elif", problem: "Takvim boş" },
+    { no: 2, date: "07.12.2026", who: "Murat", problem: "Form" },
   ]);
   // Claude says one goes on, names one that isn't there, and finds one new.
   const later = noteIssues(s, G, [{ kind: "issue", update: 2, problem: "Yine" }, { kind: "issue", update: 9, problem: "x" }, { kind: "issue", problem: "Yeni" }], { now: NOW + DAY, date: "08.12.2026" });

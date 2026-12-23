@@ -7,8 +7,11 @@ import { fileURLToPath } from "node:url";
 
 export const ANSWER = {
   items: [
-    { kind: "issue", problem: "Onay WhatsApp'tan gitmemiş, e-posta gitmiş", business: "ES", who: "Elif", link: "https://app.hubspot.com/contacts/00000000/record/0-1/10000000001", steps: "1. Acme loglarında bu kişiye giden WhatsApp onayını bul\n2. Şablonun onaylı olduğunu kontrol et" },
-    { kind: "skip", who: "Ahmet", reason: "teşekkür" },
+    {
+      kind: "issue", project: null, sure: true, row: "new", problem: "The quote email shows the price without the discount", who: "Dana", link: "https://quotes.example.com/q/10000000001",
+      cells: { Date: "today" }, task: "Check which price the quote email takes", plan: null,
+    },
+    { kind: "skip", who: "Maya", reason: "a thank-you" },
   ],
 };
 

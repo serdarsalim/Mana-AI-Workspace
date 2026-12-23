@@ -154,7 +154,8 @@ export interface CanvasFile {
 
 export const api = {
   threads: {
-    list: () => get<{ threads: ThreadRow[] }>("/api/threads").then((r) => r.threads),
+    /** one: his talk with Mana is one running conversation, the thread marked main. */
+    list: () => get<{ threads: ThreadRow[]; one?: boolean }>("/api/threads"),
     // persona is optional — the server defaults to goals-advisor and rejects
     // owner-only personas (Mana) when called by a member.
     create: (kind: string = "chat", persona?: PersonaKey) =>
@@ -166,8 +167,9 @@ export const api = {
     remove: (id: number) => del(`/api/threads/${id}`),
   },
   messages: {
-    list: (threadId: number) =>
-      get<{ messages: MessageRow[] }>(`/api/threads/${threadId}/messages`).then((r) => r.messages),
+    /** The last n, or the n before a message. more: there are earlier ones. */
+    page: (threadId: number, n: number, before?: number) =>
+      get<{ messages: MessageRow[]; more?: boolean }>(`/api/threads/${threadId}/messages?n=${n}${before ? `&before=${before}` : ""}`),
   },
   northStars: {
     list: () => get<{ northStars: NorthStarRow[] }>("/api/north-stars").then((r) => r.northStars),

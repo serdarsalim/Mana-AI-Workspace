@@ -1,14 +1,17 @@
 // The WhatsApp page's data and its words. Live data comes from the watcher through the cockpit: its status
 // (/api/whatsapp/status), the chats with a preview each (/api/whatsapp/w/chats), one chat's messages with what Mana
 // did about them (/api/whatsapp/w/messages, tools/whatsapp/lib/chats.mjs), the owner's own message (/api/whatsapp/w/send),
-// the drafts' decisions, and Add chat's search of WhatsApp (/api/whatsapp/w/search, then /w/resolve for the chat
-// picked). The chats' settings and the log come from the watcher's folder on the Pro (dashboard/src/lib/whatsapp.ts),
-// so they show while it is down.
+// the drafts' decisions, which sheets a chat has (/api/whatsapp/w/sheets), and Add chat's search of WhatsApp
+// (/api/whatsapp/w/search, then /w/resolve for the chat picked). The chats' settings and the log come from the watcher's
+// folder on the Pro (dashboard/src/lib/whatsapp.ts), so they show while it is down.
 
-import { cleanJid, cleanPhone, phoneOf, waTitle, type ChatType, type SendToChat, type WaClaude, type WatchedChat } from "@shared/lib/whatsapp-model";
-import { rebase } from "./whatsapp-view";
+import {
+  cleanJid, cleanPhone, phoneOf, readChatSheets, waTitle,
+  type ChatDoes, type ChatSheets, type ChatType, type Replies, type SendToChat, type Voice, type WatchedChat,
+} from "@shared/lib/whatsapp-model";
+import { rebase, type FiledIn, type FiledIssue } from "./whatsapp-view";
 
-export type { ChatType, PostBack, SendToChat, VoiceContent, VoiceSettings, WaClaude, WatchedChat } from "@shared/lib/whatsapp-model";
+export type { ChatType, SendToChat, WaClaude, WatchedChat } from "@shared/lib/whatsapp-model";
 
 /** Per chat in /status: how the last read went, counts only. */
 export interface ChatStatus {
@@ -18,7 +21,8 @@ export interface ChatStatus {
   waiting: number;
   lastTriage: string | null;
   /** How opening the chat went: opened, already, not-found, no-search, clicked-no-title, moved, error; ambiguous (two
-   *  chats have its title and Mana doesn't know which), mismatch (the chat with its title isn't the one picked). */
+   *  chats have its title and Mana doesn't know which), mismatch (the chat with its title isn't the one picked), unproven
+   *  (the owner's own chat with Mana, and WhatsApp didn't show for certain that it has their number). */
   result: string | null;
   failing: { count: number; nextAt: string | null; error: string } | null;
   /** On the owner's account: Mana is in this chat with its own, so it answers from there. */
@@ -49,8 +53,7 @@ export interface WatcherStatus {
   sendTo?: string[];
   /** What the triage's Claude may use: "memory" (two read-only lookups in Mana's memory) or "none". */
   triageTools?: "memory" | "none";
-  /** The Google account the watcher writes the sheets as, which each chat's sheet is shared with as an editor. null
-   *  without its Google key, and in dev's copy. */
+  /** Mana's Google address, which a sheet is shared with. null without its Google key, and in dev's copy. */
   sheetsEmail?: string | null;
 }
 
@@ -66,8 +69,10 @@ export interface ChatsFile {
   missing?: boolean;
   problem?: string | null;
   memory: Record<string, ChatMemory>;
-  /** The Claude for every chat that doesn't pick its own (Account settings › WhatsApp), which a chat's Model starts at. */
-  claude?: WaClaude;
+  /** The name in the directory of each project a chat has, by the name the chat gives it. */
+  apps?: Record<string, string>;
+  /** On Mana's own account: the groups that are in the owner's list too, by their name here, with their name there. */
+  shared?: Record<string, string>;
   /** Mana's own account, once it's set up: what the owner is called, for the page's switch. */
   accounts?: { owner: string } | null;
 }
@@ -75,6 +80,9 @@ export interface ChatsFile {
 /** Who a chat is in WhatsApp, as the watcher knows it: its title there (when it isn't Mana's name), its id, a
  *  contact's number, and group or contact (from the id). */
 export interface ChatIdentity { title?: string | null; jid?: string | null; phone?: string | null; type?: ChatType | null }
+
+/** On the owner's account, a chat Mana is in with its own: its name there, and whether Mana talks in it (Gate). */
+export interface ManaHere { name: string; access: Gate["access"] }
 
 // ── the page's shapes (tools/whatsapp/lib/chats.mjs) ─────────────────────────────────────────────────────────────
 
@@ -108,13 +116,17 @@ export interface PageMessage {
    *  an hour was reached; none: nothing to answer; error), or a question whose draft answer failed. */
   reply?: { kind: "mana" | "ask"; status: "limit" | "none" | "error"; error?: string };
 }
-/** What Mana did with a batch of incoming messages (chats.mjs has the list). */
-/** task: the issue has its task in the owner's week; note: its plan note's file name in Notes (What Claude can do). */
+/** task: the issue has its task in the owner's week; note: its plan note's file name in Notes. */
 export interface IssueDone { task?: boolean; note?: string }
+/** What Mana found when it looked into a batch's issues in one project's code: still looking, why it couldn't, or what it
+ *  says to the owner, with a reply for the person that wrote. Only the owner sees either. */
+export interface Look { project?: string; at?: number; running?: boolean; error?: string; text?: string; reply?: string }
+/** What Mana did with a batch of incoming messages (chats.mjs has the list). */
 export type Outcome =
-  | { kind: "filed"; range: string; rows: Array<{ no: number | null; row: number | null; updated?: boolean } & IssueDone> }
-  /** The chat's sheet is off and its task or note switch on: issues by Mana's own numbers. */
-  | { kind: "noted"; issues: Array<{ no: number | null; updated?: boolean } & IssueDone> }
+  /** sheets: the ones its rows are in, each row naming its own. look: one per project. */
+  | { kind: "filed"; range?: string; rows: Array<FiledIssue & IssueDone>; sheets?: FiledIn[]; look?: Look[] }
+  /** Nothing written to a sheet: issues by Mana's own numbers. */
+  | { kind: "noted"; issues: Array<{ no: number | null; updated?: boolean; asked?: boolean } & IssueDone>; look?: Look[] }
   | { kind: "not-issue"; reasons: string[] }
   | { kind: "sheet-off" }
   | { kind: "checked"; reason?: string }
@@ -151,9 +163,26 @@ export interface PageDraft {
   asker?: string;
   mana?: boolean;
 }
+/** On Mana's own account, whether it talks in a chat (tools/whatsapp/lib/gate.mjs gateView): held until the owner decides,
+ *  with what they want in Claude's words and the id of the reply it suggests. "owner" is the owner's own chat with Mana,
+ *  which is never held: answered like any other until they confirm on the page that it's theirs, then with their memory. */
+export interface Gate {
+  access: "owner" | "open" | "held" | "ignored";
+  /** The owner's own chat: whether they said so, and its number. */
+  confirmed?: boolean;
+  phone?: string;
+  kind?: ChatType;
+  wants?: string;
+  /** What the owner calls them, when one of the owner's chats has their number; hello: Mana told them it passes it on. */
+  known?: string;
+  hello?: boolean;
+  addedBy?: string;
+  draft?: string;
+}
+export type AccessDecision = "open" | "once" | "ignore" | "hold" | "mine" | "notmine";
 export interface ChatPage {
   /** paused: the owner paused the chat, so Mana doesn't read or act on it. */
-  chat: { name: string; kind: "watched" | "send-only"; paused?: boolean } & ChatIdentity;
+  chat: { name: string; kind: "watched" | "send-only"; paused?: boolean; gate?: Gate; manaHere?: ManaHere } & ChatIdentity;
   /** Oldest first. */
   messages: PageMessage[];
   batches: Record<string, Outcome>;
@@ -176,6 +205,8 @@ export interface ListChat extends ChatIdentity {
   allowed?: boolean;
   /** A watched chat the owner paused: Mana doesn't read or act on it until they resume it. */
   paused?: boolean;
+  gate?: Gate;
+  manaHere?: ManaHere;
 }
 export interface ChatList { chats: ListChat[]; sendOnly: ListChat[] }
 
@@ -244,6 +275,44 @@ export async function ask<T>(method: string, url: string, body?: unknown, of: Ac
   }
 }
 
+/** Whether Mana's own account talks in a chat: let in (its suggested reply goes out), answered once, ignored or held; or
+ *  that it's the owner's own chat (mine), or isn't after all (notmine). */
+export const decideAccess = (chat: string, decision: AccessDecision): Promise<Answer<{ gate: Gate }>> =>
+  ask("POST", "/api/whatsapp/w/access", { chat, decision });
+
+/** One chat's choices, changed by its name (PATCH /api/whatsapp/chat). read: how reading new instructions went ("off": no
+ *  Claude runs here), with problem saying why it failed; asks: the choices the text talks about that only the page sets.
+ *  was: the file's version before this change, null when something else changed it meanwhile. */
+export interface ChatPatched {
+  chat: string; replies: Replies; voice?: Voice; does: ChatDoes | null;
+  read?: "ok" | "failed" | "off"; problem?: string; asks?: Array<"voice" | "replies">; was: string | null; version: string;
+}
+/** read: have Mana read the instructions as they're saved. */
+export const patchChat = (chat: string, change: { read: true } | { replies: Replies }, of: Account = account): Promise<Answer<ChatPatched>> =>
+  ask("PATCH", "/api/whatsapp/chat", { chat, ...change }, of);
+
+// ── a chat's sheets ──────────────────────────────────────────────────────────────────────────────────────────
+// The owner's watcher keeps them for the chats of both accounts, so both asks go to his. The last answer per chat is
+// kept, so its settings open with the lines in place the second time.
+
+const sheetsSeen = new Map<string, ChatSheets>();
+const sheetsKey = (chat: string): string => `${account}:${chat}`;
+/** What the chat's sheets were when last asked, or null. */
+export const sheetsKnown = (chat: string): ChatSheets | null => sheetsSeen.get(sheetsKey(chat)) ?? null;
+
+async function askSheets(chat: string, method: "GET" | "POST", url: string, body?: unknown): Promise<Answer<ChatSheets>> {
+  const key = sheetsKey(chat);
+  const a = await ask<unknown>(method, url, body, "owner");
+  const data = a.ok ? readChatSheets(a.data) : null;
+  if (data) sheetsSeen.set(key, data);
+  return { ...a, data };
+}
+export const loadSheets = (chat: string): Promise<Answer<ChatSheets>> =>
+  askSheets(chat, "GET", `/api/whatsapp/w/sheets?account=${account}&chat=${encodeURIComponent(chat)}`);
+/** The owner's word on a sheet for this chat: Mana uses it here, or doesn't. */
+export const decideSheet = (chat: string, id: string, use: boolean): Promise<Answer<ChatSheets>> =>
+  askSheets(chat, "POST", "/api/whatsapp/w/sheets/decide", { account, chat, id, use });
+
 // ── saving groups.json ───────────────────────────────────────────────────────────────────────────────────────────
 
 /** What a save works on: groups.json's two lists, and the version they were read at. */
@@ -260,9 +329,9 @@ export function listsOf(f: Pick<ChatsFile, "groups" | "sendTo" | "version"> | nu
 
 /** Saves a change over the version it was read at (PUT /api/whatsapp/groups), so a save over a newer file is refused
  *  instead of losing it. The watcher writes the file too, when a read learns a chat's WhatsApp id: on that refusal the
- *  file is read again and the same change made once more on it, before it's an error. */
-export async function saveChange(now: ChatLists, change: ChatChange): Promise<Saved> {
-  const of = account; // a switch of accounts meanwhile must not send this one's chats to the other's file
+ *  file is read again and the same change made once more on it, before it's an error. of: the account whose file it is, for a save that
+ *  waited its turn; a switch of accounts meanwhile must not send this one's chats to the other's file. */
+export async function saveChange(now: ChatLists, change: ChatChange, of: Account = account): Promise<Saved> {
   let lists = now;
   for (let attempt = 0; ; attempt++) {
     const next = change(lists);
@@ -337,11 +406,10 @@ export function identityOf(name: string, p: Resolved): { title?: string; jid?: s
   return { ...(title && title !== name.trim() ? { title } : {}), ...(jid ? { jid } : {}), ...(phone ? { phone } : {}) };
 }
 
-/** A new watched chat: its sheet and voice notes off, an empty knowledge base and no project until one is given. It
- *  takes nothing from the other chats: a sheet is set up in its own knowledge base (Fill a Google Sheet), and with no
- *  time zone of its own its times are on the owner's clock. */
+/** A new watched chat: nobody else sees anything of Mana's in it until the owner says so, and it needs no setup. It takes
+ *  nothing from the other chats; its times are on the owner's clock. */
 export function newChat(name: string): WatchedChat {
-  return { name, sheetEnabled: false, transcribe: { enabled: false, summary: false, transcript: false, postBack: "off" } };
+  return { name, replies: "off", voice: "me" };
 }
 
 export const messagesUrl = (chat: string, n: number, before = "") =>
@@ -533,42 +601,26 @@ export function readProblem(result: string | null | undefined, title = "", inSet
     case "error": return "Couldn't read it";
     case "ambiguous": return `Two chats are called ${t} in WhatsApp and Mana can't tell which one you picked. ${pick.charAt(0).toUpperCase()}${pick.slice(1)}, or rename one of them in WhatsApp.`;
     case "mismatch": return `The chat called ${t} in WhatsApp isn't the one you picked. If it was renamed, ${pick}.`;
+    case "unproven": return inSettings
+      ? "WhatsApp doesn't show for certain that this chat has your number, so Mana isn't answering here. Save your number as a contact on Mana's phone, then write here again. A WhatsApp Business account can't be checked."
+      : "Can't check it's your chat";
     default: return (result ?? "").replace(/-/g, " ");
   }
 }
 
-// The model's checks (chatProblems and validateChats in @shared/lib/whatsapp-model) in the page's words: no key names,
-// but the sheet block's own, which the owner writes there themselves.
+// The model's checks (chatProblems and validateChats in @shared/lib/whatsapp-model) in the page's words: no key names.
 const PLAIN: Array<[RegExp, string]> = [
   [/^name is missing$/, "Add the chat's name"],
   [/^jid is not a WhatsApp id: .*$/, "Its WhatsApp id doesn't look right. Pick it in WhatsApp again"],
   [/^phone is not a number: (.*)$/, "$1 isn't a phone number"],
   [/^is the same WhatsApp chat as (.*)$/, "This is the same WhatsApp chat as $1"],
   [/^has the same WhatsApp title as (.*?); .*$/, "$1 has the same name in WhatsApp. Pick each in WhatsApp so Mana can tell them apart"],
-  [/^the knowledge base has no sheet block$/, "Fill a Google Sheet is on: add the sheet's json block at the bottom of the knowledge base (the (i) by the switch shows one)"],
-  [/^the knowledge base has more than one sheet block$/, "The knowledge base has two sheet blocks. Keep one"],
-  [/^the sheet block isn't valid JSON: (.*)$/, "The sheet block isn't valid JSON ($1). Check its quotes, commas and braces"],
-  [/^sheet must be an object.*$/, 'In the sheet block, "sheet" needs { "url": "…", "tab": "…" }'],
-  [/^sheet\.url is missing$/, 'The sheet block needs "url": the link of the tab the rows go to'],
-  [/^sheet\.url is not a Google Sheet link: .*$/, 'The sheet block\'s "url" isn\'t a Google Sheet link yet. Paste the link of the tab the rows go to'],
-  [/^sheet\.tab is missing$/, 'The sheet block needs "tab": the name of the tab the rows go to'],
-  [/^sheet\.tab must be the tab's name$/, 'The sheet block\'s "tab" must be the tab\'s name'],
-  [/^sheet\.dateFormat .*$/, 'The sheet block\'s "dateFormat" needs yyyy, mm or dd, like dd.mm.yyyy'],
-  [/^sheet\.newStatus must be text$/, 'The sheet block\'s "newStatus" must be text, like "Open"'],
-  [/^sheet\.columns must give.*$/, 'The sheet block\'s "columns" must give letters, like { "problem": "E" }'],
-  [/^sheet\.columns\.problem is missing$/, 'The sheet block\'s "columns" needs the problem column, like "problem": "E"'],
-  [/^sheet\.columns\.(\w+) is not a column letter: (.*)$/, 'In the sheet block, "$2" ($1) isn\'t a column letter'],
-  [/^sheet\.columns\.(\w+) and sheet\.columns\.(\w+) both use (\w+)$/, "In the sheet block, $1 and $2 both use column $3"],
-  [/^sheet\.rules must be text$/, 'The sheet block\'s "rules" must be text, or a list of lines'],
-  [/^sheet\.(.+) isn't a sheet setting \((.*)\)$/, 'The sheet block has "$1", which isn\'t a setting. It can hold $2'],
+  [/^the instructions are longer than (\d+) characters$/, "The instructions are too long: at most $1 characters"],
   [/^timeZone is not a time zone: (.*)$/, "$1 isn't a time zone"],
   [/^listed twice$/, "This chat is already watched"],
+  [/^owner needs a contact chat with a number$/, "Only a contact with a number can be your own chat with Mana"],
 ];
 export function plainProblem(p: string): string {
   for (const [re, words] of PLAIN) if (re.test(p)) return p.replace(re, words);
   return p.charAt(0).toUpperCase() + p.slice(1);
 }
-
-/** A problem with the knowledge base's sheet block (or, until it's saved, an older chat's own sheet keys): the page
- *  says it under the knowledge base. */
-export const kbProblem = (p: string): boolean => /^(sheet\b|the knowledge base has|the sheet block)/.test(p);

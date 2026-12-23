@@ -108,13 +108,13 @@ try {
   as(() => dismissNotification(wa));
 
   // ── Memory tidy-up: a card only when something needs him ──
-  const report = { run: "r1", at: "", dryRun: false, durationMs: 0, counts: { active: 0, classified: 0, reviewed: 0, groups: 0, passagePairs: 0 }, merged: [{ kept: "a", dropped: "b", text: "x", reason: "dup" }], superseded: [], checks: [], reclassified: [], suggestions: [], errors: [], report: "r.md" };
+  const report = { run: "r1", at: "", dryRun: false, durationMs: 0, counts: { active: 0, classified: 0, reviewed: 0, groups: 0, passagePairs: 0 }, merged: [{ kept: "a", dropped: "b", text: "x", reason: "dup" }], superseded: [], doubts: [], cleared: 0, reclassified: [], suggestions: [], errors: [], report: "r.md" };
   as(() => notifyConsolidation(report));
   assert.equal(live().filter((n) => n.kind === "memory-consolidation").length, 0, "merges alone make no card");
-  as(() => notifyConsolidation({ ...report, run: "r2", checks: [{ id: "1", text: "Lives in Kufstein", reason: "contradicts" }] }));
+  as(() => notifyConsolidation({ ...report, run: "r2", doubts: [{ id: "1", text: "Lives in Kufstein", note: "Moved in October." }] }));
   const tidy = live().filter((n) => n.kind === "memory-consolidation");
   assert.equal(tidy.length, 1);
-  assert.equal(tidy[0]!.title, "This week's memory tidy-up needs your say: 1 memory to check.");
+  assert.equal(tidy[0]!.title, "This week's memory tidy-up left 1 memory in doubt.");
 
   as(() => dismissNotification(tidy[0]!.id));
 

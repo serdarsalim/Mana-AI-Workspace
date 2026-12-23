@@ -7,49 +7,26 @@
 // reference so we can append text deltas without re-rendering the whole list.
 
 import { html, type TemplateResult } from "lit";
-import { customElement, property } from "lit/decorators.js";
+import { customElement, property, state } from "lit/decorators.js";
 import { unsafeHTML } from "lit/directives/unsafe-html.js";
 import { renderMarkdown } from "@/lib/markdown";
 import { TailwindElement } from "@/base/tailwind-element";
+import { openPicture } from "@/lib/picture-viewer";
 import { findPublisherReference } from "@/lib/publisher-references";
 import type { MessageAttachment } from "./types";
 
 export type ChatRole = "user" | "mentor" | "error";
-
-// Click-to-zoom overlay for chat images. Mounted on <body> (not the shadow
-// root) so it's never clipped by chat-pane overflow/transforms and always
-// covers the viewport. Click anywhere or press Esc to dismiss.
-function openLightbox(url: string): void {
-  if (!url) return;
-  const overlay = document.createElement("div");
-  overlay.style.cssText =
-    "position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;" +
-    "background:rgba(0,0,0,.82);cursor:zoom-out;padding:2rem;opacity:0;transition:opacity .12s ease;";
-  const img = document.createElement("img");
-  img.src = url;
-  img.style.cssText =
-    "max-width:95vw;max-height:95vh;object-fit:contain;border-radius:8px;box-shadow:0 10px 40px rgba(0,0,0,.5);";
-  overlay.appendChild(img);
-  const close = (): void => {
-    overlay.remove();
-    document.removeEventListener("keydown", onKey);
-  };
-  const onKey = (e: KeyboardEvent): void => {
-    if (e.key === "Escape") close();
-  };
-  overlay.addEventListener("click", close);
-  document.addEventListener("keydown", onKey);
-  document.body.appendChild(overlay);
-  requestAnimationFrame(() => {
-    overlay.style.opacity = "1";
-  });
-}
 
 @customElement("chat-message")
 export class ChatMessage extends TailwindElement {
   @property() chatRole: ChatRole = "user";
   @property() content = "";
   @property({ type: Array }) attachments: MessageAttachment[] = [];
+  /** What somebody else wrote that came with a message from WhatsApp: what he replied to, or passed on. */
+  @property({ attribute: false }) quoted: string[] = [];
+  @property({ attribute: false }) forwarded: string[] = [];
+  /** The long ones shown whole. */
+  @state() private whole = false;
   // True only for the live mentor bubble of an in-flight turn. The thinking
   // dots show solely while pending; a persisted empty mentor row renders blank
   // instead of spinning forever.
@@ -159,19 +136,30 @@ export class ChatMessage extends TailwindElement {
     return html`<span class="whitespace-pre-wrap break-words">${this.content}</span>`;
   }
 
+  /** A passage longer than LONG shows its first START characters or so, with a button for the rest. */
+  private static readonly LONG = 480;
+  private static readonly START = 300;
+
+  private renderPassages(): TemplateResult | null {
+    const all = [...this.quoted.map((text) => ["Replying to", text] as const), ...this.forwarded.map((text) => ["Forwarded", text] as const)];
+    if (!all.length) return null;
+    const long = all.some(([, text]) => text.length > ChatMessage.LONG);
+    return html`${all.map(([label, text]) => html`<div class="chat-passage">
+        <span class="chat-passage-label">${label}</span>
+        <span class="whitespace-pre-wrap break-words">${this.whole || text.length <= ChatMessage.LONG ? text : `${text.slice(0, ChatMessage.START).replace(/\s+\S*$/, "")}…`}</span>
+      </div>`)}
+      ${long ? html`<button type="button" class="chat-passage-more" @click=${() => { this.whole = !this.whole; }}>${this.whole ? "Show less" : "Show all"}</button>` : null}`;
+  }
+
   private renderAttachments(): TemplateResult | null {
     if (!this.attachments?.length) return null;
     return html`
       <div class="mt-2 flex flex-wrap gap-2">
         ${this.attachments.map(
           (a) => html`
-            <img
-              src="${a.url}"
-              loading="lazy"
-              class="max-h-48 rounded-lg border border-line cursor-zoom-in"
-              alt=""
-              @click=${() => openLightbox(a.url)}
-            />
+            <button type="button" class="cursor-zoom-in rounded-lg" aria-label="Open picture" @click=${() => openPicture(a.url)}>
+              <img src="${a.url}" loading="lazy" class="max-h-48 rounded-lg border border-line" alt="" />
+            </button>
           `,
         )}
       </div>
@@ -203,10 +191,12 @@ export class ChatMessage extends TailwindElement {
       `;
     }
     // User. Colours are the --chat-user-* tokens (light/dark in tokens.css).
+    const passages = this.quoted.length + this.forwarded.length > 0;
     return html`
       <div class="flex flex-col items-end">
         <div class="chat-user-bubble px-4 py-2.5 rounded-2xl max-w-[85%] text-base leading-[1.6]">
-          ${this.renderBody()}
+          ${this.renderPassages()}
+          ${passages && /^\[a (quoted|forwarded) message\]$/.test(this.content) ? null : this.renderBody()}
           ${this.renderAttachments()}
         </div>
       </div>

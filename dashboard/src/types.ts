@@ -61,6 +61,8 @@ export interface ThreadRow {
   summary: string | null;
   /** JSON-encoded in the DB; parsed on read. */
   metadata: ThreadMetadata;
+  /** In the chat list: 1 on Mana's one running conversation with the owner (lib/mana-conversation.ts). */
+  main?: 1 | null;
 }
 
 export interface ThreadMetadata {
@@ -393,7 +395,9 @@ export type MentorEvent =
   // holds now). startTokens: prompt size of its first call. contextWindow: the
   // answering model's window. tokensIn/cacheRead/cacheCreate are the CLI's
   // per-turn SUMS across tool-loop calls; don't use them for context size.
-  | { type: "done"; tokensIn: number | null; tokensOut: number | null; cacheRead?: number | null; cacheCreate?: number | null; contextTokens?: number | null; startTokens?: number | null; contextWindow?: number | null; result?: string | null }
+  // result: the turn's last message alone, without what it said between tool
+  // calls. failed: why the turn went wrong (then result is no answer).
+  | { type: "done"; tokensIn: number | null; tokensOut: number | null; cacheRead?: number | null; cacheCreate?: number | null; contextTokens?: number | null; startTokens?: number | null; contextWindow?: number | null; result?: string | null; costUsd?: number | null; failed?: string | null }
   | { type: "error"; error: string }
   | { type: "ops"; action: OpsAction };
 

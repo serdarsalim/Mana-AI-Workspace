@@ -24,7 +24,7 @@ import "./whatsapp-conversation";
 import "./whatsapp-chat-settings";
 import "./whatsapp-watcher-panel";
 import "./whatsapp-add";
-import { chatType, transcribeOf, waTitle } from "@shared/lib/whatsapp-model";
+import { chatType, waTitle } from "@shared/lib/whatsapp-model";
 import { PUBLIC_OWNER_CHAT, requestedAccount, requestedChat, requestedDashboard } from "@/lib/tool-routes";
 import {
   ask, currentAccount, duration, listTime, readProblem, setAccount, standingError, stateOf, unreadOf,
@@ -323,21 +323,7 @@ export class WhatsappSection extends TailwindElement {
 
   private onToast = (e: CustomEvent<Toast>): void => { e.stopPropagation(); this.toast(e.detail.text, e.detail.tone); };
   private onSaved = (e: CustomEvent<ChatLists>): void => {
-    if (!this.file) return;
-    const before = new Map(this.file.groups.map((group) => [group.name, transcribeOf(group)]));
-    const changed = new Set(e.detail.groups.filter((group) => {
-      const previous = before.get(group.name);
-      const current = transcribeOf(group);
-      return previous && (previous.transcript !== current.transcript || previous.summary !== current.summary);
-    }).map((group) => group.name));
-    this.file = { ...this.file, ...e.detail };
-    if (!changed.size) return;
-    if (this.list) {
-      const chats = this.list.chats.map((chat) => changed.has(chat.name) && chat.last?.voice
-        ? { ...chat, last: { ...chat.last, text: "" } } : chat);
-      this.list = { ...this.list, chats };
-    }
-    void this.loadList();
+    if (this.file) this.file = { ...this.file, ...e.detail };
   };
   private onAdded = (e: CustomEvent<{ name: string }>): void => {
     this.go(openSettings(this.view, e.detail.name));
@@ -356,6 +342,8 @@ export class WhatsappSection extends TailwindElement {
     this.go(e.detail.to === "back" ? back(this.view) : backToChat(this.view));
   };
   private onOpenSettings = (e: CustomEvent<{ name: string }>): void => { this.go(openSettings(this.view, e.detail.name)); };
+  /** A group both accounts are in, opened from Mana's side: its settings in the owner's list. */
+  private onOpenOwner = (e: CustomEvent<{ name: string }>): void => { this.switchAccount("owner", openSettings(this.view, e.detail.name)); };
 
   // ── drawing ────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -392,6 +380,7 @@ export class WhatsappSection extends TailwindElement {
     return html`<li><button type="button" class="vci-thread wa-thread ${selected ? "is-open" : ""}" aria-current=${selected ? "true" : "false"} @click=${() => this.go(pickChat(v, c.name))}>
       ${chatAvatar(c.name, c.avatar, c)}<span class="wa-thread-copy"><span class="vci-thread-top">
         <span class="vci-name" title=${c.name}>${c.name}</span>
+        ${c.gate?.access === "held" || c.gate?.access === "ignored" ? html`<span class="wa-project">${c.gate.access === "held" ? "Suggest" : "Off"}</span>` : nothing}
         ${c.project ? html`<span class="wa-project" title=${c.project}>${c.project}</span>` : nothing}
         ${when ? html`<span class="vci-when">${when}</span>` : nothing}
       </span>
@@ -551,7 +540,7 @@ export class WhatsappSection extends TailwindElement {
     return html`<div class="wa ${detail ? "is-detail" : ""}"
         @wa-toast=${this.onToast} @wa-saved=${this.onSaved} @wa-added=${this.onAdded} @wa-removed=${this.onRemoved}
         @wa-renamed=${this.onRenamed} @wa-changed=${() => void this.loadList()} @wa-seen=${() => this.requestUpdate()}
-        @wa-nav=${this.onNav} @wa-open-settings=${this.onOpenSettings}>
+        @wa-nav=${this.onNav} @wa-open-settings=${this.onOpenSettings} @wa-open-owner=${this.onOpenOwner}>
         ${this.renderSide(watched, sendOnly)}
         ${this.assistant ? this.renderAssistant() : nothing}
         ${this.assistant && this.assistantOpen ? nothing : keyed(this.account, this.renderMain(chat, watched.length > 0 || sendOnly.length > 0))}

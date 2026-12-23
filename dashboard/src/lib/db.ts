@@ -326,14 +326,15 @@ export function bumpThread(id: number | bigint, title: string | null = null): vo
 
 export type ThreadListItem = Pick<
   ThreadRow,
-  "id" | "title" | "kind" | "persona" | "tool" | "pinned_at" | "started_at" | "last_msg_at" | "closed_at"
+  "id" | "title" | "kind" | "persona" | "tool" | "pinned_at" | "started_at" | "last_msg_at" | "closed_at" | "main"
 >;
-const THREAD_LIST_COLS = "id, title, kind, persona, tool, pinned_at, started_at, last_msg_at, closed_at";
+const MAIN_COL = "CASE WHEN json_valid(metadata) AND json_extract(metadata, '$.main') = 1 THEN 1 END AS main";
+const THREAD_LIST_COLS = `id, title, kind, persona, tool, pinned_at, started_at, last_msg_at, closed_at, ${MAIN_COL}`;
 const listThreadsStmt = db.prepare<{ limit: number; user_login: string }, ThreadListItem>(`
   SELECT ${THREAD_LIST_COLS}
   FROM threads
   WHERE user_login = @user_login AND persona != 'companion'
-  ORDER BY last_msg_at DESC
+  ORDER BY main DESC, last_msg_at DESC
   LIMIT @limit
 `);
 export function listThreads(limit = 20): ThreadListItem[] {
@@ -389,6 +390,7 @@ const searchTitlesStmt = db.prepare<{ like: string; user_login: string }, Thread
 `);
 const searchMessagesStmt = db.prepare<{ match: string; user_login: string }, ThreadListItem & { snippet: string }>(`
   SELECT t.id, t.title, t.kind, t.persona, t.tool, t.pinned_at, t.started_at, t.last_msg_at, t.closed_at,
+         CASE WHEN json_valid(t.metadata) AND json_extract(t.metadata, '$.main') = 1 THEN 1 END AS main,
          snippet(messages_fts, 0, '', '', '…', 12) AS snippet
   FROM messages_fts
   JOIN messages m ON m.id = messages_fts.rowid
@@ -480,13 +482,24 @@ const listMessages = db.prepare<{ thread_id: number | bigint; user_login: string
   SELECT id, role, content, tool_calls, created_at
   FROM messages
   WHERE thread_id = @thread_id AND user_login = @user_login
-  ORDER BY created_at ASC
+  ORDER BY created_at ASC, id ASC
 `);
+const asListItem = (m: MessageListRowRaw): MessageListItem => ({ ...m, tool_calls: m.tool_calls ? (JSON.parse(m.tool_calls) as ToolCalls) : null });
 export function getMessages(threadId: number | bigint): MessageListItem[] {
-  return listMessages.all({ thread_id: threadId, user_login: currentUser() }).map((m) => ({
-    ...m,
-    tool_calls: m.tool_calls ? (JSON.parse(m.tool_calls) as ToolCalls) : null,
-  }));
+  return listMessages.all({ thread_id: threadId, user_login: currentUser() }).map(asListItem);
+}
+
+const messagePageStmt = db.prepare<{ thread_id: number; before: number; n: number; user_login: string }, MessageListRowRaw>(`
+  SELECT id, role, content, tool_calls, created_at
+  FROM messages
+  WHERE thread_id = @thread_id AND user_login = @user_login AND id < @before
+  ORDER BY id DESC LIMIT @n
+`);
+/** A chat's last n messages, oldest first, or the n before the message `before`. more: there are earlier ones. Mana's
+ *  running conversation never ends, so the chat opens on its end and asks for the rest. */
+export function messagePage(threadId: number, n: number, before = Number.MAX_SAFE_INTEGER): { messages: MessageListItem[]; more: boolean } {
+  const rows = messagePageStmt.all({ thread_id: threadId, before, n: n + 1, user_login: currentUser() });
+  return { messages: rows.slice(0, n).reverse().map(asListItem), more: rows.length > n };
 }
 
 const countMentorMessages = db.prepare<{ thread_id: number | bigint; user_login: string }, { n: number }>(
@@ -1529,9 +1542,13 @@ const upsertSettingStmt = db.prepare<{ key: string; value: string; ts: UnixSecon
 export function getSetting(key: string): string | null {
   return getSettingStmt.get(key)?.value ?? null;
 }
+/** Settings that are keys to something else (LinkedIn's app secret and access token, the publishing webhook). */
+export const isSecretSetting = (key: string): boolean => /(?:secret|token|webhook_url|api_key|password)$/i.test(key);
+/** Every setting but the secret ones: this list goes to each signed-in browser, members' too, and to agents. The server
+ *  reads a secret by its name (getSetting). */
 export function allSettings(): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const row of allSettingsStmt.all()) out[row.key] = row.value;
+  for (const row of allSettingsStmt.all()) if (!isSecretSetting(row.key)) out[row.key] = row.value;
   return out;
 }
 export function setSetting(key: string, value: string | number | boolean): void {

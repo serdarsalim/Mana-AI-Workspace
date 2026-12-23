@@ -2,14 +2,17 @@
 // not, and the rows it never handles: a chat's first read and late history, marked history), the last 2000
 // message ids per group so a re-read never counts a message twice, when each group
 // was last read, the triage's failures (for the backoff), Claude's last answer per group (so a retry
-// after a failed sheet write doesn't pay for the same answer again), and the issues Mana numbers itself for a chat
-// whose sheet is off (issues). Also the chats the owner paused (paused: since when), the ones resumed whose next read
+// after a failed sheet write doesn't pay for the same answer again), and the issues Mana numbers itself, those with no
+// sheet to go in (issues). What Mana is still looking into (looks, lib/looks.mjs), and the owner's projects as the cockpit
+// last named them (apps). Also the chats the owner paused (paused: since when), the ones resumed whose next read
 // keeps what came in meanwhile as history (rebase: when they were resumed), and since when each chat's reply
-// switches are on (replies, lib/replies.mjs). Plain functions on a plain object, plus the file I/O, so
-// test/state.test.mjs covers it without Chrome.
+// switches are on (replies, lib/replies.mjs). On Mana's own account also the numbers whose chat the owner confirmed as
+// his own (owners, lib/gate.mjs). Plain functions on a plain object, plus the file I/O, so test/state.test.mjs covers it
+// without Chrome.
 import { readFileSync, writeFileSync, renameSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { voiceOnArrival, voiceSkipped, countPending } from "./voice.mjs";
+import { cleanPhone } from "./jid.mjs";
 
 export const KEEP_MS = 30 * 24 * 60 * 60 * 1000;
 export const KEEP_IDS = 2000;
@@ -21,12 +24,13 @@ export const HISTORY_MARGIN_MS = 6 * 60 * 60 * 1000;
 export const RETRY_MS = [2 * 60 * 1000, 5 * 60 * 1000];
 export const PAUSE_MS = 60 * 60 * 1000;
 export const ANSWER_TTL_MS = 24 * 60 * 60 * 1000;
+const ANSWER_VERSION = 2;
 
 // Why a paused chat's messages weren't acted on: the skipped line's reason (lib/chats.mjs shows it as "paused").
 export const PAUSED_REASON = "the chat was paused";
 
 export function emptyState() {
-  return { version: 1, messages: [], ids: {}, lastRead: {}, failures: {}, answers: {}, chatIds: {}, renamed: {}, issues: {}, paused: {}, rebase: {}, replies: {}, avatars: {} };
+  return { version: 1, messages: [], ids: {}, lastRead: {}, failures: {}, answers: {}, chatIds: {}, renamed: {}, issues: {}, paused: {}, rebase: {}, replies: {}, gate: {}, owners: {}, avatars: {}, faces: {}, looks: {}, apps: null };
 }
 
 const plain = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
@@ -41,14 +45,24 @@ export function normalizeState(s) {
     messages: Array.isArray(s.messages) ? s.messages.filter((m) => m && typeof m.id === "string" && typeof m.group === "string") : [],
     ids,
     lastRead: plain(s.lastRead),
-    failures: plain(s.failures),
-    answers: plain(s.answers),
+    // One from a version that kept the error itself is tried again at once, and says so meanwhile. An answer from then is
+    // asked for again: it says of an issue where it goes in other words.
+    failures: Object.fromEntries(Object.entries(plain(s.failures)).filter(([, f]) => f && typeof f === "object").map(([k, f]) => [k, typeof f.says === "string" ? f : { count: Number(f.count) || 1, nextAt: 0, says: "Mana is trying again now.", at: Number(f.at) || 0, notified: f.notified === true }])),
+    answers: Object.fromEntries(Object.entries(plain(s.answers)).filter(([, a]) => a?.version === ANSWER_VERSION)),
     // Which WhatsApp chat each name stood for (lib/open.mjs identityKey), so a chat renamed in groups.json keeps
     // its messages (renameChat); renamed: the old names and the new, for the triage logs' lines (lib/chats.mjs).
     chatIds: strings(s.chatIds),
     renamed: strings(s.renamed),
     issues: plain(s.issues),
+    looks: Object.fromEntries(Object.entries(plain(s.looks)).filter(([, v]) => v && typeof v === "object" && typeof v.chat === "string")),
+    apps: Array.isArray(s.apps?.list) ? { at: Number(s.apps.at) || 0, list: s.apps.list } : null,
     avatars: plain(s.avatars),
+    // A chat's senders' photos in WhatsApp: { [chat]: { [sender]: { key?, checkedAt } } } (lib/attachments.mjs).
+    faces: Object.fromEntries(Object.entries(plain(s.faces)).map(([k, v]) => [k, plain(v)])),
+    // Mana's own account: what the owner was told of a chat he hasn't let in (lib/gate.mjs).
+    gate: Object.fromEntries(Object.entries(plain(s.gate)).filter(([k, v]) => k && v && typeof v === "object" && !Array.isArray(v))),
+    // The chats he confirmed as his own, by number: { at (since when), unproven? (reads in a row that couldn't prove it) }.
+    owners: Object.fromEntries(Object.entries(plain(s.owners)).filter(([k, v]) => k === cleanPhone(k) && Number(v?.at) > 0)),
     paused: times(s.paused),
     rebase: times(s.rebase),
     replies: Object.fromEntries(Object.entries(plain(s.replies)).map(([k, v]) => [k, times(v)]).filter(([, v]) => Object.keys(v).length)),
@@ -66,8 +80,9 @@ export function renameChat(state, from, to) {
   for (const m of state.messages) if (m.group === from) { m.group = to; moved++; }
   if (state.ids[from]) state.ids[to] = [...new Set([...(state.ids[to] || []), ...state.ids[from]])].slice(-KEEP_IDS);
   if (state.lastRead[from] != null) state.lastRead[to] = Math.max(Number(state.lastRead[to]) || 0, Number(state.lastRead[from]) || 0);
-  for (const k of ["failures", "answers", "issues", "paused", "rebase", "replies", "avatars"]) if (state[k][from] != null && state[k][to] == null) state[k][to] = state[k][from];
-  for (const k of ["ids", "lastRead", "failures", "answers", "issues", "paused", "rebase", "replies", "avatars"]) delete state[k][from];
+  for (const k of ["failures", "answers", "issues", "paused", "rebase", "replies", "gate", "avatars", "faces"]) if (state[k][from] != null && state[k][to] == null) state[k][to] = state[k][from];
+  for (const k of ["ids", "lastRead", "failures", "answers", "issues", "paused", "rebase", "replies", "gate", "avatars", "faces"]) delete state[k][from];
+  for (const l of Object.values(state.looks)) if (l.chat === from) l.chat = to;
   for (const [old, now] of Object.entries(state.renamed)) if (now === from) state.renamed[old] = to;
   state.renamed[from] = to;
   delete state.renamed[to];
@@ -110,6 +125,7 @@ function updatePresentation(message, row) {
   if (row.attachment) message.attachment = message.attachment?.key ? message.attachment : row.attachment;
   if (row.reactions?.length) message.reactions = row.reactions;
   else delete message.reactions;
+  if (row.forwarded === true) message.forwarded = true; // once seen it stays, whatever a later read misses
 }
 
 function historyMessage(r, group, ts, now, firstRead) {
@@ -174,8 +190,8 @@ export function notePause(state, groups, now) {
   return out;
 }
 
-// Rows read from a group's chat (JS_READ_MESSAGES's shape: id, ts, sender, text, links, out; a fixture may
-// add seenAt). Ids not seen before become messages, except:
+// Rows read from a group's chat (JS_READ_MESSAGES's shape: id, ts, sender, text, links, out, forwarded; a fixture
+// may add seenAt). Ids not seen before become messages, except:
 // - a group's first read is a baseline (unless baseline is false): its rows are kept as history (history and
 //   firstRead), so switching the watcher on, or adding a group, doesn't triage the chat's history. A first
 //   read with no rows doesn't count, so a chat that hadn't drawn yet gets its baseline next time.
@@ -247,7 +263,7 @@ export function prune(state, now, keepMs = KEEP_MS) {
   const at = (m) => (m.history ? Number(m.ts) || Number(m.seenAt) || 0 : Number(m.seenAt) || 0);
   state.messages = state.messages.filter((m) => now - at(m) < keepMs);
   for (const [g, ids] of Object.entries(state.ids)) if (ids.length > KEEP_IDS) state.ids[g] = ids.slice(-KEEP_IDS);
-  for (const [g, a] of Object.entries(state.answers)) if (!a || !(now - a.at <= ANSWER_TTL_MS)) delete state.answers[g];
+  for (const [g, a] of Object.entries(state.answers)) if (!a || !(now - a.at <= (a.tried ? keepMs : ANSWER_TTL_MS))) delete state.answers[g];
   // An issue goes keepMs after its last update; its chat's count stays, so a number never names two issues.
   for (const book of Object.values(state.issues)) {
     if (book && Array.isArray(book.items)) book.items = book.items.filter((it) => now - (Number(it?.updatedAt) || Number(it?.at) || 0) < keepMs);
@@ -256,18 +272,17 @@ export function prune(state, now, keepMs = KEEP_MS) {
 }
 
 // ── Issues Mana numbers itself ────────────────────────────────────────────────────────────────────────────────
-// A chat whose sheet is off but whose tasks or notes are on (lib/actions.mjs) has no sheet No to tell an update from a
-// new issue, so Mana keeps a short book per chat: issues[group] = { seq, items: [{ no, at, date, who, problem,
-// updatedAt }] }. Claude sees the recent ones as it would the sheet's rows and says "update No N"; each new issue gets
-// the next number. seq never goes down.
+// An issue with no sheet to go in has no sheet No to tell an update from a new one, so Mana keeps a short book per chat:
+// issues[group] = { seq, items: [{ no, at, date, who, problem, updatedAt }] }. Claude sees the recent ones as it would a
+// sheet's rows and says which one an issue goes on with; each new one gets the next number. seq never goes down.
 
 const bookOf = (state, group) => {
   const b = state.issues[group];
   return b && typeof b === "object" && Array.isArray(b.items) ? b : (state.issues[group] = { seq: Number(b?.seq) || 0, items: [] });
 };
 
-/** The issues noted or updated in the last `days` days, as the prompt shows the sheet's rows (lib/triage.mjs
- *  rowLine): the newest up to max, then in number order. */
+/** The issues noted or updated in the last `days` days → [{ no, date, who, problem }] (lib/triage.mjs noteLine): the
+ *  newest up to max, then in number order. */
 export function recentIssues(state, group, now, { days = 14, max = 40 } = {}) {
   const b = state.issues[group];
   if (!b || !Array.isArray(b.items)) return [];
@@ -276,7 +291,7 @@ export function recentIssues(state, group, now, { days = 14, max = 40 } = {}) {
     .sort((a, c) => c.no - a.no)
     .slice(0, max)
     .sort((a, c) => a.no - c.no)
-    .map((it) => ({ no: it.no, cells: { date: String(it.date ?? ""), who: String(it.who ?? ""), problem: String(it.problem ?? "") } }));
+    .map((it) => ({ no: it.no, date: String(it.date ?? ""), who: String(it.who ?? ""), problem: String(it.problem ?? "") }));
 }
 
 /** A triage's issues in the book: an update naming a number the book has keeps it (updated: true), anything else
@@ -326,12 +341,13 @@ export function canTriage(state, group, now) {
   return !f || now >= f.nextAt;
 }
 
-// One more failure for the group. notify is true once per streak, at the third failure.
-export function noteFailure(state, group, error, now) {
+// One more failure for the group. says: what the owner reads of it, a sentence. notify is true once per streak, at the
+// third failure.
+export function noteFailure(state, group, says, now) {
   const prev = state.failures[group] || { count: 0, notified: false };
   const count = prev.count + 1;
   const notify = count >= 3 && !prev.notified;
-  state.failures[group] = { count, nextAt: now + (count >= 3 ? PAUSE_MS : RETRY_MS[count - 1]), error: String(error).slice(0, 500), at: now, notified: prev.notified || notify };
+  state.failures[group] = { count, nextAt: now + (count >= 3 ? PAUSE_MS : RETRY_MS[count - 1]), says: String(says).slice(0, 500), at: now, notified: prev.notified || notify };
   return { ...state.failures[group], notify };
 }
 
@@ -339,14 +355,16 @@ export function noteSuccess(state, group) {
   delete state.failures[group];
 }
 
-// Claude's answer for exactly these messages, if it was kept in the last day.
+// Claude's answer for exactly these messages, if it was kept in the last day. One that's partly in a sheet is kept until
+// the rest is (lib/filing.mjs): asked again, it would come in other words, and be filed twice.
 export function cachedAnswer(state, group, ids, now) {
   const a = state.answers[group];
-  if (!a || !Array.isArray(a.ids) || !(now - a.at <= ANSWER_TTL_MS)) return null;
+  if (!a || !Array.isArray(a.ids) || !(a.tried || now - a.at <= ANSWER_TTL_MS)) return null;
   if (a.ids.length !== ids.length || a.ids.some((id, i) => id !== ids[i])) return null;
   return a;
 }
 
+/** → what was kept. */
 export function rememberAnswer(state, group, ids, items, costUsd, now) {
-  state.answers[group] = { ids: [...ids], items, costUsd, at: now };
+  return (state.answers[group] = { version: ANSWER_VERSION, ids: [...ids], items, costUsd, at: now });
 }

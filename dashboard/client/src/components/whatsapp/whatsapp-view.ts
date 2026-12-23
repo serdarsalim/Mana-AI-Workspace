@@ -1,8 +1,8 @@
 // The WhatsApp page's pure logic, apart from its drawing so it can be tested: what the right pane shows (a chat's
 // messages, Settings or Add chat), what's selected in the list, and on a phone which of the two shows; what a text
 // field in a chat's settings shows while it's typed in, and how its change is laid over a newer copy of groups.json;
-// how a voice note reads in its bubble, which messages the chat leaves out, and what a message's menu holds. No
-// imports: the tests run it as it is.
+// what each choice of Replies does; how a voice note reads in its bubble, what a batch's block says was filed, which
+// messages the chat leaves out, and what a message's menu holds. No imports: the tests run it as it is.
 //
 // The list is the nav. In Settings a Watcher row sits at its top (selected when Settings opens from its button), and a
 // chat's row opens that chat's settings instead of its messages. The Settings button again, or Back to chat, returns
@@ -100,7 +100,7 @@ export function messagesShown(v: View, name: string): boolean {
 
 // ── saving ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** What's typed in a chat's text fields (Project, the knowledge base) and not saved yet, by field. A field saves when
+/** What's typed in a chat's text fields (its instructions) and not saved yet, by field. A field saves when
  *  it's left, and the pane is drawn again meanwhile: the watcher's status every 5 s, Saved fading after a save, a
  *  newer copy of the chats. Each drawing puts the field's text in the box, so until it's left that's what's typed
  *  there: the saved text would wipe it a few seconds in, and leaving the field would find nothing to save. */
@@ -146,6 +146,28 @@ export function rebase<T extends object>(base: T | null | undefined, mine: T, fr
   return out as unknown as T;
 }
 
+// ── Replies ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** What the picked one of Off, Suggest and Live does, in the line under the control. where: a chat of the owner's; one
+ *  Mana is in too with its own account, which then does the answering; or a chat on Mana's account. */
+export function repliesLine(replies: "off" | "suggest" | "live", where: "owner" | "shared" | "mana", group: boolean): string {
+  if (where === "owner") {
+    return { off: "Mana stays quiet unless you call it.", suggest: "Mana writes a reply, you send it.", live: "Mana answers by itself when someone talks to it." }[replies];
+  }
+  if (where === "shared") {
+    return {
+      off: "Mana is in this chat with its own account and stays quiet.",
+      suggest: "Mana writes a reply from its own account, you send it.",
+      live: "Mana answers by itself, from its own account, when someone talks to it.",
+    }[replies];
+  }
+  return {
+    off: "Mana doesn't read this chat.",
+    suggest: group ? "Mana writes a reply when someone calls it, you send it." : "Mana writes a reply, you send it.",
+    live: group ? "Mana answers by itself when someone talks to it." : "Mana answers every message by itself.",
+  }[replies];
+}
+
 // ── search ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** The names more than one search result shares, with how many share each, in the results' order. */
@@ -179,6 +201,47 @@ export function voiceView(v: { transcript?: string; summary?: string }, open: bo
   if (!transcript) return { summary, transcript, shows: "folded", toggle: "" };
   if (summary) return { summary, transcript, shows: open ? "whole" : "folded", toggle: "Transcript" };
   return { summary, transcript, shows: open ? "whole" : "cut", toggle: open ? "Show less" : "Show more" };
+}
+
+// ── what a batch became ──────────────────────────────────────────────────────────────────────────────────────────
+
+/** A sheet a batch's rows are in, with the tab they're in. */
+export interface FiledIn { id: string; name: string; gid?: string | null }
+/** One issue of a batch: its No and row in the sheet it names, in the tab its own gid says. updated: the batch went on
+ *  with a row already there. known: it was filed and answered before, so nothing was written. asked: Mana wasn't sure
+ *  which project it's about, so nothing was written and the owner was asked. */
+export interface FiledIssue { no: number | null; row?: number | null; gid?: string | null; updated?: boolean; known?: boolean; asked?: boolean; sheet?: string }
+/** noted: its project has no sheet, so it has Mana's own number. */
+export type FiledWhat = "filed" | "updated" | "known" | "noted";
+/** What the block under a batch says for one sheet, new rows first. sheet null: the record doesn't say which. */
+export interface FiledLine { sheet: FiledIn | null; parts: Array<{ what: FiledWhat; issues: FiledIssue[] }> }
+
+/** A batch's issues by the sheet they went to, in the order they came. unsure: how many went nowhere, because Mana wasn't
+ *  sure which project they're about. */
+export function filedLines(rows: readonly FiledIssue[], sheets: readonly FiledIn[] = []): { lines: FiledLine[]; unsure: number } {
+  const lines = new Map<string, FiledLine>();
+  let unsure = 0;
+  for (const r of rows) {
+    if (r.asked || (!r.sheet && r.row == null && r.no == null && !r.known)) { unsure++; continue; }
+    const key = r.sheet ?? "";
+    const line = lines.get(key) ?? { sheet: sheets.find((s) => s.id === r.sheet) ?? null, parts: [] };
+    lines.set(key, line);
+    // A record that names its sheets names every row's; one without any filed all of them in the chat's one sheet.
+    const what: FiledWhat = sheets.length && !r.sheet ? "noted" : r.known ? "known" : r.updated ? "updated" : "filed";
+    const part = line.parts.find((x) => x.what === what);
+    if (part) part.issues.push(r);
+    else line.parts.push({ what, issues: [r] });
+  }
+  const order: FiledWhat[] = ["filed", "updated", "known", "noted"];
+  for (const l of lines.values()) l.parts.sort((a, b) => order.indexOf(a.what) - order.indexOf(b.what));
+  return { lines: [...lines.values()], unsure };
+}
+
+/** The composer's text once a ready reply is put in it: alone in an empty box, after what's typed there, and never twice. */
+export function withReply(typed: string, reply: string): string {
+  const add = reply.trim();
+  if (!typed.trim()) return add;
+  return typed.includes(add) ? typed : `${typed.trimEnd()}\n\n${add}`;
 }
 
 // ── what the chat leaves out ─────────────────────────────────────────────────────────────────────────────────────

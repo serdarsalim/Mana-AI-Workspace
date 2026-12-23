@@ -7,10 +7,13 @@ import { OWNER } from "../../../mcp/src/owner.js";
 /** What the owner is called in prompts, logs and their chats: the owner file's firstName. */
 export const ME = OWNER.firstName;
 
+/** Their full name, as the cockpit knows them: who their own messages are from in what it's asked. */
+export const FULL_NAME = OWNER.name;
+
 /** The owner's clock, for "Sent 14:05" and a chat without a timeZone of its own. */
 export const TIME_ZONE = OWNER.timeZone;
 
-/** ME folded to a key: a sheet's column named after the owner is their decision column (lib/sheet-rows.mjs). */
+/** ME folded to a key: a sheet's column named after the owner is their decision column (lib/sheet-cells.mjs). */
 export const ME_KEY = String(ME).normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/ı/g, "i").toLowerCase()
   .replace(/[^a-z0-9#]+/g, " ").trim();
 

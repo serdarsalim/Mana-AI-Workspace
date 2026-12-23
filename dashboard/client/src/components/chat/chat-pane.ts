@@ -18,6 +18,9 @@ import type { MessageRow, Attachment } from "@shared/types";
 // Full, readable thread timestamp for the top of the conversation, e.g.
 // "Sat, May 30 2026 22:36" in the owner's zone. en-US gives us
 // "Sat, May 30, 2026, 22:36"; strip the commas around the year to match.
+function fmtDay(ts: number): string {
+  return new Date(ts * 1000).toLocaleDateString("en-GB", { timeZone: ownerTimeZone(), weekday: "short", day: "numeric", month: "short", year: "numeric" });
+}
 function fmtFull(ts: number): string {
   return new Date(ts * 1000)
     .toLocaleString("en-US", {
@@ -70,6 +73,13 @@ export class ChatPane extends TailwindElement {
   private unsubCurrent?: () => void;
   private unsubThreads?: () => void;
   private unsubMode?: () => void;
+  private unsubMore?: () => void;
+  /** At the end of the chat: what's new keeps it there. Scrolled up, it stays where he reads. */
+  private atEnd = true;
+  /** The pane shown (a phone's Chat tab), the keyboard up, a picture loaded: the end moves, and the chat with it. */
+  private readonly resized = new ResizeObserver(() => { if (this.atEnd && this.keepFromEnd == null) this.scrollToBottom(); });
+  /** How far from the end he was when he asked for earlier messages, to keep his place. */
+  private keepFromEnd: number | null = null;
   private prevThreadId: number | null = null;
   private liveMentorId: string | null = null;
   // Snapshot of the persisted messages taken when a live turn starts. While a
@@ -105,6 +115,7 @@ export class ChatPane extends TailwindElement {
       // messages-slice change in the subscriber below.
       this.liveMentorId = null;
     };
+    this.atEnd = true;
     void this.updateComplete.then(() => this.scrollToBottom());
   };
 
@@ -117,8 +128,19 @@ export class ChatPane extends TailwindElement {
     if (el) {
       el.content = (el.content || "") + chunk;
     }
-    requestAnimationFrame(() => this.scrollToBottom());
+    requestAnimationFrame(() => { if (this.atEnd) this.scrollToBottom(); });
   }
+
+  private onScroll = (): void => {
+    const sc = this.scroller;
+    if (sc?.clientHeight) this.atEnd = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 80;
+  };
+
+  private earlier = async (): Promise<void> => {
+    const sc = this.scroller;
+    if (sc) this.keepFromEnd = sc.scrollHeight - sc.scrollTop;
+    try { await manaStore.getState().loadEarlier(); } catch { this.keepFromEnd = null; }
+  };
 
   scrollToBottom(): void {
     const sc = this.scroller;
@@ -139,6 +161,7 @@ export class ChatPane extends TailwindElement {
     super.connectedCallback();
     this.unsubMessages = bindStore(this, manaStore, (s) => s.messages);
     this.unsubCurrent = bindStore(this, manaStore, (s) => s.currentThreadId);
+    this.unsubMore = bindStore(this, manaStore, (s) => s.moreMessages);
     // Persona label tracks the current thread's persona (when one exists)
     // and the right-pane mode's default persona (when no thread is active).
     // Bind both slices so the "Talking to:" header stays accurate.
@@ -159,11 +182,17 @@ export class ChatPane extends TailwindElement {
       }
       if (s.currentThreadId !== this.prevThreadId) {
         this.prevThreadId = s.currentThreadId;
+        this.atEnd = true;
         this.live = [];
         this.pending = [];
         this.liveMentorId = null;
         this.frozenMessages = null;
       }
+    });
+
+    void this.updateComplete.then(() => {
+      const sc = this.scroller;
+      if (sc && this.isConnected) for (const el of [sc, sc.firstElementChild]) if (el) this.resized.observe(el);
     });
 
     // composer is a sibling — listen on document so the bubbled event reaches us.
@@ -176,8 +205,10 @@ export class ChatPane extends TailwindElement {
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
+    this.resized.disconnect();
     this.unsubMessages?.();
     this.unsubCurrent?.();
+    this.unsubMore?.();
     this.unsubThreads?.();
     this.unsubMode?.();
     document.removeEventListener("user-send", this.onUserSend as EventListener);
@@ -224,13 +255,23 @@ export class ChatPane extends TailwindElement {
   override updated(): void {
     // Auto-scroll after Lit paints the new rows. requestAnimationFrame
     // ensures layout has settled so scrollHeight reflects the new content.
-    requestAnimationFrame(() => this.scrollToBottom());
+    requestAnimationFrame(() => {
+      const sc = this.scroller;
+      if (sc && this.keepFromEnd != null) { sc.scrollTop = sc.scrollHeight - this.keepFromEnd; this.keepFromEnd = null; }
+      else if (this.atEnd) this.scrollToBottom();
+    });
   }
 
   private extractAttachments(m: MessageRow): Attachment[] {
     const tc = m.tool_calls;
     if (tc && Array.isArray(tc.attachments)) return tc.attachments as Attachment[];
     return [];
+  }
+
+  /** What somebody else wrote that came with a message of his on WhatsApp (tool_calls.quotes, .forwarded). */
+  private passages(m: MessageRow, kind: "quotes" | "forwarded"): string[] {
+    const list = m.tool_calls?.[kind];
+    return Array.isArray(list) ? list.filter((t): t is string => typeof t === "string" && !!t.trim()) : [];
   }
 
   private mapRole(m: MessageRow): "user" | "mentor" | "error" {
@@ -254,6 +295,7 @@ export class ChatPane extends TailwindElement {
       <div class="h-full flex flex-col min-h-0">
         <div
           data-scroll
+          @scroll=${this.onScroll}
           class="flex-1 overflow-y-auto px-1 sm:px-4 py-3 min-h-0"
           style="scrollbar-gutter: stable;"
         >
@@ -265,14 +307,19 @@ export class ChatPane extends TailwindElement {
           <!-- Reading column: centered, capped at ~736px so a wide window
                doesn't stretch lines edge to edge. Same cap as the composer. -->
           <div class="chat-column min-h-full flex flex-col justify-end gap-7">
-            ${current && messages.length
-              ? html`<div class="text-center text-xs text-muted -mb-3"><span class="mana-chat-day">${fmtFull(current.started_at)}</span></div>`
-              : null}
+            ${state.moreMessages && !this.frozenMessages
+              ? html`<div class="text-center text-xs"><button type="button" class="mana-chat-earlier" @click=${this.earlier}>Earlier messages</button></div>`
+              : current && !current.main && messages.length
+                ? html`<div class="text-center text-xs text-muted -mb-3"><span class="mana-chat-day">${fmtFull(current.started_at)}</span></div>`
+                : null}
             ${import.meta.env.VITE_DEMO && !messages.length
               ? html`<chat-message class="block" .chatRole=${"mentor"} .content=${SITE?.greeting ?? ""}></chat-message>`
               : null}
             ${messages.map(
-            (m) => html`
+            (m, i) => html`${current?.main && fmtDay(m.created_at) !== fmtDay(messages[i - 1]?.created_at ?? 0)
+              ? html`<div class="text-center text-xs text-muted -mb-3"><span class="mana-chat-day">${fmtDay(m.created_at)}</span></div>` : null}
+              ${m.role === "user" && m.tool_calls?.channel === "whatsapp" && messages[i - 1]?.tool_calls?.channel !== "whatsapp"
+                ? html`<div class="text-right text-xs text-muted -mb-5">On WhatsApp</div>` : null}
               <chat-message
                 class="block"
                 data-row-key=${`chat:${m.id}`}
@@ -280,6 +327,8 @@ export class ChatPane extends TailwindElement {
                 .chatRole=${this.mapRole(m)}
                 .content=${m.content}
                 .attachments=${this.extractAttachments(m)}
+                .quoted=${this.passages(m, "quotes")}
+                .forwarded=${this.passages(m, "forwarded")}
                 .publisherReferences=${state.rightPaneMode === "publisher"}
               ></chat-message>
             `,

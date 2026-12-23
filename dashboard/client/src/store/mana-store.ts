@@ -106,6 +106,17 @@ export const PERSONA_LABELS: Record<PersonaKey, string> = {
   companion: "Mana",
 };
 
+export const mainThread = (state: Pick<ManaState, "threads">): ThreadRow | undefined => state.threads.find((t) => t.main === 1);
+
+/** How many messages a chat opens with, and how many more each time he asks for earlier ones. */
+const MESSAGES_PAGE = 80;
+/** A chat's newest messages, joined to the earlier ones he already had loaded. */
+function joined(state: ManaState, id: number, messages: MessageRow[], more: boolean): Pick<ManaState, "messages" | "moreMessages"> {
+  const first = messages[0];
+  const at = first && more && state.currentThreadId === id ? state.messages.findIndex((m) => m.id === first.id) : -1;
+  return at > 0 ? { messages: [...state.messages.slice(0, at), ...messages], moreMessages: state.moreMessages } : { messages, moreMessages: more };
+}
+
 // Resolve the persona the active chat context is bound to. An existing thread
 // keeps the persona it was created with (legacy per-keeper threads still open
 // in their own voice). A fresh "+ chat" inherits the mode default, which is now
@@ -132,7 +143,17 @@ export interface ManaState {
   deleteThread: (id: number) => Promise<void>;
   /** Open a chat. `keep` fetches its messages first and swaps them in one step,
    *  so a chat that just got a reply never shows an empty frame (the flash). */
-  selectThread: (id: number | null, opts?: { keep?: boolean }) => Promise<void>;
+  /** null opens the running conversation (oneChat), or with fresh a separate chat of its own. */
+  selectThread: (id: number | null, opts?: { keep?: boolean; fresh?: boolean }) => Promise<void>;
+  /** His talk with Mana is one running conversation, here and on WhatsApp: the thread marked main. */
+  oneChat: boolean;
+  /** The empty chat on screen becomes one of its own, not the running conversation. */
+  freshChat: boolean;
+  /** The open chat has earlier messages than the ones loaded. */
+  moreMessages: boolean;
+  loadEarlier: () => Promise<void>;
+  /** Something was said in the running conversation elsewhere (WhatsApp, another tab). */
+  chatChanged: () => Promise<void>;
   createThread: (opts?: { kind?: string; persona?: PersonaKey }) => Promise<number>;
   loadMessages: (threadId: number) => Promise<void>;
 
@@ -235,19 +256,21 @@ export const manaStore = createStore<ManaState>((set, get) => ({
   currentThreadId: null,
   messages: [],
   async loadThreads() {
-    const threads = await api.threads.list();
-    set({ threads });
+    const { threads, one } = await api.threads.list();
+    set({ threads, oneChat: one === true });
   },
+  oneChat: false,
+  freshChat: false,
   initThreads() {
-    // Load once, then resume the continuous house conversation: reopen the
-    // most recent open house thread so the chat persists across reloads.
+    // Load once, then open the running conversation (oneChat), or for a family
+    // member the most recent open house thread, so the chat persists across reloads.
     threadsInit ??= get()
       .loadThreads()
       .then(() => {
         const state = get();
         if (state.currentThreadId == null) {
-          const house = state.threads.find((t) => t.persona === "house" && t.closed_at == null);
-          if (house) void state.selectThread(house.id);
+          const open = state.oneChat ? mainThread(state) : state.threads.find((t) => t.persona === "house" && t.closed_at == null);
+          if (open) void state.selectThread(open.id);
         }
       })
       .catch((e) => {
@@ -283,13 +306,16 @@ export const manaStore = createStore<ManaState>((set, get) => ({
     set({ threads: get().threads.filter((t) => t.id !== id) });
     if (get().currentThreadId === id) await get().selectThread(null);
   },
-  async selectThread(id, opts) {
+  async selectThread(wanted, opts) {
+    // No chat in particular is the running conversation, which his first message starts when there's none yet.
+    const id = wanted ?? (opts?.fresh || !get().oneChat ? null : mainThread(get())?.id ?? null);
+    const freshChat = id == null && opts?.fresh === true;
     if (opts?.keep && id != null) {
-      const messages = await api.messages.list(id);
-      set({ currentThreadId: id, messages });
+      const { messages, more } = await api.messages.page(id, MESSAGES_PAGE);
+      set({ currentThreadId: id, freshChat, ...joined(get(), id, messages, more === true) });
       return;
     }
-    set({ currentThreadId: id, messages: [] });
+    set({ currentThreadId: id, freshChat, messages: [], moreMessages: false });
     if (id != null) await get().loadMessages(id);
   },
   async createThread(opts) {
@@ -297,12 +323,31 @@ export const manaStore = createStore<ManaState>((set, get) => ({
     const persona = opts?.persona;
     const t = await api.threads.create(kind, persona);
     await get().loadThreads();
-    set({ currentThreadId: t.id, messages: [] });
+    set({ currentThreadId: t.id, freshChat: false, messages: [], moreMessages: false });
     return t.id;
   },
   async loadMessages(threadId) {
-    const messages = await api.messages.list(threadId);
-    set({ messages });
+    const { messages, more } = await api.messages.page(threadId, MESSAGES_PAGE);
+    if (get().currentThreadId !== threadId) return; // he went on to another chat meanwhile
+    set(joined(get(), threadId, messages, more === true));
+  },
+  moreMessages: false,
+  async loadEarlier() {
+    const { currentThreadId: id, messages: had, moreMessages } = get();
+    const first = had[0];
+    if (id == null || !first || !moreMessages) return;
+    const { messages, more } = await api.messages.page(id, MESSAGES_PAGE, first.id);
+    if (get().currentThreadId !== id || get().messages[0]?.id !== first.id) return;
+    set({ messages: [...messages, ...get().messages], moreMessages: more === true });
+  },
+  async chatChanged() {
+    const main = mainThread(get());
+    if (main) {
+      if (get().currentThreadId === main.id) await get().loadMessages(main.id);
+      return;
+    }
+    await get().loadThreads(); // its first message made it
+    if (get().currentThreadId == null && !get().freshChat) await get().selectThread(null);
   },
 
   // north stars ─────────────────────────────────────────────────────────────
@@ -562,6 +607,8 @@ export const manaStore = createStore<ManaState>((set, get) => ({
   // view context ────────────────────────────────────────────────────────────
   viewContext: { tool: loadRightPaneMode(), summary: MODE_LABEL[loadRightPaneMode()] ?? extensionScreen(loadRightPaneMode())?.label ?? "" },
   setViewContext(v) {
+    // Only the open tool says what's on screen: one he just left can still report as it closes (Notes lives in the canvas pane).
+    if (v && (v.tool === "notes" ? "canvas" : v.tool) !== get().rightPaneMode) return;
     set({ viewContext: v });
   },
 }));

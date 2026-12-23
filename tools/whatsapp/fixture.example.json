@@ -1,26 +1,26 @@
 {
-  "Automation Check": [
+  "Quote portal": [
     {
       "id": "fixture-1",
       "ts": 1796608920000,
-      "sender": "Elif",
-      "text": "Merhaba Alex, bu kişiye randevu onayı WhatsApp'tan gitmemiş, e-posta gelmiş ama. Randevu yarın 14:00, danışman Selin.",
-      "links": ["https://app.hubspot.com/contacts/00000000/record/0-1/10000000001"],
+      "sender": "Dana",
+      "text": "Hi Alex, this customer's quote went out without the discount. The email shows the full price, the portal shows the right one.",
+      "links": ["https://quotes.example.com/q/10000000001"],
       "out": false
     },
     {
       "id": "fixture-2",
       "ts": 1796609040000,
-      "sender": "Murat",
-      "text": "Dün bir öğrencide de aynısı oldu, GX tarafında",
-      "links": ["https://app.hubspot.com/contacts/00000000/record/0-1/10000000002"],
+      "sender": "Ben",
+      "text": "Same with another one yesterday, on the Acme side",
+      "links": ["https://quotes.example.com/q/10000000002"],
       "out": false
     },
     {
       "id": "fixture-voice",
       "ts": 1796609160000,
-      "sender": "Murat",
-      "text": "[voice, transcribed] Alex bu sabah iki kişide daha oldu, e-posta gidiyor ama WhatsApp onayı gitmiyor. Şablon onaylı mı bir bakar mısın?",
+      "sender": "Ben",
+      "text": "[voice, transcribed] Alex, it happened to two more this morning. The portal is right and the email is wrong. Could you check which price the email takes?",
       "links": [],
       "out": false,
       "voice": { "status": "done" },
@@ -30,15 +30,15 @@
       "id": "fixture-3",
       "ts": 1796609340000,
       "sender": "Alex",
-      "text": "Bakıyorum",
+      "text": "Looking into it",
       "links": [],
       "out": true
     },
     {
       "id": "fixture-4",
       "ts": 1796609460000,
-      "sender": "Deniz",
-      "text": "Teşekkürler 🙏",
+      "sender": "Maya",
+      "text": "Thank you 🙏",
       "links": [],
       "out": false
     }

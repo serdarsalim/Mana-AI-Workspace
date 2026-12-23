@@ -3,13 +3,16 @@
 // switched off when memory moved to sourced facts.
 //
 //   1. classify  kind and junk for facts not yet classified. Kind decides
-//                staleness; junk is flagged, never deleted.
+//                what can replace what; junk is flagged, never deleted.
 //   2. review    each fact recorded or confirmed since the last run, with its
-//                nearest older facts: duplicates merge into one, a fact a
-//                newer one replaced is superseded, unclear conflicts wait
-//                for a check (needs_check).
-//   3. stale     states not confirmed in 90 days wait for a check.
-//   4. passages  hand-written vault passages that newer evidence shows are
+//                nearest older facts. A quick pass suspects duplicates,
+//                replaced facts and conflicts; a second look by a stronger
+//                model reads each suspicion with the memories and notes
+//                closest to it. Only a fact the evidence replaces as a whole
+//                leaves recall (merge, supersede). A partly wrong or disputed
+//                one is put in doubt (needs_check): it stays in recall with
+//                a note saying what is in doubt.
+//   3. passages  hand-written vault passages that newer evidence shows are
 //                out of date. Only suggested diffs: authored files change
 //                through the owner.
 //
@@ -20,10 +23,11 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { generateMemoryResponse, type ResponseContract } from "./memory-provider";
+import { generateCarefully, generateMemoryResponse, type ResponseContract } from "./memory-provider";
 import { appendLog, factFile, readAllFacts, readFact, readRunLog, saveFact, type Fact, type FactKind } from "./memory-facts";
-import { indexedPoints, isIndexReady, neighbours, reconcileIndex, reindexFiles } from "./memory-index";
-import { anchorGroups, CLASSIFY_CONTRACT, classifyPrompt, GROUP_CONTRACT, groupPrompt, PASSAGE_CONTRACT, passagePrompt, pickPassagePairs, planClassify, planGroups, planPassages, staleStates, when, type Known, type PassagePair, type PassageSuggestion, type ReviewOp } from "./memory-judge";
+import { indexedPoints, isIndexReady, neighbours, reconcileIndex, reindexFiles, type Neighbour } from "./memory-index";
+import { anchorGroups, CLASSIFY_CONTRACT, classifyPrompt, GROUP_CONTRACT, groupPrompt, PASSAGE_CONTRACT, passagePrompt, pickPassagePairs, planChanges, planClassify, planGroups, planPassages, planSecondLook, SECOND_LOOK_CONTRACT, secondLookPrompt, suspicionOf, when, type Change, type Evidence, type Known, type PassagePair, type PassageSuggestion, type Suspect, type Verdict } from "./memory-judge";
+import { OWNER } from "./owner";
 import { CANDIDATE_FLOOR, CANDIDATES, serial, toKnown } from "./memory-service";
 
 const BY = "consolidation";
@@ -31,6 +35,9 @@ const CLASSIFY_BATCH = 40;
 const GROUP_BATCH = 6;
 const GROUP_SIZE = 6;
 const PASSAGE_BATCH = 10;
+const SECOND_LOOK_BATCH = 5;
+const SECOND_LOOK_AT_ONCE = 5;
+const EVIDENCE = { newer: 6, notes: 4, older: 2 };
 // Pairs a run sends to the model. The first run looks back further, so it gets more.
 const PASSAGE_MAX = 40;
 const FIRST_PASSAGE_MAX = 120;
@@ -76,9 +83,12 @@ export interface ConsolidationReport {
   counts: { active: number; classified: number; reviewed: number; groups: number; passagePairs: number };
   merged: Array<{ kept: string; dropped: string; text: string; reason: string }>;
   superseded: Array<{ old: string; by: string; text: string; now: string; reason: string }>;
-  checks: Array<{ id: string; text: string; reason: string }>;
+  /** Still in recall, marked with what is in doubt. */
+  doubts: Array<{ id: string; text: string; note: string }>;
+  /** Suspected by the quick pass and cleared by the second look. */
+  cleared: number;
   reclassified: Array<{ id: string; from: FactKind; to: FactKind }>;
-  /** replacement "" with dated: true means "take it out of recall, the file keeps it as history". */
+  /** An empty replacement takes the passage out of recall. A dated passage's file keeps it as history either way. */
   suggestions: Array<{ chunk: string; source: string; dated: boolean; current: string; replacement: string; reason: string; evidence: string }>;
   errors: string[];
   report: string;
@@ -94,11 +104,37 @@ export async function consolidateMemory(vault: string, { dryRun = false, now = D
   finally { running.delete(key); }
 }
 
-async function ask<T>(errors: string[], what: string, messages: Array<{ role: string; content: string }>, contract: ResponseContract, read: (json: string) => T): Promise<T | null> {
-  try { return read(await generateMemoryResponse(messages, contract)); }
+export type Generate = (messages: Array<{ role: string; content: string }>, contract: ResponseContract) => Promise<string>;
+async function ask<T>(errors: string[], what: string, messages: Array<{ role: string; content: string }>, contract: ResponseContract, read: (json: string) => T, generate: Generate = generateMemoryResponse): Promise<T | null> {
+  try { return read(await generate(messages, contract)); }
   catch (error) { errors.push(`${what}: ${error instanceof Error ? error.message : String(error)}`); return null; }
 }
+const asEvidence = (f: Known): Evidence => ({ id: f.id, ref: "fact", text: f.text, source: "memory", observed_at: f.observed_at || f.recorded_at });
 const batches = <T>(xs: T[], n: number) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
+
+/** What a suspected memory is judged against: the one it was suspected over, then the memories and
+ * notes nearest in meaning. Newer ones first, since only those can replace it; a few older ones show
+ * what it was part of. */
+export function evidenceFrom(fact: Known, near: Neighbour[], partner?: Known): Evidence[] {
+  const all = near.filter(n => n.id !== fact.id && n.id !== partner?.id).map(n => ({ id: n.id, ref: n.payload.ref, text: n.payload.text, source: n.payload.source, observed_at: n.payload.observed_at || n.payload.recorded_at }));
+  const newer = (e: Evidence) => !e.observed_at || e.observed_at.slice(0, 10) >= (fact.observed_at || fact.recorded_at || "").slice(0, 10);
+  const facts = all.filter(e => e.ref === "fact"), notes = all.filter(e => e.ref === "chunk");
+  return [...(partner ? [asEvidence(partner)] : []), ...facts.filter(newer).slice(0, EVIDENCE.newer), ...notes.filter(newer).slice(0, EVIDENCE.notes), ...facts.filter(e => !newer(e)).slice(0, EVIDENCE.older)];
+}
+
+/** Judge every suspect, a few at a time. A failed call leaves its suspects without a verdict. */
+export async function secondLook(suspects: Suspect[], errors: string[], generate: Generate = generateCarefully): Promise<Array<Verdict | undefined>> {
+  const out: Array<Verdict | undefined> = Array(suspects.length).fill(undefined);
+  const work = batches(suspects.map((s, i) => ({ s, i })), SECOND_LOOK_BATCH);
+  await Promise.all(Array.from({ length: SECOND_LOOK_AT_ONCE }, async () => {
+    for (let batch = work.shift(); batch; batch = work.shift()) {
+      const list = batch.map(b => b.s), { messages, labels } = secondLookPrompt(list, OWNER.firstName);
+      const verdicts = await ask(errors, "second look", messages, SECOND_LOOK_CONTRACT, json => planSecondLook(json, list, labels), generate);
+      batch.forEach((b, k) => { out[b.i] = verdicts?.[k]; });
+    }
+  }));
+  return out;
+}
 
 async function consolidate(vault: string, dryRun: boolean, now: number): Promise<ConsolidationReport> {
   const started = Date.now();
@@ -111,18 +147,12 @@ async function consolidate(vault: string, dryRun: boolean, now: number): Promise
   const since = reviewedThrough ? Date.parse(reviewedThrough) : now - FIRST_LOOKBACK_DAYS * 86_400_000;
   // Working copies: later steps see the kinds and flags earlier steps chose,
   // even in a dry run where nothing is written.
-  const active = new Map((await readAllFacts(vault)).filter(f => f.status === "active").map(f => [f.id, toKnown(f)]));
+  // A fact in doubt is still recalled, so newer facts are compared with it too.
+  const active = new Map((await readAllFacts(vault)).filter(f => f.status === "active" || f.status === "needs_check").map(f => [f.id, toKnown(f)]));
   const counts = { active: active.size, classified: 0, reviewed: 0, groups: 0, passagePairs: 0 };
   const kinds: Array<{ fact: Known; from: FactKind; kind: FactKind }> = [];
-  const ops: ReviewOp[] = [];
+  const changes: Change[] = [];
   const retired = new Set<string>();
-  const retire = (op: ReviewOp) => {
-    const out = op.op === "merge" ? op.drop : op.op === "supersede" ? op.old : op.fact;
-    const anchor = op.op === "merge" ? op.keep : op.op === "supersede" ? op.by : null;
-    if (retired.has(out.id) || (anchor && retired.has(anchor.id))) return;
-    retired.add(out.id);
-    ops.push(op);
-  };
 
   // 1. classify
   const classified = new Set(state.classified);
@@ -131,7 +161,7 @@ async function consolidate(vault: string, dryRun: boolean, now: number): Promise
     const r = await ask(errors, "classify", messages, CLASSIFY_CONTRACT, json => planClassify(json, batch, labels));
     if (!r) continue;
     for (const k of r.kinds) { kinds.push({ ...k, from: k.fact.kind }); k.fact.kind = k.kind; }
-    for (const j of r.junk) retire({ op: "check", fact: j.fact, reason: `junk: ${j.reason}` });
+    for (const j of r.junk) { retired.add(j.fact.id); changes.push({ op: "doubt", fact: j.fact, note: `Looks like a fragment, not a memory: ${j.reason}` }); }
     for (const f of r.seen) classified.add(f.id);
     counts.classified += r.seen.length;
   }
@@ -140,10 +170,10 @@ async function consolidate(vault: string, dryRun: boolean, now: number): Promise
   // The first run reviews everything; later runs only what was recorded or
   // confirmed since, because older pairs were already reviewed.
   const fresh = (f: Known) => !reviewedThrough || Math.max(Date.parse(f.recorded_at || "") || 0, Date.parse(f.last_confirmed_at || "") || 0) > since;
-  const anchors = [...active.values()].filter(f => !retired.has(f.id) && fresh(f)).sort((a, b) => when(b) - when(a));
+  const anchors = [...active.values()].filter(f => f.status === "active" && !retired.has(f.id) && fresh(f)).sort((a, b) => when(b) - when(a));
   counts.reviewed = anchors.length;
   const near = new Map<string, Array<{ id: string; score: number }>>();
-  const filter = { must: [{ key: "ref", match: { value: "fact" } }, { key: "status", match: { value: "active" } }] };
+  const filter = { must: [{ key: "ref", match: { value: "fact" } }, { key: "status", match: { any: RECALLED } }] };
   for (const f of anchors) {
     try {
       near.set(f.id, (await neighbours(vault, f.id, filter, CANDIDATES))
@@ -153,16 +183,24 @@ async function consolidate(vault: string, dryRun: boolean, now: number): Promise
   }
   const groups = anchorGroups(anchors.map(f => f.id), near, CANDIDATE_FLOOR, GROUP_SIZE).map(g => g.map(id => active.get(id)!));
   counts.groups = groups.length;
+  const suspected = new Map<string, ReturnType<typeof suspicionOf>>();
   for (const batch of batches(groups, GROUP_BATCH)) {
-    const { messages, labels } = groupPrompt(batch);
+    const { messages, labels } = groupPrompt(batch, OWNER.firstName);
     const planned = await ask(errors, "review", messages, GROUP_CONTRACT, json => planGroups(json, batch, labels));
-    for (const op of planned || []) retire(op);
+    for (const op of planned || []) { const s = suspicionOf(op); if (!suspected.has(s.fact.id)) suspected.set(s.fact.id, s); }
+  }
+  const suspects: Suspect[] = [];
+  for (const { partner, ...s } of suspected.values()) {
+    try { suspects.push({ ...s, evidence: evidenceFrom(s.fact, (await neighbours(vault, s.fact.id, { must: [{ key: "status", match: { any: RECALLED } }] }, 40)).filter(n => !retired.has(n.id)), partner) }); }
+    catch (error) { errors.push(`evidence for ${s.fact.id}: ${error instanceof Error ? error.message : String(error)}`); }
+  }
+  const verdicts = await secondLook(suspects, errors);
+  for (const c of planChanges(suspects, verdicts, id => active.get(id))) {
+    changes.push(c);
+    retired.add(c.op === "merge" ? c.drop.id : c.op === "supersede" ? c.old.id : c.fact.id);
   }
 
-  // 3. stale states
-  for (const f of staleStates([...active.values()].filter(f => !retired.has(f.id)), now)) retire({ op: "check", fact: f, reason: "state not confirmed in 90 days" });
-
-  // 4. hand-written passages vs newer evidence
+  // 3. hand-written passages vs newer evidence
   const points = indexedPoints(vault);
   const evidence = [
     ...[...active.values()].filter(f => !retired.has(f.id) && when(f) >= since).map(f => ({ id: f.id, text: f.text, source: "captured fact", observed_at: f.observed_at || f.recorded_at })),
@@ -180,17 +218,18 @@ async function consolidate(vault: string, dryRun: boolean, now: number): Promise
   counts.passagePairs = picked.length;
   const suggestions: PassageSuggestion[] = [];
   for (const batch of batches(picked, PASSAGE_BATCH)) {
-    suggestions.push(...(await ask(errors, "passages", passagePrompt(batch), PASSAGE_CONTRACT, json => planPassages(json, batch)) || []));
+    suggestions.push(...(await ask(errors, "passages", passagePrompt(batch), PASSAGE_CONTRACT, json => planPassages(json, batch), generateCarefully) || []));
   }
 
-  if (!dryRun) await apply(vault, run, kinds, ops);
+  if (!dryRun) await apply(vault, run, kinds, changes);
 
   const at = new Date(now).toISOString();
   const report: ConsolidationReport = {
     run, at, dryRun, durationMs: Date.now() - started, counts,
-    merged: ops.flatMap(o => o.op === "merge" ? [{ kept: o.keep.id, dropped: o.drop.id, text: o.drop.text, reason: o.reason }] : []),
-    superseded: ops.flatMap(o => o.op === "supersede" ? [{ old: o.old.id, by: o.by.id, text: o.old.text, now: o.by.text, reason: o.reason }] : []),
-    checks: ops.flatMap(o => o.op === "check" ? [{ id: o.fact.id, text: o.fact.text, reason: o.reason }] : []),
+    merged: changes.flatMap(o => o.op === "merge" ? [{ kept: o.keep.id, dropped: o.drop.id, text: o.drop.text, reason: o.reason }] : []),
+    superseded: changes.flatMap(o => o.op === "supersede" ? [{ old: o.old.id, by: o.by.id, text: o.old.text, now: o.by.text, reason: o.reason }] : []),
+    doubts: changes.flatMap(o => o.op === "doubt" ? [{ id: o.fact.id, text: o.fact.text, note: o.note }] : []),
+    cleared: verdicts.filter(v => v?.verdict === "keep").length,
     reclassified: kinds.map(k => ({ id: k.fact.id, from: k.from, to: k.kind })),
     suggestions: suggestions.map(s => ({ chunk: s.pair.passage.id, source: s.pair.passage.source, dated: !!s.pair.passage.observed_at, current: s.pair.passage.text, replacement: s.replacement, reason: s.reason, evidence: `${s.pair.evidence.source}, ${String(s.pair.evidence.observed_at || "").slice(0, 10)}: ${s.pair.evidence.text}` })),
     errors,
@@ -208,12 +247,15 @@ async function consolidate(vault: string, dryRun: boolean, now: number): Promise
   return report;
 }
 
+const RECALLED = ["active", "needs_check"];
+const recalled = (f: Fact) => RECALLED.includes(f.status);
+
 // Apply under the capture queue, re-reading each fact: a capture may have
 // changed it while the model was thinking, and then it's left alone.
-async function apply(vault: string, run: string, kinds: Array<{ fact: Known; kind: FactKind }>, ops: ReviewOp[]): Promise<void> {
+async function apply(vault: string, run: string, kinds: Array<{ fact: Known; kind: FactKind }>, changes: Change[]): Promise<void> {
   await serial(vault, async () => {
     const changed = new Set<string>();
-    const update = async (id: string, change: Partial<Fact>, entry: Record<string, unknown> & { op: Parameters<typeof appendLog>[1]["op"] }, accept: (f: Fact) => boolean = f => f.status === "active") => {
+    const update = async (id: string, change: Partial<Fact>, entry: Record<string, unknown> & { op: Parameters<typeof appendLog>[1]["op"] }, accept: (f: Fact) => boolean = recalled) => {
       const fact = await readFact(vault, id);
       if (!fact || !accept(fact)) return false;
       const prev = Object.fromEntries(Object.keys(change).map(k => [k, fact[k as keyof Fact]]));
@@ -222,21 +264,23 @@ async function apply(vault: string, run: string, kinds: Array<{ fact: Known; kin
       changed.add(factFile(id));
       return true;
     };
-    for (const k of kinds) await update(k.fact.id, { kind: k.kind }, { op: "classify", kind: k.kind }, f => f.status === "active" || f.status === "needs_check");
-    for (const op of ops) {
-      if (op.op === "check") await update(op.fact.id, { status: "needs_check" }, { op: "check", reason: op.reason });
+    for (const k of kinds) await update(k.fact.id, { kind: k.kind }, { op: "classify", kind: k.kind });
+    for (const op of changes) {
+      if (op.op === "doubt") await update(op.fact.id, { status: "needs_check", doubt: op.note }, { op: "check", reason: op.note });
       if (op.op === "merge") {
         const keep = await readFact(vault, op.keep.id);
-        if (keep?.status !== "active") continue;
+        if (!keep || !recalled(keep)) continue;
         if (await update(op.drop.id, { status: "superseded", superseded_by: keep.id }, { op: "merge", superseded_by: keep.id, reason: op.reason })) {
           const seen = new Date(Math.max(when(op.drop), Date.parse(keep.last_confirmed_at || "") || 0)).toISOString();
           await update(keep.id, { last_confirmed_at: seen }, { op: "confirm", merged: op.drop.id });
         }
       }
       if (op.op === "supersede") {
-        const by = await readFact(vault, op.by.id);
-        if (by?.status !== "active") continue;
-        if (await update(op.old.id, { status: "superseded", valid_to: by.valid_from || by.observed_at || new Date().toISOString(), superseded_by: by.id }, { op: "supersede", superseded_by: by.id, reason: op.reason }) && !by.supersedes) {
+        // Replaced by a passage of a note: it has no fact file, and the note isn't touched.
+        const by = op.by.ref === "fact" ? await readFact(vault, op.by.id) : null;
+        if (op.by.ref === "fact" && !(by && recalled(by))) continue;
+        const since = by?.valid_from || op.by.observed_at || new Date().toISOString();
+        if (await update(op.old.id, { status: "superseded", valid_to: since, superseded_by: op.by.id }, { op: "supersede", superseded_by: op.by.id, reason: op.reason }) && by && !by.supersedes) {
           await update(by.id, { supersedes: op.old.id }, { op: "supersede", supersedes: op.old.id });
         }
       }
@@ -283,17 +327,17 @@ function renderReport(r: ConsolidationReport): string {
   const lines = [
     `# Memory consolidation ${r.at.slice(0, 10)}${r.dryRun ? " (dry run, nothing changed)" : ""}`,
     "",
-    `Run \`${r.run}\`, ${Math.round(r.durationMs / 1000)} s. ${r.counts.active} active facts, ${r.counts.classified} classified, ${r.counts.reviewed} reviewed in ${r.counts.groups} groups, ${r.counts.passagePairs} note passages checked.`,
+    `Run \`${r.run}\`, ${Math.round(r.durationMs / 1000)} s. ${r.counts.active} active facts, ${r.counts.classified} classified, ${r.counts.reviewed} reviewed in ${r.counts.groups} groups, ${r.counts.passagePairs} note passages checked. ${r.cleared} suspected facts turned out fine.`,
     r.dryRun ? "" : `Undo the whole run: \`POST /api/memory/consolidate/revert {"run": "${r.run}"}\`.`,
     "",
   ];
   const section = (title: string, items: string[]) => { if (items.length) lines.push(`## ${title}`, "", ...items, ""); };
   section("Merged duplicates", r.merged.map(m => `- ${q(m.text)}\n  Kept ${m.kept}. ${m.reason}`));
   section("Replaced by newer facts", r.superseded.map(s => `- ${q(s.text)}\n  Now: ${q(s.now)}\n  ${s.reason}`));
-  section("Waiting for a check (hidden from recall until confirmed)", r.checks.length ? [
-    "Confirm one by revising it with its own text (revise_memory); drop it with forget_memory.",
+  section("In doubt (still recalled, with this note)", r.doubts.length ? [
+    "Settle one by checking the project itself, then revise_memory: its own text confirms it, new text corrects it.",
     "",
-    ...r.checks.map(c => `- ${q(c.text)}\n  ${c.id}: ${c.reason}`),
+    ...r.doubts.map(d => `- ${q(d.text)}\n  ${d.id}: ${d.note}`),
   ] : []);
   section("Suggested edits to your notes", r.suggestions.map(s => [
     `### ${s.source}`,
@@ -304,10 +348,10 @@ function renderReport(r: ConsolidationReport): string {
     "",
     `Why: ${s.reason}. Newer: ${q(s.evidence)}`,
     "",
-    s.replacement ? `Apply by editing the file, or revise_memory ${s.chunk} with the suggested text.` : s.dated ? `Apply with forget_memory ${s.chunk}.` : `Apply by deleting it from the file, or forget_memory ${s.chunk}.`,
+    s.replacement ? s.dated ? `Apply with revise_memory ${s.chunk} and the suggested text: recall gets it, the file keeps the entry as history.` : `Apply by editing the file, or revise_memory ${s.chunk} with the suggested text.` : s.dated ? `Apply with forget_memory ${s.chunk}.` : `Apply by deleting it from the file, or forget_memory ${s.chunk}.`,
   ].join("\n")));
   if (r.reclassified.length) lines.push(`## Kinds`, "", ...Object.entries(r.reclassified.reduce<Record<string, number>>((n, k) => { n[k.to] = (n[k.to] || 0) + 1; return n; }, {})).map(([k, n]) => `- ${n} classified as ${k}`), "");
   section("Errors", r.errors.map(e => `- ${e}`));
-  if (!r.merged.length && !r.superseded.length && !r.checks.length && !r.suggestions.length) lines.push("Nothing to change.");
+  if (!r.merged.length && !r.superseded.length && !r.doubts.length && !r.suggestions.length) lines.push("Nothing to change.");
   return lines.join("\n") + "\n";
 }

@@ -161,6 +161,18 @@ export class SidebarThreads extends TailwindElement {
     </div>`;
   }
 
+  /** His running conversation with Mana: always first, with nothing to rename, pin or delete. */
+  private mainRow(t: ThreadRow | undefined, current: number | null, fresh: boolean) {
+    const active = t ? current === t.id : current == null && !fresh;
+    return html`<div class="mana-chat-row ${active ? "is-active" : ""}">
+      <button type="button" class="mana-chat-open" aria-current=${active ? "true" : nothing}
+        @click=${() => this.dispatchEvent(new CustomEvent("thread-open", { detail: { id: t?.id ?? null, tool: null }, bubbles: true, composed: true }))}>
+        <span class="mana-sidebar-label">Mana</span>
+        ${t ? html`<span class="mana-chat-when">${whenLabel(t.last_msg_at)}</span>` : nothing}
+      </button>
+    </div>`;
+  }
+
   private row(t: ThreadRow, current: number | null) {
     const pinned = t.pinned_at != null;
     if (this.renamingId === t.id) {
@@ -196,7 +208,8 @@ export class SidebarThreads extends TailwindElement {
   }
 
   override render() {
-    const { threads, currentThreadId } = manaStore.getState();
+    const { threads: all, currentThreadId, oneChat, freshChat } = manaStore.getState();
+    const threads = all.filter((t) => !t.main);
     const pinned = threads.filter((t) => t.pinned_at != null).sort((a, b) => (b.pinned_at ?? 0) - (a.pinned_at ?? 0));
     const recents = threads.slice(0, this.recentsShown);
     const q = this.query.trim().toLowerCase();
@@ -209,11 +222,12 @@ export class SidebarThreads extends TailwindElement {
     }
 
     return html`
+      ${oneChat ? this.mainRow(all.find((t) => t.main === 1), currentThreadId, freshChat) : nothing}
       ${pinned.length
         ? this.section("pinned", "Pinned", () => pinned.map((t) => this.row(t, currentThreadId)))
         : nothing}
-      ${this.section("recents", "Recents", () => html`
-        ${recents.length ? recents.map((t) => this.row(t, currentThreadId)) : html`<p class="mana-chats-empty">No chats yet</p>`}
+      ${this.section("recents", oneChat ? "Other chats" : "Recents", () => html`
+        ${recents.length ? recents.map((t) => this.row(t, currentThreadId)) : html`<p class="mana-chats-empty">No ${oneChat ? "other " : ""}chats yet</p>`}
         ${threads.length > this.recentsShown
           ? html`<button type="button" class="mana-chats-more" @click=${() => { this.recentsShown += RECENTS_STEP; }}>Show more</button>`
           : nothing}

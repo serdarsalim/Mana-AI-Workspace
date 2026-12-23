@@ -3,49 +3,45 @@
 // (extensions/website/client/mocks/handlers/whatsapp.ts). No node imports: the client bundles this file.
 //
 // The files behind them are the watcher's (tools/whatsapp/, README.md there):
-//   groups.json    { groups: [ one entry per watched chat ] }; a chat's sheet settings live in its knowledge base, as a
-//                  json block (sheetBlock below)
+//   groups.json    { groups: [ one entry per watched chat ] }: who the chat is, the owner's instructions for it, his two
+//                  choices about what other people see (replies, voice), and what Mana understood of the instructions
+//                  (does; docs/decisions/0061). foldEntry reads an older entry as one of these
+//   sheets.json    which Google Sheet belongs to which chat: the watcher's alone. The page gets a chat's from
+//                  GET /sheets (ChatSheets below)
 //   triage.jsonl   one line per triage: { at, group, ids, items: [issues with their No and row (updated: true when
 //                  the issue went on with a row already there), then skips], range, costUsd, cached, model (which
 //                  Claude answered; none for a kept answer), effort (only when it wasn't normal) }
 //   skipped.jsonl  one line per skip: { at, group, who, reason }; a thread of only the owner's own messages has no
 //                  triage line, just a skip with the owner's name as who
-//   claude.json    the owner's default Claude for every chat, { model?, effort?, updatedAt } (Account settings ›
-//                  WhatsApp, GET and PATCH /api/whatsapp/claude); a chat's own model and effort win over it
+//   claude.json    the owner's Claude for every chat, { model?, effort?, updatedAt } (Account settings › WhatsApp, GET
+//                  and PATCH /api/whatsapp/claude)
 
 // Types only: Node strips them, so the watcher's tests import this file as it is (tools/whatsapp/test/).
 import type { CompanionEffort } from "./models";
 
-/** Post back to the WhatsApp chat: off, or each note's content (its transcript or summary) automatically. */
-export type PostBack = "off" | "auto";
-export const POST_BACKS: readonly PostBack[] = ["off", "auto"];
-/** What a voice note posts back: its transcript or its summary. */
-export type VoiceContent = "transcript" | "summary";
-export const VOICE_CONTENTS: readonly VoiceContent[] = ["transcript", "summary"];
-/** An older entry's voice settings, which foldVoice turns into today's: postBack said what went back ("none" for
- *  nothing), approval whether it waited for the owner's yes, telegram which texts each note's Telegram message carried. */
-export type LegacyPostBack = "none" | "transcript" | "summary";
-export const LEGACY_POST_BACKS: readonly LegacyPostBack[] = ["none", "transcript", "summary"];
-export type LegacyApproval = "auto" | "ask";
-export const LEGACY_APPROVALS: readonly LegacyApproval[] = ["auto", "ask"];
-export interface LegacyTelegramVoice { transcript?: boolean; summary?: boolean }
+/** What Mana does when someone needs an answer: nothing but the owner's own @mana, a reply that waits for his Send, or
+ *  an answer by itself. On Mana's own account the same three words are whether it talks in a chat (repliesOfAccess). */
+export const REPLIES = ["off", "suggest", "live"] as const;
+export type Replies = (typeof REPLIES)[number];
+/** Mana's own account keeps the choice as the chat's access (tools/whatsapp/lib/gate.mjs): open, ignored, or held when
+ *  there's none. The owner's own chat with Mana is always answered. */
+export const repliesOfAccess = (access: unknown): Replies => (access === "open" || access === "owner" ? "live" : access === "ignored" ? "off" : "suggest");
+/** The decision that sets it there (POST /access). */
+export const ACCESS_DECISION: Readonly<Record<Replies, "open" | "hold" | "ignore">> = { live: "open", suggest: "hold", off: "ignore" };
+/** Who sees a voice note's text: the owner here, or everyone in the chat too, as a reply that quotes the note. */
+export const VOICES = ["me", "everyone"] as const;
+export type Voice = (typeof VOICES)[number];
 
-/** A chat's voice settings as they're read (transcribeOf). */
-export interface VoiceSettings {
-  /** Effective processing, including text needed for post-back. */
-  enabled: boolean;
-  /** Summary: Claude writes two or three lines for each note of 20 seconds or more. */
-  summary: boolean;
-  /** Show the full transcript in ManaMeet. */
-  transcript: boolean;
-  /** Post back to the WhatsApp chat. */
-  postBack: PostBack;
-  /** What goes back. */
-  content: VoiceContent;
-}
+/** What Mana understood of a chat's instructions (lib/whatsapp-understand.ts). of: the hash of the text it read; with
+ *  another text in the chat, none of this counts and everything is "auto". notes: a line for each thing he asked that
+ *  the three don't say. */
+export type Auto = "auto" | "off";
+export interface ChatDoes { of: string; file: Auto; tasks: Auto; briefs: Auto; notes: string[] }
 
 /** What a chat is, from its WhatsApp id: "…@g.us" a group, anything else a contact. */
 export type ChatType = "group" | "contact";
+export const CHAT_ACCESS = ["open", "ignored"] as const;
+export type ChatAccess = (typeof CHAT_ACCESS)[number];
 
 /** One entry in groups.json: a chat the watcher opens by its exact title in WhatsApp's chat list (a group's name,
  * a saved contact's name, or an unsaved number as WhatsApp spaces it, like "+44 7700 900412"). Keys this file doesn't
@@ -62,91 +58,29 @@ export interface WatchedChat {
   /** A contact's number, "+6591234567", when WhatsApp shows it. */
   phone?: string;
   project?: string;
-  /** Retired: which language Claude writes in is the knowledge base's to say. An older entry's is folded into it
-   * (foldLanguage), and the watcher still reads one that hasn't been saved since. */
-  language?: string;
-  /** The clock for an older entry's message times and sheet dates. The cockpit no longer sets it: without one they're
-   * on the owner's clock (tools/whatsapp/lib/triage.mjs), and where people are is the knowledge base's to say. */
+  /** The clock for the chat's message times and dates. The cockpit doesn't set it: without one they're on the owner's
+   * clock (tools/whatsapp/lib/triage.mjs). */
   timeZone?: string;
-  /** Retired, like the five after it: the sheet's settings are a json block in the knowledge base (sheetBlock). An
-   * older entry's are folded into it (foldSheet), its business codes as a line, and the watcher still reads them
-   * until then. */
-  spreadsheetId?: string;
-  sheetUrl?: string;
-  range?: string;
-  columns?: Record<string, string>;
-  dateFormat?: string;
-  status?: string;
-  businesses?: Record<string, string>;
-  /** The chat's knowledge base: what Claude reads about the chat before it sorts the messages. Who's who, where
-   * people are based, which language to answer in, any rules, and the sheet's settings as a json block. */
+  /** The owner's instructions for the chat, in plain words. May be empty. */
   context?: string;
-  /** Issues become sheet rows (Fill a Google Sheet). Absent means on; on, the knowledge base needs its sheet block. */
-  sheetEnabled?: boolean;
-  /** An issue that needs the owner becomes a task in his week (Add tasks to my week). Absent means off. */
-  tasksEnabled?: boolean;
-  /** Each issue gets a note in Notes with a plan for it (Write a plan in my notes). Absent means off. */
-  notesEnabled?: boolean;
-  /** Replies (tools/whatsapp/lib/replies.mjs): a question to the owner gets a draft answer in his voice, which waits for
-   * his approval like any draft (Draft answers when someone asks me something). Absent means off. */
-  draftAnswers?: boolean;
-  /** A message with "@mana" is ready to answer on read. Mana sends the answer on its own, starting "Mana: " (Mana
-   * answers @mana; docs/decisions/0039). Absent means off. */
-  manaAnswers?: boolean;
+  replies?: Replies;
+  voice?: Voice;
+  does?: ChatDoes;
   /** Paused: the watcher doesn't open, read or act on the chat, and on Resume what came in meanwhile is kept as read,
    * never acted on. Its settings stay. Absent means watched. */
   paused?: boolean;
-  /** The Claude that does this chat's work (sorting, drafted answers, @mana answers, voice note summaries), a Claude
-   * model id. Absent means the default for every chat (claude.json; WaClaude below). */
-  model?: string;
-  /** How hard it thinks, one of WA_EFFORTS. Absent means the default's. Each of the two is picked on its own. */
-  effort?: string;
-  /** Voice notes: see VoiceSettings. An older entry may hold the legacy keys until its next save (foldVoice). */
-  transcribe?: {
-    enabled?: boolean; summary?: boolean; transcript?: boolean; telegram?: boolean | LegacyTelegramVoice; postBack?: PostBack | LegacyPostBack; content?: VoiceContent;
-    approval?: LegacyApproval;
-  };
+  /** On Mana's own account: "open", Mana talks here; "ignored", it doesn't even read it. Absent, it's held: read, and
+   * silent until the owner decides (tools/whatsapp/lib/gate.mjs, docs/decisions/0056). The watcher writes it. */
+  access?: ChatAccess;
+  /** On Mana's own account: the owner's own chat with Mana, which he confirmed on the page: there Mana is his assistant,
+   * with his memory. The watcher writes it, and goes by it only for the number he confirmed (gate.mjs withAccess), so it
+   * gives nothing to a chat it's written on any other way. */
+  owner?: boolean;
   [key: string]: unknown;
 }
 
 /** A chat in groups.json's sendTo: one Mana may send to without watching it. The file may hold a bare name. */
 export interface SendToChat { name: string; title?: string; jid?: string; phone?: string }
-
-/** Voice settings as the watcher reads them (tools/whatsapp/lib/voice.mjs).
- * A legacy chat only processes voice notes when its Transcribe switch was on. */
-export function transcribeOf(c: Pick<WatchedChat, "transcribe">): VoiceSettings {
-  const t: Record<string, unknown> = isObject(c.transcribe) ? c.transcribe : {};
-  const old = LEGACY_POST_BACKS.includes(t.postBack as LegacyPostBack) ? (t.postBack as LegacyPostBack) : null;
-  const postBack: PostBack = POST_BACKS.includes(t.postBack as PostBack) ? (t.postBack as PostBack)
-    : old && old !== "none" && (t.approval === "auto" || (t.approval !== "ask" && old === "transcript")) ? "auto" : "off";
-  const content: VoiceContent = VOICE_CONTENTS.includes(t.content as VoiceContent) ? (t.content as VoiceContent) : old === "summary" ? "summary" : "transcript";
-  if (typeof t.transcript === "boolean") {
-    const summary = t.summary === true;
-    return { enabled: t.transcript || summary || postBack === "auto", transcript: t.transcript, summary, postBack, content };
-  }
-  const enabled = t.enabled === true;
-  const oldSummary = old === "summary" || (isObject(t.telegram) && t.telegram.summary === true);
-  const summary = enabled && ((typeof t.summary === "boolean" ? t.summary : oldSummary) || (postBack === "auto" && content === "summary"));
-  return { enabled, transcript: enabled, summary, postBack: enabled ? postBack : "off", content };
-}
-
-/** Fold valid older fields into today's voice settings without discarding unrecognized fields. */
-export function foldVoice<T>(g: T): T {
-  if (!isObject(g) || !isObject(g.transcribe)) return g;
-  const t = g.transcribe;
-  const older = !("transcript" in t) || LEGACY_POST_BACKS.includes(t.postBack as LegacyPostBack) || "approval" in t || "telegram" in t;
-  if (!older) return g;
-  const reads = ["enabled", "summary", "transcript"].every((k) => t[k] == null || typeof t[k] === "boolean")
-    && (t.postBack == null || POST_BACKS.includes(t.postBack as PostBack) || LEGACY_POST_BACKS.includes(t.postBack as LegacyPostBack))
-    && (t.content == null || VOICE_CONTENTS.includes(t.content as VoiceContent))
-    && (t.approval == null || LEGACY_APPROVALS.includes(t.approval as LegacyApproval))
-    && (t.telegram == null || typeof t.telegram === "boolean"
-      || (isObject(t.telegram) && ["transcript", "summary"].every((k) => (t.telegram as Record<string, unknown>)[k] == null || typeof (t.telegram as Record<string, unknown>)[k] === "boolean")));
-  if (!reads) return g;
-  const { approval: _approval, telegram: _telegram, ...rest } = t;
-  const v = transcribeOf(g as Pick<WatchedChat, "transcribe">);
-  return { ...g, transcribe: { ...rest, ...v } } as T;
-}
 
 // ── WhatsApp ids ─────────────────────────────────────────────────────────────────────────────────────────────
 // The same rules as the watcher's (tools/whatsapp/lib/jid.mjs).
@@ -231,11 +165,12 @@ export function sendToEntry(c: SendToChat): string | SendToChat {
   return c.title || c.jid || c.phone ? c : c.name;
 }
 
-export const MAX_CHATS = 50;
-const TEXT_KEYS = ["name", "title", "project", "language", "timeZone", "spreadsheetId", "sheetUrl", "range", "dateFormat", "status", "context", "model", "effort"] as const;
-// Optional text that means nothing when empty: dropped, so the watcher sees the key as unset (an empty dateFormat
-// would fail its check). The project too: a chat needs none. An empty model or effort is the default's.
-const OPTIONAL_TEXT = new Set(["title", "project", "language", "timeZone", "dateFormat", "sheetUrl", "status", "context", "model", "effort"]);
+/** As many as Mana's own account keeps: every chat it has is in the list (tools/whatsapp/lib/mana-account.mjs). */
+export const MAX_CHATS = 200;
+const TEXT_KEYS = ["name", "title", "project", "timeZone"] as const;
+// Optional text that means nothing when empty: dropped, so the watcher sees the key as unset. The project too: a chat
+// needs none.
+const OPTIONAL_TEXT = new Set(["title", "project", "timeZone"]);
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
@@ -243,299 +178,124 @@ export function validTimeZone(tz: string): boolean {
   try { new Intl.DateTimeFormat("en-GB", { timeZone: tz }); return true; } catch { return false; }
 }
 
-/** The tab a range names: "Acme" for "Acme!A:K", "" when it names none. */
-export function sheetTab(range: unknown): string {
-  const s = String(range ?? "");
-  const at = s.lastIndexOf("!");
-  return at > 0 ? s.slice(0, at) : "";
-}
+// ── an older entry in today's shape ─────────────────────────────────────────────────────────────────────────────
+// The watcher folds the same way when it loads the file (tools/whatsapp/lib/chat-entry.mjs); both are tested on
+// tools/whatsapp/test/fold-cases.json.
 
-/** A chat's language, which left its settings, as a "Language: Turkish" line after its knowledge base's text (before
- * its sheet block, which stays last), and the field gone. Safe to run on every read and save: a chat with no language
- * comes back as it was (the same object), and a knowledge base that has the line already doesn't get it twice. A
- * language or knowledge base that isn't text is left for chatProblems to name. */
-export function foldLanguage<T>(g: T): T {
-  if (!isObject(g) || !("language" in g)) return g;
-  const { language, ...rest } = g;
-  if (language == null) return rest as T;
-  if (typeof language !== "string" || (rest.context != null && typeof rest.context !== "string")) return g;
-  const lang = language.trim();
-  if (!lang) return rest as T;
-  const kb = typeof rest.context === "string" ? rest.context.trimEnd() : "";
-  const line = `Language: ${lang}`;
-  const has = kb.split("\n").some((l) => sameLine(l, line));
-  return { ...rest, context: has ? kb : withLine(kb, line) } as T;
-}
+const oneOf = <T extends string>(list: readonly T[], v: unknown): v is T => (list as readonly unknown[]).includes(v);
+const textOf = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
 
-const sameLine = (a: string, b: string) => a.trim().replace(/\s+/g, " ").toLowerCase() === b.trim().replace(/\s+/g, " ").toLowerCase();
-
-/** A line added to a knowledge base after its text: before its sheet block when it has one, so the block stays last. */
-function withLine(kb: string, line: string): string {
-  const b = sheetBlock(kb);
-  if (!b) return kb.trim() ? `${kb.trimEnd()}\n\n${line}` : line;
-  const before = kb.slice(0, b.start).trimEnd();
-  return `${before ? `${before}\n\n` : ""}${line}\n\n${kb.slice(b.start)}`;
-}
-
-// ── the sheet's settings, a json block in the knowledge base ────────────────────────────────────────────────────
-// The same rules as the watcher's (tools/whatsapp/lib/sheet-config.mjs, whose header has the block's format and what
-// each key does); tools/whatsapp/test/sheet-config.test.mjs checks the two read every entry alike. url (the tab's
-// link) and tab are needed; dateFormat, newStatus, columns (without it the watcher reads the tab's header row) and
-// rules are optional.
-
-/** The keys a sheet block may hold. */
-export const SHEET_KEYS = ["url", "tab", "dateFormat", "newStatus", "columns", "rules"] as const;
-/** An older entry's sheet keys, which foldSheet moves into the block. */
-export const LEGACY_SHEET_KEYS = ["spreadsheetId", "sheetUrl", "range", "columns", "dateFormat", "status"] as const;
-
-// ```json, then the block, then ``` at the start of a line. Only json-fenced blocks: a knowledge base may quote
-// other code.
-const FENCE = /^```json[^\S\r\n]*\r?\n([\s\S]*?)^```[^\S\r\n]*$/gim;
 // A Google Sheet's link, its spreadsheet's id in group 1.
 const SHEET_URL = /^https:\/\/docs\.google\.com\/spreadsheets\/(?:u\/\d+\/)?d\/([A-Za-z0-9_-]+)/;
+const gidOf = (url: string): string | null => /[#&?]gid=(\d+)/.exec(url)?.[1] ?? null;
+/** The spreadsheet a Google Sheet's link opens, or null. */
+export const sheetIdOf = (url: unknown): string | null => SHEET_URL.exec(textOf(url))?.[1] ?? null;
 
-export interface SheetBlock { sheet: unknown; start: number; end: number; error: string | null }
+// Every key today's shape doesn't have.
+const OLD_KEYS = new Set([
+  "spreadsheetId", "sheetUrl", "range", "columns", "dateFormat", "status", "sheetEnabled", "tasksEnabled", "notesEnabled",
+  "draftAnswers", "manaAnswers", "transcribe", "model", "effort", "language", "businesses",
+]);
 
-/** The knowledge base's sheet block: where it sits in the text and what it holds, with error when it doesn't read
- *  (its JSON is broken, or there are two). null when the knowledge base has none. A json block that parses without a
- *  "sheet" key isn't the sheet's; one that doesn't parse is, when it names "sheet". */
-export function sheetBlock(context: unknown): SheetBlock | null {
-  const text = typeof context === "string" ? context : "";
-  const found: SheetBlock[] = [];
-  for (const m of text.matchAll(FENCE)) {
-    const start = m.index ?? 0;
-    const at = { start, end: start + m[0].length };
-    const body = m[1] ?? "";
-    let data: unknown;
-    try {
-      data = JSON.parse(body);
-    } catch (e) {
-      if (/"sheet"\s*:/.test(body)) found.push({ ...at, sheet: undefined, error: `the sheet block isn't valid JSON: ${String((e as Error).message).slice(0, 120)}` });
-      continue;
-    }
-    if (isObject(data) && "sheet" in data) found.push({ ...at, sheet: data.sheet, error: null });
+// ```json, then a block, then ``` at the start of a line. The instructions may quote other code.
+const FENCE = /^```json[^\S\r\n]*\r?\n([\s\S]*?)^```[^\S\r\n]*$/gim;
+
+const joined = (a: string, b: string): string => [a.trim(), b.trim()].filter(Boolean).join("\n\n");
+
+/** The instructions without their sheet blocks, and what the blocks held. A json block that doesn't parse, or that holds
+ *  no sheet, is the text's own and stays. */
+function takeBlocks(context: string): { sheets: Record<string, unknown>[]; words: string } {
+  const sheets: Record<string, unknown>[] = [];
+  let words = "";
+  let from = 0;
+  for (const m of context.matchAll(FENCE)) {
+    let data: unknown = null;
+    try { data = JSON.parse(m[1] ?? ""); } catch { /* stays as text */ }
+    if (!isObject(data) || !("sheet" in data)) continue;
+    sheets.push(isObject(data.sheet) ? data.sheet : {});
+    words = joined(words, context.slice(from, m.index));
+    from = (m.index ?? 0) + m[0].length;
   }
-  if (!found.length) return null;
-  if (found.length > 1) return { ...found[0]!, error: "the knowledge base has more than one sheet block" };
-  return found[0]!;
+  return { sheets, words: joined(words, context.slice(from)) };
 }
 
-// "Acme" from "Acme!A:K"; a quoted name loses its quotes ("'My Tab'!A:K" → "My Tab").
-function tabOfRange(range: unknown): string {
-  const tab = sheetTab(range);
-  return /^'.*'$/.test(tab) ? tab.slice(1, -1).replace(/''/g, "'") : tab;
+// The lines the settings page once offered as a start, still empty: nobody's words.
+const plain = (l: string): string => l.trim().replace(/\s+/g, " ").replace(/\.\.\.$/, "…").toLowerCase();
+const EMPTY_LINES = new Set([
+  "What this chat is: …",
+  "Who's who and where they're based: …",
+  "What Claude should do with messages here: file each reported problem as a row in the sheet below; skip chit-chat.",
+  "Language: …",
+].map(plain));
+
+/** The link an older entry's own keys name: sheetUrl when it's for the same spreadsheet (it carries the tab), else the
+ *  spreadsheet by its id, with the tab sheetUrl names. */
+function oldLink(g: Record<string, unknown>): string {
+  const id = textOf(g.spreadsheetId);
+  const link = textOf(g.sheetUrl);
+  if (!id || (/^https:\/\//i.test(link) && link.includes(`/d/${id}`))) return link;
+  const gid = gidOf(link);
+  return `https://docs.google.com/spreadsheets/d/${id}/edit${gid ? `#gid=${gid}` : ""}`;
 }
 
-/** An older entry's sheet keys as a sheet block's object, with only what it has; null when it has none of them.
- *  Its link: sheetUrl when it's for the same spreadsheet (it carries the tab), else the spreadsheet by its id with
- *  the gid sheetUrl names, as the cockpit linked it before. */
-export function legacySheet(g: unknown): Record<string, unknown> | null {
-  if (!isObject(g) || !LEGACY_SHEET_KEYS.some((k) => g[k] != null)) return null;
-  const id = typeof g.spreadsheetId === "string" ? g.spreadsheetId.trim() : "";
-  const link = typeof g.sheetUrl === "string" ? g.sheetUrl.trim() : "";
-  const gid = /[#&?]gid=(\d+)/.exec(link)?.[1];
-  const url = id && !(/^https:\/\//i.test(link) && link.includes(`/d/${id}`))
-    ? `https://docs.google.com/spreadsheets/d/${id}/edit${gid ? `#gid=${gid}` : ""}`
-    : link;
-  const text = (v: unknown) => (typeof v === "string" ? v.trim() : v);
-  const out: Record<string, unknown> = {};
-  if (url) out.url = url;
-  const tab = tabOfRange(g.range);
-  if (tab) out.tab = tab;
-  if (g.dateFormat != null && text(g.dateFormat) !== "") out.dateFormat = text(g.dateFormat);
-  if (g.status != null && text(g.status) !== "") out.newStatus = text(g.status);
-  if (isObject(g.columns) ? Object.keys(g.columns).length : g.columns != null) {
-    out.columns = isObject(g.columns)
-      ? Object.fromEntries(Object.entries(g.columns).map(([k, v]) => [k, typeof v === "string" ? v.trim().toUpperCase() : v]))
-      : g.columns;
+/** Whether voice notes went back into the chat on their own. What waited for the owner's yes isn't his word that
+ *  everyone may see it. */
+function postsBack(t: unknown): boolean {
+  if (!isObject(t)) return false;
+  const on = typeof t.transcript === "boolean" || t.enabled === true;
+  if (t.postBack === "auto") return on;
+  if (t.postBack !== "transcript" && t.postBack !== "summary") return false;
+  return on && (t.approval === "auto" || (t.approval !== "ask" && t.postBack === "transcript"));
+}
+
+function businessCodes(businesses: Record<string, unknown>): string {
+  const pairs = Object.entries(businesses).map(([k, v]) => [k.trim(), textOf(v)] as const).filter(([k]) => k);
+  return pairs.length ? `Business codes: ${pairs.map(([k, v]) => (v ? `${k} = ${v}` : k)).join("; ")}` : "";
+}
+
+/** An entry in today's shape, and the sheet an older one had settled for the chat ({ url, gid }; null for none, or for
+ *  one whose sheet was switched off), which belongs in the watcher's sheets.json. The entry's other keys pass through.
+ *  An entry in today's shape comes back equal, and the given one is never changed. */
+export function foldEntry(g: unknown): { entry: unknown; sheet: { url: string; gid: string | null } | null } {
+  if (!isObject(g)) return { entry: g, sheet: null };
+  const entry: Record<string, unknown> = Object.fromEntries(Object.entries(g).filter(([k]) => !OLD_KEYS.has(k)));
+  entry.replies = oneOf(REPLIES, g.replies) ? g.replies : g.manaAnswers === true ? "live" : g.draftAnswers === true ? "suggest" : "off";
+  entry.voice = oneOf(VOICES, g.voice) ? g.voice : postsBack(g.transcribe) ? "everyone" : "me";
+
+  let links = [oldLink(g)];
+  if (g.context == null || typeof g.context === "string") {
+    const { sheets, words } = takeBlocks(g.context ?? "");
+    if (sheets.length) links = sheets.map((s) => textOf(s.url));
+    const kept = words.split("\n").filter((l) => !EMPTY_LINES.has(plain(l))).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+    const has = (line: string) => kept.split("\n").some((l) => plain(l) === plain(line));
+    const lines = [
+      textOf(g.language) ? `Language: ${textOf(g.language)}` : "",
+      isObject(g.businesses) ? businessCodes(g.businesses) : "",
+    ].filter((l) => l && !has(l));
+    const rules = sheets.flatMap((s): unknown[] => (Array.isArray(s.rules) ? s.rules : [s.rules])).map(textOf).filter((l) => l && !has(l));
+    entry.context = [kept, ...lines, rules.join("\n")].filter(Boolean).join("\n\n");
   }
-  return out;
+  const url = g.sheetEnabled === false ? "" : links.find((l) => SHEET_URL.test(l)) ?? "";
+  return { entry, sheet: url ? { url, gid: gidOf(url) } : null };
 }
 
-/** The raw sheet settings: the knowledge base's block, else an older entry's own keys. */
-function rawSheet(g: unknown): { raw: unknown; error: string | null; fromKb: boolean } | null {
-  const b = sheetBlock(isObject(g) ? g.context : undefined);
-  if (b) return { raw: b.sheet, error: b.error, fromKb: true };
-  const legacy = legacySheet(g);
-  return legacy ? { raw: legacy, error: null, fromKb: false } : null;
+/** An entry in today's shape (foldEntry), without the sheet it had. */
+export function foldChat<T>(g: T): T {
+  return foldEntry(g).entry as T;
 }
 
-/** What's wrong with a chat's sheet settings, as sentences; [] when they can be used. Only asked of a chat whose
- *  sheet is on. strict (a save) also names a key that isn't a setting, so a typo can't quietly turn one off; the
- *  watcher reads past it. */
-export function sheetProblems(g: unknown, o: { strict?: boolean } = {}): string[] {
-  const r = rawSheet(g);
-  if (!r) return ["the knowledge base has no sheet block"];
-  if (r.error) return [r.error];
-  const s = r.raw;
-  if (!isObject(s)) return ['sheet must be an object, like { "url": "…", "tab": "…" }'];
-  const out: string[] = [];
-  if (s.url == null || s.url === "") out.push("sheet.url is missing");
-  else if (typeof s.url !== "string" || !SHEET_URL.test(s.url.trim())) out.push(`sheet.url is not a Google Sheet link: ${String(s.url).slice(0, 60)}`);
-  if (s.tab == null || s.tab === "") out.push("sheet.tab is missing");
-  else if (typeof s.tab !== "string" || !s.tab.trim()) out.push("sheet.tab must be the tab's name");
-  if (s.dateFormat != null) {
-    if (typeof s.dateFormat !== "string") out.push("sheet.dateFormat must be text");
-    else if (!/yyyy|mm|dd/i.test(s.dateFormat)) out.push(`sheet.dateFormat has none of yyyy, mm, dd: ${s.dateFormat}`);
-  }
-  if (s.newStatus != null && typeof s.newStatus !== "string") out.push("sheet.newStatus must be text");
-  if (s.columns != null) {
-    if (!isObject(s.columns)) out.push('sheet.columns must give each column\'s letter, like { "problem": "E" }');
-    else if (Object.keys(s.columns).length) {
-      const used = new Map<string, string>();
-      for (const [key, letter] of Object.entries(s.columns)) {
-        if (!/^[A-Za-z]{1,3}$/.test(String(letter))) { out.push(`sheet.columns.${key} is not a column letter: ${String(letter)}`); continue; }
-        const l = String(letter).toUpperCase();
-        const before = used.get(l);
-        if (before) out.push(`sheet.columns.${before} and sheet.columns.${key} both use ${l}`);
-        used.set(l, key);
-      }
-      if (!s.columns.problem) out.push("sheet.columns.problem is missing");
-    }
-  }
-  if (s.rules != null && typeof s.rules !== "string" && !(Array.isArray(s.rules) && s.rules.every((x) => typeof x === "string"))) {
-    out.push("sheet.rules must be text");
-  }
-  if (o.strict && r.fromKb) {
-    for (const k of Object.keys(s)) if (!(SHEET_KEYS as readonly string[]).includes(k)) out.push(`sheet.${k} isn't a sheet setting (${SHEET_KEYS.join(", ")})`);
-  }
-  return out;
-}
+/** Longest instructions: every one of Mana's calls about the chat carries them. */
+export const MAX_INSTRUCTIONS = 20_000;
 
-/** A chat's sheet settings, ready to use; null when it has none that read. columns null: the tab's header row says
- *  which column is which. */
-export interface SheetSettings {
-  url: string; id: string; gid: string | null; tab: string; dateFormat: string; newStatus: string;
-  columns: Record<string, string> | null; rules: string[];
-}
-export function sheetOf(g: unknown): SheetSettings | null {
-  const r = rawSheet(g);
-  if (!r || r.error || !isObject(r.raw)) return null;
-  const s = r.raw;
-  const url = typeof s.url === "string" ? s.url.trim() : "";
-  const cols = isObject(s.columns) && Object.keys(s.columns).length
-    ? Object.fromEntries(Object.entries(s.columns).map(([k, v]) => [k, String(v).trim().toUpperCase()]))
-    : null;
-  return {
-    url,
-    id: SHEET_URL.exec(url)?.[1] ?? "",
-    gid: /[#&?]gid=(\d+)/.exec(url)?.[1] ?? null,
-    tab: typeof s.tab === "string" ? s.tab.trim() : "",
-    dateFormat: typeof s.dateFormat === "string" && s.dateFormat.trim() ? s.dateFormat.trim() : "yyyy-mm-dd",
-    newStatus: typeof s.newStatus === "string" ? s.newStatus.trim() : "",
-    columns: cols,
-    rules: (Array.isArray(s.rules) ? s.rules : typeof s.rules === "string" ? [s.rules] : []).map((x) => String(x).trim()).filter(Boolean),
-  };
-}
+const readsAsDoes = (d: unknown): d is ChatDoes => isObject(d) && typeof d.of === "string"
+  && [d.file, d.tasks, d.briefs].every((v) => v === "auto" || v === "off")
+  && Array.isArray(d.notes) && d.notes.every((n) => typeof n === "string");
 
-/** A sheet block as it's written into a knowledge base: one setting a line, columns on a line of their own. */
-export function sheetBlockText(sheet: Record<string, unknown>): string {
-  const one = (v: unknown) => (isObject(v)
-    ? `{ ${Object.entries(v).map(([k, x]) => `${JSON.stringify(k)}: ${JSON.stringify(x)}`).join(", ")} }`
-    : JSON.stringify(v));
-  const lines = Object.entries(sheet).filter(([, v]) => v !== undefined).map(([k, v]) => `    ${JSON.stringify(k)}: ${one(v)}`);
-  return `\`\`\`json\n{\n  "sheet": {\n${lines.join(",\n")}\n  }\n}\n\`\`\``;
-}
-
-/** The block a new sheet starts from: the (i) by Fill a Google Sheet shows it. */
-export const SHEET_EXAMPLE = sheetBlockText({
-  url: "https://docs.google.com/spreadsheets/d/…/edit#gid=…", tab: "Issues", dateFormat: "dd.mm.yyyy", newStatus: "Open",
-});
-
-/** An older entry's sheet keys, which left its settings, as a sheet block at the end of its knowledge base, and its
- *  business codes as a "Business codes: EI = …; ES = …" line after its text, before the block; the keys gone. Safe
- *  to run on every read and save: a chat without them comes back as it was (the same object), and a knowledge base
- *  that has a sheet block already keeps it (the keys are only dropped). A knowledge base that isn't text, a broken
- *  sheet block or business codes that aren't text are left for chatProblems to name. */
-export function foldSheet<T>(g: T): T {
-  if (!isObject(g) || ![...LEGACY_SHEET_KEYS, "businesses"].some((k) => k in g)) return g;
-  if (g.context != null && typeof g.context !== "string") return g;
-  const sheetKeys = LEGACY_SHEET_KEYS.some((k) => k in g);
-  const block = sheetBlock(g.context);
-  if (sheetKeys && block?.error) return g;
-  const rest: Record<string, unknown> = { ...g };
-  let kb = typeof g.context === "string" ? g.context.trimEnd() : "";
-  const biz = g.businesses;
-  if (biz == null) delete rest.businesses;
-  else if (isObject(biz) && Object.values(biz).every((v) => typeof v === "string")) {
-    const pairs = Object.entries(biz).map(([k, v]) => [k.trim(), String(v).trim()] as const).filter(([k]) => k);
-    const line = `Business codes: ${pairs.map(([k, v]) => (v ? `${k} = ${v}` : k)).join("; ")}`;
-    if (pairs.length && !kb.split("\n").some((l) => sameLine(l, line))) kb = withLine(kb, line);
-    delete rest.businesses;
-  }
-  if (sheetKeys) {
-    const legacy = legacySheet(g);
-    if (!block && legacy && Object.keys(legacy).length) kb = kb.trim() ? `${kb}\n\n${sheetBlockText(legacy)}` : sheetBlockText(legacy);
-    for (const k of LEGACY_SHEET_KEYS) delete rest[k];
-  }
-  if (kb.trim()) rest.context = kb;
-  else delete rest.context;
-  return rest as T;
-}
-
-/** The plain-language start of a knowledge base with no text of its own, for the owner to fill in: what the chat is,
- *  who's who, what Claude does with its messages (said only with the sheet on) and the language. A folded chat gets
- *  it above its folded lines and its sheet block; the chat settings show it as the empty box's hint, never as its text. */
-export function kbStarter(o: { sheet: boolean; language?: string }): string {
-  return [
-    "What this chat is: …",
-    "Who's who and where they're based: …",
-    o.sheet ? "What Claude should do with messages here: file each reported problem as a row in the sheet below; skip chit-chat." : "",
-    `Language: ${o.language?.trim() || "…"}`,
-  ].filter(Boolean).join("\n");
-}
-
-/** A knowledge base typed in a chat's settings, kept as written: an emptied box saves as empty. With Fill a Google
- *  Sheet on and no sheet settings left (the sheet block taken out, or the box emptied), the sheet goes off with it, so
- *  the chat saves instead of waiting for a block the owner just removed. A block that's there but doesn't read keeps the
- *  sheet on, for the save to refuse and name (chatProblems). → the chat, and whether this turned its sheet off. */
-export function editKnowledge<T extends WatchedChat>(g: T, text: string): { chat: T; sheetOff: boolean } {
-  const chat: T = { ...g, context: text };
-  const sheetOff = chat.sheetEnabled !== false && !rawSheet(chat);
-  return { chat: sheetOff ? { ...chat, sheetEnabled: false } : chat, sheetOff };
-}
-
-/** Fill a Google Sheet switched in a chat's settings. On without a sheet block: the example goes at the bottom of the
- *  knowledge base to fill in, with the starter above it when there's nothing else, and the chat saves once the block
- *  reads. Off: the chat saves as it is, block and all (a chat whose sheet is off needs none, and a broken one waits
- *  until it's on), except that the example, untouched, comes out again. */
-export function switchSheet<T extends WatchedChat>(g: T, on: boolean): T {
-  const c: T = { ...g, sheetEnabled: on };
-  const kb = (c.context ?? "").trim();
-  if (on && !sheetBlock(c.context)) c.context = `${kb || kbStarter({ sheet: true })}\n\n${SHEET_EXAMPLE}`;
-  if (!on && kb.includes(SHEET_EXAMPLE)) {
-    const rest = kb.replace(SHEET_EXAMPLE, "").trim();
-    c.context = rest === kbStarter({ sheet: true }) ? "" : rest;
-  }
-  return c;
-}
-
-/** An older entry in today's shape: its voice settings in today's keys (foldVoice), its language and its sheet folded
- *  into its knowledge base, which reads as plain words first, then the folded lines (language, business codes), then
- *  the sheet block last. A knowledge base with no text of its own gets kbStarter above them. A chat with nothing to
- *  fold comes back as it was (the same object). */
-export function foldChat<T>(g0: T): T {
-  const g = foldVoice(g0);
-  const f = foldSheet(foldLanguage(g));
-  if (f === g || !isObject(g) || !isObject(f) || typeof f.context !== "string") return f;
-  const own = typeof g.context === "string" ? g.context : "";
-  const ownBlock = sheetBlock(own);
-  if ((ownBlock ? own.slice(0, ownBlock.start) + own.slice(ownBlock.end) : own).trim()) return f;
-  // No text of its own: the starter, then what was folded (one line each), then the block.
-  const b = sheetBlock(f.context);
-  const lines = (b ? f.context.slice(0, b.start) + f.context.slice(b.end) : f.context).split("\n").map((l) => l.trim()).filter(Boolean);
-  const lang = lines.find((l) => /^language\s*:/i.test(l));
-  const head = kbStarter({ sheet: f.sheetEnabled !== false, language: lang ? lang.replace(/^language\s*:/i, "") : "" });
-  const text = [head, ...lines.filter((l) => l !== lang)].join("\n");
-  return { ...f, context: b ? `${text}\n\n${f.context.slice(b.start, b.end)}` : text } as T;
-}
-
-/** A tidy copy: text trimmed, empty optional text dropped, column letters upper case, empty business codes
- * dropped, a language and an older entry's sheet folded into the knowledge base (foldChat). Everything else, unknown
- * keys included, as it was. */
+/** A tidy copy in today's shape: text trimmed, empty optional text dropped, an older entry folded, and a does that
+ *  doesn't read dropped (Mana reads the instructions again). Everything else, unknown keys included, as it was. */
 export function cleanChat(g: unknown): unknown {
   if (!isObject(g)) return g;
-  const c: Record<string, unknown> = { ...g };
+  const c = foldChat(g) as Record<string, unknown>;
   for (const k of TEXT_KEYS) {
     if (typeof c[k] !== "string") continue;
     const v = (c[k] as string).trim();
@@ -548,20 +308,12 @@ export function cleanChat(g: unknown): unknown {
     if (c[k] === "" || c[k] === null) delete c[k];
     else if (typeof c[k] === "string") c[k] = tidy(c[k]) ?? c[k];
   }
-  if (isObject(c.columns)) {
-    c.columns = Object.fromEntries(Object.entries(c.columns).map(([k, v]) => [k, typeof v === "string" ? v.trim().toUpperCase() : v]));
-  }
-  if (isObject(c.businesses)) {
-    c.businesses = Object.fromEntries(Object.entries(c.businesses)
-      .map(([k, v]) => [k.trim(), typeof v === "string" ? v.trim() : v] as const)
-      .filter(([k]) => k));
-  }
-  return foldChat(c);
+  if ("does" in c && !readsAsDoes(c.does)) delete c.does;
+  return c;
 }
 
 /** What's wrong with one entry, in words for the panel: the watcher's own check (checkGroup in
- * tools/whatsapp/lib/triage.mjs), and, strict, a key in the sheet block that isn't a setting. As there, a chat whose
- * sheet is off needs no sheet block (a broken one waits until it's turned on), and no chat needs a project. */
+ * tools/whatsapp/lib/triage.mjs). An older entry's keys aren't looked at: folding replaces them. */
 export function chatProblems(g: unknown): string[] {
   if (!isObject(g)) return ["not an object"];
   const out: string[] = [];
@@ -570,42 +322,16 @@ export function chatProblems(g: unknown): string[] {
   if (g.title != null && (typeof g.title !== "string" || g.title.length > 200)) out.push("title must be text of at most 200 characters");
   if (g.jid != null && !cleanJid(g.jid)) out.push(`jid is not a WhatsApp id: ${String(g.jid).slice(0, 40)}`);
   if (g.phone != null && !cleanPhone(g.phone)) out.push(`phone is not a number: ${String(g.phone).slice(0, 40)}`);
-  if (g.project != null && typeof g.project !== "string") out.push("project must be text");
-  if (g.sheetEnabled !== false) out.push(...sheetProblems(g, { strict: true }));
-  for (const k of ["language", "context", "timeZone"]) {
-    if (g[k] != null && typeof g[k] !== "string") out.push(`${k} must be text`);
-  }
+  if (typeof g.context === "string" && g.context.length > MAX_INSTRUCTIONS) out.push(`the instructions are longer than ${MAX_INSTRUCTIONS} characters`);
+  for (const k of ["project", "context", "timeZone"]) if (g[k] != null && typeof g[k] !== "string") out.push(`${k} must be text`);
   if (typeof g.timeZone === "string" && g.timeZone && !validTimeZone(g.timeZone)) out.push(`timeZone is not a time zone: ${g.timeZone}`);
-  if (g.businesses != null && (!isObject(g.businesses) || Object.values(g.businesses).some((v) => typeof v !== "string"))) {
-    out.push("businesses must map codes to names");
-  }
-  for (const k of ["sheetEnabled", "tasksEnabled", "notesEnabled", "draftAnswers", "manaAnswers", "paused"]) {
-    if (g[k] != null && typeof g[k] !== "boolean") out.push(`${k} must be true or false`);
-  }
+  if (g.replies != null && !oneOf(REPLIES, g.replies)) out.push(`replies must be ${REPLIES.join(", ")}`);
+  if (g.voice != null && !oneOf(VOICES, g.voice)) out.push(`voice must be ${VOICES.join(" or ")}`);
+  if (g.paused != null && typeof g.paused !== "boolean") out.push("paused must be true or false");
+  if (g.access != null && !CHAT_ACCESS.includes(g.access as ChatAccess)) out.push(`access must be ${CHAT_ACCESS.join(" or ")}`);
   // The watcher's words for the same (checkGroup in tools/whatsapp/lib/triage.mjs).
-  if (g.model != null && !validWaModel(g.model)) out.push("model must be a Claude model id, like claude-opus-5-6");
-  if (g.effort != null && !validWaEffort(g.effort)) out.push(`effort must be one of ${WA_EFFORTS.join(", ")}`);
-  if (g.transcribe != null) {
-    if (!isObject(g.transcribe)) out.push("transcribe must be an object");
-    else {
-      // Today's keys, and an older entry's that foldVoice couldn't turn into them.
-      const t = g.transcribe;
-      for (const k of ["enabled", "summary", "transcript"]) {
-        if (t[k] != null && typeof t[k] !== "boolean") out.push(`transcribe.${k} must be true or false`);
-      }
-      if (t.postBack != null && !POST_BACKS.includes(t.postBack as PostBack) && !LEGACY_POST_BACKS.includes(t.postBack as LegacyPostBack)) {
-        out.push('transcribe.postBack must be "off" or "auto"');
-      }
-      if (t.content != null && !VOICE_CONTENTS.includes(t.content as VoiceContent)) out.push('transcribe.content must be "transcript" or "summary"');
-      if (t.approval != null && !LEGACY_APPROVALS.includes(t.approval as LegacyApproval)) out.push('transcribe.approval must be "auto" or "ask"');
-      if (t.telegram != null && typeof t.telegram !== "boolean") {
-        if (!isObject(t.telegram)) out.push("transcribe.telegram must be true or false");
-        else for (const k of ["transcript", "summary"]) {
-          if (t.telegram[k] != null && typeof t.telegram[k] !== "boolean") out.push(`transcribe.telegram.${k} must be true or false`);
-        }
-      }
-    }
-  }
+  if (g.owner !== undefined && g.owner !== true) out.push("owner must be true or left out");
+  if (g.owner === true && (chatType(g) !== "contact" || !phoneOf(g))) out.push("owner needs a contact chat with a number");
   return out;
 }
 
@@ -618,7 +344,7 @@ export const WA_EFFORTS: readonly CompanionEffort[] = ["normal", "low", "medium"
 export type WaEffort = CompanionEffort;
 /** WA_MODEL's default in the watcher (tools/whatsapp/lib/env.mjs): what runs when nothing else is picked. */
 export const WA_MODEL_DEFAULT = "claude-opus-5-6";
-/** Claude ids that left the pickers, and what a chat or default saved on one runs now. The same map is in the watcher
+/** Claude ids that left the pickers, and what a default saved on one runs now. The same map is in the watcher
  *  (RETIRED in tools/whatsapp/lib/claude.mjs) and in models.ts; the tests check they agree. */
 export const WA_RETIRED: Readonly<Record<string, string>> = {
   "claude-opus-4-8": "claude-opus-5-6",
@@ -633,23 +359,17 @@ export const WA_RETIRED: Readonly<Record<string, string>> = {
 };
 export const currentWaModel = (id: string): string => WA_RETIRED[id.trim()] ?? id.trim();
 
-/** Which Claude does the work, and how hard it thinks: the default for every chat (claude.json in the watcher's folder,
- *  over WA_MODEL at normal), or a chat's own (chatClaude). */
+/** Which Claude does the work in every chat, and how hard it thinks (claude.json in the watcher's folder, over WA_MODEL
+ *  at normal). */
 export interface WaClaude { model: string; effort: WaEffort }
 
 /** A Claude model id, by the watcher's own rule (validModel in tools/whatsapp/lib/claude.mjs). Not only this build's
- *  list: a chat saved with a model that later left the list still saves, and still runs. */
+ *  list: a default saved with a model that later left the list still runs. */
 export function validWaModel(v: unknown): v is string {
   return typeof v === "string" && v.trim().length <= 100 && /^claude-[a-z0-9][a-z0-9-]*$/i.test(v.trim());
 }
 export function validWaEffort(v: unknown): v is WaEffort {
   return (WA_EFFORTS as readonly unknown[]).includes(v);
-}
-
-/** A chat's Claude as the watcher works it out (claudeFor in tools/whatsapp/lib/claude.mjs): its own model and effort,
- *  each on its own, else the default's. */
-export function chatClaude(c: Pick<WatchedChat, "model" | "effort">, dflt: WaClaude): WaClaude {
-  return { model: currentWaModel(validWaModel(c.model) ? c.model : dflt.model), effort: validWaEffort(c.effort) ? c.effort : dflt.effort };
 }
 
 /** Whether the model takes an effort setting. Haiku 4.5 doesn't: the watcher sends it none (effortArgs there), as the
@@ -687,34 +407,78 @@ export function validateChats(list: unknown): { chats: WatchedChat[]; problems: 
   return { chats, problems };
 }
 
-/** One line for an error message: "Automation Check: the knowledge base has no sheet block | Chat 2: name is missing". */
+/** One line for an error message: "Automation Check: listed twice | Chat 2: name is missing". */
 export function problemsText(problems: ChatProblem[]): string {
   return problems.map((p) => `${p.name || (p.index >= 0 ? `Chat ${p.index + 1}` : "The list")}: ${p.problems.join("; ")}`).join(" | ");
 }
 
-// ── links into the sheet ─────────────────────────────────────────────────────────────────────────────────────
+// ── a chat's sheets ──────────────────────────────────────────────────────────────────────────────────────────
+// Which Google Sheets belong to a chat is the watcher's to know (sheets.json): the page asks it, GET /sheets?chat=.
 
-/** What the links below take: a chat, its sheet in its knowledge base or, until it's saved, in its own keys. */
-export type SheetSource = Pick<WatchedChat, "spreadsheetId" | "sheetUrl" | "range" | "columns" | "dateFormat" | "status" | "context">;
+/** log: Mana files into it. reference: it's looked up, never filed into. */
+export type SheetJob = "log" | "reference";
+export interface ChatSheet { id: string; name: string; url: string; gid: string | null; job: SheetJob; canEdit: boolean; how: string; why: string }
+/** A sheet that may belong to the chat: the owner says. */
+export interface MaybeSheet { id: string; name: string; why: string }
+export interface SheetChange { at: number; op: string; tab: string; no: number | null; by: string; changed: Array<{ column: string; from: string; to: string }> }
+/** The first log is the one Mana files into. */
+export interface ChatSheets { chat: string; sheets: ChatSheet[]; maybe: MaybeSheet[]; changes: SheetChange[] }
 
-/** The tab's id from the chat's sheet link (…#gid=1328124966), or null. */
-export function sheetGid(c: SheetSource): string | null {
-  return sheetOf(c)?.gid ?? null;
+/** A link that opens a sheet at a chat's tab, and on one row of it when there is one. Without the tab's gid it's the
+ *  sheet itself: a row alone would land on whichever tab opens first. */
+export function sheetLink(s: { id: string; gid?: string | null }, row?: number | null): string {
+  return `https://docs.google.com/spreadsheets/d/${encodeURIComponent(s.id)}/edit${s.gid ? `#gid=${s.gid}${row != null ? `&range=${row}:${row}` : ""}` : ""}`;
 }
 
-/** The chat's sheet: its link (it carries the tab). Null when it has no Google Sheet link. */
-export function sheetLink(c: SheetSource): string | null {
-  const s = sheetOf(c);
-  return s?.id ? s.url : null;
+/** The watcher's answer, checked: what doesn't read is left out, and a link only ever opens a Google Sheet. */
+export function readChatSheets(raw: unknown): ChatSheets {
+  const o = isObject(raw) ? raw : {};
+  const list = (v: unknown) => (Array.isArray(v) ? v.filter(isObject) : []);
+  const known = (x: Record<string, unknown>) => /^[A-Za-z0-9_-]+$/.test(textOf(x.id)) && !!textOf(x.name);
+  return {
+    chat: textOf(o.chat),
+    sheets: list(o.sheets).filter(known).map((x) => {
+      const id = textOf(x.id);
+      const gid = /^\d+$/.test(String(x.gid ?? "")) ? String(x.gid) : null;
+      const url = sheetIdOf(x.url) === id ? textOf(x.url) : sheetLink({ id, gid });
+      return { id, name: textOf(x.name), url, gid, job: x.job === "log" ? "log" : "reference", canEdit: x.canEdit === true, how: textOf(x.how), why: textOf(x.why) };
+    }),
+    maybe: list(o.maybe).filter(known).map((x) => ({ id: textOf(x.id), name: textOf(x.name), why: textOf(x.why) })),
+    changes: list(o.changes).filter((x) => Number.isFinite(Number(x.at))).map((x) => ({
+      at: Number(x.at), op: textOf(x.op), tab: textOf(x.tab), no: Number.isFinite(Number(x.no ?? NaN)) ? Number(x.no) : null, by: textOf(x.by),
+      changed: list(x.changed).map((c) => ({ column: textOf(c.column), from: String(c.from ?? ""), to: String(c.to ?? "") })),
+    })),
+  };
 }
 
-/** A link that opens the sheet on one row. Without the tab's gid, the sheet itself: a range alone would land on
- * whichever tab opens first. */
-export function rowLink(c: SheetSource, row: number, firstCol: string, lastCol: string): string | null {
-  const s = sheetOf(c);
-  if (!s?.id || !s.gid) return sheetLink(c);
-  return `https://docs.google.com/spreadsheets/d/${encodeURIComponent(s.id)}/edit#gid=${s.gid}&range=${firstCol}${row}:${lastCol}${row}`;
+/** The sheet Mana files a chat's problems into, or null. */
+export const logOf = (s: ChatSheets | null | undefined): ChatSheet | null => s?.sheets.find((x) => x.job === "log") ?? null;
+
+// ── what Mana does in a chat, in words ───────────────────────────────────────────────────────────────────────
+
+/** One line of "What Mana does here". sheet: the sheet the line ends in, for the page's link. */
+export interface DoesLine { kind: "files" | "looks" | "tasks" | "briefs" | "note"; text: string; sheet?: ChatSheet }
+export const doesText = (l: DoesLine): string => (l.sheet ? `${l.text} ${l.sheet.name}` : l.text);
+
+/** What Mana does in a chat, from its instructions (does), its sheets and its project. Every chat of the owner's is sorted,
+ *  and a problem or a request goes to the project it's about, so a chat needs none of its own; app is the name in the
+ *  directory of the one it has, or null. mana: a chat on Mana's own account, where it talks but files nothing by itself. */
+export function doesLines(o: { chat: Pick<WatchedChat, "context" | "does">; sheets: ChatSheets | null; app: string | null; mana?: boolean }): DoesLine[] {
+  const does = textOf(o.chat.context) ? o.chat.does : undefined;
+  const on = (k: "file" | "tasks" | "briefs") => does?.[k] !== "off";
+  const files = !o.mana && on("file");
+  const log = files ? logOf(o.sheets) : null;
+  const lines: DoesLine[] = [];
+  if (log) lines.push({ kind: "files", text: "Files problems and requests in", sheet: log });
+  else if (files) lines.push({ kind: "files", text: "Files what's reported here in that project's sheet, and looks into it for you" });
+  for (const s of o.sheets?.sheets ?? []) if (s !== log) lines.push({ kind: "looks", text: "Looks things up in", sheet: s });
+  if (on("tasks")) lines.push({ kind: "tasks", text: "Adds a task to your week when something needs you" });
+  if (on("briefs") && (o.app || !o.mana)) lines.push({ kind: "briefs", text: `Sends real pieces of work to ${o.app ?? "the project they're about"} as a brief` });
+  for (const n of does?.notes ?? []) if (n.trim()) lines.push({ kind: "note", text: n.trim() });
+  return lines;
 }
+
+// ── a filed row ──────────────────────────────────────────────────────────────────────────────────────────────
 
 /** The range the Sheets API says it wrote, "Acme!B25:K26" or "'Tab 2'!B25:K25": its first row and columns. */
 export function writtenRange(range: unknown): { firstCol: string; lastCol: string; firstRow: number } | null {
@@ -727,17 +491,17 @@ export function writtenRange(range: unknown): { firstCol: string; lastCol: strin
 // ── activity ─────────────────────────────────────────────────────────────────────────────────────────────────
 
 export interface ActivityRow {
-  no: number | null; problem: string; business: string; who: string; row: number | null; url: string | null;
+  no: number | null; problem: string; business: string; who: string; row: number | null;
   /** The issue went on with a row already in the sheet, which the triage updated (its problem, link and steps), rather
    *  than filing a new one. buildActivity always says; optional for runs made elsewhere. */
   updated?: boolean;
 }
 export interface ActivitySkip { who: string; reason: string }
 /** One triage run: the rows it wrote and the messages it skipped. A thread of only the owner's own messages is a run
- * with no rows and one skip, at no cost. A chat with its sheet off writes no rows. tasks, notes: the week tasks it
- * added and the notes it wrote or added an update to (What Claude can do), when there were any. */
+ * with no rows and one skip, at no cost. A chat with no sheet to file into writes no rows. tasks, notes: the week tasks
+ * it added and the notes it wrote or added an update to, when there were any. */
 export interface ActivityRun {
-  at: string; day: string; group: string; rows: ActivityRow[]; skips: ActivitySkip[]; costUsd: number; cached: boolean; sheet: string | null;
+  at: string; day: string; group: string; rows: ActivityRow[]; skips: ActivitySkip[]; costUsd: number; cached: boolean;
   tasks?: number; notes?: number;
 }
 /** rows: new rows filed; updated: rows already in the sheet that a triage updated; tasks, notes: as a run's
@@ -776,11 +540,10 @@ export function daysBetween(from: string, to: string): number {
   return Math.round(n(to) - n(from));
 }
 
-export function buildActivity(triage: unknown[], skipped: unknown[], chats: WatchedChat[], o: { now: number; days?: number; tz?: string; maxRuns?: number }): Activity {
+export function buildActivity(triage: unknown[], skipped: unknown[], o: { now: number; days?: number; tz?: string; maxRuns?: number }): Activity {
   const tz = o.tz && validTimeZone(o.tz) ? o.tz : Intl.DateTimeFormat().resolvedOptions().timeZone;
   const days = Math.min(90, Math.max(1, Math.floor(o.days ?? 30)));
   const today = dayKey(o.now, tz);
-  const byName = new Map(chats.map((c) => [c.name, c]));
   type Run = ActivityRun & { t: number; fromItems: boolean };
   const runs = new Map<string, Run>();
 
@@ -792,9 +555,9 @@ export function buildActivity(triage: unknown[], skipped: unknown[], chats: Watc
     const items = (Array.isArray(line.items) ? line.items : []).filter(isObject);
     const issues = items.filter((i) => i.kind === "issue");
     const skips = items.filter((i) => i.kind !== "issue");
-    // A chat with its sheet off: its issues went to the owner's week and notes only, numbered by Mana, never a row.
-    const noSheet = line.sheet === false;
-    const chat = byName.get(group);
+    // The issues that are rows. A line that says no sheet has none: Mana numbered them itself. One that names its sheets
+    // says which issue is in which; the others were noted, asked about, or answered already (known), so nothing was written.
+    const inSheet = line.sheet === false ? [] : Array.isArray(line.sheets) ? issues.filter((i) => i.sheet && i.known !== true) : issues;
     const written = writtenRange(line.range);
     const tasks = issues.filter((i) => isObject(i.task) && i.task.added === true).length;
     const notes = issues.filter((i) => isObject(i.note) && (i.note.added === true || i.note.appended === true)).length;
@@ -802,7 +565,7 @@ export function buildActivity(triage: unknown[], skipped: unknown[], chats: Watc
     runs.set(`${group}\n${t}`, {
       t, at: new Date(t).toISOString(), day: dayKey(t, tz), group, fromItems: skips.length > 0,
       ...(tasks ? { tasks } : {}), ...(notes ? { notes } : {}),
-      rows: (noSheet ? [] : issues).map((it) => {
+      rows: inSheet.map((it) => {
         // Its own row when the line has one (an update's is the row it changed); an older line's issues were all new
         // rows, one after the other from the range's first.
         const updated = it.updated === true;
@@ -813,12 +576,11 @@ export function buildActivity(triage: unknown[], skipped: unknown[], chats: Watc
         return {
           no: Number.isFinite(no) && it.no !== "" && it.no != null ? no : null,
           problem: short(it.problem, PROBLEM_CHARS), business: short(it.business, 40), who: short(it.who, 60), row,
-          url: chat ? (row != null && written ? rowLink(chat, row, written.firstCol, written.lastCol) : sheetLink(chat)) : null,
           updated,
         };
       }),
       skips: skips.map((s) => ({ who: short(s.who, 60), reason: short(s.reason, 200) })),
-      costUsd: money(Number(line.costUsd) || 0), cached: line.cached === true, sheet: chat && !noSheet ? sheetLink(chat) : null,
+      costUsd: money(Number(line.costUsd) || 0), cached: line.cached === true,
     });
   }
   // A skip line repeats a skip its triage line already holds; one without a triage line (only the owner's own
@@ -832,8 +594,7 @@ export function buildActivity(triage: unknown[], skipped: unknown[], chats: Watc
     const skip = { who: short(line.who, 60), reason: short(line.reason, 200) };
     const run = runs.get(key);
     if (run) { if (!run.fromItems) run.skips.push(skip); continue; }
-    const chat = byName.get(group);
-    runs.set(key, { t, at: new Date(t).toISOString(), day: dayKey(t, tz), group, fromItems: false, rows: [], skips: [skip], costUsd: 0, cached: false, sheet: chat ? sheetLink(chat) : null });
+    runs.set(key, { t, at: new Date(t).toISOString(), day: dayKey(t, tz), group, fromItems: false, rows: [], skips: [skip], costUsd: 0, cached: false });
   }
 
   const zero = (): ActivityTotal => ({ costUsd: 0, runs: 0, rows: 0, updated: 0, tasks: 0, notes: 0 });

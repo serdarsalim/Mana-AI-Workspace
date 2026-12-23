@@ -2,7 +2,8 @@
 // (Pin, Rename, Delete). Rename (or a double-click on the title) edits it in place.
 // Given `tools` (phones, where the sidebar is hidden), it also shows the icon
 // of the tool the chat belongs to: a new chat belongs to the open tool.
-// A New chat button sits at the right end (same as Cmd+N).
+// The button at the right end is the same as Cmd+N: back to the running
+// conversation with Mana, or a new chat for who has none.
 
 import { html, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
@@ -87,7 +88,14 @@ export class ChatTitleBar extends TailwindElement {
     return html`<sc-icon class="mana-chat-title-tool" name="lucide-${tool.icon}" title=${tool.label} aria-label=${`In ${tool.label}`}></sc-icon>`;
   }
 
+  /** On the running conversation there's nothing to start; from another chat the button goes back to it. */
   private newChatButton() {
+    const { oneChat, currentThreadId, freshChat } = manaStore.getState();
+    if (oneChat) {
+      if (!freshChat && (currentThreadId == null || this.current()?.main)) return nothing;
+      return html`<button type="button" class="mana-chat-back" title="Back to your chat with Mana (⌘N)"
+        @click=${() => document.dispatchEvent(new CustomEvent("mana-new-chat"))}>Back to Mana</button>`;
+    }
     return html`<button type="button" class="mana-chat-title-btn mana-chat-new-btn" aria-label="New chat" title="New chat (⌘N)"
       @click=${() => document.dispatchEvent(new CustomEvent("mana-new-chat"))}>
       <sc-icon name="lucide-square-pen"></sc-icon>
@@ -97,16 +105,17 @@ export class ChatTitleBar extends TailwindElement {
   // The desktop chat box's header: Mana's face and name, the chat's title under
   // it. A click on the name opens the chat's menu, as in a messenger.
   private renderBox(t: ReturnType<ChatTitleBar["current"]>) {
+    const { oneChat, freshChat } = manaStore.getState();
     return html`<div class="mana-chat-titlebar is-box">
       <span class="mana-chat-avatar" aria-hidden="true"><img src=${import.meta.env.BASE_URL + "office-avatars/mana-owl.webp"} alt="" /></span>
-      ${t
+      ${t && !t.main
         ? html`<button type="button" class="mana-chat-who" aria-label="Chat options" aria-haspopup="menu" aria-expanded=${this.menuOpen}
             title="Chat options" @click=${() => { this.menuOpen = !this.menuOpen; }}>
             <span class="mana-chat-who-name">Mana</span>
             <span class="mana-chat-who-sub"><span>${threadLabel(t)}</span><sc-icon name="lucide-chevron-down"></sc-icon></span>
           </button>`
-        : html`<span class="mana-chat-who"><span class="mana-chat-who-name">Mana</span><span class="mana-chat-who-sub">New chat</span></span>`}
-      ${this.menuOpen && t ? html`<div class="mana-chat-menu is-anchored" role="menu">${chatMenuItems(t, (a) => this.run(a))}</div>` : nothing}
+        : html`<span class="mana-chat-who"><span class="mana-chat-who-name">Mana</span><span class="mana-chat-who-sub">${oneChat && !freshChat ? "Private assistant" : "New chat"}</span></span>`}
+      ${this.menuOpen && t && !t.main ? html`<div class="mana-chat-menu is-anchored" role="menu">${chatMenuItems(t, (a) => this.run(a))}</div>` : nothing}
       ${this.newChatButton()}
     </div>`;
   }
@@ -114,7 +123,8 @@ export class ChatTitleBar extends TailwindElement {
   override render() {
     const t = this.current();
     if (this.box && !this.renaming) return this.renderBox(t);
-    if (!t) return html`<div class="mana-chat-titlebar">${this.toolIcon(t)}<span class="mana-chat-title is-new">New chat</span>${this.newChatButton()}</div>`;
+    const { oneChat, freshChat } = manaStore.getState();
+    if (!t || t.main) return html`<div class="mana-chat-titlebar">${this.toolIcon(t)}<span class="mana-chat-title is-new">${oneChat && !freshChat ? "Mana" : "New chat"}</span>${this.newChatButton()}</div>`;
     if (this.renaming) {
       return html`<input class="mana-chat-title-input" aria-label="Chat name" .value=${t.title ?? ""}
         @keydown=${(e: KeyboardEvent) => {

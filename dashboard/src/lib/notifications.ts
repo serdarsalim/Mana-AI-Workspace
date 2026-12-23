@@ -301,23 +301,24 @@ export const actOnNotification = db.transaction((id: number): { ok: boolean; han
  * replacements alone stay in the vault's report: he opened 2 of 9 of those
  * cards. The details go to the agent he hands it to. */
 export function notifyConsolidation(r: ConsolidationReport): void {
-  const checks = r.checks.length, edits = r.suggestions.length, errors = r.errors.length;
-  if (!checks && !edits && !errors) return;
+  const doubts = r.doubts.length, edits = r.suggestions.length, errors = r.errors.length;
+  if (!doubts && !edits && !errors) return;
   const parts = [
-    checks ? `${checks} ${checks === 1 ? "memory" : "memories"} to check` : "",
+    doubts ? `${doubts} ${doubts === 1 ? "memory" : "memories"} in doubt` : "",
     edits ? `${edits} note ${edits === 1 ? "edit" : "edits"} to approve` : "",
   ].filter(Boolean);
   const title = parts.length
-    ? `This week's memory tidy-up needs your say: ${parts.join(" and ")}.`
+    ? `This week's memory tidy-up left ${parts.join(" and ")}.`
     : `This week's memory tidy-up hit ${errors} ${errors === 1 ? "error" : "errors"}; the rest ran.`;
   const clip = (t: string, n = 200) => { const s = t.replace(/\s+/g, " ").trim(); return s.length > n ? `${s.slice(0, n - 1)}…` : s; };
   const brief = [
-    ...r.checks.slice(0, 10).map((x) => `Check: ${clip(x.text)} (${x.reason})`),
+    ...r.doubts.slice(0, 10).map((x) => `In doubt: ${clip(x.text)} (${x.id}: ${x.note})`),
     ...r.suggestions.slice(0, 10).map((x) => `Note edit, ${x.source}: ${x.replacement ? `"${clip(x.replacement, 240)}"` : x.dated ? "take out of recall" : "remove"} (${x.reason})`),
     ...r.errors.slice(0, 5).map((e) => `Failed step: ${clip(e)}`),
     `Also in this run: ${r.merged.length} merged, ${r.superseded.length} replaced.`,
     `Full report: ${r.report}. Undo the run: ${r.run}.`,
-    `Go through the checks and note edits with ${OWNER.firstName} in a session. Change nothing he hasn't agreed to.`,
-  ].join("\n");
+    doubts ? `Settle the doubts yourself; the report lists them all. For each, look at what it's about: the project's repo and decision records (get_project_context gives the folder), its notes, or the live address. Then revise_memory: its own text confirms it, new text corrects it. Ask ${OWNER.firstName} only what nothing else can answer. Dropping one takes his yes.` : "",
+    edits ? `Go through the note edits with ${OWNER.firstName}. Change no note he hasn't agreed to.` : "",
+  ].filter(Boolean).join("\n");
   notify({ source: "memory", kind: "memory-consolidation", title, action: { type: "agent", to: "mana", brief }, dedupKey: `memory-consolidation:${r.run}` });
 }

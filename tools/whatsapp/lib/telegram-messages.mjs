@@ -1,13 +1,13 @@
 // What Mana tells the owner in Telegram about WhatsApp (README "Telegram"), all in one place. Telegram reads like the
 // chat: who and which chat in bold, then their words, and a button for anything to open. Nothing technical: no
 // sender ids, no arrows, no steps or stack traces, no raw links (the buttons carry them). It speaks only when the owner
-// is needed or asked for it: issues a triage filed, a draft waiting for him, a send failure, or something that stopped working.
+// is needed or asked for it: issues a triage filed, what Mana found out about them, a draft waiting for him, a send failure, or something that stopped working.
 //
 // Every builder returns a message, { html, buttons }, that lib/telegram.mjs sends: html in Telegram's HTML parse mode
 // with every text escaped (esc), buttons rows of { text, url }. test/telegram-messages.test.mjs has each shape.
 import { esc } from "./telegram.mjs";
 import { TIME_ZONE } from "./approvals.mjs";
-import { chatLink, noteLink, rowLink } from "./actions.mjs";
+import { chatLink, noteLink } from "./actions.mjs";
 
 /** The most text a message shows: Telegram's 4096 characters, with room for the names and lines around it. */
 export const ROOM = 3800;
@@ -24,10 +24,10 @@ export function cutText(s, max) {
   return { text: `${t.slice(0, Math.max(0, max - 1)).trimEnd()}…`, cut: true };
 }
 
-/** "Elif · Automation Check": who, then the chat; the chat alone when nobody is named. */
+/** "Maya · Quote portal": who, then the chat; the chat alone when nobody is named, or when it's theirs. */
 export function whoIn(who, chat) {
   const w = String(who ?? "").trim();
-  return w ? `${w} · ${chat}` : String(chat ?? "");
+  return w && w !== String(chat ?? "").trim() ? `${w} · ${chat}` : String(chat ?? "");
 }
 
 /** "21:04" on the owner's clock. */
@@ -64,6 +64,7 @@ const SEND_REASONS = [
   [/^chat not found/i, "WhatsApp didn't find the chat"],
   [/two chats are called/i, "two chats in WhatsApp have that name"],
   [/isn't the one in groups\.json|couldn't confirm/i, "Mana couldn't be sure it was the right chat"],
+  [/isn't confirmed as the owner's/i, "the chat isn't confirmed as yours any more"],
   [/the chat didn't open/i, "the chat didn't open"],
   [/fixture mode/i, "this run has no WhatsApp"],
 ];
@@ -79,21 +80,35 @@ export function plainSendError(error) {
 const TIMEOUT = /timed? ?out|timeout|took longer|aborted/i;
 const NETWORK = /ECONNREFUSED|ENOTFOUND|ECONNRESET|EAI_AGAIN|ETIMEDOUT|fetch failed|socket hang up/i;
 
-/** Why a chat's sheet couldn't be read or written (lib/sheets.mjs, lib/sheet-rows.mjs), in plain words. */
-export function plainSheetError(error) {
-  const e = firstLine(error);
-  if (/no Google key/i.test(e)) return "Mana has no Google key";
-  if (/settings don't read/i.test(e)) return "its settings in the knowledge base are incomplete";
-  if (/no header row/i.test(e)) return "its tab has no header row Mana can read";
-  if (/Unable to parse range/i.test(e)) return "its tab wasn't found";
-  if (/HTTP 40[13]\b|PERMISSION_DENIED|does not have permission/i.test(e)) return "Mana has no access to it";
-  if (/HTTP 404\b|not found/i.test(e)) return "it wasn't found";
-  if (/HTTP 429\b|quota/i.test(e)) return "Google asked Mana to slow down";
-  if (/HTTP 5\d\d\b/.test(e)) return "Google had a problem on its side";
-  if (/google token/i.test(e)) return "Google didn't let Mana sign in";
-  if (TIMEOUT.test(e)) return "Google took too long to answer";
-  if (NETWORK.test(e)) return "Google couldn't be reached";
-  return plainShort(e.replace(/^sheets \w+ [^:]*:\s*/i, "")) || "it failed";
+/** What's wrong with a sheet (lib/sheets.mjs, lib/sheet-live.mjs), in a sentence, and what the owner can do about it. Google's
+ *  own words are for the log. name: the sheet's; email: who it's shared with, left out where others read it too; retries:
+ *  whether Mana tries again by itself. */
+export function sheetSays(error, { name = error?.sheet ?? "", email = "", retries = false } = {}) {
+  const e = firstLine(error?.message ?? error);
+  const it = name ? `"${name}"` : "the sheet";
+  const again = retries ? " Mana will try again by itself." : "";
+  if (error?.readOnly || (/HTTP 403\b|PERMISSION_DENIED|does not have permission/i.test(e) && /^sheets POST\b/i.test(e))) return SHEET_GONE.readonly(it, email);
+  if (error?.noTab) return SHEET_GONE.tab(it);
+  if (error?.name === "SheetError") return `${e}${error.unsure || error.again || error.stale ? again : ""}`;
+  if (/protected (cell|range|sheet)/i.test(e)) return `Part of ${it} is protected, so Mana can't write there.${email ? ` Let ${email} edit it.` : ""}`;
+  if (/Google key/i.test(e)) return "Mana can't open Google Sheets: its Google key is missing or can't be read.";
+  if (/google token/i.test(e)) return `Google didn't let Mana sign in.${again}`;
+  if (/HTTP 40[34]\b|PERMISSION_DENIED|does not have permission|not found/i.test(e)) return SHEET_GONE.lost(it, email);
+  if (/HTTP 5\d\d\b|HTTP 429\b|quota/i.test(e) || TIMEOUT.test(e) || NETWORK.test(e)) return `Google Sheets isn't answering right now.${again}`;
+  return `Mana couldn't use ${it}.${again}`;
+}
+const SHEET_GONE = {
+  lost: (it, email) => `Mana can't open ${it} any more.${email ? ` Share it again with ${email}.` : ""}`,
+  readonly: (it, email) => `Mana can only read ${it}, so it can't write in it.${email ? ` Let ${email} edit it.` : ""}`,
+  tab: (it) => `${it[0].toUpperCase()}${it.slice(1)} has no tab for problems any more. Bring the tab back, or add one with the same columns.`,
+};
+
+/** A sheet problems were filed in can't take them any more. kind: "lost" (deleted, or not shared), "readonly", "tab". */
+export function sheetGoneText({ kind, name, email }) {
+  return `${SHEET_GONE[kind](name ? `"${name}"` : "a sheet", email)} Until then Mana keeps what people report itself.`;
+}
+export function sheetGoneMessage({ link = "", cockpitUrl = "", ...o }) {
+  return { html: esc(sheetGoneText(o)), buttons: [[...(link ? [button("Sheet", link)] : []), button("Open in Mana", dashboardLink(cockpitUrl))]] };
 }
 
 /** Why Claude couldn't go through a chat's new messages (lib/claude.mjs; step "answer": its answer didn't read). */
@@ -118,33 +133,36 @@ export function plainActionError(error) {
 
 // --- Messages -----------------------------------------------------------------------------------------------
 
-// One issue's block, its problem cut to room characters. → { html, extra: its other lines' length }
+const words = (s, max) => cutText(String(s ?? "").replace(/\s+/g, " "), max).text;
+const numbered = (it) => it.no != null && it.no !== "";
+
+// One issue's block, its problem cut to room characters.
 function issueLines(it, chat, room) {
-  const who = whoIn(it.who, chat);
-  const more = it.updated && it.no != null && it.no !== "" ? `, more on #${it.no}` : it.updated ? ", more on an issue" : "";
+  // Which project it's for, where the chat doesn't say it.
+  const app = it.app?.name && it.app.name !== chat ? `, for ${it.app.name}` : "";
+  const more = !it.updated ? "" : it.closes ? `, says ${numbered(it) ? `#${it.no}` : "it"} is done` : numbered(it) ? `, more on #${it.no}` : ", more on an issue";
   const lines = [];
-  const title = (s) => cutText(String(s ?? "").replace(/\s+/g, " "), 200).text;
-  if (it.task?.added) lines.push(`+ Task: ${title(it.task.title || it.todo)}`);
+  if (it.known) lines.push(`Already answered in #${it.no ?? "?"}: ${words(it.answer, 300) || "it's finished"}`);
+  if (it.again != null) lines.push(`Came up before in #${it.again}.`);
+  if (it.closes && it.updated && !it.already) lines.push(it.proposes ? `Set it to "${it.proposes}"? Its status hasn't changed.` : "Its status hasn't changed.");
+  if (it.asked) lines.push(`Not filed. Which project is it${it.project ? `, ${it.project}` : ""}?`);
+  if (it.task?.added) lines.push(`+ Task: ${words(it.task.title || it.todo, 200)}`);
   if (it.task?.error) lines.push(`Couldn't add the task: ${plainActionError(it.task.error)}.`);
-  if (it.note?.added || it.note?.appended) lines.push(`+ Note: ${title(it.plan?.title || String(it.note.name ?? "").replace(/\.md$/i, ""))}`);
+  if (it.note?.added || it.note?.appended) lines.push(`+ Note: ${words(it.plan?.title || String(it.note.name ?? "").replace(/\.md$/i, ""), 200)}`);
   if (it.note?.error) lines.push(`Couldn't write the note: ${plainActionError(it.note.error)}.`);
-  const problem = cutText(String(it.problem ?? "").replace(/\s+/g, " "), room).text;
-  return [`${bold(who)}${esc(more)}: ${esc(problem)}`, ...lines.map(esc)].join("\n");
+  return [`${bold(whoIn(it.who, chat))}${esc(app + more)}: ${esc(words(it.problem, room) || (it.updated && room ? "the same again" : ""))}`, ...lines.map(esc)].join("\n");
 }
 
 // The plain length of an issue's block without its problem: what its room is shared after.
-function issueFrame(it, chat) {
-  const lines = issueLines({ ...it, problem: "" }, chat, 0);
-  return lines.replace(/<[^>]*>/g, "").length;
-}
+const issueFrame = (it, chat) => issueLines({ ...it, problem: "" }, chat, 0).replace(/<[^>]*>/g, "").length;
 
-/** One message per triage, one block per issue, as the chat would say it: a new issue "*Elif · Automation Check*:
- *  <the problem in Claude's words>", one that goes on "*Elif · Automation Check*, more on #14: …", then a line for
- *  a week task or a note Mana made for it ("+ Task: …", "+ Note: …"). Buttons, a row per issue: its row in the
- *  sheet, the week, the note; with more than one issue each says which (#14). issues: the triage's written items
- *  (lib/pipeline.mjs). sheet: the chat's sheet ({ url, id, gid }), null when it fills none; first, last: the
- *  letters a row spans. */
-export function issuesMessage(issues, { chat, sheet = null, first = "", last = "", cockpitUrl = "" } = {}) {
+/** One message per triage, one block per issue, as the chat would say it: a new issue "*Maya · Ops chat*, for Quote
+ *  portal: <the problem in Claude's words>", one that goes on "…, more on #14: …", then what else there is to know: that
+ *  it's already answered, that someone says it's done and the status it could get, which project it is when Mana isn't
+ *  sure, a week task or a note Mana made for it ("+ Task: …", "+ Note: …"). Buttons, a row per issue: its row in the sheet,
+ *  the week, the note; with more than one issue each says which (#14). issues: the triage's (lib/pipeline.mjs), each with
+ *  the url of its row. */
+export function issuesMessage(issues, { chat, cockpitUrl = "" } = {}) {
   const all = Array.isArray(issues) ? issues : [];
   const shown = all.slice(0, MAX_ISSUES);
   const rest = all.length - shown.length;
@@ -152,22 +170,44 @@ export function issuesMessage(issues, { chat, sheet = null, first = "", last = "
   const frames = shown.reduce((n, it) => n + issueFrame(it, chat) + 2, tail.length);
   const room = Math.min(1000, Math.max(60, Math.floor((ROOM - frames) / Math.max(1, shown.length))));
   const blocks = shown.map((it) => issueLines(it, chat, room));
-  const many = all.length > 1;
   const rows = shown.map((it, i) => {
-    const tag = many ? (it.no != null && it.no !== "" ? ` #${it.no}` : ` ${i + 1}`) : "";
+    const tag = all.length > 1 ? (numbered(it) ? ` #${it.no}` : ` ${i + 1}`) : "";
     return [
-      sheet?.url ? button(`Sheet${tag}`, rowLink(sheet, it.row, first, last)) : null,
+      it.sheet && it.url ? button(`Sheet${tag}`, it.url) : null,
       it.task?.added ? button(`Task${tag}`, weekLink(cockpitUrl)) : null,
       it.note?.added || it.note?.appended ? button(`Note${tag}`, noteLink(cockpitUrl, it.note.name)) : null,
     ].filter(Boolean);
   });
-  if (rest) rows.push([button("Open in Mana", chatLink(cockpitUrl, chat))]);
+  if (rest || shown.some((it) => it.asked)) rows.push([button("Open in Mana", chatLink(cockpitUrl, chat))]);
   return { html: [...blocks, ...(tail ? [esc(tail)] : [])].join("\n\n"), buttons: rows.filter((r) => r.length) };
+}
+
+/** What Mana found out about what was reported (lib/looks.mjs), and a reply the owner can copy. Nothing of it has been sent
+ *  to anyone. who: who reported it. */
+export function lookMessage({ chat, project, who = [], text, reply = "", cockpitUrl = "" }) {
+  const said = cutText(text, reply ? 2200 : ROOM - 200).text;
+  return {
+    html: [`${bold(project)}: ${esc(said)}`, reply ? `${bold(`A reply for ${who.length === 1 ? who[0] : chat}`)}\n${esc(cutText(reply, 1200).text)}` : ""].filter(Boolean).join("\n\n"),
+    buttons: [[button("Open in Mana", chatLink(cockpitUrl, chat))]],
+  };
 }
 
 /** A draft waiting for the owner. ManaMeet is where he reads and decides it. */
 export function draftMessage(d) {
   return { html: `Draft ready to review in ${bold(d.chat)}.`, buttons: [] };
+}
+
+/** Someone Mana's own account doesn't talk with yet (lib/gate.mjs): who, what they want in Claude's words, and that Mana
+ *  waits. kind: "contact" or "group"; known: what the owner calls them; hello: Mana told them it passes the message on;
+ *  suggested: a reply is ready. */
+export function gateMessage({ chat, kind, wants = "", known = "", addedBy = "", hello = false, suggested = false }) {
+  if (kind === "group") {
+    const called = wants || suggested ? ` Someone there called it${wants ? `: ${esc(wants.replace(/[.\s]+$/, ""))}` : ""}.${suggested ? " A reply is ready." : ""}` : "";
+    return { html: `${addedBy ? `${esc(addedBy)} added Mana` : "Mana was added"} to the group ${bold(chat)}.${called} It stays silent there until you let it in.`, buttons: [] };
+  }
+  const who = known && known !== chat ? `${bold(known)} (${esc(chat)})` : bold(chat);
+  const next = hello ? "Mana said it passes the message on." : suggested ? "A reply is ready. Nothing goes out until you decide." : "Mana hasn't answered.";
+  return { html: `${who} wrote to Mana${wants ? `: ${esc(wants.replace(/[.\s]+$/, ""))}` : ""}. ${next}`, buttons: [] };
 }
 
 /** What became of a draft, as the last line of its message: "✓ Sent 21:04", "Skipped", "Not sent: <why>". */
@@ -220,13 +260,14 @@ export function loggedOutMessage({ at, cockpitUrl = "", timeZone = TIME_ZONE }) 
   return { html: esc(loggedOutText({ at, timeZone })), buttons: [[button("Open in Mana", dashboardLink(cockpitUrl))]] };
 }
 
-/** A chat's triage failed again and again (lib/pipeline.mjs): the sheet, or Claude. Its messages wait. */
-export function triageFailedText({ chat, step, error }) {
-  return step === "sheet"
-    ? `Couldn't write to the sheet for ${chat}: ${plainSheetError(error)}.`
-    : `Couldn't go through the new messages in ${chat}: ${plainClaudeError(error, step)}.`;
+/** What stands in a chat's way while its new messages can't be sorted or filed, in sentences: for the chat's header. */
+export const triageSays = (step, error, o) => (step === "sheet" ? sheetSays(error, o) : `${plainClaudeError(error, step)}. Mana will try again by itself.`);
+
+/** A chat's triage failed again and again (lib/pipeline.mjs): the sheet, or Claude. Its messages wait. says: triageSays. */
+export function triageFailedText({ chat, step, says }) {
+  return step === "sheet" ? `What came in on ${chat} isn't filed yet. ${says}` : `Couldn't go through the new messages in ${chat}. ${says}`;
 }
 
-export function triageFailedMessage({ chat, step, error, cockpitUrl = "" }) {
-  return { html: esc(triageFailedText({ chat, step, error })), buttons: [[button("Open in Mana", chatLink(cockpitUrl, chat))]] };
+export function triageFailedMessage({ chat, step, says, cockpitUrl = "" }) {
+  return { html: esc(triageFailedText({ chat, step, says })), buttons: [[button("Open in Mana", chatLink(cockpitUrl, chat))]] };
 }

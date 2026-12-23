@@ -32,6 +32,8 @@ export interface StreamChatArgs {
    * thread mid-stream and binds it to this persona. Existing threads
    * ignore this field. */
   persona?: PersonaKey;
+  /** With no thread: a separate chat of its own, not the running conversation. */
+  fresh?: boolean;
   /** What the user currently has on screen (active tool + sub-view). Injected
    * into the turn so the keeper resolves "this"/"here"/"what I'm looking at". */
   view?: { tool: string; summary: string; item?: number | null };
@@ -57,6 +59,7 @@ export async function* streamChat(args: StreamChatArgs): AsyncGenerator<StreamEv
       attachments: args.attachments || [],
       kind: args.kind || "chat",
       persona: args.persona,
+      fresh: args.fresh === true,
       view: args.view,
       voice: args.voice === true,
     }),

@@ -10,7 +10,7 @@
 // stands, which is what Claude reads:
 //   [voice note, transcribing]                       pending: the audio is on its way or in the queue
 //   [voice, transcribed] <text>                      done
-//   [voice note, not transcribed: <short reason>]    failed, or transcription is off for the chat
+//   [voice note, not transcribed: <short reason>]    failed, or transcription is off
 // A note the watcher keeps but never handles (a chat's first read, late history) is "skipped", text
 // "[voice note]".
 //
@@ -37,88 +37,22 @@ export const RUNS = 2; // a failed whisper run is tried once more
 export const RETRY_MS = 2 * 60_000;
 export const WAIT_MS = 20 * 60_000; // how long a thread waits for a transcript (WA_VOICE_WAIT_MINUTES)
 export const TIMEOUT_MS = 15 * 60_000; // the most one whisper run may take (WA_VOICE_TIMEOUT_MINUTES)
-// A chat's voice settings (README "Voice notes"; the cockpit's Voice notes, dashboard/src/lib/whatsapp-model.ts):
-// transcribe: { transcript, summary, postBack, content }. postBack "auto" posts each note's content (its
-// transcript or summary) back into the chat on its own; "off" posts nothing, and the owner can post one himself from
-// the note in the cockpit (Send to chat).
-export const POST_BACK = ["off", "auto"];
-export const CONTENT = ["transcript", "summary"];
-// An older entry's: postBack said what went back ("none" for nothing), approval whether it waited for the owner's yes,
-// telegram which texts each note's Telegram message carried. transcribeOf reads them as today's; the cockpit folds
-// them into today's shape on its next save (foldVoice).
-export const LEGACY_POST_BACK = ["none", "transcript", "summary"];
-export const APPROVAL = ["auto", "ask"];
 // A note shorter than this does not need a summary.
 export const SUMMARY_MIN_SECONDS = 20;
 // Without the note's length, a transcript this short counts as a short note (about 20 seconds of speech).
 export const SHORT_TRANSCRIPT_CHARS = 300;
 
-// --- The group map -------------------------------------------------------------------------------
+// --- A chat's choice -------------------------------------------------------------------------------
 
-const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
-
-// Separate what the user sees from what an automatic WhatsApp reply needs. Legacy entries only processed
-// voice notes when their Transcribe switch was on. Keep this in sync with dashboard/src/lib/whatsapp-model.ts.
-export function transcribeOf(g) {
-  const t = isObj(g?.transcribe) ? g.transcribe : {};
-  const old = LEGACY_POST_BACK.includes(t.postBack) ? t.postBack : null;
-  const postBack = POST_BACK.includes(t.postBack) ? t.postBack
-    : old && old !== "none" && (t.approval === "auto" || (t.approval !== "ask" && old === "transcript")) ? "auto" : "off";
-  const content = CONTENT.includes(t.content) ? t.content : old === "summary" ? "summary" : "transcript";
-  if (typeof t.transcript === "boolean") {
-    const summary = t.summary === true;
-    return { enabled: t.transcript || summary || postBack === "auto", transcript: t.transcript, summary, postBack, content };
-  }
-  const enabled = t.enabled === true;
-  const oldSummary = old === "summary" || (isObj(t.telegram) && t.telegram.summary === true);
-  const summary = enabled && ((typeof t.summary === "boolean" ? t.summary : oldSummary) || (postBack === "auto" && content === "summary"));
-  return { enabled, transcript: enabled, summary, postBack: enabled ? postBack : "off", content };
-}
-
-// What's wrong with a chat's transcribe entry, as sentences ([] when it's fine or absent). An older entry's keys
-// are fine too.
-export function checkTranscribe(t) {
-  if (t === undefined) return [];
-  if (!isObj(t)) return ["transcribe must be an object like { \"transcript\": true, \"postBack\": \"off\" }"];
-  const problems = [];
-  for (const k of ["enabled", "summary", "transcript"]) if (t[k] !== undefined && typeof t[k] !== "boolean") problems.push(`transcribe.${k} must be true or false`);
-  if (t.postBack !== undefined && !POST_BACK.includes(t.postBack) && !LEGACY_POST_BACK.includes(t.postBack)) problems.push(`transcribe.postBack must be one of ${POST_BACK.join(", ")}: ${t.postBack}`);
-  if (t.content !== undefined && !CONTENT.includes(t.content)) problems.push(`transcribe.content must be one of ${CONTENT.join(", ")}: ${t.content}`);
-  if (t.approval !== undefined && !APPROVAL.includes(t.approval)) problems.push(`transcribe.approval must be one of ${APPROVAL.join(", ")}: ${t.approval}`);
-  if (t.telegram !== undefined && typeof t.telegram !== "boolean") {
-    if (!isObj(t.telegram)) problems.push("transcribe.telegram must be true or false");
-    else for (const k of ["transcript", "summary"]) if (t.telegram[k] !== undefined && typeof t.telegram[k] !== "boolean") problems.push(`transcribe.telegram.${k} must be true or false`);
-  }
-  return problems;
-}
+// Every note in a watched chat is transcribed and shown to the owner, a long one with a summary. voice "everyone" (the
+// chat's entry, lib/chat-entry.mjs) also puts its text back into the chat, as a reply to the note.
+export const postsBack = (g) => g?.voice === "everyone";
 
 // A note too short for a summary: under SUMMARY_MIN_SECONDS, or, without its length, a transcript under
 // SHORT_TRANSCRIPT_CHARS.
 export function shortNote(note, text = "") {
   const secs = Number(note?.voice?.seconds);
   return Number.isFinite(secs) && secs > 0 ? secs < SUMMARY_MIN_SECONDS : String(text ?? "").length < SHORT_TRANSCRIPT_CHARS;
-}
-
-// What goes back to WhatsApp. A short note has no summary, so summary mode skips it.
-export function replyPlan(group, note, text = "") {
-  const t = transcribeOf(group);
-  if (!group || t.postBack !== "auto" || (t.content === "summary" && shortNote(note, text))) return null;
-  return { kind: t.content, auto: true };
-}
-
-// Whether a transcribed note gets a summary: its chat's Summary is on (or its post-back sends summaries). Never for
-// a short note. The watcher makes it once for ManaMeet and post-back.
-export function wantsSummary(group, note, text = "") {
-  if (!group || shortNote(note, text)) return false;
-  const t = transcribeOf(group);
-  return t.summary || (t.postBack === "auto" && t.content === "summary");
-}
-
-// Why this chat's notes aren't transcribed, "" when they are. off: the watcher-wide reason (WA_VOICE=0,
-// whisper missing), "" when there is none.
-export function voiceOffFor(g, off = "") {
-  if (off) return off;
-  return transcribeOf(g).enabled ? "" : "transcription is off for this chat";
 }
 
 // --- Markers ---------------------------------------------------------------------------------------
@@ -263,8 +197,7 @@ export function countPending(messages, group) {
   return messages.filter((m) => m.group === group && pending(m)).length;
 }
 
-// Notes still pending in a chat whose transcription went off since they came (the chat's setting,
-// WA_VOICE, whisper gone) fail with that reason, so their thread doesn't wait for them. → them
+// Notes still pending when transcription goes off (WA_VOICE, whisper gone) fail with that reason, so their thread doesn't wait for them. → them
 export function voiceSwitchedOff(messages, group, off, now) {
   if (!off) return [];
   const gone = messages.filter((m) => m.group === group && pending(m));
@@ -745,13 +678,13 @@ export function cleanSummary(answer) {
   return out.length > SUMMARY_MAX_CHARS ? `${out.slice(0, SUMMARY_MAX_CHARS - 1).trimEnd()}…` : out;
 }
 
-// The summariser the post-back uses. run is lib/claude.mjs's runTriage (the watcher passes it in): no MCP
-// config, so the CLI gets --tools "" and no server. claude(group) → { model, effort }: the note's chat's Claude
-// (lib/claude.mjs claudeFor); without it, model at the CLI's own effort.
-// → (text, group) => { text, costUsd }; throws with a sentence.
+// The summariser. run is lib/claude.mjs's runTriage (the watcher passes it in): no MCP
+// config, so the CLI gets --tools "" and no server. claude() → { model, effort }: the account's Claude (lib/claude.mjs
+// claudeFor); without it, model at the CLI's own effort.
+// → (text) => { text, costUsd }; throws with a sentence.
 export function summarizer({ run, claudeBin, model, claude = null, capUsd = SUMMARY_CAP_USD }) {
-  return async (text, group) => {
-    const c = claude ? claude(group) : { model, effort: "normal" };
+  return async (text) => {
+    const c = claude ? claude() : { model, effort: "normal" };
     const r = await run({ claudeBin, model: c.model, effort: c.effort, capUsd, mcpConfig: "", systemPrompt: SUMMARY_SYSTEM, prompt: summaryPrompt(text), timeoutMs: SUMMARY_TIMEOUT_MS });
     if (r.error) throw new Error(r.error);
     const summary = cleanSummary(r.answer);
@@ -763,33 +696,27 @@ export function summarizer({ run, claudeBin, model, claude = null, capUsd = SUMM
 // The transcript as the note's text keeps it, "" for a note that isn't transcribed.
 export const transcriptOf = (m) => (String(m?.text ?? "").startsWith(DONE_MARK) ? m.text.slice(DONE_MARK.length).trim() : "");
 
-// The note's summary, made once when its chat's Summary is on (wantsSummary), and kept on the note as
-// voice.summary ({ text, at } or { error, at }) for ManaMeet and post-back. → { text, costUsd }; the Error it failed with (the post-back says so when it wanted the summary, else
-// it's said here); or null: none wanted, or a dry run, which asks Claude for nothing. One log line, never the text.
-export async function noteSummary({ group, note, text, summarize, dry = "", log = () => {}, now = Date.now }) {
-  if (!wantsSummary(group, note, text)) return null;
-  const t = transcribeOf(group);
-  const forChat = t.postBack === "auto" && t.content === "summary";
-  if (dry) {
-    if (!forChat) log(`voice ${note.group}: would make a summary (${dry})`);
-    return null;
-  }
+// A long note's summary, made once and kept on the note as voice.summary ({ text, at } or { error, at }) for the page.
+// → { text, costUsd }, or null: a short note, a failure, or a dry run, which asks Claude for nothing. One log line, never
+// the text.
+export async function noteSummary({ note, text, summarize, dry = "", log = () => {}, now = Date.now }) {
+  if (shortNote(note, text)) return null;
+  if (dry) { log(`voice ${note.group}: would make a summary (${dry})`); return null; }
   try {
-    if (!summarize) throw new Error("no summariser");
-    const s = await summarize(String(text ?? ""), group);
+    const s = await summarize(String(text ?? ""));
     if (note.voice) note.voice.summary = { text: s.text, at: now() };
     log(`voice ${note.group}: summary of ${String(text ?? "").length} chars in ${s.text.length} chars${s.costUsd ? `, $${s.costUsd.toFixed(3)}` : ""}`);
     return s;
   } catch (e) {
     if (note.voice) note.voice.summary = { error: shortReason(e.message), at: now() };
-    if (!forChat) log(`error voice ${note.group}: no summary (${shortReason(e.message)})`);
-    return e;
+    log(`error voice ${note.group}: no summary (${shortReason(e.message)})`);
+    return null;
   }
 }
 
 // --- Post-back -------------------------------------------------------------------------------------
 
-// A note's reply (its transcript or a summary), handed to the watcher's own draft queue (POST /drafts on its
+// A note's reply, its transcript, handed to the watcher's own draft queue (POST /drafts on its
 // loopback port) so it can go back into the chat the note came from, as a quoted reply to the note (replyTo).
 // With the cockpit secret (WA_COCKPIT_SECRET, sent as x-mana-secret, with x-mana-user: transcribe) it asks
 // auto: true, which lets that one draft go out without approval; the queue honours auto only with the secret
@@ -825,63 +752,41 @@ export function postBack({ port, note, text, secret = "", kind = "transcript", t
   });
 }
 
-// The watcher's post-back, one per run: after a note is transcribed, its chat's transcribe settings say what
-// goes back into that chat on its own (replyPlan): nothing, the transcript, or a summary (summarize, Claude),
-// sent with a secret the queue takes (without one it waits for the owner's yes like any draft). What became of
-// it is kept on the note as voice.reply ({ kind, at, draft } or { kind, at, error }), so the cockpit shows it
-// without guessing, and saved (save).
-// dry: why this run posts nothing (a fixture run, a --once run), "" when it may; a dry run asks Claude for no
-// summary either. A secret the draft queue won't take (none, or under 16 characters) means no auto: each
-// reply waits for the owner's approval, and the log says so once. One log line a note, never the text.
-// summary: the summary the watcher already made for this note ({ text, costUsd }, or the Error it failed with),
-// so Claude is asked once for the post-back and ManaMeet; without it a summary is made here.
-// → (group, note, text, { summary }) => "none", "dry", "failed", or the draft's status ("approved": it goes out
-// now; "pending": it waits for the owner)
-export function postBacker({ port, secret = "", dry = "", log, post = postBack, summarize = null, save = () => {}, now = Date.now }) {
+// The watcher's post-back, one per run: after a note is transcribed, its text goes back into its chat when the chat says so
+// (postsBack), sent with a secret the queue takes. What became of it is kept on the note as voice.reply ({ kind:
+// "transcript", at, draft } or { …, at, error }), so the cockpit shows it without guessing, and saved (save).
+// dry: why this run posts nothing (a fixture run, a --once run), "" when it may. A secret the draft queue won't take (none,
+// or under 16 characters) means no auto: each reply waits for the owner's approval, and the log says so once. One log line
+// a note, never the text.
+// → (group, note, text) => "none", "dry", "failed", or the draft's status ("approved": it goes out now; "pending": it waits
+// for the owner)
+export function postBacker({ port, secret = "", dry = "", log, post = postBack, save = () => {}, now = Date.now }) {
   const key = typeof secret === "string" && secret.length >= MIN_SECRET ? secret : "";
   let told = false;
   const keep = (note, reply) => {
-    if (note?.voice) note.voice.reply = { ...reply, at: now() };
+    if (note?.voice) note.voice.reply = { kind: "transcript", ...reply, at: now() };
     try { save(); } catch { /* the next save carries it */ }
   };
-  return async (group, note, text, { summary } = {}) => {
-    const plan = replyPlan(group, note, text);
-    if (!plan) return "none";
-    let body = String(text ?? "");
-    const what = plan.kind === "summary" ? "a summary" : `${body.length} chars`;
+  return async (group, note, text) => {
+    if (!postsBack(group)) return "none";
+    const body = String(text ?? "");
     if (dry) {
-      log(`voice ${note.group}: would post back ${what} (${dry})`);
+      log(`voice ${note.group}: would post back ${body.length} chars (${dry})`);
       return "dry";
     }
-    if (plan.kind === "summary") {
-      try {
-        if (summary instanceof Error) throw summary;
-        let s = summary;
-        if (!s) {
-          if (!summarize) throw new Error("no summariser");
-          s = await summarize(body, group);
-          log(`voice ${note.group}: summary of ${String(text ?? "").length} chars in ${s.text.length} chars${s.costUsd ? `, $${s.costUsd.toFixed(3)}` : ""}`);
-        }
-        body = s.text;
-      } catch (e) {
-        keep(note, { kind: "summary", error: shortReason(`no summary: ${e.message}`) });
-        log(`error voice ${note.group}: no summary (${shortReason(e.message)}); nothing posted back`);
-        return "failed";
-      }
-    }
-    if (plan.auto && !key && !told) {
+    if (!key && !told) {
       told = true;
       log(`voice: replies go back without approval only with WA_COCKPIT_SECRET (${MIN_SECRET}+ characters); until it's set each one waits for ${ME}'s approval`);
     }
-    const r = await post({ port, note, text: body, secret: plan.auto ? key : "", kind: plan.kind });
+    const r = await post({ port, note, text: body, secret: key, kind: "transcript" });
     if (!r.ok) {
       const why = r.status === 404 || r.error === "ECONNREFUSED" ? "drafts route not there yet" : r.status ? `the drafts route answered ${r.error}` : r.error;
-      keep(note, { kind: plan.kind, error: shortReason(why) });
-      log(`voice ${note.group}: would post back ${plan.kind === "summary" ? `a summary of ${body.length} chars` : what} (${why})`);
+      keep(note, { error: shortReason(why) });
+      log(`voice ${note.group}: would post back ${body.length} chars (${why})`);
       return "failed";
     }
-    keep(note, { kind: plan.kind, ...(r.id ? { draft: r.id } : {}) });
-    log(`voice ${note.group}: posted back ${plan.kind === "summary" ? `a summary of ${body.length} chars` : what}${r.draft === "approved" ? ", going out now" : r.draft === "pending" ? `, waiting for ${ME}'s approval` : ""}`);
+    keep(note, r.id ? { draft: r.id } : {});
+    log(`voice ${note.group}: posted back ${body.length} chars${r.draft === "approved" ? ", going out now" : r.draft === "pending" ? `, waiting for ${ME}'s approval` : ""}`);
     return r.draft || "posted";
   };
 }

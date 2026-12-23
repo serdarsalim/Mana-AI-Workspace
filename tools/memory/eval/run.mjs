@@ -4,11 +4,17 @@
 // a dated result under .memory/eval/ (private: results quote memories).
 // Compared against the pinned baseline, a regression posts one Mana card, once.
 //
+// The baseline comparison scores recall by the ranking rules alone (reader=0):
+// the same memories give the same score, so a drop means the store or the index
+// got worse. The recall agents get goes through a model (memory-reader.ts) and
+// moves by up to 10 points between runs, so it is scored in a second pass and
+// only posts a card when the model isn't answering or does no better than the rules.
+//
 //   node tools/memory/eval/run.mjs              full run, save, compare, notify
 //   node tools/memory/eval/run.mjs --pin        full run and pin it as the baseline
 //   node tools/memory/eval/run.mjs --only ku-01,tmp-02 --verbose
 //                                               probe a few, print what came back, save nothing
-//   flags: --label "phase 2 candidate"  --no-notify  --dataset <file>
+//   flags: --label "phase 2 candidate"  --no-notify  --no-reader  --dataset <file>
 //   env:   MANA_COCKPIT_URL (default http://127.0.0.1:7317); MANA_EVAL_DATASET; the vault as mcp/src/paths.js finds it
 //
 // Exit 1 when the run itself fails (bad dataset, service down, degraded
@@ -66,8 +72,9 @@ try {
   fail(`memory service unreachable at ${BASE}: ${error.message}`);
 }
 
-const contextUrl = (q) => {
+const contextUrl = (q, reader = false) => {
   const params = new URLSearchParams({ query: q.query });
+  if (!reader) params.set("reader", "0");
   if (q.project) params.set("project", q.project);
   if (q.domain) params.set("domain", q.domain);
   return `/api/memory/context?${params}`;
@@ -77,28 +84,33 @@ const contextUrl = (q) => {
 // would make p95 measure cockpit restarts instead of recall.
 await api("GET", contextUrl({ query: "warm up the memory index" })).catch(() => {});
 
-const rows = [];
-const broken = [];
-for (const q of questions) {
-  const started = performance.now();
-  let result;
-  try {
-    result = await api("GET", contextUrl(q));
-  } catch (error) {
-    broken.push(`${q.id}: ${error.message}`);
-    continue;
+async function ask(reader) {
+  const rows = [];
+  const broken = [];
+  for (const q of questions) {
+    const started = performance.now();
+    let result;
+    try {
+      result = await api("GET", contextUrl(q, reader));
+    } catch (error) {
+      broken.push(`${q.id}: ${error.message}`);
+      continue;
+    }
+    const latencyMs = Math.round(performance.now() - started);
+    if (result.degraded) broken.push(`${q.id}: recall degraded`);
+    const matches = result.matches || [];
+    const score = scoreQuestion(q, matches);
+    rows.push({
+      id: q.id, hash: questionHash(q), group: q.group, variant: q.variant || "original", lang: q.lang || "en",
+      latencyMs, score, ...(reader ? { read: result.reader === true } : {}),
+      returned: matches.map((m, i) => ({ rank: i + 1, id: m.id, source: m.metadata?.source, score: m.score, text: String(m.memory).slice(0, 400) })),
+    });
   }
-  const latencyMs = Math.round(performance.now() - started);
-  if (result.degraded) broken.push(`${q.id}: recall degraded`);
-  const matches = result.matches || [];
-  const score = scoreQuestion(q, matches);
-  rows.push({
-    id: q.id, hash: questionHash(q), group: q.group, variant: q.variant || "original", lang: q.lang || "en",
-    latencyMs, score,
-    returned: matches.map((m, i) => ({ rank: i + 1, id: m.id, source: m.metadata?.source, score: m.score, text: String(m.memory).slice(0, 400) })),
-  });
+  if (broken.length) fail(`${broken.length} of ${questions.length} queries failed, results not saved:\n  ${broken.join("\n  ")}`);
+  return rows;
 }
-if (broken.length) fail(`${broken.length} of ${questions.length} queries failed, results not saved:\n  ${broken.join("\n  ")}`);
+const rows = await ask(false);
+const readerRows = flag("--no-reader") ? [] : await ask(true);
 
 const metrics = { overall: aggregate(rows), byGroup: breakdown(rows, "group"), byVariant: breakdown(rows, "variant") };
 
@@ -109,7 +121,10 @@ console.log(`[memory-eval] ${new Date().toISOString()} engine=${system.engine} e
 console.log(line("overall", metrics.overall));
 for (const [name, m] of Object.entries(metrics.byGroup)) console.log(line(`  ${name}`, m));
 for (const [name, m] of Object.entries(metrics.byVariant)) console.log(line(`  [${name}]`, m));
-for (const r of rows) {
+// The recall agents get: its score, and how many questions the model answered.
+const reader = readerRows.length ? { ...aggregate(readerRows), answeredByModel: readerRows.filter((r) => r.read).length } : null;
+if (reader) console.log(line("with the reader", reader), ` read ${reader.answeredByModel}/${reader.questions}`);
+for (const r of probe && readerRows.length ? readerRows : rows) {
   const s = r.score;
   const missed = s.recallAtK !== null && s.recallAtK < 1;
   if (!verbose && !missed && !s.wrong && s.correctAbstention !== false) continue;
@@ -132,11 +147,22 @@ const result = {
   dataset: { file: path.relative(VAULT, datasetFile), questions: rows.length, confirmed: dataset.questions.filter((q) => q.confirmed).length },
   metrics,
   questions: rows,
+  ...(reader ? { reader: { metrics: reader, questions: readerRows } } : {}),
 };
 await fs.mkdir(path.join(OUT, "results"), { recursive: true, mode: 0o700 });
 const file = path.join(OUT, "results", `${stamp}.json`);
 await fs.writeFile(file, JSON.stringify(result, null, 1) + "\n", { mode: 0o600 });
 await fs.writeFile(path.join(OUT, "latest.json"), JSON.stringify(result, null, 1) + "\n", { mode: 0o600 });
+
+if (reader && !flag("--no-notify")) {
+  const silent = reader.answeredByModel < reader.questions / 2;
+  const noBetter = !silent && reader.recallAt5 <= o.recallAt5;
+  if (silent || noBetter) await api("POST", "/api/notifications", {
+    title: silent ? "Memory recall is running without its AI reader, so agents find fewer of the right memories." : "Memory recall's AI reader finds no more than plain search, so it only adds waiting time.",
+    body: `The model answered ${reader.answeredByModel} of ${reader.questions} test questions. recall@5 with it ${pct(reader.recallAt5).trim()}, without ${pct(o.recallAt5).trim()}. ${silent ? 'Usually the OpenAI connection: look for "recall reader failed" in the cockpit log.' : `Details: .memory/eval/results/${path.basename(file)}.`}`,
+    kind: "memory-eval-reader", source: "memory-eval", dedupKey: `memory-eval-reader:${silent ? "silent" : "no-better"}:${result.runAt.slice(0, 7)}`,
+  }).catch((error) => console.error(`[memory-eval] could not post the reader card: ${error.message}`));
+}
 
 const baselineFile = path.join(OUT, "baseline.json");
 if (flag("--pin")) {

@@ -12,6 +12,7 @@ import { html, nothing, type PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { TailwindElement } from "@/base/tailwind-element";
 import { compressImageBlob } from "@/lib/compress-image";
+import { openPicture } from "@/lib/picture-viewer";
 
 export type MediaCredit = { source: "pexels"; name: string; url: string; page: string };
 export type MediaItem = { id: string; name: string; url: string; thumb: string; width: number; height: number; bytes: number; usedAt: number; source?: "generated"; credit?: MediaCredit };
@@ -402,7 +403,7 @@ export class NotesMediaLibrary extends TailwindElement {
       <div class="group min-w-0">
         <div class="relative aspect-[4/3] overflow-hidden rounded-lg bg-hover hover:ring-2 hover:ring-accent/50">
           <button type="button" class="block w-full h-full outline-none" title=${this.browse ? `Open ${item.name}` : `${this.pickLabel} ${item.name}`} aria-label=${this.browse ? `Open ${item.name}` : `${this.pickLabel} ${item.name}`}
-            @click=${() => { if (this.browse) window.open(item.url, "_blank", "noopener"); else this.insert(item); }}>
+            @click=${() => { if (this.browse) openPicture(item.url, item.name); else this.insert(item); }}>
             <img src=${item.thumb} alt="" loading="lazy" decoding="async"
               class="w-full h-full ${fillsTile(item) ? "object-cover" : "object-contain"} transition-transform duration-200 group-hover:scale-[1.03]" />
           </button>

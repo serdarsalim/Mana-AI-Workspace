@@ -6,15 +6,19 @@
 //
 // What Mana did with incoming messages (an outcome per batch: the page shows it under the batch's last incoming
 // message):
-//   filed          the triage wrote sheet rows: rows [{ no, row, updated, task, note }] (no: the No column's number;
-//                  row: the sheet's row, the item's own row when the triage line has one, else from range, the range
-//                  the Sheets API says it wrote, "Issues!A47:H48"; updated: true when it updated a row already there;
-//                  task: true when the issue has its task in the owner's week; note: its plan note's file name in Notes;
-//                  both only with the chat's switches on, lib/actions.mjs)
-//   noted          the chat's sheet is off and its task or note switch on: the triage found issues, issues [{ no,
-//                  updated, task, note }] (no: Mana's own number for the issue, lib/state.mjs noteIssues)
+//   filed          the triage put issues in a sheet, or found them there: rows [{ no, row, gid, sheet, updated, known,
+//                  asked, task, note }], sheets [{ id, name, gid }] (those it wrote in or found them in), range. no: the
+//                  row's number; sheet: the spreadsheet it's in, none for an issue only noted (no: Mana's own number then)
+//                  or asked about; updated: it went on with a row already there; known: a finished row had answered it,
+//                  nothing was written; asked: Mana wasn't sure which project it's about, nothing was written; task: the
+//                  issue has its task in the owner's week; note: its note's file name in Notes (lib/actions.mjs). A line
+//                  from before a line named its sheets: the chat's log, else no sheets.
+//   noted          issues and no sheet: issues [{ no, updated, asked, task, note }] (no: Mana's own number, lib/state.mjs
+//                  noteIssues)
+//                  Both also carry look, what Mana found out about them, one per project (lib/looks.mjs): [{ project,
+//                  running: true }], [{ project, error }] or [{ project, at, text, reply, items }]
 //   not-issue      the triage found no issue: reasons, Claude's reasons (at most 3)
-//   sheet-off      nothing is switched on for the chat (What Claude can do): read, never triaged
+//   sheet-off      the chat isn't sorted (lib/pipeline.mjs): read, never triaged
 //   checked        triaged, but no line about it is left (the logs are read from their last 4 MB)
 //   baseline       on screen when the watcher first read the chat (history and firstRead): never triaged
 //   history        older history WhatsApp Web loaded late (history): never triaged
@@ -30,10 +34,10 @@
 //
 // Pure functions on plain data, plus readTail, so test/chats.test.mjs covers them without Chrome.
 import { closeSync, fstatSync, openSync, readSync } from "node:fs";
-import { triageOn } from "./triage.mjs";
-import { DONE_MARK, holdsThread, transcribeOf, WAIT_MS } from "./voice.mjs";
+import { DONE_MARK, holdsThread, WAIT_MS } from "./voice.mjs";
 import { identityOf } from "./jid.mjs";
 import { PAUSED_REASON } from "./state.mjs";
+import { OFF_REASON } from "./pipeline.mjs";
 
 export const PAGE = 100; // messages per page, unless the caller asks for n
 export const MAX_PAGE = 200;
@@ -107,32 +111,40 @@ function acted(it) {
   return { ...(task ? { task: true } : {}), ...(note ? { note } : {}) };
 }
 
+const flags = (it) => ({ ...(it.updated === true ? { updated: true } : {}), ...(it.known === true ? { known: true } : {}), ...(it.asked === true ? { asked: true } : {}), ...acted(it) });
+
 function triageBatch(line, at) {
   const items = (Array.isArray(line.items) ? line.items : []).filter(isObj);
   const issues = items.filter((i) => i.kind === "issue");
-  if (issues.length && line.sheet === false) {
-    return { kind: "noted", at, issues: issues.map((it) => ({ no: num(it.no), ...(it.updated === true ? { updated: true } : {}), ...acted(it) })) };
-  }
+  const key = typeof line.key === "string" ? line.key : "";
+  if (issues.length && line.sheet === false) return { kind: "noted", at, key, issues: issues.map((it) => ({ no: num(it.no), ...flags(it) })) };
   if (issues.length) {
+    const sheets = (Array.isArray(line.sheets) ? line.sheets : []).filter((s) => isObj(s) && typeof s.id === "string").map((s) => ({ id: s.id, name: short(s.name, 200), gid: s.gid ?? null }));
     // Each issue's own row when the line has it (an update's is the row it changed); an older line's issues were all
     // new rows, one after the other from the range's first.
-    const first = writtenRow(line.range);
+    const first = sheets.length ? null : writtenRow(line.range);
     let k = 0;
     const rows = issues.map((it) => {
-      const updated = it.updated === true;
       const own = num(it.row);
-      const row = own != null && own > 0 ? own : !updated && first != null ? first + k : null;
-      if (!updated) k++;
-      return { no: num(it.no), row, ...(updated ? { updated: true } : {}), ...acted(it) };
+      const row = own != null && own > 0 ? own : it.updated !== true && first != null ? first + k : null;
+      if (it.updated !== true) k++;
+      return { no: num(it.no), row, ...(typeof it.sheet === "string" ? { sheet: it.sheet, ...(it.gid != null ? { gid: String(it.gid) } : {}) } : {}), ...flags(it) };
     });
-    return { kind: "filed", at, range: typeof line.range === "string" ? line.range : "", rows };
+    return { kind: "filed", at, key, range: typeof line.range === "string" ? line.range : "", rows, ...(sheets.length ? { sheets } : {}) };
   }
   const reasons = items.map((s) => short(s.reason, 160)).filter(Boolean).slice(0, 3);
   return { kind: "not-issue", at, reasons };
 }
 
-// Read, never triaged: nothing switched on for the chat (lib/pipeline.mjs OFF_REASON); older lines say the sheet was off.
-const OFF = new Set(["nothing switched on for this chat", "sheet off for this chat"]);
+/** What a look's line says, for its batch. */
+function lookOf(l) {
+  const project = short(l.project, 200);
+  if (l.error) return { project, error: short(l.error, 300) };
+  return { project, at: num(l.at), text: String(l.text ?? "").slice(0, MAX_TEXT), ...(l.reply ? { reply: String(l.reply).slice(0, MAX_TEXT) } : {}), items: Array.isArray(l.items) ? l.items : [] };
+}
+
+// Read, never triaged (lib/pipeline.mjs OFF_REASON), in the words of every line that's still in the log.
+const OFF = new Set([OFF_REASON, "nothing switched on for this chat", "sheet off for this chat"]);
 
 function skippedBatch(line, at) {
   if (OFF.has(line.reason)) return { kind: "sheet-off", at };
@@ -142,7 +154,7 @@ function skippedBatch(line, at) {
 }
 
 // The triage and skipped lines by message id, per chat: add(kind, line) for each line as it's written, load(kind,
-// text) for a log's tail at the start. A line without ids (a triage's skip, repeated from its triage line) adds
+// text) for a log's tail at the start. A look's line goes to the batch it's about. A line without ids (a triage's skip, repeated from its triage line) adds
 // nothing.
 export function batchIndex({ perGroup = PER_GROUP } = {}) {
   const groups = new Map();
@@ -151,6 +163,13 @@ export function batchIndex({ perGroup = PER_GROUP } = {}) {
     const group = typeof line.group === "string" ? line.group.trim() : "";
     const at = Date.parse(line.at);
     if (!group || !Number.isFinite(at)) return null;
+    if (isObj(line.look)) {
+      const batch = line.ids.map((id) => groups.get(group)?.get(id)).find((b) => b && b.key === line.key);
+      if (!batch) return null;
+      const look = lookOf(line.look);
+      batch.look = [...(batch.look ?? []).filter((l) => l.project !== look.project), look];
+      return batch;
+    }
     const batch = kind === "triage" ? triageBatch(line, at) : skippedBatch(line, at);
     let ids = groups.get(group);
     if (!ids) groups.set(group, (ids = new Map()));
@@ -191,30 +210,28 @@ export function batchIndex({ perGroup = PER_GROUP } = {}) {
 // --- One chat's page -----------------------------------------------------------------------------------
 
 // The untriaged messages' outcome, the same for all of them: one thread.
-function waitingOutcome(group, open, { failures, quietMs, voiceWaitMs, now }) {
+function waitingOutcome(group, open, { failures, quietMs, voiceWaitMs, now, sorts }) {
   if (!group) return { kind: "checked", reason: "the chat isn't watched any more" };
   if (group.paused === true) return { kind: "paused" };
-  if (!triageOn(group)) return { kind: "sheet-off" };
+  if (!sorts(group)) return { kind: "sheet-off" };
   const held = open.filter((m) => holdsThread(m, now, voiceWaitMs));
   if (held.length) return { kind: "waiting-voice", until: Math.max(...held.map((m) => (Number(m.seenAt) || 0) + voiceWaitMs)) };
   const f = failures?.[group.name];
-  if (f && Number(f.nextAt) > now) return { kind: "retry", at: Number(f.nextAt), error: short(f.error, 200) };
+  if (f && Number(f.nextAt) > now) return { kind: "retry", at: Number(f.nextAt), error: short(f.says, 200) };
   return { kind: "waiting", after: Math.max(...open.map((m) => Number(m.seenAt) || 0)) + quietMs };
 }
 
-function voiceOf(m, draftsById, textSettings) {
+function voiceOf(m, draftsById) {
   const v = m.voice;
   if (!isObj(v)) return null;
   const status = VOICE.has(v.status) ? v.status : "pending";
   const secs = Number(v.seconds);
   const out = { status, ...(Number.isFinite(secs) && secs > 0 ? { seconds: Math.round(secs) } : {}) };
   if (status === "done") {
-    if (textSettings.transcript) out.transcript = transcriptOf(m).slice(0, MAX_TEXT);
-    if (textSettings.summary) {
-      const s = isObj(v.summary) ? v.summary : null;
-      if (typeof s?.text === "string" && s.text.trim()) out.summary = s.text.trim().slice(0, MAX_TEXT);
-      else if (s?.error) out.summaryError = short(s.error, 120);
-    }
+    out.transcript = transcriptOf(m).slice(0, MAX_TEXT);
+    const s = isObj(v.summary) ? v.summary : null;
+    if (typeof s?.text === "string" && s.text.trim()) out.summary = s.text.trim().slice(0, MAX_TEXT);
+    else if (s?.error) out.summaryError = short(s.error, 120);
   }
   if (status === "failed" && v.error) out.error = short(v.error, 120);
   if (isObj(v.reply)) {
@@ -240,10 +257,19 @@ const pageDraft = (d, asker = null) => compact({
 function replyOf(m) {
   const [kind, r] = isObj(m.mana) ? ["mana", m.mana] : isObj(m.ask) ? ["ask", m.ask] : [];
   if (!r) return null;
+  if (r.context) return null; // ordinary talk that was only checked for being meant for Mana
   if (kind === "mana" && r.skipped === "limit") return { kind, status: "limit" };
   if (kind === "mana" && r.none) return { kind, status: "none" };
   if (r.error && r.final) return { kind, status: "error", error: short(r.error, 200) };
   return null;
+}
+
+/** A batch as the page gets it: with the looks still running, and the sheet an older line didn't name. */
+function shownBatch({ at: _at, key, ...b }, name, { log, looks }) {
+  const running = key ? Object.values(looks).filter((l) => l.chat === name && l.batch === key).map((l) => ({ project: short(l.app?.name, 200), running: true })) : [];
+  const look = [...(b.look ?? []), ...running.filter((r) => !b.look?.some((l) => l.project === r.project))];
+  const old = b.kind === "filed" && !b.sheets && log;
+  return { ...b, ...(old ? { sheets: [log], rows: b.rows.map((r) => ({ ...r, sheet: log.id })) } : {}), ...(look.length ? { look } : {}) };
 }
 
 /**
@@ -251,16 +277,20 @@ function replyOf(m) {
  * what Mana did about them (batches, by the key each incoming message carries) and its drafts. The first page (no
  * before) carries every open draft (pending, approved); every page carries the decided drafts of its own stretch of
  * time that didn't become one of its messages. → { code: 200, page } or { code: 404, error }.
- * page: { chat: { name, kind, title, jid, phone, type, paused? }, messages, batches, drafts, more }. sendTo: groups.json's
- * sendTo as entries (lib/jid.mjs sendToList).
+ * page: { chat: { name, kind, title, jid, phone, type, paused?, manaHere? }, messages, batches, drafts, more }. sendTo:
+ * groups.json's sendTo as entries (lib/jid.mjs sendToList). faces: the chat's senders' photos (state.faces), so every
+ * message of theirs shows the same one. sorts(group): whether the chat's messages are sorted. log: the sheet the chat's
+ * issues go in, { id, name, gid } or null, for lines that don't say. looks: those that haven't come back (state.looks).
+ * mana(group): on the owner's account, the chat on Mana's own, { name, access }, or null.
  */
-export function chatPage({ name, groups = [], sendTo = [], messages = [], drafts = [], index, failures = {}, quietMs = 0, voiceWaitMs = WAIT_MS, now, n, before }) {
+export function chatPage({ gate = () => null, mana = () => null, sorts = () => true, log = null, looks = {}, faces = {}, name, groups = [], sendTo = [], messages = [], drafts = [], index, failures = {}, quietMs = 0, voiceWaitMs = WAIT_MS, now, n, before }) {
   const group = groups.find((g) => g.name === name) || null;
   const only = sendTo.find((c) => c.name === name) || null;
   const chatDrafts = drafts.filter((d) => d.chat === name);
   const kind = group ? "watched" : only || chatDrafts.length ? "send-only" : null;
   if (!kind) return { code: 404, error: "no such chat" };
-  const chat = { name, kind, ...identityOf(group || only || {}), ...(group?.paused === true ? { paused: true } : {}) };
+  const held = group ? gate(group) : null;
+  const chat = { name, kind, ...identityOf(group || only || {}), ...(group?.paused === true ? { paused: true } : {}), ...(held ? { gate: held } : {}), ...(group && mana(group) ? { manaHere: mana(group) } : {}) };
   const all = messages.filter((m) => m.group === name).sort((a, b) => when(a) - when(b));
   const size = Math.min(MAX_PAGE, Math.max(1, Number.isInteger(n) && n > 0 ? n : PAGE));
   let end = all.length;
@@ -276,11 +306,10 @@ export function chatPage({ name, groups = [], sendTo = [], messages = [], drafts
   const byWaId = new Map(chatDrafts.filter((d) => d.status === "sent" && d.waId).map((d) => [d.waId, d]));
   const attached = new Set(all.map((m) => byWaId.get(m.id)?.id).filter(Boolean));
   const open = all.filter((m) => !m.triagedAt && !m.history);
-  const waiting = open.length ? waitingOutcome(group, open, { failures, quietMs, voiceWaitMs, now }) : null;
+  const waiting = open.length ? waitingOutcome(group, open, { failures, quietMs, voiceWaitMs, now, sorts }) : null;
   const batches = {};
-  const textSettings = transcribeOf(group);
   const out = shown.map((m) => {
-    const voice = voiceOf(m, draftsById, textSettings);
+    const voice = voiceOf(m, draftsById);
     const q = voice ? { quote: "", text: "" } : splitQuote(m.text);
     const msg = {
       id: m.id, ts: when(m), sender: String(m.sender ?? ""), out: !!m.out,
@@ -288,7 +317,7 @@ export function chatPage({ name, groups = [], sendTo = [], messages = [], drafts
       ...(Array.isArray(m.links) && m.links.length ? { links: m.links.slice(0, 20).map(String) } : {}),
       ...(voice ? { voice } : {}),
       ...(m.attachment ? { attachment: m.attachment } : {}),
-      ...(m.avatar ? { avatar: m.avatar } : {}),
+      ...(!m.out && Object.hasOwn(faces, m.sender) && faces[m.sender]?.key ? { avatar: faces[m.sender].key } : {}),
       ...(m.reactions?.length ? { reactions: m.reactions } : {}),
     };
     const d = byWaId.get(m.id);
@@ -309,8 +338,7 @@ export function chatPage({ name, groups = [], sendTo = [], messages = [], drafts
       const b = index?.get(name, m.id);
       if (b && b.kind !== "own") {
         key = `${b.kind}:${b.at}`;
-        const { at: _at, ...rest } = b;
-        outcome = rest;
+        outcome = batches[key] ?? shownBatch(b, name, { log, looks });
       } else {
         key = `checked:${m.triagedAt}`;
         outcome = { kind: "checked" };
@@ -339,15 +367,14 @@ export function chatPage({ name, groups = [], sendTo = [], messages = [], drafts
 // --- The list ------------------------------------------------------------------------------------------
 
 /** A visible snippet of a stored voice note, for a chat list or search preview. */
-export function voicePreviewText(m, textSettings) {
-  const rawSummary = m.voice?.summary?.text;
-  const summary = textSettings.summary && typeof rawSummary === "string" ? rawSummary.trim() : "";
-  return summary || (textSettings.transcript ? transcriptOf(m) : "");
+export function voicePreviewText(m) {
+  const summary = m.voice?.summary?.text;
+  return (typeof summary === "string" && summary.trim()) || transcriptOf(m);
 }
 
-function preview(m, textSettings) {
+function preview(m) {
   const voice = isObj(m.voice);
-  const text = voice ? voicePreviewText(m, textSettings) : splitQuote(m.text).text || (m.links?.length ? m.links[0] : "");
+  const text = voice ? voicePreviewText(m) : splitQuote(m.text).text || (m.links?.length ? m.links[0] : "");
   const secs = Number(m.voice?.seconds);
   return {
     id: m.id, ts: when(m), sender: String(m.sender ?? ""), out: !!m.out, text: short(text, PREVIEW_CHARS),
@@ -360,10 +387,11 @@ function preview(m, textSettings) {
  * sendTo, and any chat a draft was queued for). Previews only, never a whole message: last (the newest message, or
  * for a send-only chat its newest draft), recent (the times of its last 50 incoming messages, for the unread count),
  * pending (drafts waiting for the owner). Every chat says who it is as far as groups.json knows: title, jid, phone and
- * type (lib/jid.mjs identityOf), null each when it doesn't; a paused one says paused.
+ * type (lib/jid.mjs identityOf), null each when it doesn't; a paused one says paused. gate(group): on Mana's own account,
+ * whether Mana may talk there (lib/gate.mjs gateView). mana(group): as in chatPage.
  */
-export function chatList({ groups = [], sendTo = [], messages = [], drafts = [], failures = {}, avatars = {} }) {
-  const watched = new Map(groups.map((g) => [g.name, { name: g.name, kind: "watched", project: String(g.project ?? ""), ...identityOf(g), last: null, recent: [], pending: 0, ...(failures[g.name] ? { failing: true } : {}), ...(g.paused === true ? { paused: true } : {}) }]));
+export function chatList({ gate = () => null, mana = () => null, groups = [], sendTo = [], messages = [], drafts = [], failures = {}, avatars = {} }) {
+  const watched = new Map(groups.map((g) => [g.name, { name: g.name, kind: "watched", project: String(g.project ?? ""), ...identityOf(g), last: null, recent: [], pending: 0, ...(failures[g.name] ? { failing: true } : {}), ...(g.paused === true ? { paused: true } : {}), ...(gate(g) ? { gate: gate(g) } : {}), ...(mana(g) ? { manaHere: mana(g) } : {}) }]));
   const others = new Map();
   for (const c of sendTo) if (!watched.has(c.name)) others.set(c.name, { name: c.name, kind: "send-only", allowed: true, ...identityOf(c), last: null, pending: 0 });
   const newest = new Map();
@@ -377,7 +405,7 @@ export function chatList({ groups = [], sendTo = [], messages = [], drafts = [],
   }
   for (const group of groups) {
     const m = newest.get(group.name);
-    if (m) watched.get(group.name).last = preview(m, transcribeOf(group));
+    if (m) watched.get(group.name).last = preview(m);
   }
   for (const c of watched.values()) {
     c.recent = c.recent.sort((a, b) => a - b).slice(-RECENT);

@@ -107,6 +107,37 @@ test("the handshake carries as much core context as fits, and says where the res
   await codex.init();
 });
 
+/** Mana's own chat with its owner, as dashboard/src/lib/mentor.ts starts it. */
+const ownChat = (more = {}) => startMcp({
+  env: { MANA_VAULT_ROOT: vault, MANA_PROPOSAL_DIR: proposals, MANA_COCKPIT_URL: cockpit.url, MANA_PORTFOLIO_HOME: home, MANA_CLIENT_CWD: "", MANA_MCP_STANDBY: "", MANA_MCP_SURFACE: "", MANA_MCP_CLIENT_NAME: "mana-chat", ...more },
+  clientInfo: { name: "claude-code" },
+});
+
+test("Mana's own chat connects without the core context, which its prompt holds, and without the rules for agents", async () => {
+  const from = state.calls.length;
+  const chat = await ownChat();
+  const apps = await ownChat({ MANA_MCP_SURFACE: "cockpit" });
+  try {
+    const said = (await chat.init()).result.instructions;
+    assert.match(said, /^Your memory of Alex: recall finds/);
+    assert.doesNotMatch(said, /Paragraph 1\.|start_session|update_project_state/);
+    assert.match((await apps.init()).result.instructions, /^Mana's cockpit apps: /, "its other connection says what it always does");
+    assert.deepEqual(state.calls.slice(from).filter((c) => c.path === "/api/memory/context"), [], "it isn't fetched either");
+  } finally { chat.close(); apps.close(); }
+});
+
+test("recall in Mana's own chat asks for the matches without the core context; every other client still gets both", async () => {
+  const chat = await ownChat();
+  try {
+    await chat.init();
+    await chat.json("recall", { query: "convex deploy" });
+    const { query, core } = lastCall((c) => c.path === "/api/memory/context").query;
+    assert.deepEqual([query, core], ["convex deploy", "0"]);
+  } finally { chat.close(); }
+  await cc.json("recall", { query: "convex deploy" });
+  assert.equal(lastCall((c) => c.path === "/api/memory/context").query.core, undefined);
+});
+
 test("it asks Claude Code for its folder once initialized", async () => {
   await new Promise((r) => setTimeout(r, 100));
   assert.ok(cc.sent.some((m) => m.method === "roots/list"));
@@ -416,9 +447,36 @@ test("proposals staged by the old server still commit", async () => {
   assert.match(await read("50_Knowledge/references.md"), new RegExp(`## ${today} - reference\\n\\nConvex docs live at docs\\.convex\\.dev\\.\\n\\nRationale: Useful\\.\\n\\nAuthorization: Alex said yes\\n$`));
 });
 
-// ── Rewriting part of a note in place ────────────────────────────────────
-
 const changeLog = async () => (await readFile(path.join(vault, ".memory/facts/log.jsonl"), "utf8").catch(() => "")).split("\n").filter(Boolean).map((l) => JSON.parse(l));
+
+test("save_memory into one of his own notes: only the text, at the end; who and why in the change log", async () => {
+  await mkdir(path.join(vault, "Notes"), { recursive: true });
+  const add = async (before, text) => {
+    await writeFile(path.join(vault, "Notes/trip.md"), before);
+    const r = await cc.json("save_memory", { kind: "note", target: "Notes/trip.md", text, rationale: "For the trip.", authorization: "Alex said add it" });
+    assert.deepEqual(r, { saved: true, kind: "note", where: "Notes/trip.md", authorization: "Alex said add it" });
+    return read("Notes/trip.md");
+  };
+  assert.equal(await add("# Trip\n\n- socks\n- hat\n", "- charger"), "# Trip\n\n- socks\n- hat\n- charger\n", "a list goes on");
+  assert.equal(await add("# Trip\n\n- [ ] socks", "- [ ] charger\n- [ ] book"), "# Trip\n\n- [ ] socks\n- [ ] charger\n- [ ] book\n", "no line break at the end of the note");
+  assert.equal(await add("1. socks\n", "2. hat"), "1. socks\n2. hat\n");
+  assert.equal(await add("# Trip\n\n- socks\n", "Flight leaves at 10:40."), "# Trip\n\n- socks\n\nFlight leaves at 10:40.\n", "a paragraph of its own");
+  assert.equal(await add("# Trip\n\nBy train.\n\n", "- socks"), "# Trip\n\nBy train.\n\n- socks\n");
+  assert.equal(await add("", "# Trip"), "# Trip\n");
+  const entry = (await changeLog()).at(-1);
+  assert.deepEqual([entry.op, entry.file, entry.by, entry.text, entry.rationale, entry.authorization], ["add-to-note", "Notes/trip.md", "claude-code", "# Trip", "For the trip.", "Alex said add it"]);
+  assert.deepEqual(lastCall((c) => c.path === "/api/memory/reindex").body.files, ["Notes/trip.md"]);
+});
+
+test("save_memory into a note of his that isn't there: written, and the answer says it's new", async () => {
+  const r = await cc.json("save_memory", { kind: "note", target: "Notes/New idea.md", text: "# New idea\n\nA lamp." });
+  assert.deepEqual([r.saved, r.created], [true, true]);
+  assert.equal(await read("Notes/New idea.md"), "# New idea\n\nA lamp.\n");
+  assert.match((await cc.call("read_memory", { path: "Notes/New idea.md" })).result.content[0].text, /^# New idea\n\nA lamp\./);
+  assert.match((await cc.fail("save_memory", { kind: "note", target: "Notes/../../x.md", text: "x" })).text, /escapes the vault/);
+});
+
+// ── Rewriting part of a note in place ────────────────────────────────────
 
 test("save_memory section: rewritten in place, the why and the old text in the change log, not the note", async () => {
   await writeFile(path.join(vault, "50_Knowledge/principles.md"), "# Principles\n\nIntro.\n\n## 1. Cost\n\nKeep reads small.\n\n### Detail\n\nA detail.\n\n## 2. Docs\n\nOverwrite in place.\n");
@@ -693,7 +751,7 @@ test("whatsapp_messages: a watched chat's kept messages from the watcher's files
     lastRead: { "Automation Check": at(1) },
   }));
   await writeFile(path.join(waHome, "triage.jsonl"), [
-    JSON.stringify({ at: new Date(at(10)).toISOString(), group: "Automation Check", ids: ["a1"], items: [{ kind: "issue", who: "Lisa", problem: "Appointment missing", business: "EI" }, { kind: "skip", who: "Lisa", reason: "thanks" }] }),
+    JSON.stringify({ at: new Date(at(10)).toISOString(), group: "Automation Check", ids: ["a1"], items: [{ kind: "issue", who: "Lisa", problem: "Appointment missing", business: "EI" }, { kind: "skip", who: "Lisa", reason: "thanks" }], look: { at: 5, text: "One thing about Bookings from Lisa.", reply: "Hi Lisa", items: [{ n: 1, kind: "small", says: "x" }] } }),
     "not json",
     JSON.stringify({ at: new Date(at(9)).toISOString(), group: "Automation Check", ids: ["zz"], items: [] }),
   ].join("\n"));
@@ -710,7 +768,7 @@ test("whatsapp_messages: a watched chat's kept messages from the watcher's files
     assert.equal(r.messages[0].triage, "done");
     assert.deepEqual(r.messages[1].voice, { status: "done", seconds: 14 });
     assert.equal(r.messages[1].triage, "waiting");
-    assert.deepEqual(r.triageRuns, [{ at: new Date(at(10)).toISOString(), issues: [{ who: "Lisa", problem: "Appointment missing", business: "EI" }], skips: [{ who: "Lisa", reason: "thanks" }] }]);
+    assert.deepEqual(r.triageRuns, [{ at: new Date(at(10)).toISOString(), issues: [{ who: "Lisa", problem: "Appointment missing", business: "EI" }], skips: [{ who: "Lisa", reason: "thanks" }], looks: [{ at: 5, text: "One thing about Bookings from Lisa.", reply: "Hi Lisa" }] }]);
     assert.equal(r.lastRead, new Date(at(1)).toISOString());
     assert.equal((await wa.json("whatsapp_messages", { chat: "Automation Check", sender: "Lisa", days: 30 })).count, 3);
     const before = (await wa.json("whatsapp_messages", { chat: "Automation Check", sender: "Jordan" })).messages[0];
@@ -723,6 +781,26 @@ test("whatsapp_messages: a watched chat's kept messages from the watcher's files
     assert.match((await none.fail("whatsapp_messages", { chat: "Automation Check" })).text, /No WhatsApp watcher on this machine/);
   } finally {
     wa.close(); member.close(); none.close();
+    await rm(waHome, { recursive: true, force: true });
+  }
+});
+
+test("whatsapp_messages: a name it can't read gets the chats it can, and the ones that can only be written to", async () => {
+  const waHome = await mkdtemp(path.join(os.tmpdir(), "wa-home-"));
+  const env = { MANA_VAULT_ROOT: vault, MANA_PROPOSAL_DIR: proposals, MANA_COCKPIT_URL: cockpit.url, MANA_PORTFOLIO_HOME: home, MANA_CLIENT_CWD: "", MANA_MCP_STANDBY: "", MANA_MCP_SURFACE: "", MANA_ACT_AS_LOGIN: "", WA_HOME: waHome };
+  const wa = await startMcp({ env, clientInfo: { name: "claude-code" } });
+  const asked = async (groups) => {
+    await writeFile(path.join(waHome, "groups.json"), JSON.stringify(groups));
+    return (await wa.fail("whatsapp_messages", { chat: "Sam" })).text;
+  };
+  try {
+    await wa.init();
+    const groups = [{ name: "Automation Check" }];
+    assert.match(await asked({ groups, sendTo: ["Someone", { name: "Sam Lee", phone: "+44 7700 900123" }, "Automation Check", " ", null] }),
+      /"Sam" isn't a watched chat\. Watched: "Automation Check"\. Can be written to, not read: "Someone", "Sam Lee"\.$/, "by name alone, and a watched one only once");
+    for (const sendTo of [undefined, [], ["Automation Check"], "Someone"]) assert.match(await asked({ groups, sendTo }), /Watched: "Automation Check"\.$/, JSON.stringify(sendTo));
+  } finally {
+    wa.close();
     await rm(waHome, { recursive: true, force: true });
   }
 });

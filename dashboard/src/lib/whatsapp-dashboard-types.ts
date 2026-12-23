@@ -16,25 +16,25 @@ export interface DashboardCounts {
   rows: number;
   /** Rows already in a sheet that a triage updated: an issue that went on. */
   updated: number;
-  /** Tasks added to the owner's week, for issues that need him (a chat's Add tasks to my week). */
+  /** Tasks added to the owner's week, for issues that need him. */
   tasks: number;
-  /** Notes with a plan written in Notes, or given an update's section (a chat's Write a plan in my notes). */
+  /** Notes with a plan written in Notes, or given an update's section. */
   notes: number;
   /** Voice notes turned into text. */
   voice: number;
-  /** Draft answers Mana wrote for the owner to a question someone asked him (a chat's Draft answers when someone asks me
-   *  something): one per draft, however many messages it answers. Each waits for his Send or Skip like any draft. */
+  /** Draft answers Mana wrote for the owner to a question someone asked him (a chat with
+   *  Replies on Suggest): one per draft, however many messages it answers. Each waits for his Send or Skip like any draft. */
   drafted: number;
   /** Drafts the owner approved that went out: on the cockpit's page, or with an older Telegram message's Send. */
   sentApproved: number;
   /** An agent's messages sent on his approval in his chat with that agent. */
   sentOnChat: number;
-  /** Voice notes posted back into their chat, a transcript or a summary: on their own (the chat's Post back set to
-   *  Automatically) or with Send to chat under the note. */
+  /** Voice notes whose text went back into their chat: on its own (Voice notes as text set to Everyone in the chat) or
+   *  with Send to chat under the note. */
   sentVoice: number;
   /** His own messages, typed in the cockpit's composer. */
   sentTyped: number;
-  /** Mana's own answers to an @mana, sent without his tap and starting "Mana: " (a chat's Mana answers @mana). */
+  /** Mana's own answers to an @mana, sent without his tap and starting "Mana: " (a chat with Replies on Live). */
   sentMana: number;
   /** Sends that failed. */
   sendFailed: number;

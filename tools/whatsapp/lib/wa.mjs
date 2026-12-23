@@ -265,9 +265,17 @@ export const JS_CHAT_FACTS = `(() => {
 // December 2026): JS_CONTACT_INFO_TARGET closes a panel left open from before and says where the header's
 // title is; the watcher clicks there as a mouse does (lib/chrome.mjs click); JS_CONTACT_INFO then reads the
 // panel and closes it with its own close button (never Escape, which closes the chat). → { result: "read" or
-// "nothing", phone, group, closed }. Seen on the Pro: the title is data-testid
+// "nothing", phone, group, sure, closed }. Seen on the Pro: the title is data-testid
 // conversation-info-header-chat-title, the panel says "Contact info" and puts the number under "Phone
-// number" ("+353 83 …"). Guessed: a group's "N members" line and Turkish labels.
+// number" ("+353 83 …"). Guessed: a group's "N members" line, "N groups in common" and Turkish labels.
+//
+// sure: the number is WhatsApp's own word for who this is. People write parts of the panel themselves (a name, an about
+// line, what a group they share is called), a business most of it (its description, its address), and WhatsApp may show
+// no number for someone who hides his. So a number counts as sure only under the one "Phone number" label, when that
+// isn't the chat's own name, in a person's panel and not a group's or a business's, with no other number in it, nothing
+// read below the groups in common, and two looks in a row that agree, since the panel draws in steps. The target says
+// stale when a panel from before stayed open: it may be another chat's, and nothing read then proves anything. The
+// owner's own chat with Mana is read and answered only on a sure number (lib/open.mjs prove).
 const INFO_PANEL = `() => {
   const outside = (el) => !el.closest("#main") && !el.closest("#side");
   const leaf = (el) => ![...(el.childNodes || [])].some((c) => c.nodeType === 1);
@@ -289,37 +297,62 @@ export const JS_CONTACT_INFO_TARGET = `(async () => {
   if (!h) return null;
   const old = (${INFO_PANEL})();
   if (old && old.close) { (old.close.closest("button, [role='button']") || old.close).click(); await sleep(400); }
+  const stale = !!old && !!(${INFO_PANEL})();
   const el = h.querySelector("[data-testid='conversation-info-header-chat-title']") || h.querySelector("span[title]") || h.querySelector("[data-testid='conversation-info-header']");
   if (!el) return null;
   const r = el.getBoundingClientRect();
-  return r.width && r.height ? { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) } : null;
+  return r.width && r.height ? { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2), stale } : null;
 })()`;
 
 export const JS_CONTACT_INFO = `(async () => {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const leaf = (el) => ![...(el.childNodes || [])].some((c) => c.nodeType === 1);
+  const header = ${HEADER_TITLE};
   const PHONE = /^\\+[\\d\\s().-]{6,24}$/;
+  const LABEL = /^(phone number|telefon numarası)$/i;
+  // For a sure number: a text's digits when it's a number and nothing else, however WhatsApp dressed it (direction
+  // marks around it, no-break hyphens in it), else "".
+  const digitsOf = (t) => {
+    const s = t.replace(/[\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u2069\\ufeff]/g, "").replace(/[\\u2010-\\u2015\\u2212]/g, "-").trim();
+    const d = s.replace(/\\D/g, "");
+    return /^\\+[\\d\\s().-]+$/.test(s) && d.length >= 6 ? d : "";
+  };
+  const sureOf = (texts) => {
+    const end = texts.findIndex((t) => /\\bgroups? in common\\b|\\bortak grup/i.test(t));
+    const own = end < 0 ? texts : texts.slice(0, end);
+    // The chat's name is no word of WhatsApp's: it can't be the label, and "Alex Business" is no business for that.
+    const name = header().replace(/^~\\s*/, "");
+    const named = own.indexOf(name);
+    if (LABEL.test(name) || own.some((t, i) => i !== named && /\\bbusiness\\b|[iİ]şletme/i.test(t))) return null;
+    const labels = own.filter((t) => LABEL.test(t)).length;
+    const under = own.slice(own.findIndex((t) => LABEL.test(t)) + 1).slice(0, 3).map(digitsOf).find(Boolean);
+    return labels === 1 && !!under && own.map(digitsOf).every((d) => !d || d === under) ? "+" + under : null;
+  };
   let panel = null;
-  let got = { phone: null, group: null };
+  let got = { phone: null, group: null, sure: false };
+  let before = null;
   for (let i = 0; i < 25; i++) {
     await sleep(200);
     panel = (${INFO_PANEL})();
     if (!panel) continue;
-    got = { phone: null, group: null };
+    got = { phone: null, group: null, sure: false };
     const texts = [...panel.box.querySelectorAll("span, div")].filter(leaf).map((el) => (el.textContent || "").trim()).filter(Boolean);
-    const at = texts.findIndex((t) => /^(phone number|telefon numarası)$/i.test(t));
+    const at = texts.findIndex((t) => LABEL.test(t));
     const near = at >= 0 ? texts.slice(at + 1, at + 4).find((t) => PHONE.test(t)) : null;
     const any = texts.find((t) => PHONE.test(t) && t.replace(/\\D/g, "").length >= 6);
     got.phone = near || any || null;
     if (texts.some((t) => /^group info|^grup bilgisi/i.test(t) || /\\b\\d+\\s+(members|participants|üye|katılımcı)\\b/i.test(t))) got.group = true;
-    if (got.group || (got.phone && near)) break;
-    if (got.phone && i >= 10) break;
+    const sure = got.group ? null : sureOf(texts);
+    if (sure) Object.assign(got, { phone: sure, sure: sure === before });
+    before = sure;
+    if (got.group || got.sure || (near && !sure)) break;
+    if (got.phone && !sure && i >= 10) break;
   }
   // A group's info lists its members' numbers: none of them is the group's.
   if (got.group) got.phone = null;
   let closed = false;
   if (panel && panel.close) { (panel.close.closest("button, [role='button']") || panel.close).click(); closed = true; }
-  return { result: got.phone || got.group ? "read" : "nothing", phone: got.phone, group: got.group, closed };
+  return { result: got.phone || got.group ? "read" : "nothing", phone: got.phone, group: got.group, sure: got.sure, closed };
 })()`;
 
 // The search results for text, as the cockpit's Add chat shows them, without opening any (watcher.mjs GET
@@ -355,7 +388,8 @@ export const JS_SEARCH = (text, { max = 20 } = {}) => `(async () => {
 })()`;
 
 // Messages of the open chat, oldest first: { id, ts, sender, text, links, out }, plus voice: true and
-// duration ("2:48") for a voice note (lib/voice.mjs). ts comes from data-pre-plain-text (0 when it doesn't
+// duration ("2:48") for a voice note (lib/voice.mjs), and forwarded: true for one WhatsApp marks as passed
+// on from another chat. ts comes from data-pre-plain-text (0 when it doesn't
 // parse). A row without that header (a voice note, a photo with no caption) takes the time in its bubble's
 // corner as a time today on the page's clock (yesterday when today's would be ahead of now), else the time
 // of the row before it; and the name label its bubble shows, else the sender of the row before when that
@@ -366,6 +400,10 @@ export const JS_READ_MESSAGES = `(() => {
   const isVoice = ${VOICE_ROW};
   const voiceLength = ${VOICE_LENGTH};
   const attachment = ${PAGE_ATTACHMENT};
+  // The line WhatsApp draws above a forwarded text, photo or voice note, or that line's icon, by their names in the page:
+  // the word in it is in WhatsApp's language. The button that forwards a photo has other names.
+  const isForwarded = (row) => !!row.querySelector("[data-testid='forwarded-header']") ||
+    [...row.querySelectorAll("svg title")].some((el) => /^(wds-)?ic-fast-forward$/.test((el.textContent || "").trim()));
   const corner = (row) => row.querySelector("[data-testid='msg-meta']");
   const sentByMe = (row) => {
     const c = corner(row) || row;
@@ -448,12 +486,12 @@ export const JS_READ_MESSAGES = `(() => {
     if (!text && !links.length && !hasMedia) return;
     const msg = { id, ts, sender, text: text || (voice ? "[voice note]" : "[media]"), links, out: mine };
     if (media) msg.attachment = { kind: media, ...(file?.name ? { name: file.name.slice(0, 180) } : {}) };
-    if (!mine && sender && row.querySelector('[data-testid*="avatar"] img, img[data-testid*="avatar"]')) msg.hasAvatar = true;
     const bar = row.querySelector('[data-testid="reactions"], [data-testid="reactions-container"], [data-testid="reactions-bar"], [data-testid="reaction-pill"]');
     const reactions = bar ? [...new Set([...bar.querySelectorAll("img[alt], [data-emoji]")]
       .map((el) => el.getAttribute("data-emoji") || el.getAttribute("alt"))
       .filter((value) => value && /^\\p{Extended_Pictographic}/u.test(value)))].slice(0, 12) : [];
     if (reactions.length) msg.reactions = reactions;
+    if (isForwarded(row)) msg.forwarded = true;
     if (voice) {
       msg.voice = true;
       const length = voiceLength(row);

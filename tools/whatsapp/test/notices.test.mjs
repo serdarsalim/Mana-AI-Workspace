@@ -34,14 +34,14 @@ test("the other failures say what Telegram says, with the chat their button open
   assert.equal(postBackNotice({ chat: "Automation Check", kind: "summary", error: "x", note: "false_1203@g.us_3EB0" }).key, post.key, "one card per note");
   assert.notEqual(postBackNotice({ chat: "Automation Check", kind: "summary", error: "x", note: "another" }).key, post.key);
 
-  const sheet = triageNotice({ chat: "Automation Check", step: "sheet", error: "sheets GET x: HTTP 403 PERMISSION_DENIED", at: AT });
+  const sheet = triageNotice({ chat: "Automation Check", step: "sheet", says: "Google Sheets isn't answering right now.", at: AT });
   assert.deepEqual(sheet, {
-    key: `${triageKey("Automation Check")}${AT}`, title: "Couldn't write to the sheet for Automation Check: Mana has no access to it.", chat: "Automation Check",
+    key: `${triageKey("Automation Check")}${AT}`, title: "What came in on Automation Check isn't filed yet. Google Sheets isn't answering right now.", chat: "Automation Check",
   });
-  assert.equal(sheet.title, said(triageFailedMessage({ chat: "Automation Check", step: "sheet", error: "sheets GET x: HTTP 403 PERMISSION_DENIED" })));
+  assert.equal(sheet.title, said(triageFailedMessage({ chat: "Automation Check", step: "sheet", says: "Google Sheets isn't answering right now." })));
   // A long name, or one that starts another's, keeps its key short and its cards its own.
   const long = "🇸🇬 ".repeat(60);
-  assert.ok(triageNotice({ chat: long, step: "claude", error: "x", at: AT }).key.length < 40);
+  assert.ok(triageNotice({ chat: long, step: "claude", says: "x", at: AT }).key.length < 40);
   assert.ok(!`${triageKey("Ops:1")}${AT}`.startsWith(triageKey("Ops")));
 
   assert.deepEqual(replyNotice({ chat: "Ops", kind: "mana", id: "m9", why: replyWhy("claude took longer than 120s and was stopped") }).title, "Mana couldn't answer @mana in Ops: Claude took too long.");

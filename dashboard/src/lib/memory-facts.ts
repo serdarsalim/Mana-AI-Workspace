@@ -31,6 +31,8 @@ export interface Fact {
   valid_from: string | null;
   valid_to: string | null;
   status: FactStatus;
+  /** With status needs_check: what is in doubt, shown next to the memory wherever it's recalled. */
+  doubt: string | null;
   supersedes: string | null;
   superseded_by: string | null;
   /** The agent that wrote it (MCP clientInfo name, "cockpit", "distill"...). */
@@ -40,7 +42,7 @@ export interface Fact {
 }
 
 // Frontmatter field order. `text` is the markdown body.
-const FIELDS = ["id", "kind", "domain", "project", "source", "evidence", "observed_at", "recorded_at", "valid_from", "valid_to", "status", "supersedes", "superseded_by", "writer_agent", "authorization", "last_confirmed_at"] as const;
+const FIELDS = ["id", "kind", "domain", "project", "source", "evidence", "observed_at", "recorded_at", "valid_from", "valid_to", "status", "doubt", "supersedes", "superseded_by", "writer_agent", "authorization", "last_confirmed_at"] as const;
 const DOMAINS: MemoryDomain[] = ["work", "family", "faith", "wellbeing", "general"];
 
 // Every value is written as a JSON string, which is also a valid YAML
@@ -77,7 +79,7 @@ export function newFact(input: Pick<Fact, "text" | "domain" | "source" | "writer
   return {
     id: randomUUID(), kind: "fact", project: null, evidence: null,
     observed_at: now, recorded_at: now, valid_from: input.observed_at ?? now, valid_to: null,
-    status: "active", supersedes: null, superseded_by: null, authorization: null, last_confirmed_at: null,
+    status: "active", doubt: null, supersedes: null, superseded_by: null, authorization: null, last_confirmed_at: null,
     ...input,
   };
 }
@@ -131,7 +133,7 @@ export interface LogEntry {
   /** The consolidation run that made the change (memory-consolidate.ts), so a whole run can be reverted. */
   run?: string;
   /** Field values before the change, for reverting it. */
-  prev?: Partial<Pick<Fact, "status" | "kind" | "valid_to" | "superseded_by" | "last_confirmed_at">>;
+  prev?: Partial<Pick<Fact, "status" | "doubt" | "kind" | "valid_to" | "superseded_by" | "last_confirmed_at">>;
   [key: string]: unknown;
 }
 
