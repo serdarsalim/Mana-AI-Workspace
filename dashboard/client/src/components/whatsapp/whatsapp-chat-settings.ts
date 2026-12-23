@@ -34,7 +34,7 @@ import {
   type AccessDecision, type Account, type ChatChange, type ChatLists, type ChatPatched, type ChatsFile, type Gate, type ListChat, type ManaHere, type WatchedChat, type WatcherStatus,
 } from "./whatsapp-api";
 import type { Picked } from "./whatsapp-search";
-import { Typing, repliesLine } from "./whatsapp-view";
+import { Typing, repliesLine, voiceLine } from "./whatsapp-view";
 import { AREA, BTN_DANGER, BTN_DANGER_QUIET, BTN_PRIMARY, BTN_QUIET, BTN_SECONDARY, facts, paneHead, seg, type PaneNav } from "./whatsapp-ui";
 
 const REPLIES: ReadonlyArray<[Replies, string]> = [["off", "Off"], ["suggest", "Suggest"], ["live", "Live"]];
@@ -495,10 +495,11 @@ export class WhatsappChatSettings extends TailwindElement {
 
   private renderVoice() {
     const now = this.draft.voice ?? "me";
+    const here = this.here();
     return html`<section class="wa-sec">
       <h3>Voice notes as text</h3>
       ${seg("Voice notes as text", VOICE, now, (v) => this.commit((c) => { c.voice = v; }))}
-      <p class="wa-note">${now === "me" ? "You read them here. Nothing goes into the chat." : "The text also goes into the chat, as a reply to the voice note."}</p>
+      <p class="wa-note">${voiceLine(now, !!here && here !== "unknown" && here.access !== "ignored")}</p>
     </section>`;
   }
 

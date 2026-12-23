@@ -116,6 +116,8 @@ test("what stopped working, in plain words, with Mana a button away", () => {
   assert.equal(plainOf(triageFailedMessage({ chat: "Ops", step: "answer", says: triageSays("answer", "no JSON object in the answer") }).html), "Couldn't go through the new messages in Ops. Claude's answer couldn't be read. Mana will try again by itself.");
   assert.equal(forLog(postBackFailedMessage({ chat: "Automation Check", kind: "summary", error: "no summary: claude took longer than 120s", cockpitUrl: MANA })),
     `Couldn't post the voice note's summary back to Automation Check: Claude made no summary.\n[Open in Mana → ${CHAT}]`);
+  assert.equal(plainOf(postBackFailedMessage({ chat: "Ops", kind: "transcript", error: "Mana's own WhatsApp isn't running" }).html), "Couldn't post the voice note's transcript back to Ops: Mana's own WhatsApp isn't running.");
+  assert.match(plainOf(postBackFailedMessage({ chat: "Ops", kind: "transcript", error: "Mana's own WhatsApp refused it: HTTP 403: no" }).html), /Mana couldn't queue it\.$/);
   for (const m of [stoppedReadingMessage({ since: NOW, cockpitUrl: MANA }), loggedOutMessage({ at: NOW, cockpitUrl: MANA }), triageFailedMessage({ chat: "Ops", step: "sheet", says: triageSays("sheet", "Error: boom\n    at x (y.mjs:1:2)") })]) {
     assert.doesNotMatch(forLog(m), /WhatsApp watcher|step|\bat x\b|\/api\/|stack/i, forLog(m));
   }

@@ -31,7 +31,7 @@ import { appOfChat, logFor, logOfRoom, usualLog } from "./sheet-links.mjs";
 import { fileInto, logView, placed } from "./filing.mjs";
 import { idsHere } from "./rooms.mjs";
 import { cachedAnswer, rememberAnswer, markTriaged, noteFailure, noteSuccess, canTriage, noteIssues, recentIssues } from "./state.mjs";
-import { expireVoice, WAIT_MS } from "./voice.mjs";
+import { expireVoice, isPostedBack, WAIT_MS } from "./voice.mjs";
 import { actionCounts, runActions } from "./actions.mjs";
 import { issuesMessage, triageFailedMessage, triageSays } from "./telegram-messages.mjs";
 import { triageKey, triageNotice } from "./notices.mjs";
@@ -105,7 +105,7 @@ export async function triageThread(thread, ctx) {
     if (ctx.dry) { ctx.log(`dry run ${group.name}: ${batch.length} message(s), ${said}, would mark them done`); return { status: "dry", issues: [], skips: [] }; }
     markTriaged(ctx.state, group.name, ids, now);
     over(ctx, group.name);
-    ctx.record("skipped", { at, group: group.name, ids, who: reason.startsWith("only ") ? ME : "", reason });
+    ctx.record("skipped", { at, group: group.name, ids, who: /^only (.+)'s own messages$/.exec(reason)?.[1] ?? "", reason });
     ctx.save();
     ctx.log(`triage ${group.name}: ${batch.length} message(s), ${said}`);
     return { status, issues: [], skips: [] };
@@ -114,10 +114,15 @@ export async function triageThread(thread, ctx) {
   if (!ctx.sorts(group)) return passOver("sheet-off", OFF_REASON, OFF_REASON);
   // What Mana already did for somebody here (a row added, a brief sent) isn't filed as well.
   const did = new Set(idsHere(batch, [...(ctx.did?.(group) ?? []), ...(ctx.door?.handled(ctx.room(group)) ?? [])]));
-  const left = same ? batch : batch.filter((m) => !did.has(m.id));
-  // Only the owner's own messages: nothing to report, and no reason to pay for a call.
-  if (left.every((m) => m.out)) {
-    return left.length === batch.length ? passOver("own", `only ${ME}'s own messages`, `${ME}'s own, nothing to ask`) : passOver("handled", HANDLED_REASON, "done on request already");
+  // Nor is a voice note's transcript in the chat: the note itself is sorted.
+  const byMana = (m) => ctx.fromMana?.(m) === true;
+  const ours = (m) => m.out || byMana(m);
+  const chat = ctx.state.messages.filter((m) => m.group === group.name);
+  const left = same ? batch : batch.filter((m) => !did.has(m.id) && !(ours(m) && isPostedBack(m, chat)));
+  // Only the owner's own messages, or Mana's: nothing to report, and no reason to pay for a call.
+  if (left.every(ours)) {
+    const whose = batch.some((m) => m.out) ? ME : "Mana";
+    return same || !batch.some((m) => did.has(m.id)) ? passOver("own", `only ${whose}'s own messages`, `${whose}'s own, nothing to ask`) : passOver("handled", HANDLED_REASON, "done on request already");
   }
 
   const zone = zoneOf(group);
@@ -150,7 +155,7 @@ export async function triageThread(thread, ctx) {
     }
     const here = log && !mine ? log.view.name : "";
     const notes = recentIssues(ctx.state, group.name, now);
-    const r = await ask(triagePrompt(group, left, { projects: apps, likely: mine?.name ?? "", here, log: log?.view ?? null, notes }));
+    const r = await ask(triagePrompt(group, left.map((m) => (byMana(m) ? { ...m, sender: "Mana" } : m)), { projects: apps, likely: mine?.name ?? "", here, log: log?.view ?? null, notes }));
     const costUsd = Number(r.costUsd) || 0;
     if (ctx.stopping()) return { status: "stopped", costUsd };
     if (r.error) return failed(ctx, group, "claude", r.error, costUsd);

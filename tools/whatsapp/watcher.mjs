@@ -82,7 +82,7 @@ import { addedBy, decideAccess, gateReady, gateView, mayLearn, mayTalk, noteProo
 import { assistantReady } from "./lib/assistant.mjs";
 import { NEW_CHAT_MS, manaIsIn, newChats, ownEntry, readChats, readManaAccount, stateReader, writtenByMana } from "./lib/mana-account.mjs";
 import { foldEntry } from "./lib/chat-entry.mjs";
-import { manaEntryOf, roomList, roomOf, sameChat, sameMessages } from "./lib/rooms.mjs";
+import { idsHere, manaEntryOf, roomList, roomOf, sameChat, sameMessages } from "./lib/rooms.mjs";
 import { launchChrome } from "./lib/chrome.mjs";
 import { WA_URL, JS_STATE, JS_QR_RECT, JS_QR_RELOAD, JS_OPEN_CHAT, JS_IS_OPEN, JS_READ_MESSAGES, JS_CHAT_ROWS, JS_WAIT_CHANGE, JS_WAIT_STOP, JS_LISTEN_CHECK, JS_COMPOSER_TYPE, JS_COMPOSER_PASTE, JS_COMPOSER_READ, JS_COMPOSER_CLEAR, JS_COMPOSER_FOCUS, JS_SEND_BUTTON, JS_QUOTE_CLEAR, JS_CHAT_FACTS, JS_CONTACT_INFO_TARGET, JS_CONTACT_INFO, JS_SEARCH } from "./lib/wa.mjs";
 import { JS_OPEN_RECENT_CHAT, JS_RECENT_CHATS, JS_LIST_ROWS, RECENT_LIMIT } from "./lib/wa.mjs";
@@ -107,7 +107,7 @@ import { draftStore, addDraft, addDirect, addChatApproved, addManaAnswer, addAns
 import { approvalPoller } from "./lib/approvals.mjs";
 import { APPROVE_PAGE, APPROVE_HEADERS } from "./lib/approve-page.mjs";
 import { voiceGate, voiceSwitchedOff, fetchVoiceNotes, nextFetchAt, fixtureVoice, fetchSummary, sweepVoiceFiles, voiceQueue, transcribe, stopWhisper, postBacker, postsBack, summarizer,
-  noteSummary, transcriptOf } from "./lib/voice.mjs";
+  noteSummary, transcriptOf, voiceTold } from "./lib/voice.mjs";
 import { batchIndex, chatList, chatPage, readTail, voicePreviewText } from "./lib/chats.mjs";
 import { sendToList, waTitle, hasIdentity, cleanJid, cleanPhone, identityMatch, chatType, phoneOf } from "./lib/jid.mjs";
 import { openVerified, openProven, openProblem, prove, readProven, identityKey, UNPROVEN } from "./lib/open.mjs";
@@ -1087,6 +1087,7 @@ const ctx = {
   claude: claudeOf,
   runTriage: (opts) => runTriage({ ...opts, cwd: WORK }),
   sorts, apps, door, doc: sheetsDoc, room: (g) => ownersRoom(g.name),
+  fromMana: (m) => writtenByMana(m, manaAccount),
   // What Mana did on request here, asked on either account.
   did: (g) => [...messagesOf(state, g.name), ...(g.manaName ? messagesOf(otherState(), g.manaName) : [])].filter((m) => m.did?.length).map((m) => m.id),
   looks: noNotices ? null : { add: (g, o) => { if (addLooks(state, g, o, Date.now())) void kickLooks(); } },
@@ -1158,27 +1159,35 @@ const voiceJobs = voiceQueue({
   save: persist,
   log,
   stopping: () => stopping,
-  transcribed: voiceTranscribed,
+  // The next note doesn't wait for this one's summary, nor for Mana's account to take its transcript.
+  transcribed: (m, text) => {
+    const p = voiceTranscribed(m, text).catch((e) => log(`error voice ${m.group}: ${e.message}`));
+    return DRY ? p : undefined;
+  },
 }, (on) => { status.transcribing = on; });
 
 // The owner sees every note's transcript in Mana, a long one's with a summary by Claude (no tools, asked once a note). In a
-// chat whose voice notes everyone may read (voice "everyone"), the transcript also goes back into the chat, through the
+// chat whose voice notes everyone may read (voice "everyone"), the transcript, never the summary, also goes back into the chat,
+// from Mana's own account where that is in the group and not told to ignore it, else from the owner's. It goes through that account's
 // draft queue, with the cockpit secret so it goes out without approval. Only the watcher that runs as a service posts;
 // fixture and --once runs say what they would have. The log never gets a transcript, but a fixture run's (its audio is the
 // fixture's). Telegram gets a word when a post-back didn't happen.
 const DRY = NO_CHROME ? "fixture run" : ONCE ? "a --once run posts nothing" : "";
 const summarize = summarizer({ run: (o) => runTriage({ ...o, cwd: WORK }), claudeBin: cfg.claudeBin, model: cfg.model, claude: claudeOf });
-const postBack = postBacker({ port: cfg.port, secret: cfg.cockpitSecret, log, dry: DRY, save: persist });
+const postBack = postBacker({
+  port: cfg.port, secret: cfg.cockpitSecret, log, dry: DRY, save: persist, stopping: () => stopping,
+  via: (g) => (g.manaName && g.manaAccess !== "ignored" ? { port: manaAccount.port, chat: g.manaName } : null),
+});
 async function voiceTranscribed(m, text) {
   if (NO_CHROME) log(`voice ${m.group} (fixture): ${JSON.stringify(text)}`);
   loadGroups();
   const g = groups.find((x) => x.name === m.group);
   if (g?.paused === true) return void log(`voice ${m.group}: transcribed, but the chat is paused: nothing posted back`);
-  if (await noteSummary({ note: m, text, summarize, dry: DRY, log })) persist();
-  loadGroups();
-  const current = groups.find((x) => x.name === m.group);
-  if (!current || current.paused === true) return;
-  const outcome = await postBack(current, m, text);
+  // The chat doesn't wait for the summary, which only the owner sees.
+  const [outcome] = await Promise.all([
+    g ? postBack(g, m, text) : "none",
+    noteSummary({ note: m, text, summarize, dry: DRY, log }).then((s) => { if (s) persist(); }),
+  ]);
   const reply = m.voice?.reply;
   if (outcome === "failed" && reply?.error) {
     void notices.post(postBackNotice({ chat: m.group, kind: reply.kind, error: reply.error, note: m.id }));
@@ -1480,6 +1489,25 @@ function voiceNoteAt(chat, id) {
   return m ? Number(m.ts) || Number(m.seenAt) || 0 : null;
 }
 
+// Whether a chat's transcripts go out from this account on their own. Mana's posts them where the owner's entry for the
+// group says so, the same group for sure (settingsOf): that is his word for it, also where its answers wait for him.
+function postsHere(g) {
+  const says = settingsOf(g);
+  return postsBack(says) && says.paused !== true;
+}
+
+// On Mana's account: a transcript the owner's watcher hands over ({ chat, text, replyTo, … }). It goes only into the group
+// that has that very voice note, so a group with a borrowed title gets nothing. → { input } with the note's id here, or
+// { code, error }: 409 while the note hasn't been read here.
+function handedOver(input, secret) {
+  const g = watching().find((x) => x.name === input.chat);
+  if (!secret || input.from !== "transcribe" || !g) return { code: 403, error: "only the owner's watcher hands a transcript over, for a chat Mana is in" };
+  const [id] = idsHere(messagesOf(state, g.name).filter((m) => m.voice), [String(input.replyTo ?? "")]);
+  if (!id) return { code: 409, error: "that voice note isn't in Mana's copy of the chat yet" };
+  if (!postsHere(g)) return { code: 403, error: "voice notes don't go into that chat from Mana's account" };
+  return { input: { ...input, replyTo: id } };
+}
+
 // Send to chat under a voice note ({ chat, kind, replyTo }, no text): the note's own transcript, or its summary,
 // as the owner's message. → the input with its text, or { error } (a 400). With a text it's his own message as typed.
 function postBackInput(body) {
@@ -1503,9 +1531,17 @@ async function queueDraft(req, res, body) {
   const door = cockpitDoor(req);
   if (door.wrong) log("drafts: wrong x-mana-secret; taken as no secret");
   loadGroups();
-  const input = { ...body, from: body.from ?? (door.secret ? "cockpit" : undefined) };
+  let input = { ...body, from: body.from ?? (door.secret ? "cockpit" : undefined) };
+  if (OWN && input.kind === "transcript") {
+    const h = handedOver(input, door.secret);
+    if (h.error) {
+      log(`voice "${input.chat}": a transcript not taken, ${h.error}`);
+      return send(res, h.code, { error: h.error });
+    }
+    input = h.input;
+  }
   const groupNames = groups.map((g) => g.name);
-  const autoChats = input.kind === "transcript" ? watching().filter(postsBack).map((g) => g.name) : [];
+  const autoChats = input.kind === "transcript" ? watching().filter(postsHere).map((g) => g.name) : [];
   const r = addDraft(store.drafts, input, { sendTo: sendToNames(), groupNames, autoChats, secretOk: door.secret, note: voiceNoteAt, now: Date.now(), ttlMs: cfg.draftTtlMs });
   if (r.code === 400) return send(res, 400, { error: r.error });
   const d = r.draft;
@@ -1520,6 +1556,10 @@ async function queueDraft(req, res, body) {
   }
   if (d.status === "approved") {
     log(`send ${d.id} → "${d.chat}": ${d.by}`);
+    if (OWN && d.replyTo) {
+      voiceTold(messagesOf(state, d.chat).find((m) => m.id === d.replyTo), d.text, Date.now());
+      persist();
+    }
     kickSend(d.id);
     return send(res, 201, { ok: true, draft: publicDraft(d) });
   }
@@ -1659,7 +1699,7 @@ function checkVoicePostBack(d) {
   if (!d.auto || !d.kind) return;
   loadGroups();
   const g = groups.find((x) => x.name === d.chat);
-  if (!g || g.paused === true || !postsBack(g) || d.kind !== "transcript") {
+  if (!g || g.paused === true || !postsHere(g) || d.kind !== "transcript") {
     throw failure("the chat's voice-note post-back setting changed");
   }
 }

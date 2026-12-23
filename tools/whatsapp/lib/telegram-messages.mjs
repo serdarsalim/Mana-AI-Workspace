@@ -232,7 +232,7 @@ export function outcomeMessage(d, { timeZone = TIME_ZONE } = {}) {
  *  sentence: Telegram's message and Mana's Notifications (lib/notices.mjs) both say it. kind: "transcript" or
  *  "summary"; error: the note's voice.reply.error. */
 export function postBackFailedText({ chat, kind, error }) {
-  const why = /no summary/i.test(String(error ?? "")) ? "Claude made no summary" : "Mana couldn't queue it";
+  const why = /no summary/i.test(String(error ?? "")) ? "Claude made no summary" : /^Mana's own WhatsApp (?:isn't running|didn't get)/.test(String(error ?? "")) ? String(error) : "Mana couldn't queue it";
   return `Couldn't post the voice note's ${kind === "summary" ? "summary" : "transcript"} back to ${chat}: ${why}.`;
 }
 

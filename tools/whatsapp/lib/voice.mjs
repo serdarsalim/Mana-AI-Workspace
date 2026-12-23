@@ -23,7 +23,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, wri
 import http from "node:http";
 import { setPriority } from "node:os";
 import { basename, delimiter, isAbsolute, join } from "node:path";
-import { MIN_SECRET } from "./drafts.mjs";
+import { MIN_SECRET, sentReplyMatches } from "./drafts.mjs";
 
 export const DONE_MARK = "[voice, transcribed]";
 export const PENDING_TEXT = "[voice note, transcribing]";
@@ -126,6 +126,13 @@ export function voiceDone(m, text, now) {
   m.voice = { ...rest, status: "done", since: now };
   m.text = doneText(text);
   return true;
+}
+
+// A note the other account transcribed gets its text here too, so Mana reads it as what its sender said.
+export function voiceTold(m, text, now) {
+  const { wav, retryAt, error, ...rest } = m.voice;
+  m.voice = { ...rest, status: "done", since: now };
+  m.text = doneText(text);
 }
 
 // The pending notes of a group whose audio hasn't been saved yet, oldest first, at most max.
@@ -696,6 +703,15 @@ export function summarizer({ run, claudeBin, model, claude = null, capUsd = SUMM
 // The transcript as the note's text keeps it, "" for a note that isn't transcribed.
 export const transcriptOf = (m) => (String(m?.text ?? "").startsWith(DONE_MARK) ? m.text.slice(DONE_MARK.length).trim() : "");
 
+/** Whether a message only repeats a voice note of its chat (msgs): the note's transcript, posted back as a reply to it. The
+ *  note already says it, so the message is nobody's own words. Asked only of what the owner's account or Mana's wrote. */
+export function isPostedBack(m, msgs) {
+  const row = String(m?.text ?? "");
+  const text = row.replace(/^Re voice note(?: \d\d:\d\d)?: /, "");
+  if (text === row && !row.startsWith("(reply to: ")) return false;
+  return msgs.some((n) => n.voice && transcriptOf(n) && sentReplyMatches(text, transcriptOf(n)));
+}
+
 // A long note's summary, made once and kept on the note as voice.summary ({ text, at } or { error, at }) for the page.
 // → { text, costUsd }, or null: a short note, a failure, or a dry run, which asks Claude for nothing. One log line, never
 // the text.
@@ -716,17 +732,17 @@ export async function noteSummary({ note, text, summarize, dry = "", log = () =>
 
 // --- Post-back -------------------------------------------------------------------------------------
 
-// A note's reply, its transcript, handed to the watcher's own draft queue (POST /drafts on its
-// loopback port) so it can go back into the chat the note came from, as a quoted reply to the note (replyTo).
+// A note's reply, its transcript, handed to a watcher's draft queue (POST /drafts on its loopback port) so it can go back
+// into the chat the note came from, as a quoted reply to the note (replyTo). The queue is this watcher's own, or that of
+// Mana's own account, where the same chat may have another name (chat).
 // With the cockpit secret (WA_COCKPIT_SECRET, sent as x-mana-secret, with x-mana-user: transcribe) it asks
 // auto: true, which lets that one draft go out without approval; the queue honours auto only with the secret
-// and only for a chat set to send on its own. auto is only ever asked for the note's own chat: the chat comes
-// from the note itself, never from an argument. Without a secret the draft is posted plain and waits for
+// and only for a chat set to send on its own. Without a secret the draft is posted plain and waits for
 // the owner's approval like any other.
 // → { ok, status?, draft? (the draft's status: approved, pending), id? (the draft's), error? }; never throws.
-export function postBack({ port, note, text, secret = "", kind = "transcript", timeoutMs = 10_000 }) {
+export function postBack({ port, note, text, chat = note.group, secret = "", kind = "transcript", timeoutMs = 10_000 }) {
   const body = Buffer.from(JSON.stringify({
-    chat: note.group, text: String(text ?? ""), from: "transcribe", kind, ...(note.id ? { replyTo: note.id } : {}), ...(secret ? { auto: true } : {}),
+    chat, text: String(text ?? ""), from: "transcribe", kind, ...(note.id ? { replyTo: note.id } : {}), ...(secret ? { auto: true } : {}),
   }));
   const headers = { "content-type": "application/json", "content-length": body.length, ...(secret ? { "x-mana-secret": secret, "x-mana-user": "transcribe" } : {}) };
   return new Promise((resolve) => {
@@ -758,9 +774,18 @@ export function postBack({ port, note, text, secret = "", kind = "transcript", t
 // dry: why this run posts nothing (a fixture run, a --once run), "" when it may. A secret the draft queue won't take (none,
 // or under 16 characters) means no auto: each reply waits for the owner's approval, and the log says so once. One log line
 // a note, never the text.
+// via(group): where Mana's own account posts for this chat, { port, chat }, or null when it goes out from this account. It is
+// one or the other, never both: what Mana's account couldn't post fails, it doesn't go out from the owner's. A note Mana's
+// account hasn't read yet, or a watcher of Mana's that is just starting, is asked again (HAND_OVER_WAITS_MS); one that
+// didn't answer isn't, since it may have the transcript. Without a secret Mana's takes nothing, so this account's queue does.
 // → (group, note, text) => "none", "dry", "failed", or the draft's status ("approved": it goes out now; "pending": it waits
 // for the owner)
-export function postBacker({ port, secret = "", dry = "", log, post = postBack, save = () => {}, now = Date.now }) {
+export const HAND_OVER_WAITS_MS = [10_000, 20_000, 30_000, 60_000, 120_000];
+const MANAS = "Mana's own WhatsApp";
+const manasWhy = (r) => (r.error === "ECONNREFUSED" ? `${MANAS} isn't running` : r.status === 409 ? `${MANAS} didn't get that voice note` : `${MANAS} ${r.status ? "refused it" : "didn't answer"}: ${r.error}`);
+const askAgain = (r) => !r.ok && (r.status === 409 || r.status === 503 || r.error === "ECONNREFUSED");
+
+export function postBacker({ port, secret = "", dry = "", log, post = postBack, save = () => {}, now = Date.now, via = () => null, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), stopping = () => false }) {
   const key = typeof secret === "string" && secret.length >= MIN_SECRET ? secret : "";
   let told = false;
   const keep = (note, reply) => {
@@ -778,15 +803,22 @@ export function postBacker({ port, secret = "", dry = "", log, post = postBack, 
       told = true;
       log(`voice: replies go back without approval only with WA_COCKPIT_SECRET (${MIN_SECRET}+ characters); until it's set each one waits for ${ME}'s approval`);
     }
-    const r = await post({ port, note, text: body, secret: key, kind: "transcript" });
+    const mana = key ? via(group) : null;
+    let r = await post({ port, ...(mana ?? {}), note, text: body, secret: key, kind: "transcript" });
+    for (const ms of mana ? HAND_OVER_WAITS_MS : []) {
+      if (!askAgain(r) || stopping()) break;
+      await sleep(ms);
+      if (stopping()) break;
+      r = await post({ port, ...mana, note, text: body, secret: key, kind: "transcript" });
+    }
     if (!r.ok) {
-      const why = r.status === 404 || r.error === "ECONNREFUSED" ? "drafts route not there yet" : r.status ? `the drafts route answered ${r.error}` : r.error;
+      const why = mana ? manasWhy(r) : r.status === 404 || r.error === "ECONNREFUSED" ? "drafts route not there yet" : r.status ? `the drafts route answered ${r.error}` : r.error;
       keep(note, { error: shortReason(why) });
       log(`voice ${note.group}: would post back ${body.length} chars (${why})`);
       return "failed";
     }
     keep(note, r.id ? { draft: r.id } : {});
-    log(`voice ${note.group}: posted back ${body.length} chars${r.draft === "approved" ? ", going out now" : r.draft === "pending" ? `, waiting for ${ME}'s approval` : ""}`);
+    log(`voice ${note.group}: posted back ${body.length} chars${mana ? " from Mana's account" : ""}${r.draft === "approved" ? ", going out now" : r.draft === "pending" ? `, waiting for ${ME}'s approval` : ""}`);
     return r.draft || "posted";
   };
 }

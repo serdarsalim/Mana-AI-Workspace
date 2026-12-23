@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fakeClaude } from "./fake-claude.mjs";
+import { doneText, postBack } from "../lib/voice.mjs";
 import { manaIsIn, newChats, ownEntry, readChats, readManaAccount, stateReader, writtenByMana, MAX_CHATS } from "../lib/mana-account.mjs";
 import { manaHome, ownerHome } from "../lib/env.mjs";
 import { callsMana, namesMana, repliesReady, CONTEXT_PER_HOUR, FOLLOW_MS, HOUR_MS, MAYBE_PER_HOUR, OWN_PER_HOUR, OWN_TOTAL_PER_HOUR, RETRY_MS } from "../lib/replies.mjs";
@@ -171,7 +172,7 @@ test("where Mana is itself, and what it wrote there", () => {
   assert.equal(writtenByMana({ sender: "Manager" }, account), false);
   assert.equal(manaHome("/x/whatsapp"), "/x/whatsapp-mana");
   assert.equal(ownerHome("/x/whatsapp-mana"), "/x/whatsapp");
-  assert.deepEqual(readManaAccount("/nowhere"), { chats: [], phone: null });
+  assert.deepEqual(readManaAccount("/nowhere"), { chats: [], phone: null, port: 8847 });
 });
 
 const freePort = () => new Promise((resolve) => {
@@ -218,6 +219,74 @@ test("both watchers on one group: Mana's account answers in its own name, the ow
   } finally {
     for (const w of both) w.child.kill("SIGTERM");
     await Promise.all(both.map((w) => w.exited));
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a transcript Mana posted: read as what the note's sender said, never as Mana's words", async () => {
+  const messages = [
+    msg("v", 3 * MIN, { voice: { status: "done" }, text: doneText("The demo is on Friday") }), msg("t", 2 * MIN, { out: true, sender: "", text: "(reply to: Elif Voice message) The demo is on Friday" }), msg("q", MIN, { text: "Mana, when is it?" })];
+  const w = world({ own: true, messages, answers: [{ answer: '{"answer":"Friday."}' }] });
+  await repliesReady([group()], w.ctx);
+  assert.equal(w.queued.length, 1);
+  assert.equal(w.calls[0].prompt.match(/The demo is on Friday/g).length, 1);
+  assert.match(w.calls[0].prompt, /Elif: \[voice, transcribed\] The demo is on Friday/);
+});
+
+test("Mana's watcher takes a transcript from the owner's: only for a note it has itself, in a group whose notes everyone may read", async () => {
+  const root = mkdtempSync(join(tmpdir(), "wa-hand-"));
+  const owner = join(root, "whatsapp");
+  const mana = manaHome(owner);
+  mkdirSync(owner);
+  mkdirSync(mana);
+  const SECRET = "e2e-cockpit-secret-0123456789";
+  const PRIVATE = "Family";
+  const HELD = "Book club";
+  const IGNORED = "Old team";
+  const T = Date.now();
+  const idOf = (name, who) => `${who}_1203630${name.length}@g.us_${name.replace(/ /g, "-").toUpperCase()}1_353870000001@c.us`;
+  const voiceIn = (name, who) => ({ id: idOf(name, who), group: name, ts: T - MIN, seenAt: T - MIN, sender: "Elif", text: "[voice note]", links: [], out: false, triagedAt: T, voice: { status: "done" } });
+  const FAKE = "Portal  team"; // somebody else's group under his group's title: his account never read a message of it
+  const write = (dir, who, entry) => {
+    const names = [G, PRIVATE, HELD, IGNORED, ...(who === "false" ? [FAKE] : [])];
+    writeFileSync(join(dir, "groups.json"), JSON.stringify({ groups: names.map((name) => ({ name, ...entry(name) })) }));
+    writeFileSync(join(dir, "state.json"), JSON.stringify({ version: 1, messages: names.map((name) => voiceIn(name, who)) }));
+    writeFileSync(join(dir, "fixture.json"), "{}");
+  };
+  write(owner, "true", (name) => ({ voice: name === PRIVATE ? "me" : "everyone" }));
+  write(mana, "false", (name) => (name === HELD ? {} : { access: name === IGNORED ? "ignored" : "open" }));
+  const port = await freePort();
+  writeFileSync(join(mana, "env"), `WA_PORT=${port}\n`);
+  writeFileSync(join(owner, "env"), `WA_COCKPIT_SECRET=${SECRET}\n`);
+  assert.equal(readManaAccount(owner).port, port, "where the owner's watcher finds it");
+  const env = { ...process.env, WA_ACCOUNT: "mana", WA_HOME: mana, WA_CLAUDE_BIN: fakeClaude(mana), FAKE_CLAUDE_MODE: "ok", FAKE_CLAUDE_ANSWER: "{}", WA_WHISPER_BIN: join(mana, "none") };
+  const child = spawn(process.execPath, [fileURLToPath(new URL("../watcher.mjs", import.meta.url)), "--no-chrome"], { env, stdio: ["ignore", "pipe", "pipe"] });
+  let out = "";
+  child.stdout.on("data", (d) => { out += d; });
+  child.stderr.on("data", (d) => { out += d; });
+  const exited = new Promise((r) => child.on("close", r));
+  const hand = (chat, o = {}) => postBack({ port, chat, note: { id: idOf(chat, "true"), group: chat }, text: "The demo is on Friday", secret: SECRET, ...o });
+  try {
+    for (let i = 0; i < 100 && !out.includes("poll (fixture)"); i++) await new Promise((r) => setTimeout(r, 50));
+    assert.deepEqual((({ ok, status, draft }) => [ok, status, draft])(await hand(G)), [true, 201, "approved"], out);
+    assert.equal((await hand(HELD)).draft, "approved", "also where Mana's answers wait for the owner: everyone reads the notes there on his word");
+    for (const [why, r, code] of [
+      ["no secret", await hand(G, { secret: "" }), 403],
+      ["a note Mana hasn't read", await hand(G, { note: { id: "true_1203630@g.us_OTHER_1@c.us", group: G } }), 409],
+      ["a chat whose notes are only his", await hand(PRIVATE), 403],
+      ["a group Mana ignores", await hand(IGNORED), 403],
+      ["another group with that title", await hand(FAKE), 403],
+      ["a chat Mana isn't in", await hand("Nowhere"), 403],
+    ]) assert.deepEqual([r.ok, r.status], [false, code], `${why}: ${r.error}`);
+    const lines = () => { try { return readFileSync(join(mana, "work", "sent.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l)); } catch { return []; } };
+    for (let i = 0; i < 100 && lines().length < 2; i++) await new Promise((r) => setTimeout(r, 50));
+    assert.deepEqual(lines().map((l) => [l.chat, l.text, l.kind, l.replyTo, l.error]), [G, HELD].map((name) => [name, "The demo is on Friday", "transcript", idOf(name, "false"), "no WhatsApp in fixture mode"]), "one each, as a reply to the note under its id here");
+    const { messages } = JSON.parse(readFileSync(join(mana, "state.json"), "utf8"));
+    assert.deepEqual(messages.map((m) => [m.group, m.text]), [[G, doneText("The demo is on Friday")], [PRIVATE, "[voice note]"], [HELD, doneText("The demo is on Friday")], [IGNORED, "[voice note]"], [FAKE, "[voice note]"]]);
+    assert.doesNotMatch(out, /demo/, "the log has no transcript");
+  } finally {
+    child.kill("SIGTERM");
+    await exited;
     rmSync(root, { recursive: true, force: true });
   }
 });

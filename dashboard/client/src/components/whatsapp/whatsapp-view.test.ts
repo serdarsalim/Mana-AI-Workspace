@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   Typing, back, backToChat, chatSelected, chatSettings, filedLines, messageMenu, messagesShown, notSent, openAdd, openSettings, pickChat,
-  pickWatcher, rebase, removed, renamed, repliesLine, sharedNames, startView, toggleSettings, voiceView, watcherSelected, withReply, type View,
+  pickWatcher, rebase, removed, renamed, repliesLine, sharedNames, startView, toggleSettings, voiceLine, voiceView, watcherSelected, withReply, type View,
 } from "./whatsapp-view";
 
 const inChat = (name: string): View => pickChat(startView(""), name);
@@ -259,6 +259,12 @@ test("Replies says what the picked one does, and whose account answers", () => {
   for (const r of ["off", "suggest", "live"] as const) assert.match(repliesLine(r, "shared", true), /its own account/, r);
   assert.equal(repliesLine("off", "mana", true), "Mana doesn't read this chat.");
   assert.notEqual(repliesLine("live", "mana", true), repliesLine("live", "mana", false), "alone with Mana, everything written there is for it");
+});
+
+test("Voice notes as text says who reads it, and whose account posts it", () => {
+  for (const mana of [true, false]) assert.equal(voiceLine("me", mana), "You read them here. Nothing goes into the chat.");
+  assert.equal(voiceLine("everyone", false), "The text also goes into the chat, as a reply to the voice note.");
+  assert.equal(voiceLine("everyone", true), "Mana posts the text in the chat, from its own account, as a reply to the voice note.");
 });
 
 test("a batch's block says which sheet each issue went to, new ones first, and what it was already answered as", () => {

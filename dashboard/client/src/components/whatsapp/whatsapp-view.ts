@@ -168,6 +168,13 @@ export function repliesLine(replies: "off" | "suggest" | "live", where: "owner" 
   }[replies];
 }
 
+/** What Voice notes as text does, in the line under the control. byMana: Mana is in the chat with its own account and not
+ *  told to ignore it, and then the text goes out from there. */
+export function voiceLine(voice: "me" | "everyone", byMana: boolean): string {
+  if (voice === "me") return "You read them here. Nothing goes into the chat.";
+  return byMana ? "Mana posts the text in the chat, from its own account, as a reply to the voice note." : "The text also goes into the chat, as a reply to the voice note.";
+}
+
 // ── search ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** The names more than one search result shares, with how many share each, in the results' order. */

@@ -369,6 +369,19 @@ run("only Alex's own messages, or what Mana did already on request: no call, mar
   assert.equal(w.calls.length, 1);
 });
 
+run("what Mana's own account wrote in the group is no report, and a voice note's transcript there isn't read twice", { answers: [[issue({})]] }, async (w) => {
+  w.ctx.fromMana = (m) => m.sender === "+44 7700 900123";
+  const mana = { sender: "+44 7700 900123" };
+  w.read("Quote portal", ["m1", 1, { ...mana, text: "It's on the list." }]);
+  assert.equal((await w.go())[0].status, "own");
+  assert.deepEqual([w.calls.length, w.records.at(-1).line.reason, w.records.at(-1).line.who], [0, "only Mana's own messages", "Mana"]);
+  w.read("Quote portal", ["v1", 2, { voice: { status: "done" }, text: "The export button does nothing." }], ["m2", 3, { ...mana, text: "(reply to: Dana Voice message) The export button does nothing." }], ["m3", 4, { ...mana, text: "Noted, Dana." }]);
+  assert.equal((await w.go())[0].status, "done");
+  assert.equal(w.calls[0].prompt.match(/The export button does nothing\./g).length, 1);
+  assert.match(w.calls[0].prompt, /\] Mana: Noted, Dana\./);
+  assert.deepEqual([w.waiting(), w.line().ids], [[], ["v1", "m2", "m3"]]);
+});
+
 run("a paused chat isn't sorted; one that says not to file is noted with Mana's own numbers", {
   groups: [{ name: "Quote portal", paused: true }, { name: "Ops chat", project: "Quote portal", does: { of: contextHash("Only tell me."), file: "off" }, context: "Only tell me." }], answers: [[issue({ task: "Check the export" })], [issue({ row: "update m1", problem: "Now the PDF too" })]],
 }, async (w) => {

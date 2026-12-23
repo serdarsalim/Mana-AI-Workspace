@@ -11,7 +11,7 @@ import { chatType, cleanPhone, phoneOf, waTitle } from "./jid.mjs";
 import { sameTitle } from "./title.mjs";
 import { foldEntry } from "./chat-entry.mjs";
 import { normalizeState } from "./state.mjs";
-import { manaHome, readEnvFile } from "./env.mjs";
+import { PORTS, manaHome, readEnvFile } from "./env.mjs";
 
 /** How far back a chat Mana just found may have called it: whoever adds Mana to a group and writes to it at once is
  *  answered, and what the group said before that isn't. */
@@ -62,10 +62,12 @@ export function stateReader(dir) {
   };
 }
 
-/** What the owner's watcher knows of Mana's account: { chats: its entries, phone: its number (WA_PHONE in its env file) }. */
+/** What the owner's watcher knows of Mana's account: { chats: its entries, phone: its number (WA_PHONE in its env file),
+ *  port: its watcher's (WA_PORT there) }. */
 export function readManaAccount(home) {
   const dir = manaHome(home);
-  return { chats: readChats(dir), phone: cleanPhone(readEnvFile(join(dir, "env")).WA_PHONE) };
+  const env = readEnvFile(join(dir, "env"));
+  return { chats: readChats(dir), phone: cleanPhone(env.WA_PHONE), port: Number(env.WA_PORT) || PORTS.mana };
 }
 
 /** Whether Mana's own account is in this chat of the owner's: the owner's chat with Mana itself, or a group both are in.

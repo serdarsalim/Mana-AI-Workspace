@@ -15,7 +15,7 @@ const {
   voiceFetched, voiceFetchFailed, nextVoiceJob, voiceRunFailed, voiceDone, holdsThread, expireVoice, countPending, encodeWav, mixDown,
   toBase64, isWav, PAGE_WAV, JS_FETCH_VOICE, voiceFile, saveWav, sweepVoiceFiles, fetchVoiceNotes, whisperArgs, whisperText,
   whisperMissing, transcribe, transcribeNext, postBack, postsBack,
-  voiceSwitchedOff, voiceGate, wavSeconds, fixtureVoice, fetchSummary, voiceQueue, postBacker,
+  voiceSwitchedOff, voiceGate, wavSeconds, fixtureVoice, fetchSummary, voiceQueue, postBacker, isPostedBack, HAND_OVER_WAITS_MS,
 } = voice;
 
 const G = "Automation Check";
@@ -587,6 +587,64 @@ test("postBacker: without a secret the queue will take, transcripts still go, pl
   const off = postBacker({ port: 1, secret: "", log: (l) => logs.push(l), post: async () => assert.fail("nothing posted") });
   assert.equal(await off({ name: G, voice: "me" }, { group: G }, "bir"), "none");
   assert.deepEqual(logs, [], "a chat that posts nothing back on its own misses no secret");
+});
+
+test("postBacker: in a group Mana's own account is in, the transcript goes out there and never from the owner's account", async () => {
+  const SECRET = "e2e-cockpit-secret-0123456789";
+  const setUp = (answers, o = {}) => {
+    const w = { posted: [], waits: [], logs: [], note: note("n", 1) };
+    w.back = postBacker({
+      port: 1, secret: SECRET, log: (l) => w.logs.push(l), now: () => NOW, sleep: async (ms) => { w.waits.push(ms); },
+      via: (g) => (g.manaName ? { port: 2, chat: g.manaName } : null), post: async (p) => { w.posted.push(p); return answers.length > 1 ? answers.shift() : answers[0]; }, ...o,
+    });
+    return w;
+  };
+  const shared = { name: G, voice: "everyone", manaName: "Checks" };
+  const ok = { ok: true, status: 201, draft: "approved", id: "d1" };
+  const early = { ok: false, status: 409, error: "HTTP 409: not yet" };
+
+  let w = setUp([ok]);
+  assert.equal(await w.back(shared, w.note, "Merhaba"), "approved");
+  assert.deepEqual(w.posted, [{ port: 2, chat: "Checks", note: w.note, text: "Merhaba", secret: SECRET, kind: "transcript" }]);
+  assert.deepEqual([w.note.voice.reply, w.logs], [{ kind: "transcript", draft: "d1", at: NOW }, ["voice Automation Check: posted back 7 chars from Mana's account, going out now"]]);
+  await w.back({ ...shared, manaName: undefined }, w.note, "Merhaba");
+  assert.deepEqual([w.posted[1].port, "chat" in w.posted[1]], [1, false], "a chat without Mana: from the owner's account");
+  assert.equal(await w.back({ ...shared, voice: "me" }, w.note, "Merhaba"), "none");
+
+  // Mana's account hasn't read the note yet, or its watcher is just starting.
+  w = setUp([early, { ok: false, error: "ECONNREFUSED" }, ok]);
+  assert.equal(await w.back(shared, w.note, "Merhaba"), "approved");
+  assert.deepEqual([w.posted.map((p) => p.port), w.waits], [[2, 2, 2], HAND_OVER_WAITS_MS.slice(0, 2)]);
+
+  // What it never takes fails with its reason. Nothing falls back to the owner's account.
+  for (const [answer, tries, why] of [
+    [early, HAND_OVER_WAITS_MS.length + 1, "Mana's own WhatsApp didn't get that voice note"],
+    [{ ok: false, error: "ECONNREFUSED" }, HAND_OVER_WAITS_MS.length + 1, "Mana's own WhatsApp isn't running"],
+    [{ ok: false, status: 403, error: "HTTP 403: no" }, 1, "Mana's own WhatsApp refused it: HTTP 403: no"],
+    [{ ok: false, error: "no answer in 10s" }, 1, "Mana's own WhatsApp didn't answer: no answer in 10s"],
+  ]) {
+    w = setUp([answer]);
+    assert.equal(await w.back(shared, w.note, "Merhaba"), "failed");
+    assert.deepEqual([w.posted.map((p) => p.port), w.note.voice.reply.error], [Array(tries).fill(2), why]);
+  }
+  w = setUp([early], { stopping: () => true });
+  await w.back(shared, w.note, "Merhaba");
+  assert.deepEqual([w.posted.length, w.waits], [1, []], "a watcher that stops doesn't wait");
+  // Mana's queue takes nothing without the secret: this account's asks the owner.
+  w = setUp([{ ok: true, status: 201, draft: "pending" }], { secret: "" });
+  await w.back(shared, w.note, "Merhaba");
+  assert.deepEqual(w.posted.map((p) => p.port), [1]);
+});
+
+test("a transcript in the chat is told from a message that only looks like it", () => {
+  const msgs = [note("n", 5, { status: "done" }, { text: doneText("Yarın (saat 10) geliyorum.") }), note("p", 4)];
+  const is = (text) => isPostedBack({ text }, msgs);
+  assert.equal(is("(reply to: Elif Voice message (0:12)) Yarın (saat 10) geliyorum."), true);
+  assert.equal(is("Re voice note 14:05: Yarın (saat 10) geliyorum."), true);
+  assert.equal(is("Re voice note: Yarın (saat 10) geliyorum."), true);
+  assert.equal(is("Yarın (saat 10) geliyorum."), false, "typed, and no reply to the note");
+  assert.equal(is("(reply to: Elif Voice message (0:12)) Tamam."), false);
+  assert.equal(is(PENDING_TEXT), false);
 });
 
 test("summarizer: Claude with no tools and its own role, the answer cleaned to three short lines", async () => {

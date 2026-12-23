@@ -33,6 +33,7 @@
 import { FULL_NAME, ME } from "./owner.mjs";
 import { extractJsonObject, instructionsOf, threadText, projectOf, zoneOf, MANA_TEXT, VOICE_LINE } from "./triage.mjs";
 import { splitQuote } from "./chats.mjs";
+import { isPostedBack } from "./voice.mjs";
 import { turnKey } from "./cockpit.mjs";
 import { chatType, cleanPhone, waTitle } from "./jid.mjs";
 import { replyNotice, replyWhy } from "./notices.mjs";
@@ -365,7 +366,9 @@ export async function repliesReady(groups, ctx) {
     if (ctx.stopping()) break;
     if (g.paused === true || (own && g.owner === true)) continue;
     const since = ctx.state.replies?.[g.name] || {};
-    const msgs = ctx.state.messages.filter((m) => m.group === g.name).sort((a, b) => when(a) - when(b));
+    // A voice note's transcript in the chat is nobody's message: the note says it, under its sender's name.
+    const all = ctx.state.messages.filter((m) => m.group === g.name).sort((a, b) => when(a) - when(b));
+    const msgs = all.filter((m) => !((m.out || fromMana(m)) && isPostedBack(m, all)));
     const now = ctx.now();
     const take = (r) => {
       if (!r) return;
