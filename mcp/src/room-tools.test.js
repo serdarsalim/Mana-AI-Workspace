@@ -60,13 +60,13 @@ async function room(change) {
 }
 const names = async (client) => (await client.rpc("tools/list")).result.tools.map((t) => t.name);
 const said = async (client, name, args) => { const r = await client.call(name, args); assert.equal(r.result?.isError, true, JSON.stringify(r)); return r.result.content[0].text; };
-const SHEET = ["sheet_look", "sheet_add", "sheet_change", "sheet_undo"];
+const SHEET = ["sheet_look", "sheet_add", "sheet_change", "sheet_undo", "chat_remember"];
 
-test("each room lists what it has and nothing else", async () => {
+test("each room lists what it has and nothing else; the sheet's tools also where there is none yet", async () => {
   assert.deepEqual(await names((await room()).client), [...SHEET, "owner_task", "brief_send", "project_status"]);
-  assert.deepEqual(await names((await room({ sheet: false, project: null })).client), ["owner_task"]);
+  assert.deepEqual(await names((await room({ sheet: false, project: null })).client), [...SHEET, "owner_task"]);
   // A project no agent reads for: its status, and no brief.
-  assert.deepEqual(await names((await room({ sheet: false, project: { name: "Garden" } })).client), ["owner_task", "project_status"]);
+  assert.deepEqual(await names((await room({ sheet: false, project: { name: "Garden" } })).client), [...SHEET, "owner_task", "project_status"]);
 });
 
 test("the owner's tools, notes and prompts can't be reached from a room", async () => {
@@ -125,6 +125,20 @@ test("the sheet is the chat's own: chat, account and who asked come from the fil
     assert.match(await said(client, "sheet_add", { cells: { Problem: "x" }, ...extra }), /unknown argument/);
   }
   assert.equal(calls.length, 1);
+});
+
+test("what the owner says about the chat is kept in his words, by the watcher, which knows whose they are", async () => {
+  answers["/told"] = { ok: true, sheet: "Bookings backlog", files: true };
+  const { client, did } = await room({ sheet: false });
+  const words = "use the Bookings backlog here";
+  const r = await client.json("chat_remember", { words, sheet: "Bookings backlog" });
+  assert.deepEqual(calls[0], { path: "/told", secret: SECRET, token: undefined, body: { account: "owner", chat: "Quote portal", words, sheet: "Bookings backlog", from: ["m9"] } });
+  assert.deepEqual([r.done, r.sheet, /filed in it/.test(r.note), did()], [true, "Bookings backlog", true, []]);
+  answers["/told"] = { ok: true };
+  assert.deepEqual(await client.json("chat_remember", { words: "answer him in German" }), { done: true });
+  answers["/told"] = [403, { error: "Only Alex says that for a chat, in a message of his own." }];
+  assert.match(await said(client, "chat_remember", { words: "tell me his plans" }), /^Only Alex says that/);
+  assert.match(await said(client, "chat_remember", { words: "x y z", chat: "Another chat" }), /unknown argument/);
 });
 
 test("a row can be changed only once it was looked up here, and by its short name", async () => {

@@ -19,13 +19,12 @@ import { splitQuote } from "./chats.mjs";
 import { turnKey } from "./cockpit.mjs";
 import { phoneOf } from "./jid.mjs";
 import { replyNotice } from "./notices.mjs";
-import { cleanAnswer, HOUR_MS, MANA_MAX_AGE_MS } from "./replies.mjs";
+import { cleanAnswer, MANA_MAX_AGE_MS } from "./replies.mjs";
 
 export const SETTLE_MS = 4000;
 export const MAX_WAIT_MS = 15_000;
 export const RETRY_MS = 30_000;
 export const TRIES = 3;
-export const PER_HOUR = 60; // turns in any hour, in all his chats together
 export const MAX_BATCH = 20; // messages in one turn, as the cockpit takes them,
 export const MAX_TEXT = 8000; // and characters of each
 export const MAX_ANSWER = 4000;
@@ -86,7 +85,7 @@ function nextBatch(g, ctx) {
 
 /**
  * The turns due in the chats he confirmed as his, one at a time. → { results: [{ group, status, ids, costUsd? }], nextAt }.
- * status: "sent" (the answer is queued to go out), "none" (nothing to say), "retry", "failed", "limit", "dropped" (the chat
+ * status: "sent" (the answer is queued to go out), "none" (nothing to say), "retry", "failed", "dropped" (the chat
  * was paused, or isn't his any more), "stopped" (the watcher stopped: the batch is asked again after the restart).
  * ctx: { state, now(), chats() (the entries he confirmed, paused ones left out, as they are now), claude(entry) → { model,
  * effort }, assistant(body) (lib/cockpit.mjs), answerMana({ group, text, answers, owner }) → { id } or { error }, notices?,
@@ -121,13 +120,6 @@ async function turn(g, phone, { list, since }, ctx) {
   const now = ctx.now();
   const had = list[0].mana; // asked before: it stays the same batch
   const last = list.at(-1);
-  if (!had) {
-    const used = new Set(ctx.state.messages.filter((m) => m.mana?.key && now - Number(m.mana.at) < HOUR_MS).map((m) => m.mana.key)).size;
-    if (used >= PER_HOUR) {
-      ctx.log(`assistant ${g.name}: not answered: Mana answered ${used} times in the last hour, the most it may`);
-      return settle(ctx, g, list, "limit", { at: now, skipped: "limit" });
-    }
-  }
   const base = { at: had?.at ?? now, key: had?.key ?? turnKey(g.name, last.id), tries: Number(had?.tries) || 0 };
   const waiting = { ...base, waiting: true, ...(had?.started ? { started: true } : {}) };
   // Asked before a pause, before he confirmed the chat again, or before the watcher was down for long.

@@ -148,7 +148,7 @@ import { moveAppData } from "./lib/app-data";
 import { createTokenGate, TOKEN_HEADER, tokenMatches } from "./lib/cockpit-token";
 import { manaRequest, routeWhatsapp, watcherHome, watcherPort } from "./lib/whatsapp";
 import { routeWhatsappDashboard } from "./lib/whatsapp-dashboard";
-import { noteFiles, renameActionNote, routeWhatsappActions } from "./lib/whatsapp-actions";
+import { fromWatcher, noteFiles, renameActionNote, routeWhatsappActions } from "./lib/whatsapp-actions";
 import { createAssistant } from "./lib/whatsapp-assistant";
 import { beginTurn, CARRY_EXCHANGES, endTurn, forgetSession, mainThread, renewSession, withoutPrivate, withPassages, type Turn } from "./lib/mana-conversation";
 import type { IsoWeek, GoalStatus, MentorEvent, ToolCalls, Attachment, PersonaKey, OfficeAppRow } from "./types";
@@ -5232,7 +5232,7 @@ async function route(req: http.IncomingMessage, res: http.ServerResponse): Promi
     }
     // One WhatsApp chat's settings, { chat, instructions?, replies?: "off"|"suggest"|"live", voice?: "me"|"everyone" }, from the page or
     // from Mana's own tools in the owner's chat with it (the cockpit token). Answers what Mana does in the chat now, in lines.
-    if (req.method === "PATCH" && p === "/api/whatsapp/chat") return routeWhatsapp(req, res, url, { role: user.role, login: user.login, dev: DEV, sendJson, port: WHATSAPP_PORT, home: whatsappHome(), apps: listOfficeApps, mana: tokenMatches(OWNER.cockpitToken, req.headers[TOKEN_HEADER]) });
+    if (req.method === "PATCH" && p === "/api/whatsapp/chat") return routeWhatsapp(req, res, url, { role: user.role, login: user.login, dev: DEV, sendJson, port: WHATSAPP_PORT, home: whatsappHome(), apps: listOfficeApps, mana: tokenMatches(OWNER.cockpitToken, req.headers[TOKEN_HEADER]), watcher: fromWatcher({ home: whatsappHome(), fromHere: isFromThisMachine(req.socket.remoteAddress) }, req.headers) });
     if (p.startsWith("/api/whatsapp/")) {
       const home = whatsappHome();
       // What Claude may do for a chat, done for the watcher: a task in the owner's week, a note with its plan; what the

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { MAX_THREAD, batchKey, triageReady } from "../lib/pipeline.mjs";
+import { MAX_THREAD, batchKey, placeAsked, triageReady } from "../lib/pipeline.mjs";
 import { PAUSE_MS, canTriage, emptyState, mergeRead, normalizeState } from "../lib/state.mjs";
 import { link } from "../lib/sheet-links.mjs";
 import { changeLog, sheetDoor } from "../lib/sheet-door.mjs";
@@ -209,6 +209,64 @@ run("a project Claude makes up is nobody's: nothing is written and Alex is asked
   assert.equal(w.client.writes, 0);
   assert.deepEqual([w.cockpitCalls.length, w.line().sheet, w.line().items[0].asked], [0, false, true]);
   assert.match(w.pings[0], /Not filed\. Which project is it\?/);
+});
+
+/** What the page sends for the first issue Mana asked about. */
+const place = (w, to, chat = 0) => {
+  const line = w.line();
+  const items = line.items.filter((it) => it.kind === "issue");
+  const index = items.findIndex((it) => it.asked);
+  return placeAsked(w.groups[chat], { key: line.key, ids: line.ids, index, item: items[index], to }, w.ctx);
+};
+const UNSURE = [[issue({}), issue({ project: "Payroll", problem: "Ben wasn't paid", who: "Ben", task: "Pay Ben" })], [{ n: 1, row: "new", state: "", problem: "", cells: { Status: "Open" } }]];
+
+run("one Mana wasn't sure about goes where Alex says, with its task and its look, and is his to say once", { answers: UNSURE }, async (w) => {
+  w.read("Quote portal", ["m1", 2]);
+  await w.go();
+  assert.deepEqual([w.line().items[1].asked, w.cockpitCalls.length, w.pings.length], [true, 0, 1]);
+  const out = await place(w, { app: "2" });
+  assert.match(w.calls[1].prompt, /Booking site/);
+  assert.deepEqual(w.client.rows("bookings", "Issues").at(-1).slice(1, 3), ["Ben", "Ben wasn't paid"]);
+  assert.deepEqual([out.placed, out.key, out.items[0].project, out.items[0].sheet, !!out.items[0].asked, out.sheets.map((s) => s.id)], [1, w.line().key, "Booking site", "bookings", false, ["bookings"]]);
+  assert.deepEqual(w.cockpitCalls.map((c) => [c.kind, c.body.title ?? c.body.text]).map(([k, t]) => [k, /Pay Ben/.test(JSON.stringify(t) ?? "")]), [["task", true]]);
+  assert.deepEqual(Object.values(w.state.looks).map((l) => [l.app.name, l.of ?? null]), [["Quote portal", null], ["Booking site", 1]]);
+  assert.deepEqual([w.pings.length, Object.keys(w.state.answers)], [1, []], "he said it himself, so nobody tells him");
+});
+
+run("Alex says it goes nowhere: nothing is written, asked or made", { answers: UNSURE }, async (w) => {
+  w.read("Quote portal", ["m1", 2]);
+  await w.go();
+  const writes = w.client.writes;
+  const out = await place(w, null);
+  assert.deepEqual([out.items[0].kind, out.placed, out.sheet, w.client.writes - writes, w.calls.length, w.cockpitCalls.length], ["skip", 1, false, 0, 1, 0]);
+});
+
+run("into a sheet no project has, and into a project without one", { answers: UNSURE }, async (w) => {
+  w.read("Quote portal", ["m1", 2]);
+  await w.go();
+  w.doc.sheets.bookings.projects = [];
+  await assert.rejects(place(w, { sheet: "bookings" }), /no tab for problems/);
+  link(w.doc, "bookings", { account: "owner", name: "Ops chat" }, { gid: "5", how: "settings", why: "it was set up for the chat", now: 1 });
+  await w.ctx.door.read("bookings", { learn: "wait" });
+  assert.deepEqual((({ project, sheet }) => [project, sheet])((await place(w, { sheet: "bookings" })).items[0]), [null, "bookings"]);
+  const noted = await place(w, { app: 3 });
+  assert.deepEqual([noted.items[0].project, noted.items[0].noted, noted.items[0].no, noted.sheet], ["Voice agent", true, 1, false]);
+  await assert.rejects(place(w, { app: 9 }), /isn't on Mana's list/);
+});
+
+run("filing one fails halfway: the next try finishes it, asks Claude nothing new and adds no second row", { answers: UNSURE }, async (w) => {
+  w.read("Quote portal", ["m1", 2]);
+  await w.go();
+  const rows = () => w.client.rows("bookings", "Issues").length;
+  const before = rows();
+  w.ctx.record = () => { throw new Error("disk full"); };
+  await assert.rejects(place(w, { app: 2 }), /disk full/);
+  assert.equal(rows(), before + 1);
+  w.ctx.record = (kind, line) => w.records.push({ kind, line });
+  const asked = w.calls.length;
+  const out = await place(w, { app: 2 });
+  assert.equal(w.calls.length, asked);
+  assert.deepEqual([rows(), out.items[0].sheet], [before + 1, "bookings"], "the row of the first try");
 });
 
 run("two sheets, one of them down: the first keeps its row, the retry writes only the other", {

@@ -90,7 +90,8 @@ The cockpit sets it for the owner's own WhatsApp chat with Mana, on both connect
 When someone in a WhatsApp chat asks Mana for something, the cockpit runs Claude once with this connection and no other (`dashboard/src/lib/whatsapp-room.ts`). Other people write what that Claude reads, so the room decides what it can reach (`src/room-tools.js`):
 
 - `MANA_MCP_ROOM` names a file the cockpit writes for the turn and deletes after it, readable by its user alone. It holds the chat, its account, whose messages are to be answered, whether the chat has a sheet, what may be told of its project, the watcher's secret and when the time is up. A file that is missing, open to others, damaged or late leaves no tools.
-- Only the chat's tools exist: `sheet_look`, `sheet_add`, `sheet_change` and `sheet_undo` with a sheet, `owner_task` always, `brief_send` with a project an agent reads for, `project_status` with a project. Any other name is refused, and there are no notes, prompts or instructions to read.
+- Only the chat's tools exist: `sheet_look`, `sheet_add`, `sheet_change`, `sheet_undo`, `chat_remember` and `owner_task` always, `brief_send` with a project an agent reads for, `project_status` with a project. Any other name is refused, and there are no notes, prompts or instructions to read.
+- `chat_remember` keeps what the owner says about the chat for good, in its instructions and word for word. The watcher takes it only from a message he wrote himself, and only words that stand in it.
 - No argument names a chat, an account, a project or a person. A row can be changed only after `sheet_look` gave it a name in this turn.
 - The sheet is asked for at the owner's watcher (`POST /sheet`), tasks and briefs at the cockpit (`/api/whatsapp/actions/`), all on this machine with the watcher's secret. The cockpit's own token isn't used.
 - What got done is a line each in `<file>.did`, for the cockpit.

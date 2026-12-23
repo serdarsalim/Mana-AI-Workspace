@@ -16,6 +16,7 @@
 
 import { html, nothing, type PropertyValues } from "lit";
 import { customElement, property, query, state } from "lit/decorators.js";
+import { repeat } from "lit/directives/repeat.js";
 import { TailwindElement } from "@/base/tailwind-element";
 import "@/components/ui/sc-icon";
 import { composer } from "./composer";
@@ -24,6 +25,7 @@ import {
   DEMO_TOAST, MAX_TEXT, ask, clock, dayName, decideAccess, duration, markSeen, messagesUrl, myLogin, readProblem, working,
   type AccessDecision, type ChatPage, type Gate, type IssueDone, type ListChat, type Look, type Outcome, type PageDraft, type PageMessage, type PageVoice, type ReplyKind, type WatchedChat, type WatcherStatus,
 } from "./whatsapp-api";
+import "./whatsapp-place";
 import { openMessageMenu, type MenuEntry } from "./whatsapp-menu";
 import { BTN_PRIMARY, BTN_QUIET, BTN_SECONDARY, chatAvatar, linkify, messageAttachment, senderAvatar } from "./whatsapp-ui";
 import { filedLines, messageMenu, notSent, voiceView, withReply, type FiledIn, type FiledIssue, type FiledWhat, type MenuItem } from "./whatsapp-view";
@@ -84,8 +86,7 @@ function sentTag(s: { from?: string; approval?: string; mana?: boolean }): Tag {
 /** What a chat's Replies didn't do about a message, as its tag, why on a click (PageMessage.reply). An answer that
  *  failed gets none: Mana's Notifications tell it, not the chat. */
 function replyTags(id: string, r: NonNullable<PageMessage["reply"]>): Tag[] {
-  const why = r.status === "limit" ? "Mana already answered here as often as it may this hour."
-    : r.status === "none" ? "Mana found nothing to answer." : "";
+  const why = r.status === "none" ? "Mana found nothing to answer." : "";
   return why ? [{ text: "Not answered", why: { key: `reply:${id}`, lines: [why] } }] : [];
 }
 
@@ -515,12 +516,13 @@ export class WhatsappConversation extends TailwindElement {
   /** The quiet block under a batch's last bubble: where its issues went, and what Mana found about them. */
   private did(o: Outcome) {
     const filed = o.kind === "filed" ? filedLines(o.rows, o.sheets) : null;
-    const unsure = filed?.unsure ?? (o.kind === "noted" ? o.issues.filter((i) => i.asked).length : 0);
+    const unsure = filed?.unsure ?? (o.kind === "noted" ? o.issues.filter((i) => i.asked) : []);
+    const key = o.kind === "filed" || o.kind === "noted" ? o.key : undefined;
     const looks = looksOf(o);
-    if (!filed && !unsure && !looks.length) return nothing;
+    if (!filed && !unsure.length && !looks.length) return nothing;
     return html`<div class="wa-did">
       ${filed?.lines.map((l) => html`<p>${l.parts.map((x, i) => html`${i ? " " : ""}${this.filedSentence(x.what, x.issues, l.sheet, i === 0)}`)}</p>`) ?? nothing}
-      ${unsure ? html`<p>${unsure} not filed: Mana wasn't sure which project ${unsure === 1 ? "it's" : "they're"} about.</p>` : nothing}
+      ${key ? repeat(unsure.filter((i) => i.i != null), (i) => `${key}/${i.i}`, (i) => html`<wa-place .chat=${this.chat?.name ?? ""} .batch=${key} .i=${i.i!} .problem=${i.problem ?? ""} @wa-placed=${() => { this.lookUntil = Date.now() + LOOK_FOR_MS; void this.load(); }}></wa-place>`) : nothing}
       ${looks.map((l) => this.look(l, looks.length > 1))}
     </div>`;
   }

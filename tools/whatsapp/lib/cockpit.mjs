@@ -9,6 +9,7 @@ import { createHash } from "node:crypto";
 
 export const COCKPIT_API = "http://127.0.0.1:7317";
 export const CALL_MS = 8000;
+export const TOLD_MS = 95_000; // it reads the instructions with Claude before it answers
 export const ASSISTANT_MS = 5 * 60_000; // a turn that answers: the cockpit itself gives up at 4 minutes
 // A look: the cockpit gives up at 10. fetch waits 5 for an answer's first byte, which then counts as no answer: asked again
 // with the same key, the cockpit goes on waiting for the same look.
@@ -27,23 +28,23 @@ export function cockpitApi(v) {
 }
 
 /**
- * → { apps(), task(body), note(body), brief(body), notify(body), clear(body), assistant(body), room(body), look(body) }, each
+ * → { apps(), task(body), note(body), brief(body), notify(body), clear(body), told(body), assistant(body), room(body), look(body) }, each
  * the cockpit's answer, or a throw whose message says why for the log and the ping. retry: true on the error when trying
  * again may help (no answer in time, nothing listening, a 5xx while the cockpit restarts); a 4xx won't get better. The last
  * three have their own rule, below.
  */
 export function cockpitClient({ api = COCKPIT_API, secret, fetch: get = globalThis.fetch, timeoutMs = CALL_MS }) {
-  const post = async (path, body) => {
+  const post = async (path, body, { method = body ? "POST" : "GET", ms = timeoutMs } = {}) => {
     let r;
     try {
       r = await get(`${api}${path}`, {
-        method: body ? "POST" : "GET",
+        method,
         headers: { ...(body ? { "content-type": "application/json" } : {}), "x-mana-secret": secret },
         ...(body ? { body: JSON.stringify(body) } : {}),
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: AbortSignal.timeout(ms),
       });
     } catch (e) {
-      const why = e?.name === "TimeoutError" ? `no answer in ${timeoutMs / 1000}s` : e?.cause?.code || e?.message || String(e);
+      const why = e?.name === "TimeoutError" ? `no answer in ${ms / 1000}s` : e?.cause?.code || e?.message || String(e);
       throw Object.assign(new Error(`the cockpit didn't answer (${why})`), { retry: true });
     }
     let data = null;
@@ -91,5 +92,7 @@ export function cockpitClient({ api = COCKPIT_API, secret, fetch: get = globalTh
     note: (body) => post("/api/whatsapp/actions/note", body),
     notify: (body) => post("/api/whatsapp/actions/notify", body),
     clear: (body) => post("/api/whatsapp/actions/clear", body),
+    // Something the owner said about a chat, into its instructions: { chat, add }.
+    told: (body) => post("/api/whatsapp/chat", body, { method: "PATCH", ms: TOLD_MS }),
   };
 }

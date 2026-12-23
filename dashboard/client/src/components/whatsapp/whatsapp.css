@@ -159,6 +159,15 @@ a.wa-tag:hover, button.wa-tag:hover, button.wa-tag[aria-expanded="true"] { backg
 .wa-did-use + p { margin-top: 14px; }
 .wa-did-look { color: var(--vc-ink); white-space: pre-line; }
 .wa-did-look strong { font-weight: 600; }
+/* An issue Mana asks about: its text, then the list and its button on one line. */
+.wa-did wa-place { display: block; }
+.wa-did * + wa-place { margin-top: 12px; }
+.wa-did wa-place + * { margin-top: 12px; }
+.wa-place { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.wa-place + p { margin-top: 8px; }
+.wa-place select { flex: 1 1 8rem; min-width: 0; max-width: 15rem; height: 32px; padding: 0 8px; border: 1px solid color-mix(in srgb, var(--ink) 22%, transparent); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; }
+[data-theme="dark"] .wa-place :is(select, button) { background: color-mix(in srgb, var(--ink) 14%, var(--surface)); }
+.wa-place button:disabled { opacity: .55; }
 .wa-did .wa-link { color: inherit; }
 .wa-did .wa-link:hover { color: var(--vc-ink); }
 .wa-did-use { margin-top: 8px; }

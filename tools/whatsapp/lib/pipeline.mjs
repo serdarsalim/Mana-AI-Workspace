@@ -8,7 +8,7 @@
 //   filed      Claude is sure of its project, and the project has a log: a row there, new or updated
 //   known      a finished row there is the same ask, already answered: nothing is written, the owner gets the answer
 //   noted      sure, but no log to put it in (or the chat's instructions say not to file): Mana numbers it itself
-//   asked      not sure of the project: nothing is written anywhere, the owner is asked
+//   asked      not sure of the project: nothing is written anywhere, and the owner picks where it goes on the page (placeAsked)
 //
 // What holds: a thread whose sheet fails stays undone with Claude's answer kept, and tries again. Once its last sheet is
 // written nothing can fail it. What went into one sheet is kept while another one fails (kept.filed), so nothing is filed
@@ -27,10 +27,10 @@ import { createHash } from "node:crypto";
 import { ME } from "./owner.mjs";
 import { HERE, TRIAGE_SYSTEM, instructionsOf, localDate, noteLabel, parsePlaces, parseTriage, placePrompt, readyThreads, triagePrompt, zoneOf } from "./triage.mjs";
 import { doesOf } from "./chat-entry.mjs";
-import { appOfChat, logFor, logOfRoom, usualLog } from "./sheet-links.mjs";
+import { appOfChat, logFor, logOfRoom, sheetLog, usualLog } from "./sheet-links.mjs";
 import { fileInto, logView, placed } from "./filing.mjs";
 import { idsHere } from "./rooms.mjs";
-import { cachedAnswer, rememberAnswer, markTriaged, noteFailure, noteSuccess, canTriage, noteIssues, recentIssues } from "./state.mjs";
+import { ANSWER_VERSION, cachedAnswer, rememberAnswer, markTriaged, noteFailure, noteSuccess, canTriage, noteIssues, recentIssues } from "./state.mjs";
 import { expireVoice, isPostedBack, WAIT_MS } from "./voice.mjs";
 import { actionCounts, runActions } from "./actions.mjs";
 import { issuesMessage, triageFailedMessage, triageSays } from "./telegram-messages.mjs";
@@ -280,6 +280,84 @@ export async function triageThread(thread, ctx) {
   for (const it of done) for (const what of ["task", "note"]) if (it[what]?.error) ctx.log(`error triage ${group.name} (${what} for No ${it.no ?? "?"}): ${it[what].error}`);
   if (done.length) await ctx.ping(issuesMessage(done, { chat: group.name, cockpitUrl: ctx.cfg.cockpitUrl })).catch(() => {});
   return { status: "done", issues: done, skips, costUsd, range, cached };
+}
+
+/**
+ * One issue Mana wasn't sure about, where the owner says it goes: into a project's log (or, with none, numbered by Mana), into
+ * a sheet's log, or nowhere. Then what its thread would have had done: its task, its look. Its line in the triage log says
+ * which issue of which batch it was (placed). Nothing written is a throw; a second try looks first (lib/filing.mjs).
+ * o: { key, ids (its batch), index (among its batch's issues), item (as its line has it), to: { app } | { sheet } | null }
+ * → the line.
+ */
+export async function placeAsked(group, { key, ids, index, item, to }, ctx) {
+  const now = ctx.now();
+  const line = { at: iso(now), key, group: group.name, ids, placed: index };
+  if (!to) {
+    const done = { ...line, items: [{ kind: "skip", who: item.who ?? "", reason: `${ME} said there's nothing to file` }], sheet: false, costUsd: 0 };
+    ctx.record("triage", done);
+    ctx.log(`triage ${group.name}: ${ME} said there's nothing to file for one Mana wasn't sure about`);
+    return done;
+  }
+  const messages = ctx.state.messages.filter((m) => m.group === group.name && ids.includes(m.id));
+  const newest = Math.max(...messages.map((m) => m.ts || m.seenAt), 0) || now;
+  const zone = zoneOf(group);
+  const room = ctx.room(group);
+  const apps = await ctx.apps();
+  const doc = ctx.doc();
+  const app = to.app != null ? apps.find((a) => String(a.id) === String(to.app)) : null;
+  if (to.app != null && !app) throw new Error("that project isn't on Mana's list any more");
+  const from = app ? () => logFor(doc, room, app, apps) : () => sheetLog(doc, to.sheet);
+  if (!app && !from()) throw new Error("that sheet has no tab for problems any more");
+  // Kept until it's in, so a try after one nobody heard back from finds the row instead of adding a second.
+  const slot = `${group.name}\n${key}/${index}/${to.app ?? to.sheet}`;
+  const { asked: _a, sure: _s, ...it } = item;
+  const kept = (ctx.state.answers[slot] ??= { version: ANSWER_VERSION, ids: [...ids], items: [it], costUsd: 0, at: now });
+  const costBefore = kept.costUsd;
+  let done = { ...it, project: app?.name ?? null, noted: true, ...(app ? { app } : {}) };
+  const log = await openLog(ctx, from, app?.name ?? doc.sheets[to.sheet]?.name ?? group.name, it.problem, zone);
+  if (kept.done) done = { ...kept.done };
+  else if (log) {
+    if (!kept.place) {
+      const { model, effort } = ctx.claude ? ctx.claude() : { model: ctx.cfg.model, effort: "normal" };
+      const r = await ctx.runTriage({
+        claudeBin: ctx.cfg.claudeBin, model, effort, capUsd: ctx.cfg.capUsd, mcpConfig: ctx.cfg.mcpConfig, systemPrompt: TRIAGE_SYSTEM,
+        prompt: placePrompt(group, messages, [it], { log: log.view, project: app?.name ?? log.view.name }),
+      });
+      kept.costUsd += Number(r.costUsd) || 0;
+      if (r.error) throw new Error(r.error);
+      const [p] = parsePlaces(r.answer, 1);
+      kept.place = { cells: p?.cells ?? {}, problem: p?.problem || it.problem, row: p?.row ?? null };
+      ctx.save();
+    }
+    const place = resolve(kept.place.row, log, []);
+    if (ctx.stopping()) throw new Error("Mana is restarting, so nothing was filed. Try again in a minute");
+    // He said it goes in this log, so what Claude would leave out is a new row there.
+    const full = { ...done, cells: kept.place.cells, problem: kept.place.problem, place: place.how === "none" ? { how: "new", log: log.key } : place };
+    const sheet = { sheet: log.id, sheetName: doc.sheets[log.id]?.name ?? "" };
+    if (place.how === "known") done = { ...strip(full), ...sheet, known: true, no: place.ref.no, row: place.ref.row, gid: place.ref.gid, answer: place.ref.answer, url: ctx.door.link(log.id, place.ref) };
+    else {
+      const [w] = await fileInto(ctx.door, { target: log, items: [full], kept, save: ctx.save, when: newest, zone, instructed: !!instructionsOf(group), room, ids, log: ctx.log });
+      done = { ...strip(w), ...sheet };
+    }
+  } else [done] = noteIssues(ctx.state, group.name, [{ ...strip(done), noted: true }], { now, date: localDate(newest, group.timeZone, "yyyy-mm-dd") }).items;
+  const { app: _of, ...filed } = done;
+  kept.done = filed;
+  ctx.save();
+  if (app) done.app = app;
+  const does = doesOf(group);
+  const listOf = (x) => listName(doc, x, group);
+  [done] = await runActions(ctx, group, [done], { does, at: line.at, when: newest, zone, listOf });
+  const { plan: _p, cells: _c, url: _u, range: _r, sheetName: _n, app: _app, answer: _w, ...logged } = done;
+  const out = {
+    ...line, items: [{ ...logged, sure: true, ...(app ? { project: app.name } : {}) }], range: done.range ?? "",
+    ...(done.sheet ? { sheets: [{ id: done.sheet, name: done.sheetName, gid: done.gid }] } : { sheet: false }), costUsd: kept.costUsd - costBefore, ...actionCounts([done]),
+  };
+  ctx.record("triage", out);
+  if (does.briefs !== "off") ctx.looks?.add(group, { key, ids, issues: [done], listOf, of: index });
+  delete ctx.state.answers[slot];
+  ctx.save();
+  ctx.log(`triage ${group.name}: ${ME} said where one goes → ${summary([done])}, $${kept.costUsd.toFixed(3)}`);
+  return out;
 }
 
 /** An issue without what only its placing needed. */

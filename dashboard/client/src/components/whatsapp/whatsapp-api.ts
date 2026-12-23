@@ -112,9 +112,9 @@ export interface PageMessage {
   /** approval: the owner's words approving it in an agent's chat, when it went out on those. mana: Mana's answer to an
    *  @mana, sent on its own (a chat's Replies); answers: the message a Replies draft answered. */
   sent?: { by: "mana" | "owner" | (string & {}); draft: string; from?: string; kind?: ReplyKind; quote?: "set" | "fallback"; dev?: boolean; approval?: string; mana?: boolean; answers?: string };
-  /** What a chat's Replies did about it, when there's something to say: an @mana Mana didn't answer (limit: its most
-   *  an hour was reached; none: nothing to answer; error), or a question whose draft answer failed. */
-  reply?: { kind: "mana" | "ask"; status: "limit" | "none" | "error"; error?: string };
+  /** What a chat's Replies did about it, when there's something to say: an @mana Mana didn't answer (none: nothing to
+   *  answer; error), or a question whose draft answer failed. */
+  reply?: { kind: "mana" | "ask"; status: "none" | "error"; error?: string };
 }
 /** task: the issue has its task in the owner's week; note: its plan note's file name in Notes. */
 export interface IssueDone { task?: boolean; note?: string }
@@ -123,10 +123,11 @@ export interface IssueDone { task?: boolean; note?: string }
 export interface Look { project?: string; at?: number; running?: boolean; error?: string; text?: string; reply?: string }
 /** What Mana did with a batch of incoming messages (chats.mjs has the list). */
 export type Outcome =
-  /** sheets: the ones its rows are in, each row naming its own. look: one per project. */
-  | { kind: "filed"; range?: string; rows: Array<FiledIssue & IssueDone>; sheets?: FiledIn[]; look?: Look[] }
+  /** sheets: the ones its rows are in, each row naming its own. look: one per project. key: the batch's, when it has an
+   *  issue the owner is asked about. */
+  | { kind: "filed"; range?: string; rows: Array<FiledIssue & IssueDone>; sheets?: FiledIn[]; look?: Look[]; key?: string }
   /** Nothing written to a sheet: issues by Mana's own numbers. */
-  | { kind: "noted"; issues: Array<{ no: number | null; updated?: boolean; asked?: boolean } & IssueDone>; look?: Look[] }
+  | { kind: "noted"; issues: Array<Pick<FiledIssue, "no" | "updated" | "asked" | "i" | "problem"> & IssueDone>; look?: Look[]; key?: string }
   | { kind: "not-issue"; reasons: string[] }
   | { kind: "sheet-off" }
   | { kind: "checked"; reason?: string }
@@ -312,6 +313,26 @@ export const loadSheets = (chat: string): Promise<Answer<ChatSheets>> =>
 /** The owner's word on a sheet for this chat: Mana uses it here, or doesn't. */
 export const decideSheet = (chat: string, id: string, use: boolean): Promise<Answer<ChatSheets>> =>
   askSheets(chat, "POST", "/api/whatsapp/w/sheets/decide", { account, chat, id, use });
+
+// ── where an issue goes ──────────────────────────────────────────────────────────────────────────────────────
+/** Where an issue Mana wasn't sure about can go: his projects, and the sheets for problems that no project has. */
+export interface Places { projects: Array<{ id: number | string; name: string }>; sheets: Array<{ id: string; name: string }> }
+export type PlaceTo = { app: string } | { sheet: string } | null;
+let places: Promise<Answer<Places>> | null = null;
+/** Asked once a minute at most, however many issues wait on the page. */
+export function loadPlaces(): Promise<Answer<Places>> {
+  if (!places) {
+    places = ask<Places>("GET", "/api/whatsapp/w/places", undefined, "owner").then((a) => {
+      const ok = a.ok && Array.isArray(a.data?.projects) && Array.isArray(a.data?.sheets);
+      setTimeout(() => { places = null; }, ok ? 60_000 : 0);
+      return { ...a, data: ok ? a.data : null };
+    });
+  }
+  return places;
+}
+/** The owner says where one goes; null: nowhere. It answers once it's filed. */
+export const placeIssue = (chat: string, key: string, i: number, to: PlaceTo): Promise<Answer<{ no?: number | string | null }>> =>
+  ask("POST", "/api/whatsapp/w/place", { chat, key, i, to }, "owner");
 
 // ── saving groups.json ───────────────────────────────────────────────────────────────────────────────────────────
 

@@ -11,11 +11,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fakeClaude } from "./fake-claude.mjs";
-import { asMessage, assistantReady, ownCandidates, plainWhy, MAX_ANSWER, MAX_BATCH, MAX_TEXT, MAX_WAIT_MS, PER_HOUR, RETRY_MS, SETTLE_MS } from "../lib/assistant.mjs";
+import { asMessage, assistantReady, ownCandidates, plainWhy, MAX_ANSWER, MAX_BATCH, MAX_TEXT, MAX_WAIT_MS, RETRY_MS, SETTLE_MS } from "../lib/assistant.mjs";
 import { turnKey } from "../lib/cockpit.mjs";
 import { cockpitClient } from "../lib/cockpit.mjs";
 import { manaHome } from "../lib/env.mjs";
-import { repliesReady, OWN_TOTAL_PER_HOUR } from "../lib/replies.mjs";
+import { repliesReady } from "../lib/replies.mjs";
 import { emptyState, normalizeState } from "../lib/state.mjs";
 
 const NOW = Date.UTC(2026, 11, 23, 6, 0, 30);
@@ -213,10 +213,10 @@ test("nothing to say, and an answer too long for the chat", async () => {
   assert.equal(long.sent[0].text.length, MAX_ANSWER);
 });
 
-test("at most so many turns an hour, and they don't use up what other chats get", async () => {
-  const done = Array.from({ length: PER_HOUR }, (_, i) => msg(`x${i}`, 30 * MIN, { mana: { at: NOW - 30 * MIN, key: `k${i}`, draft: `y${i}` } }));
-  const w = world({ messages: [...done, msg("a", MIN)] });
-  assert.deepEqual([(await w.run()).results[0].status, w.asked.length, w.state.messages.at(-1).mana.skipped], ["limit", 0, "limit"]);
+test("answered however often it answered in the last hour; the chat he confirmed gets one kind of answer", async () => {
+  const done = Array.from({ length: 200 }, (_, i) => msg(`x${i}`, 30 * MIN, { mana: { at: NOW - 30 * MIN, key: `k${i}`, draft: `y${i}` } }));
+  const w = world({ messages: [...done, msg("a", MIN)], answers: [{ ok: true, answer: "Hi." }] });
+  assert.deepEqual([(await w.run()).results[0].status, w.asked.length, w.sent.length], ["sent", 1, 1]);
   const others = { name: "Elif", jid: "447700900123@c.us", manaAnswers: true };
   const run = async (list, chats) => {
     const queued = [];
@@ -227,8 +227,7 @@ test("at most so many turns an hour, and they don't use up what other chats get"
     });
     return queued;
   };
-  assert.ok(done.length >= OWN_TOTAL_PER_HOUR);
-  assert.deepEqual(await run([...done, msg("q", MIN, { group: "Elif", proof: undefined })], [others]), ["Elif"]);
+  assert.deepEqual(await run([msg("q", MIN, { group: "Elif", proof: undefined })], [others]), ["Elif"]);
   assert.deepEqual(await run([msg("a", MIN)], [HIS]), [], "the chat he confirmed gets no answer of the other kind");
   assert.deepEqual(await run([msg("a", MIN)], [{ ...HIS, owner: undefined }]), ["Alex Ireland"], "one he hasn't confirmed still does");
 });

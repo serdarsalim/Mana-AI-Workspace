@@ -12,7 +12,7 @@
 //   POST /api/whatsapp/actions/clear   { key }                         → { ok, cleared }
 //   POST /api/whatsapp/actions/assistant { key, chat, messages: [{ id, at, text, quote?, forwarded? }], model?, effort? }
 //                                                                      → { ok, answer, costUsd? } or { error, retry }
-//   POST /api/whatsapp/actions/room    { key, account, chat, sender, thread: [{ id, at, sender, text, mine? }], asks: [ids],
+//   POST /api/whatsapp/actions/room    { key, account, chat, sender, thread: [{ id, at, sender, text, mine?, owner? }], asks: [ids],
 //                                        sheet, project, instructions, model?, effort? }
 //                                                                      → { ok, answer, did, costUsd? } or { error, retry, did? }
 //   POST /api/whatsapp/actions/look    { key, account?, chat, app, issues: [{ n, problem, who, no?, known?: { no, answer },
@@ -257,8 +257,8 @@ export function assistantRequest(key: string, body: Record<string, unknown>): As
 
 /** Whose WhatsApp the chat is on: his own account, or Mana's. */
 export type Account = "owner" | "mana";
-/** mine: written on the account the chat is on. at: ms. */
-export interface RoomMessage { id: string; at: number; sender: string; text: string; mine?: true }
+/** mine: written on the account the chat is on. owner: the owner's own, by the watcher's word and not by a name. at: ms. */
+export interface RoomMessage { id: string; at: number; sender: string; text: string; mine?: true; owner?: true }
 /** asks: the ids of the messages to answer, in the thread's order. sheet: whether the chat has a sheet. instructions: the
  *  owner's, for this chat. */
 export interface RoomRequest {
@@ -283,8 +283,8 @@ export function roomRequest(key: string, body: Record<string, unknown>): RoomReq
   if (!Array.isArray(body.thread) || !body.thread.length || body.thread.length > ROOM_THREAD) return { error: `thread must be a list of 1 to ${ROOM_THREAD}` };
   const thread: RoomMessage[] = [];
   for (const m of body.thread) {
-    if (!isObject(m) || typeof m.text !== "string" || !Number.isFinite(m.at) || !given(m.id) || thread.some((x) => x.id === given(m.id))) return { error: "each message in thread is { id, at, sender, text, mine? }, with an id of its own" };
-    thread.push({ id: given(m.id), at: Number(m.at), sender: oneLine(m.sender, LABEL_CHARS), text: messageText(m.text), ...(m.mine === true ? { mine: true } : {}) });
+    if (!isObject(m) || typeof m.text !== "string" || !Number.isFinite(m.at) || !given(m.id) || thread.some((x) => x.id === given(m.id))) return { error: "each message in thread is { id, at, sender, text, mine?, owner? }, with an id of its own" };
+    thread.push({ id: given(m.id), at: Number(m.at), sender: oneLine(m.sender, LABEL_CHARS), text: messageText(m.text), ...(m.mine === true ? { mine: true } : {}), ...(m.owner === true ? { owner: true } : {}) });
   }
   const asks = Array.isArray(body.asks) ? [...new Set(body.asks.map(given))] : [];
   if (!asks.length || asks.length > ROOM_ASKS || !asks.every((id) => thread.some((m) => m.id === id))) return { error: `asks must be 1 to ${ROOM_ASKS} ids of messages in thread` };
@@ -359,6 +359,11 @@ function issueKey(v: unknown): string {
   return key.length <= 200 && !CONTROL.test(key) ? key : "";
 }
 
+/** Whether the watcher is asking: this machine, no door's login, and the secret. */
+export function fromWatcher(o: { home: string; fromHere: boolean; env?: NodeJS.ProcessEnv }, headers: http.IncomingHttpHeaders): boolean {
+  return o.fromHere && !String(headers["tailscale-user-login"] ?? "").trim() && secretMatches(cockpitSecret(o.home, o.env), headers["x-mana-secret"]);
+}
+
 export async function routeWhatsappActions(req: http.IncomingMessage, res: http.ServerResponse, url: URL, deps: ActionsDeps): Promise<void> {
   const { sendJson } = deps;
   res.setHeader("cache-control", "no-store");
@@ -367,9 +372,7 @@ export async function routeWhatsappActions(req: http.IncomingMessage, res: http.
   if (!kind) return sendJson(res, 404, { error: "not found" });
   const method = kind === "apps" ? "GET" : "POST";
   if (req.method !== method) return sendJson(res, 405, { error: `use ${method}` });
-  // The watcher only: this machine, no door's login, and the secret.
-  const login = String(req.headers["tailscale-user-login"] ?? "").trim();
-  if (!deps.fromHere || login || !secretMatches(cockpitSecret(deps.home, deps.env), req.headers["x-mana-secret"])) {
+  if (!fromWatcher(deps, req.headers)) {
     return sendJson(res, 403, { error: "only the WhatsApp watcher" });
   }
   if (kind === "apps") return sendJson(res, 200, { apps: (await import("./whatsapp-look")).appList() });

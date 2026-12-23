@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  Typing, back, backToChat, chatSelected, chatSettings, filedLines, messageMenu, messagesShown, notSent, openAdd, openSettings, pickChat,
+  Typing, back, backToChat, chatSelected, chatSettings, filedLines, messageMenu, messagesShown, notSent, openAdd, openSettings, pickChat, placeOf,
   pickWatcher, rebase, removed, renamed, repliesLine, sharedNames, startView, toggleSettings, voiceLine, voiceView, watcherSelected, withReply, type View,
 } from "./whatsapp-view";
 
@@ -273,7 +273,7 @@ test("a batch's block says which sheet each issue went to, new ones first, and w
   const { lines, unsure } = filedLines([
     row(12, "a", { updated: true }), row(31, "a"), row(7, "b"), row(33, "a"), row(32, "a", { known: true }), { no: null, row: null },
   ], sheets);
-  assert.equal(unsure, 1);
+  assert.equal(unsure.length, 1);
   assert.deepEqual(lines.map((l) => [l.sheet?.name, l.parts.map((p) => [p.what, p.issues.map((i) => i.no)])]), [
     ["Quote portal backlog", [["filed", [31, 33]], ["updated", [12]], ["known", [32]]]],
     ["Bookings backlog", [["filed", [7]]]],
@@ -282,17 +282,21 @@ test("a batch's block says which sheet each issue went to, new ones first, and w
 
 test("a batch filed before its record named the sheet still says its numbers, without a sheet", () => {
   assert.deepEqual(filedLines([{ no: 21, row: 22 }, { no: null, row: 23 }]), {
-    lines: [{ sheet: null, parts: [{ what: "filed", issues: [{ no: 21, row: 22 }, { no: null, row: 23 }] }] }], unsure: 0,
+    lines: [{ sheet: null, parts: [{ what: "filed", issues: [{ no: 21, row: 22 }, { no: null, row: 23 }] }] }], unsure: [],
   });
   assert.deepEqual(filedLines([{ no: 4, row: null, sheet: "gone" }], []).lines[0]!.sheet, null, "a sheet the record doesn't name has no link");
 });
 
 test("a batch's issues with no sheet to go to are Mana's own notes, and the ones it asked about are nowhere", () => {
   const { lines, unsure } = filedLines([
-    { no: 31, row: 32, sheet: "a" }, { no: 3, row: null }, { no: null, row: null, asked: true }, { no: 4, updated: true },
+    { no: 31, row: 32, sheet: "a" }, { no: 3, row: null }, { no: null, row: null, asked: true, i: 2, problem: "The export stops" }, { no: 4, updated: true },
   ], [{ id: "a", name: "Quote portal backlog", gid: "13" }]);
-  assert.equal(unsure, 1);
+  assert.deepEqual(unsure.map((u) => [u.i, u.problem]), [[2, "The export stops"]]);
   assert.deepEqual(lines.map((l) => l.parts.map((p) => [p.what, p.issues.map((i) => i.no)])), [[["filed", [31]]], [["noted", [3, 4]]]]);
+});
+
+test("where an issue goes: a project, a sheet or nowhere", () => {
+  assert.deepEqual([placeOf("app:7"), placeOf("sheet:1Ql_x-9"), placeOf("none")], [{ app: "7" }, { sheet: "1Ql_x-9" }, null]);
 });
 
 test("Use this reply fills an empty box, goes after what's typed, and never in twice", () => {

@@ -91,6 +91,28 @@ export function logOfProject(doc, app, room = null) {
   const rank = (x) => (x.link.how !== "project" ? 0 : x.link.by === "tab" ? 2 : 1);
   return all.sort((a, b) => rank(a) - rank(b) || (b.sheet.modifiedAt || 0) - (a.sheet.modifiedAt || 0))[0] ?? null;
 }
+/** The sheets problems can be filed in that no project has, whichever chat they are for → [{ id, name }]: the owner may say
+ *  one is where an issue goes. */
+export const looseLogs = (doc) => Object.entries(doc.sheets).filter(([id, s]) => sheetLog(doc, id) && !s.projects.some((p) => p.job === "log")).map(([id, s]) => ({ id, name: s.name || "A sheet" }));
+/** A sheet's own log → { id, sheet, link } or null. */
+export function sheetLog(doc, id) {
+  const sheet = Object.hasOwn(doc.sheets, id) ? doc.sheets[id] : null;
+  const link = sheet && !sheet.lost ? sheet.chats.find((c) => c.job === "log" && c.gid) : null;
+  return link ? { id, sheet, link } : null;
+}
+/** The shared sheet the owner means, by a name or a link that stands in his own words: nobody else in the chat can pick one
+ *  → { id, name }, or a throw to say in the chat, which names no sheet: the others are other people's. */
+export function sheetMeant(doc, said, words) {
+  const all = Object.entries(doc.sheets).filter(([, s]) => !s.lost && s.name);
+  const id = SHEET_URL.exec(String(said).trim())?.[1];
+  const want = core(String(said));
+  if (id ? !words.includes(id) : letters(want) < 3 || !` ${core(words)}`.includes(` ${want}`)) throw new Error("Give the sheet's name or link the way the owner wrote it.");
+  const same = all.filter(([key, s]) => (id ? key === id : core(s.name) === want));
+  const hits = same.length || id ? same : all.filter(([, s]) => ` ${core(s.name)} `.includes(` ${want} `));
+  if (hits.length !== 1) throw new Error(hits.length ? "More than one sheet has that in its name. Ask for the whole name or the link." : "No sheet with that name is shared with Mana.");
+  return { id: hits[0][0], name: hits[0][1].name };
+}
+
 /** Where what a chat reports about an app goes: the app's own log, or the chat's when the chat is about that app. */
 export const logFor = (doc, room, app, apps) => logOfProject(doc, app.id, room) ?? (appOfChat(doc, room, apps)?.id === app.id ? logOfRoom(doc, room) : null);
 /** The log a chat's reports usually go in: its project's, else its own. */

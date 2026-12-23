@@ -97,9 +97,9 @@ test("replies: a draft answer counts once, an @mana's answer once it's sent, and
       { id: "q3", group: "Ops", out: false, seenAt: YESTERDAY, ask: { at: YESTERDAY, none: true, costUsd: 0.02 } },
       // Alex answered himself before the draft: no call.
       { id: "q4", group: "Team", out: false, seenAt: NOW - HOUR, ask: { at: NOW - HOUR / 2, answered: true } },
-      // An @mana answered (its draft is the send, counted from sent.jsonl), and one past the hour's limit.
+      // An @mana answered (its draft is the send, counted from sent.jsonl), and one that wasn't.
       { id: "m1", group: "Ops", out: false, seenAt: NOW - HOUR, mana: { at: NOW - HOUR, draft: "m1aaaaaa", costUsd: 0.03 } },
-      { id: "m2", group: "Ops", out: false, seenAt: NOW - HOUR, mana: { at: NOW - HOUR, skipped: "limit" } },
+      { id: "m2", group: "Ops", out: false, seenAt: NOW - HOUR, mana: { at: NOW - HOUR, skipped: "off" } },
       { id: "m3", group: "Ops", out: false, seenAt: NOW - HOUR, mana: { at: NOW - HOUR, error: "timed out", tries: 1, costUsd: "lots" } },
     ],
   };

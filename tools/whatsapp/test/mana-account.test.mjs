@@ -13,7 +13,7 @@ import { fakeClaude } from "./fake-claude.mjs";
 import { doneText, postBack } from "../lib/voice.mjs";
 import { manaIsIn, newChats, ownEntry, readChats, readManaAccount, stateReader, writtenByMana, MAX_CHATS } from "../lib/mana-account.mjs";
 import { manaHome, ownerHome } from "../lib/env.mjs";
-import { callsMana, namesMana, repliesReady, CONTEXT_PER_HOUR, FOLLOW_MS, HOUR_MS, MAYBE_PER_HOUR, OWN_PER_HOUR, OWN_TOTAL_PER_HOUR, RETRY_MS } from "../lib/replies.mjs";
+import { callsMana, namesMana, repliesReady, CONTEXT_PER_HOUR, FOLLOW_MS, HOUR_MS, MAYBE_PER_HOUR, RETRY_MS } from "../lib/replies.mjs";
 import { emptyState } from "../lib/state.mjs";
 import { atMost } from "../lib/turns.mjs";
 
@@ -137,12 +137,10 @@ test("in the owner's chats a message without the name is for Mana only soon afte
   }
 });
 
-test("on Mana's own account: its limits, per chat and in all of them", async () => {
-  const done = (n, g) => Array.from({ length: n }, (_, i) => msg(`${g}${i}`, 20 * MIN, { group: g, mana: { at: NOW - 20 * MIN, draft: `${g}${i}` } }));
-  const chat = world({ own: true, messages: [...done(OWN_PER_HOUR, G), msg("q", MIN, { text: "@mana hi" })] });
-  assert.deepEqual((await repliesReady([group()], chat.ctx)).results.map((x) => x.status), ["limit"]);
-  const all = world({ own: true, messages: [...done(OWN_TOTAL_PER_HOUR, "Others"), msg("q", MIN, { text: "@mana hi" })] });
-  assert.deepEqual((await repliesReady([group()], all.ctx)).results.map((x) => x.status), ["limit"]);
+test("on Mana's own account: answered however often it answered in the last hour, here or elsewhere", async () => {
+  const done = (g) => Array.from({ length: 200 }, (_, i) => msg(`${g}${i}`, 20 * MIN, { group: g, mana: { at: NOW - 20 * MIN, draft: `${g}${i}` } }));
+  const w = world({ own: true, messages: [...done(G), ...done("Others"), msg("q", MIN, { text: "@mana hi" })], answers: [{ answer: '{"answer":"Hi."}' }] });
+  assert.deepEqual((await repliesReady([group()], w.ctx)).results.map((x) => x.status), ["sent"]);
 });
 
 test("the owner's account where Mana is: nothing drafted for an @mana, nor for what Mana's account wrote", async () => {

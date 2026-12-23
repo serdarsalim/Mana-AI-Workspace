@@ -93,13 +93,13 @@ import { deliverDraft } from "./lib/send.mjs";
 import { atMost, turns } from "./lib/turns.mjs";
 import { loadState, saveState, mergeRead, prune, groupCounts, historyCutoff, renameChat, notePause, PAUSED_REASON } from "./lib/state.mjs";
 import { checkGroup, instructionsOf, projectOf } from "./lib/triage.mjs";
-import { triageReady } from "./lib/pipeline.mjs";
+import { placeAsked, triageReady } from "./lib/pipeline.mjs";
 import { addLooks, looksReady } from "./lib/looks.mjs";
 import { cockpitClient, COCKPIT_API } from "./lib/cockpit.mjs";
 import { noticeBoard, sendFailedNotice, postBackNotice, loggedOutNotice, unprovenKey, unprovenNotice, LOGGED_OUT } from "./lib/notices.mjs";
 import { claudeFor, claudeText, readAccountClaude, runTriage, stopAll as stopClaude } from "./lib/claude.mjs";
 import { sheetsClient } from "./lib/sheets.mjs";
-import { REFRESH_MS, loadSheets, refresh, renameRoom, saveSheets, sheetLinks, sheetsOfRoom, usualLog } from "./lib/sheet-links.mjs";
+import { REFRESH_MS, loadSheets, looseLogs, refresh, renameRoom, saveSheets, sheetLinks, sheetsOfRoom, usualLog } from "./lib/sheet-links.mjs";
 import { changeLog, sheetDoor, sheetWhy } from "./lib/sheet-door.mjs";
 import { telegramSend, telegramEdit, forLog } from "./lib/telegram.mjs";
 import { draftMessage, gateMessage, outcomeMessage, loggedOutMessage, postBackFailedMessage } from "./lib/telegram-messages.mjs";
@@ -112,7 +112,7 @@ import { batchIndex, chatList, chatPage, readTail, voicePreviewText } from "./li
 import { sendToList, waTitle, hasIdentity, cleanJid, cleanPhone, identityMatch, chatType, phoneOf } from "./lib/jid.mjs";
 import { openVerified, openProven, openProblem, prove, readProven, identityKey, UNPROVEN } from "./lib/open.mjs";
 import { sameTitle, titleKey } from "./lib/title.mjs";
-import { repliesReady, noteReplies, sendsItself } from "./lib/replies.mjs";
+import { ownersIds, ownersOwn, repliesReady, noteReplies, sendsItself } from "./lib/replies.mjs";
 import { truthy, loopbackOnly, devTelegram, readSnapshot, sendInCopy } from "./lib/snapshot.mjs";
 import { captureAttachment, facesDue, noteFace, readAttachment, sweepAttachments } from "./lib/attachments.mjs";
 
@@ -1162,8 +1162,10 @@ const voiceJobs = voiceQueue({
   save: persist,
   log,
   stopping: () => stopping,
-  // The next note doesn't wait for this one's summary, nor for Mana's account to take its transcript.
+  // Now it's text it may be for Mana, or ask the owner something (lib/replies.mjs). The next note doesn't wait for this
+  // one's summary, nor for Mana's account to take its transcript.
   transcribed: (m, text) => {
+    void kickReplies();
     const p = voiceTranscribed(m, text).catch((e) => log(`error voice ${m.group}: ${e.message}`));
     return DRY ? p : undefined;
   },
@@ -1206,6 +1208,7 @@ async function voiceTranscribed(m, text) {
 // and armed for when the next batch is due. Never in a --once run (it has no drafts) nor in dev's copy (it asks Claude
 // nothing).
 const ANSWERS = 3;
+const HIS_WAIT_S = 8; // how long Mana's account waits for the owner's to read a message both get
 const answering = atMost(ANSWERS);
 const replyCtx = {
   state: null, own: OWN,
@@ -1220,6 +1223,12 @@ const replyCtx = {
     const entry = settingsOf(g);
     return cockpit.room({ ...o, account: ACCOUNT, chat: g.name, sheet: hasSheet(g), project: projectOf(entry), instructions: instructionsOf(entry), ...claudeOf() });
   }) }),
+  // Which messages in a group both accounts are in are the owner's: his account knows, and may read one a moment after
+  // Mana's does. In a group his isn't in, nobody's are his for sure.
+  ...(OWN ? { his: (g, id) => ownersIds({ id, waits: HIS_WAIT_S, pause: () => sleep(1000), look: () => {
+    const his = settingsOf(g);
+    return his === g ? null : { here: messagesOf(state, g.name), there: messagesOf(otherState(), his.name.trim()), reads: his.paused !== true && !stopping };
+  } }) } : {}),
   // What the watcher sent for someone other than the owner: never taken for his own words, nor answered.
   sentIds: () => new Set((store?.drafts || []).filter((d) => d.status === "sent" && d.waId && !d.direct).map((d) => d.waId)),
   answerMana: ({ group, text, answers, owner }) => {
@@ -1562,6 +1571,7 @@ async function queueDraft(req, res, body) {
     if (OWN && d.replyTo) {
       voiceTold(messagesOf(state, d.chat).find((m) => m.id === d.replyTo), d.text, Date.now());
       persist();
+      void kickReplies(); // the note is text here too now, and may be for Mana
     }
     kickSend(d.id);
     return send(res, 201, { ok: true, draft: publicDraft(d) });
@@ -2053,9 +2063,85 @@ function shownLog(name) {
 // has is lib/sheet-links.mjs's, whatever else the request says.
 //   POST /sheet          { account, chat, op, … }: looks up, adds, changes or takes back a row for the people in a chat Mana
 //                        talks in, asked by the cockpit's room
+//   POST /told           { account, chat, words, sheet?, from }: something the owner said about a chat, for good, asked by its
+//                        room. words go into the chat's instructions as he wrote them, and the sheet they name is the
+//                        chat's; only when every message in from is his own and holds them
 //   GET  /sheets?account=&chat=            the chat's sheets, what may be one, and the last changes
 //   POST /sheets/decide  { account, chat, id, use }: the owner says whether a sheet is the chat's
 let atSheets = 0;
+/** What these messages say, when the owner wrote every one himself: from his phone or the page, not Mana's, an agent's or
+ *  one passed on. Else "", or null while one isn't read here yet. ids: from either account. */
+function ownersWords(chat, ids) {
+  const sent = replyCtx.sentIds();
+  const wanted = Array.isArray(ids) ? [...new Set(ids.map(String))] : [];
+  if (!wanted.length) return "";
+  const here = new Set(idsHere(messagesOf(state, chat), wanted));
+  if (here.size < wanted.length) return null;
+  const asked = messagesOf(state, chat).filter((m) => here.has(m.id));
+  if (ownersOwn(asked, sent).length < asked.length) return "";
+  return asked.flatMap((m) => [m.text, ...(m.links ?? [])]).join("\n");
+}
+
+// An issue Mana wasn't sure about (lib/pipeline.mjs placeAsked), on the owner's watcher only.
+//   GET  /places   where one can go: his projects, and the sheets with a tab for problems that no project has
+//   POST /place    { chat, key, i, to: { app } | { sheet } | null }: he says where it goes; null: nowhere
+const placing = new Set();
+async function placeRoute(req, res, url) {
+  if (OWN) return send(res, 404, { error: "issues are filed by the owner's watcher" });
+  const who = cockpitDoor(req);
+  if (!who.secret || !who.user) return send(res, 403, { error: `only ${ME}, signed in to the cockpit, says where an issue goes` });
+  if (url.pathname === "/places") {
+    const projects = (await apps()).map((a) => ({ id: a.id, name: a.name })).sort((a, b) => a.name.localeCompare(b.name));
+    return send(res, 200, { projects, sheets: looseLogs(sheetsDoc()).sort((a, b) => a.name.localeCompare(b.name)) });
+  }
+  if (stopping) return send(res, 503, { error: "The watcher is stopping. Nothing was filed." });
+  let body;
+  try { body = await readJson(req); } catch (e) { return send(res, e.status || 400, { error: e.message }); }
+  const chat = String(body?.chat ?? "").trim();
+  const { key, i, to } = body ?? {};
+  if (to !== null && (typeof to !== "object" || (to.app == null) === (to.sheet == null))) return send(res, 400, { error: "say where it goes: to is { app }, { sheet } or null" });
+  loadGroups();
+  const group = groups.find((g) => g.name === chat);
+  const line = group && typeof key === "string" ? batches.line(chat, key) : null;
+  const item = line && Number.isInteger(i) ? line.items.filter((x) => x?.kind === "issue")[i] : null;
+  if (!item) return send(res, 404, { error: "Mana doesn't have that one any more." });
+  if (item.asked !== true) return send(res, 409, { error: "That one is settled already." });
+  const slot = `${chat}\n${key}/${i}`;
+  if (placing.has(slot)) return send(res, 409, { error: "Mana is filing that one now." });
+  if (SNAPSHOT) return send(res, 200, { ok: true, dev: true });
+  placing.add(slot);
+  atSheets++;
+  try {
+    const done = await placeAsked(group, { key, ids: line.ids, index: i, item, to: to && (to.app != null ? { app: to.app } : { sheet: String(to.sheet) }) }, ctx);
+    return send(res, 200, { ok: true, no: done.items[0].no ?? null });
+  } catch (e) {
+    log(`error placing an issue of ${chat}: ${e?.message ?? e}`);
+    return send(res, 502, { error: e?.name === "SheetError" ? sheetWhy(e) : "Mana couldn't file it. Try again." });
+  } finally {
+    atSheets--;
+    placing.delete(slot);
+  }
+}
+
+async function told(res, room, { words, sheet, from }) {
+  const no = (code, error) => send(res, code, { error });
+  // In a group both accounts are in, the owner's account may read a message a moment after Mana's.
+  let his = null;
+  for (let i = 0; i < 10 && his === null; i++) {
+    if (i) await sleep(1000);
+    his = room.account === "owner" ? ownersWords(room.name, from) : "";
+  }
+  if (!his) return no(403, `Only ${ME} says that for a chat, in a message of his own.`);
+  const said = String(words ?? "").replace(/\s+/g, " ").trim();
+  if (said.length < 3 || said.length > 2000 || !his.replace(/\s+/g, " ").includes(said)) return no(409, `Give ${ME}'s own words, exactly as they stand in his message.`);
+  if (SNAPSHOT) return send(res, 200, { ok: true, dev: true });
+  if (!cockpit) return no(502, "Mana's cockpit can't be reached, so nothing was kept.");
+  const linked = sheet ? await door.useNamed(room, sheet, said) : null;
+  await cockpit.told({ chat: room.name, add: said });
+  log(`${room.name}: ${ME} said something about the chat, kept in its instructions${linked ? `; it has "${linked.sheet}" now` : ""}`);
+  return send(res, 200, { ok: true, ...(linked ? { sheet: linked.sheet, files: linked.files } : {}) });
+}
+
 async function sheetsRoute(req, res, url) {
   if (OWN) return send(res, 404, { error: "sheets are the owner's watcher's" });
   const who = cockpitDoor(req);
@@ -2073,9 +2159,10 @@ async function sheetsRoute(req, res, url) {
   if (!room) return send(res, 404, { error: "no such chat" });
   atSheets++;
   try {
-    if (url.pathname === "/sheet") {
+    if (url.pathname === "/sheet" || url.pathname === "/told") {
       const talks = account === "mana" ? manaAccount.chats.some((c) => c.name.trim() === chat && c.access === "open") : groups.some((g) => g.name === chat && g.paused !== true);
       if (!talks) return send(res, 403, { error: "Mana doesn't work in this chat, so its sheet stays closed." });
+      if (url.pathname === "/told") return await told(res, room, body);
       return send(res, 200, await door.run(room, body));
     }
     if (decides) {
@@ -2137,7 +2224,8 @@ async function handle(req, res) {
   }
   if (route === "POST /send") return sendOwn(req, res);
   if (route === "POST /access") return accessRoute(req, res);
-  if (["POST /sheet", "GET /sheets", "POST /sheets/decide"].includes(route)) return sheetsRoute(req, res, url);
+  if (["POST /sheet", "POST /told", "GET /sheets", "POST /sheets/decide"].includes(route)) return sheetsRoute(req, res, url);
+  if (route === "GET /places" || route === "POST /place") return placeRoute(req, res, url);
   if (route === "GET /search") return searchRoute(req, res, url);
   if (route === "POST /resolve") return resolveRoute(req, res);
   if (url.pathname === "/drafts" || url.pathname.startsWith("/drafts/")) return draftRoute(req, res, url);
@@ -2146,7 +2234,7 @@ async function handle(req, res) {
     res.writeHead(200, { ...APPROVE_HEADERS, "content-length": page.length, "cache-control": "no-store", "x-content-type-options": "nosniff" });
     return res.end(page);
   }
-  if (["/status", "/qr.png", "/shot.png", "/poll", "/approve", "/chats", "/messages", "/send", "/access", "/search", "/resolve", "/sheet", "/sheets", "/sheets/decide"].includes(url.pathname)) return send(res, 405, { error: "wrong method" });
+  if (["/status", "/qr.png", "/shot.png", "/poll", "/approve", "/chats", "/messages", "/send", "/access", "/search", "/resolve", "/sheet", "/sheets", "/sheets/decide", "/told", "/places", "/place"].includes(url.pathname)) return send(res, 405, { error: "wrong method" });
   return send(res, 404, { error: "not found" });
 }
 

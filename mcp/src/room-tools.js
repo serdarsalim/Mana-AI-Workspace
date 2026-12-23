@@ -22,6 +22,7 @@ export const ROWS_CHARS = 16_000;
 const LOOK_MS = 30_000;
 const WRITE_MS = 60_000; // writes to one sheet wait for each other
 const ASK_MS = 15_000;
+const TOLD_MS = 110_000; // Claude reads the instructions again before it answers
 const CELLS = 40;
 const CELL_CHARS = 5_000;
 
@@ -48,7 +49,7 @@ export function readRoom(file, now = Date.now()) {
   if (!asks.length || asks.length !== raw.asks.length) throw new Error("the room's file doesn't say who asked");
   const said = (Array.isArray(raw.said) ? raw.said : []).filter((m) => isObject(m) && typeof m.text === "string" && text(m.sender));
   const project = isObject(raw.project) && text(raw.project.name) ? raw.project : null;
-  return { file, chat, account, key, secret, cockpit, watcher, until, asks, said, sheet: raw.sheet === true, project, owner: text(raw.owner) || "the owner" };
+  return { file, chat, account, key, secret, cockpit, watcher, until, asks, said, project, owner: text(raw.owner) || "the owner" };
 }
 
 // ── what the tools share ─────────────────────────────────────────────────
@@ -128,7 +129,8 @@ const google = { openWorldHint: true }; // the sheet is at Google
 // asked), and run(args, ctx, who).
 const SETS = [
   {
-    when: (room) => room.sheet,
+    // Also where the chat has none yet: its owner may name one in the message that's being answered (chat_remember).
+    when: () => true,
     tools: [
       {
         name: "sheet_look", annotations: { ...reads, ...google },
@@ -191,6 +193,25 @@ const SETS = [
         description: "Take back the last change made here on request, within a day.",
         properties: {},
         run: async (_a, ctx, who) => written(ctx, "undone", who, await sheetPost(ctx, { op: "undo", by: who.sender, from: who.ids }, true)),
+      },
+    ],
+  },
+  {
+    when: () => true,
+    tools: [
+      {
+        name: "chat_remember", asks: true, annotations: { ...writes, ...google },
+        description: (room) => `Keep something ${room.owner} says about this chat for good: which sheet, project, document or link belongs to it, who is who, how to answer here. Only ${room.owner}'s own message counts, and it goes in word for word. Everyone here can have you look in a sheet you take on this way and change it.`,
+        properties: {
+          words: { type: "string", minLength: 3, maxLength: 2000, description: "The part of the message to keep, copied exactly, without the @mana and without what is only for now." },
+          sheet: { type: "string", minLength: 3, maxLength: 300, description: "When they name a Google Sheet to use here: its name or link, exactly as it stands in words." },
+        },
+        required: ["words"],
+        async run(a, ctx, who) {
+          const { room } = ctx;
+          const r = await post(ctx, `${room.watcher}/told`, { account: room.account, chat: room.chat, words: a.words, ...(a.sheet ? { sheet: a.sheet } : {}), from: who.ids }, { what: "The chat's instructions", writes: true, ms: TOLD_MS });
+          return { done: true, ...(r.sheet ? { sheet: r.sheet, note: `You can look in it now${r.files ? ", and problems reported here are filed in it" : ""}.` } : {}) };
+        },
       },
     ],
   },

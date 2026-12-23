@@ -216,20 +216,25 @@ export function voiceView(v: { transcript?: string; summary?: string }, open: bo
 export interface FiledIn { id: string; name: string; gid?: string | null }
 /** One issue of a batch: its No and row in the sheet it names, in the tab its own gid says. updated: the batch went on
  *  with a row already there. known: it was filed and answered before, so nothing was written. asked: Mana wasn't sure
- *  which project it's about, so nothing was written and the owner was asked. */
-export interface FiledIssue { no: number | null; row?: number | null; gid?: string | null; updated?: boolean; known?: boolean; asked?: boolean; sheet?: string }
+ *  which project it's about, so nothing was written and the owner says where it goes: problem, and i, its place among the
+ *  batch's issues. */
+export interface FiledIssue { no: number | null; row?: number | null; gid?: string | null; updated?: boolean; known?: boolean; asked?: boolean; sheet?: string; i?: number; problem?: string }
 /** noted: its project has no sheet, so it has Mana's own number. */
 export type FiledWhat = "filed" | "updated" | "known" | "noted";
 /** What the block under a batch says for one sheet, new rows first. sheet null: the record doesn't say which. */
 export interface FiledLine { sheet: FiledIn | null; parts: Array<{ what: FiledWhat; issues: FiledIssue[] }> }
 
-/** A batch's issues by the sheet they went to, in the order they came. unsure: how many went nowhere, because Mana wasn't
- *  sure which project they're about. */
-export function filedLines(rows: readonly FiledIssue[], sheets: readonly FiledIn[] = []): { lines: FiledLine[]; unsure: number } {
+/** What the list of places gives (whatsapp-place.ts) → what the watcher takes. */
+export const placeOf = (picked: string): { app: string } | { sheet: string } | null =>
+  picked.startsWith("app:") ? { app: picked.slice(4) } : picked.startsWith("sheet:") ? { sheet: picked.slice(6) } : null;
+
+/** A batch's issues by the sheet they went to, in the order they came. unsure: the ones that went nowhere, because Mana
+ *  wasn't sure which project they're about. */
+export function filedLines(rows: readonly FiledIssue[], sheets: readonly FiledIn[] = []): { lines: FiledLine[]; unsure: FiledIssue[] } {
   const lines = new Map<string, FiledLine>();
-  let unsure = 0;
+  const unsure: FiledIssue[] = [];
   for (const r of rows) {
-    if (r.asked || (!r.sheet && r.row == null && r.no == null && !r.known)) { unsure++; continue; }
+    if (r.asked || (!r.sheet && r.row == null && r.no == null && !r.known)) { unsure.push(r); continue; }
     const key = r.sheet ?? "";
     const line = lines.get(key) ?? { sheet: sheets.find((s) => s.id === r.sheet) ?? null, parts: [] };
     lines.set(key, line);

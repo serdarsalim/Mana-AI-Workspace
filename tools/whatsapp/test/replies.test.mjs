@@ -5,8 +5,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   mentionsMana, isManaText, looksLikeQuestion, namesOwner, asksOwner, noteReplies, repliesReady, cleanAnswer,
-  MANA_SYSTEM, ASK_SYSTEM, MANA_PER_HOUR, MANA_MAX_AGE_MS, ASK_SETTLE_MS, ASK_GAP_MS, RETRY_MS, HOUR_MS, ROOM_TRIES,
-  languageOf, roomThread, sendsItself,
+  MANA_SYSTEM, ASK_SYSTEM, MANA_MAX_AGE_MS, ASK_SETTLE_MS, ASK_GAP_MS, RETRY_MS, HOUR_MS, ROOM_TRIES,
+  languageOf, ownersIds, roomThread, sendsItself, callsMana,
 } from "../lib/replies.mjs";
 import { emptyState } from "../lib/state.mjs";
 
@@ -169,16 +169,12 @@ test("@mana: never Mana's own message, nor a send for someone else; Alex's own @
   assert.match(w.calls[0].prompt, /\] Mana: Mana: ask @mana anytime/, "Claude reads Mana's own answer as Mana's");
 });
 
-test("@mana: at most MANA_PER_HOUR answers per chat in any hour; past it, not answered and no Claude", async () => {
-  const done = Array.from({ length: MANA_PER_HOUR }, (_, i) => msg(`a${i}`, (50 - i) * MIN, { text: "@mana x", mana: { at: NOW - (50 - i) * MIN, draft: `old${i}` } }));
-  const w = world({ messages: [...done, msg("q", 30 * SEC, { text: "@mana one more" })] });
-  const r = await repliesReady([chat({ replies: "live" })], w.ctx);
-  assert.deepEqual(r.results.map((x) => x.status), ["limit"]);
-  assert.deepEqual([w.calls.length, w.state.messages.at(-1).mana], [0, { at: NOW, skipped: "limit" }]);
-  assert.match(w.lines.join("\n"), /Mana answered 5 times here in the last hour/);
-  // An hour on, the first answers no longer count.
-  const later = world({ messages: [...done.map((m) => ({ ...m, mana: { ...m.mana, at: m.mana.at - 15 * MIN } })), msg("q", 30 * SEC, { text: "@mana one more" })], answers: [{ answer: '{"answer":"ok"}' }] });
-  assert.deepEqual((await repliesReady([chat({ replies: "live" })], later.ctx)).results.map((x) => x.status), ["sent"]);
+test("@mana: answered however often Mana answered here in the last hour, whoever asks", async () => {
+  const done = Array.from({ length: 200 }, (_, i) => msg(`a${i}`, 20 * MIN, { text: "@mana x", mana: { at: NOW - 20 * MIN, draft: `old${i}` } }));
+  for (const who of [{}, { out: true, sender: "" }]) {
+    const w = world({ messages: [...done, msg("q", 30 * SEC, { text: "@mana one more", ...who })], answers: [{ answer: '{"answer":"ok"}' }] });
+    assert.deepEqual((await repliesReady([chat({ replies: "live" })], w.ctx)).results.map((x) => x.status), ["sent"]);
+  }
 });
 
 test("@mana: a failed call is tried once more, then given up with the reason; an empty answer sends nothing", async () => {
@@ -211,12 +207,33 @@ test("@mana: only what came after the switch, not history or a pause, not too ol
       msg("history", 60 * SEC, { text: "@mana old", history: true, triagedAt: NOW }),
       msg("paused", 60 * SEC, { text: "@mana paused", paused: true, triagedAt: NOW }),
       msg("late", MANA_MAX_AGE_MS + MIN, { text: "@mana catch-up", seenAt: NOW - 60 * SEC }),
-      msg("voice", 60 * SEC, { text: "[voice, transcribed] at mana", voice: { status: "done" } }),
+      msg("voice", 60 * SEC, { text: "[voice note, transcribing]", voice: { status: "pending" } }),
+      msg("unheard", 60 * SEC, { text: "[voice note, not transcribed: Mana was off]", voice: { status: "failed" } }),
     ],
   });
   assert.deepEqual((await repliesReady([chat({ replies: "live" })], w.ctx)).results, []);
   const p = world({ messages: [msg("q", 60 * SEC, { text: "@mana hi" })] });
   assert.deepEqual((await repliesReady([chat({ replies: "live", paused: true })], p.ctx)).results, []);
+});
+
+test("a voice note is answered like a typed message once it's text: Claude judges whether it talks to Mana", async () => {
+  const heard = (words) => ({ text: `[voice, transcribed] ${words}`, voice: { status: "done", seconds: 20 } });
+  // Its name as speech recognition writes it, in a chat on Suggest: the answer waits for Alex.
+  const w = world({ messages: [msg("v", 2 * MIN, heard("Mâna, bunu nasıl bağlayacağım?"))], answers: [{ answer: '{"mine":true}' }, { answer: '{"needs":false,"language":"tr","answer":"Önce hesabı açın."}' }] });
+  assert.deepEqual((await repliesReady([chat({ replies: "suggest" })], w.ctx)).results.map((x) => [x.kind, x.status, x.ids]), [["mana", "drafted", ["v"]]]);
+  assert.match(w.calls[0].prompt, />> \[[^\]]+\] Elif: \[voice, transcribed\] Mâna, bunu/);
+  assert.match(w.calls[0].prompt, /"Mana" may be misheard too, as "Mâna"/);
+  // No name in it, but Mana spoke a few minutes before.
+  const near = world({ messages: [msg("m", 7 * MIN, { out: true, text: "Mana: Sağ kolunuz yeter." }), msg("v", 2 * MIN, heard("Peki ne yapmam lazım"))], answers: [{ answer: '{"mine":false}' }] });
+  await repliesReady([chat({ replies: "suggest" })], near.ctx);
+  assert.equal(near.calls.length, 1, "judged from the conversation");
+  // Nobody spoke to Mana and nothing is asked: the mark its text starts with is no word of the message.
+  const quiet = world({ messages: [msg("v", 5 * MIN, heard("Ben çıktım, görüşürüz"))] });
+  assert.deepEqual([(await repliesReady([chat({ replies: "suggest" })], quiet.ctx)).results, quiet.calls.length], [[], 0]);
+  assert.equal(callsMana({ text: "[voice, transcribed] ", voice: { status: "done" } }, chat(), true), "", "an empty one calls nobody");
+  // A question to Alex, spoken.
+  const q = world({ messages: [msg("v", 3 * MIN, heard("Can you check the portal"))], answers: [{ answer: '{"reply":"On it.","to":"Elif","reason":"asks Alex"}' }] });
+  assert.deepEqual((await repliesReady([chat({ replies: "suggest" })], q.ctx)).results.map((x) => [x.kind, x.status]), [["ask", "drafted"]]);
 });
 
 test("a question to Alex gets a draft that waits for him: never Mana's own send", async () => {
@@ -292,7 +309,7 @@ test("an @mana goes to the cockpit with the thread and what's marked; what it di
   assert.deepEqual([w.calls.length, w.asked.length], [0, 1], "a sure call needs no judging");
   assert.deepEqual(w.asked[0], {
     chat: G, key: `owner/${G}#q1`, sender: "Elif", asks: ["q1"], thread: [
-      { id: "q0", at: NOW - 5 * MIN, sender: "Elif", text: "Row 9 is fixed" }, { id: "me", at: NOW - 4 * MIN, sender: "Alex Morgan", text: "Thanks", mine: true },
+      { id: "q0", at: NOW - 5 * MIN, sender: "Elif", text: "Row 9 is fixed" }, { id: "me", at: NOW - 4 * MIN, sender: "Alex Morgan", text: "Thanks", mine: true, owner: true },
       { id: "q1", at: NOW, sender: "Elif", text: "@mana set 9 to done\nhttps://a.example/9" },
     ],
   });
@@ -402,6 +419,41 @@ test("a room's thread: the last messages and what's asked; with one person the c
   const w = world({ messages: [msg("q", 0, { sender: "Maya", text: "@mana hi" })], room: [{ answer: "" }] });
   assert.deepEqual((await repliesReady([chat({ jid: undefined, phone: "+447700900123", replies: "live" })], w.ctx)).results.map((x) => x.status), ["none"]);
   assert.equal(w.asked[0].sender, G);
+});
+
+test("a room knows which messages are the owner's own, and not by a name", async () => {
+  const sayings = () => [
+    msg("o", 9 * MIN, { out: true, sender: "", text: "@mana hi" }), msg("m", 8 * MIN, { out: true, sender: "", text: "Mana: Hi." }), msg("f", 7 * MIN, { out: true, sender: "", text: "from Ben", forwarded: true }),
+    msg("s", 6 * MIN, { out: true, sender: "", text: "sent for an agent" }), msg("n", 5 * MIN, { sender: "Alex", text: "go on" }), msg("q", 0, { sender: "Maya", text: "@mana hi" }),
+  ];
+  const ids = (w) => w.asked[0].thread.filter((m) => m.owner).map((m) => m.id);
+  const w = world({ messages: sayings(), room: [{ answer: "" }], sentIds: ["s"] });
+  await repliesReady([chat({ replies: "live" })], w.ctx);
+  assert.deepEqual(ids(w), ["o"]);
+  // On Mana's own account its messages are Mana's, and which are the owner's only his own account can say.
+  for (const [his, want] of [[undefined, []], [async (g, id) => (g.name === G && id === "q" ? ["n"] : []), ["n"]]]) {
+    const own = world({ messages: sayings(), room: [{ answer: "" }] });
+    await repliesReady([chat({})], { ...own.ctx, own: true, ...(his ? { his } : {}) });
+    assert.deepEqual(ids(own), want);
+  }
+  const stopped = world({ messages: sayings(), room: [{ answer: "x" }] });
+  let on = false;
+  const r = await repliesReady([chat({})], { ...stopped.ctx, own: true, stopping: () => on, his: async () => { on = true; return []; } });
+  assert.deepEqual([r.results.at(-1).status, stopped.asked.length], ["stopped", 0]);
+});
+
+test("on Mana's account the owner's messages in a shared group are known by his own account, which is waited for", async () => {
+  const id = (n) => `false_1@g.us_${n}_447700900123@c.us`;
+  const here = [msg(id("A1"), 0, { sender: "Alex" }), msg(id("A2"), 0, { sender: "Alex" }), msg(id("A3"), 0, { sender: "Maya" })];
+  const there = [msg("true_1@g.us_A1", 0, { out: true, sender: "" }), msg("true_1@g.us_A3", 0, { sender: "Maya" })];
+  let pauses = 0;
+  const run = (o) => { pauses = 0; return ownersIds({ look: () => ({ here, there, reads: true }), id: id("A3"), waits: 3, pause: async () => { pauses++; }, ...o }); };
+  assert.deepEqual([await run({}), pauses], [[id("A1")], 0], "one of his name that his account doesn't have as his own isn't his");
+  assert.deepEqual([await run({ look: () => null }), pauses], [[], 0], "a group his account isn't in");
+  assert.deepEqual([await run({ id: id("A2") }), pauses], [[id("A1")], 3], "given up on after a while");
+  assert.deepEqual([await run({ id: id("A2"), look: () => ({ here, there, reads: false }) }), pauses], [[id("A1")], 0], "one his account doesn't read now");
+  const late = { look: () => ({ here, reads: true, there: pauses < 2 ? there : [...there, msg("true_1@g.us_A2", 0, { out: true, sender: "" })] }), id: id("A2") };
+  assert.deepEqual([await run(late), pauses], [[id("A1"), id("A2")], 2]);
 });
 
 test("the language a line goes out in", () => {

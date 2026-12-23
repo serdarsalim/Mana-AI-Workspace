@@ -24,7 +24,7 @@
 // busy chat's questions share one. None of this waits for the triage's 15 quiet minutes.
 //
 // What became of a message is kept on it, m.mana or m.ask: { at, and one of draft (the draft's id), none (nothing to
-// answer), answered (the owner wrote after it himself), skipped ("limit", "off"), waiting (with the cockpit), error (with
+// answer), answered (the owner wrote after it himself), skipped ("off"), waiting (with the cockpit), error (with
 // tries; final once no try is left); room (the turn's key); costUsd (on a batch's first message) }. So each message is
 // handled once, and the cockpit can say why. What a room did for it is on m.did, and the triage leaves those out.
 //
@@ -33,18 +33,16 @@
 import { FULL_NAME, ME } from "./owner.mjs";
 import { extractJsonObject, instructionsOf, threadText, projectOf, zoneOf, MANA_TEXT, VOICE_LINE } from "./triage.mjs";
 import { splitQuote } from "./chats.mjs";
-import { isPostedBack } from "./voice.mjs";
+import { DONE_MARK, isPostedBack } from "./voice.mjs";
 import { turnKey } from "./cockpit.mjs";
+import { idsHere } from "./rooms.mjs";
 import { chatType, cleanPhone, waTitle } from "./jid.mjs";
 import { replyNotice, replyWhy } from "./notices.mjs";
 
 export const MANA_PREFIX = "Mana: ";
-export const MANA_PER_HOUR = 5; // Mana's answers per chat in any hour; past it a message isn't answered (skipped "limit")
 export const MAYBE_PER_HOUR = 20; // Claude calls per chat in any hour that only judged a plain "Mana" and answered nothing
 export const CONTEXT_PER_HOUR = 60; // the same for messages without its name, judged by the conversation alone
 export const FOLLOW_MS = 10 * 60_000; // in the owner's chats, how long after Mana spoke a message without its name may be for it
-export const OWN_PER_HOUR = 20; // on Mana's own account: answers per chat in any hour,
-export const OWN_TOTAL_PER_HOUR = 60; // and in all its chats together
 export const HOUR_MS = 60 * 60_000;
 export const MANA_MAX_AGE_MS = 30 * 60_000; // an older @mana (the watcher was down) isn't answered any more
 export const ASK_SETTLE_MS = 2 * 60_000;
@@ -70,7 +68,14 @@ export const sendsItself = (g, m, own = false) => own || (manaOn(g) && (liveHere
 
 const when = (m) => Number(m.ts) || Number(m.seenAt) || 0;
 const seen = (m) => Number(m.seenAt) || 0;
-const own = (m) => splitQuote(m?.text).text;
+// A message's own words: not what it quotes, nor the mark a voice note's transcript starts with.
+const own = (m) => {
+  const { text } = splitQuote(m?.text);
+  return m?.voice && text.startsWith(DONE_MARK) ? text.slice(DONE_MARK.length).trim() : text;
+};
+const wordsOf = own; // where "own" says whose account it is
+// A voice note is read like any message once it's text; until then, and when it never is, it's nobody's question.
+const heard = (m) => !m.voice || m.voice.status === "done";
 const short = (v, max) => {
   const s = String(v ?? "").replace(/\s+/g, " ").trim();
   return s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s;
@@ -84,9 +89,9 @@ const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const MENTION = /(?<![\p{L}\p{N}_.@/-])@mana(?![\p{L}\p{N}_])/iu;
 export const mentionsMana = (text) => MENTION.test(splitQuote(text).text);
 
-// "Mana" as a word of its own without the "@", in the message's own text: "Mana, ne zaman?", "hey mana". It may as well be
-// the everyday word, so Claude judges it (manaPrompt).
-const NAMED = /(?<![\p{L}\p{N}_.@/-])mana(?![\p{L}\p{N}_])/iu;
+// "Mana" as a word of its own without the "@", in the message's own text: "Mana, ne zaman?", "hey mana", and "Mâna", as
+// speech recognition writes it. It may as well be the everyday word, so Claude judges it (judgePrompt).
+const NAMED = /(?<![\p{L}\p{N}_.@/-])m[aâ]n[aâ](?![\p{L}\p{N}_])/iu;
 export const namesMana = (text) => NAMED.test(splitQuote(text).text);
 
 // Whether a message calls Mana: "sure" (an @mana), "maybe" (its name, which Claude judges) or "". own: on Mana's own
@@ -95,7 +100,7 @@ export const namesMana = (text) => NAMED.test(splitQuote(text).text);
 // which Claude judges too: any message in a group Mana's own account is in, or one soon after Mana spoke (near).
 export function callsMana(m, group, own = false, near = false) {
   if (mentionsMana(m?.text)) return "sure";
-  const { text } = splitQuote(m?.text);
+  const text = wordsOf(m);
   if (own) {
     if (/(?<![\p{L}\p{N}_])@you(?![\p{L}\p{N}_])/iu.test(text)) return "sure";
     if (text.trim() && (chatType(group) === "contact" || cleanPhone(waTitle(group)))) return "sure";
@@ -117,6 +122,22 @@ function nearMana(msgs, m) {
 // Mana's own words: its answers start "Mana:" (MANA_TEXT, also for "*Mana*:"). Never answered, so Mana can't answer
 // itself, whatever its answer says.
 export const isManaText = (text) => MANA_TEXT.test(splitQuote(text).text);
+
+/** Of his account's messages, those the owner wrote himself, on his phone or the page: not Mana's, not one he passed on, not
+ *  one the watcher sent for someone else (sentIds: their WhatsApp ids). */
+export const ownersOwn = (msgs, sentIds) => msgs.filter((m) => m.out === true && !m.forwarded && !isManaText(m.text) && !sentIds.has(m.id));
+
+/** On Mana's own account, in a group both accounts are in: the ids here of the messages the owner wrote, which his account
+ *  knows. It may read one a moment after Mana's does, so the one with id is waited for. look() → { here, there (the group's
+ *  messages on each account), reads (his account reads it now) }, or null in a group his isn't in. */
+export async function ownersIds({ look, id, waits, pause }) {
+  for (let i = 0; ; i++) {
+    const at = look();
+    if (!at) return [];
+    if (!at.reads || i >= waits || idsHere(at.there, [id]).length) return idsHere(at.here, ownersOwn(at.there, new Set()).map((m) => m.id));
+    await pause();
+  }
+}
 
 // A question, in the languages the owner's chats are in: a question mark, a Turkish question particle or question word,
 // or an English or German question start at the start of a sentence. A first sieve: Claude judges what passes.
@@ -187,13 +208,13 @@ function countsFrom(m, g, since, own, call) {
 
 // Messages that call Mana (callsMana): an incoming one, or the owner's own typed on his phone or in Mana's composer; never Mana's
 // own (its "Mana:" start), nor one the watcher sent for someone else (sentIds: their WhatsApp ids). Not history, not
-// from a pause, not a voice note. Seen since it counts here (since: state.replies[name]), and at most MANA_MAX_AGE_MS old.
+// from a pause, not a voice note that isn't text (heard). Seen since it counts here (since: state.replies[name]), and at most MANA_MAX_AGE_MS old.
 // own: on Mana's own account, where every message of the account's is Mana's, so only incoming ones count, and one from
 // before its chat was let in (gate, lib/gate.mjs) isn't Mana's to answer any more. fromMana(m): written by Mana's own
 // account in a chat of the owner's.
 export function manaCandidates(msgs, { group, since, now, sentIds = new Set(), own = false, fromMana = () => false }) {
   return msgs.filter((m) => {
-    if (m.history || m.paused || m.voice || m.gate || !open(m.mana) || now - when(m) > MANA_MAX_AGE_MS) return false;
+    if (m.history || m.paused || !heard(m) || m.gate || !open(m.mana) || now - when(m) > MANA_MAX_AGE_MS) return false;
     if (isManaText(m.text) || (m.out && (own || sentIds.has(m.id))) || fromMana(m)) return false;
     const call = callsMana(m, group, own, !own && nearMana(msgs, m));
     return !!call && seen(m) >= countsFrom(m, group, since, own, call);
@@ -203,7 +224,7 @@ export function manaCandidates(msgs, { group, since, now, sentIds = new Set(), o
 // Incoming messages that may ask the owner something (asksOwner), not Mana's own, and not an @mana, which is Mana's to
 // answer. A plain "Mana" stays in: when it isn't Mana that's asked, it may be the owner.
 export function askCandidates(msgs, { group, since, now, names = NAMES, fromMana = () => false }) {
-  return msgs.filter((m) => !m.out && !m.history && !m.paused && !m.voice && open(m.ask) && seen(m) >= since && now - when(m) <= ASK_MAX_AGE_MS
+  return msgs.filter((m) => !m.out && !m.history && !m.paused && heard(m) && open(m.ask) && seen(m) >= since && now - when(m) <= ASK_MAX_AGE_MS
     && !mentionsMana(m.text) && !m.mana?.draft && !m.mana?.waiting && !fromMana(m) && asksOwner(m, group, names));
 }
 
@@ -247,7 +268,7 @@ function threadOf(g, msgs, cands, own = false) {
   const first = msgs.indexOf(cands[0]);
   const from = Math.max(0, Math.min(msgs.length - THREAD, first - 5));
   const list = msgs.slice(from);
-  const voice = list.some((m) => m.voice) ? `\n${VOICE_LINE}` : "";
+  const voice = list.some((m) => m.voice) ? `\n${VOICE_LINE} "Mana" may be misheard too, as "Mâna" for one.` : "";
   return `${threadText(list, zoneOf(g), { mark: new Set(cands.map((m) => m.id)), own })}${voice}`;
 }
 
@@ -264,7 +285,7 @@ ${threadOf(g, msgs, cands, own)}
 
 Decide whether a >> message talks to you. Nobody has to write your name: read the thread the way a person in the chat would, looking at who spoke last, to whom, and what about.
 - It talks to you when it has @mana or calls you by name, when it carries on an exchange with you (it answers what you wrote, or whoever you were just talking with goes on with you), or when what it asks or tells is plainly meant for the assistant in the chat.
-- It doesn't when people talk with each other, when it goes on with something a person said or is for a person, when it's about you rather than to you, or when "mana" is the everyday word (Turkish for "meaning", Malay for "where"). An exchange with you is over once people have turned to each other. A question left open to the group is for the people in it.
+- It doesn't when people talk with each other, when it goes on with something a person said or is for a person, when it's about you rather than to you, when "mana" is the everyday word (Turkish for "meaning", Malay for "where"), when it's an automatic reply, or when you've already told them that only ${ME} gets you talking about something again and they go on about it. ${ME} always does, and after a few hours that's forgotten. An exchange with you is over once people have turned to each other. A question left open to the group is for the people in it.
 "mine" is true when one talks to you, also when it's a remark or an instruction and not a question. It is false for a thanks or an ok that closes the exchange, when none does, and when you aren't sure: staying silent is better than breaking into a conversation.
 
 Reply with only this JSON object: {"mine": true} or {"mine": false}`;
@@ -287,7 +308,7 @@ ${facts}
 - In the language of the >> messages. Short and plain, no headings or markdown, at most 600 characters.
 - Don't start with "Mana:"${own ? "" : " (it is added)"} and don't sign off. Never say you did something.
 
-Reply with only this JSON object: {"needs": true or false, "language": "<the >> messages' language: tr, de, en or other>", "answer": "<your message, or \\"\\" when only a thanks or an ok>"}`;
+Reply with only this JSON object: {"needs": true or false, "language": "<the >> messages' language: tr, de, en or other>", "answer": "<your message, or \\"\\" for only a thanks or an ok, an automatic reply, or more of what you've said you're leaving there>"}`;
 }
 
 // What the chat is told when Mana couldn't do it: that, or that part of it may be done. In its language, if it's one of these.
@@ -305,13 +326,14 @@ export function languageOf(texts) {
   return tr > de || TR_PARTICLE.test(t) ? "tr" : de ? "de" : "en";
 }
 
-/** A room's thread: the last messages, those it answers always among them, as the cockpit takes them. */
-export function roomThread(msgs, asks, own = false) {
+/** A room's thread: the last messages, those it answers always among them, as the cockpit takes them. his: the ids of those
+ *  the owner wrote for sure, whatever name someone else goes by. */
+export function roomThread(msgs, asks, own = false, his = new Set()) {
   const last = new Set([...msgs.slice(-THREAD), ...asks]);
   return msgs.filter((m) => last.has(m)).map((m) => ({
     id: m.id, at: when(m), sender: m.out ? (own ? "Mana" : FULL_NAME) : String(m.sender ?? "").trim() || "Someone",
     text: [String(m.text ?? ""), ...(m.links ?? []).filter((x) => !String(m.text ?? "").includes(x))].filter(Boolean).join("\n"),
-    ...(m.out ? { mine: true } : {}),
+    ...(m.out ? { mine: true } : {}), ...(his.has(m.id) ? { owner: true } : {}),
   }));
 }
 
@@ -345,12 +367,13 @@ export function cleanAnswer(v, max = MAX_ANSWER) {
  * (sent, or drafted for the owner), and questions to the owner drafted, through ctx. Each message's record says what became
  * of it. → { results: [{ group, kind: "mana" | "ask", status, ids, costUsd? }], nextAt } (nextAt: when the next batch is
  * due; Infinity when nothing waits).
- * status: "sent" (Mana's answer queued to go out), "drafted", "none", "answered", "limit", "off" (the chat stopped asking for
+ * status: "sent" (Mana's answer queued to go out), "drafted", "none", "answered", "off" (the chat stopped asking for
  * it while it waited), "retry", "failed", "stopped" (the watcher stopped in between: taken up again after the restart).
  * ctx: { own? (this is Mana's own account), fromMana?(m) (Mana's own account wrote m), state, cfg: { claudeBin, model, capUsd, names }, now(), claude()? (→ { model, effort }: lib/claude.mjs
  * claudeFor; without it cfg.model at the CLI's own effort), run(opts) (lib/claude.mjs runTriage), room? (asks the
  * cockpit: room(group, { key, sender, thread, asks }) → { answer, did, costUsd? }, a throw as lib/cockpit.mjs's; without it every answer
- * comes from the thread alone), sentIds() (the WhatsApp ids the watcher sent for someone other than the owner),
+ * comes from the thread alone), his?(group, id) (→ the ids of the messages the owner wrote himself, once his account has read the
+ * one with id; without it, on his account, those it sent), sentIds() (the WhatsApp ids the watcher sent for someone other than the owner),
  * answerMana({ group, text, answers }) and draftAnswer({ group, text, answers }) → { id } or { error }, notices? (lib/notices.mjs noticeBoard: a batch given up on
  * is a card in Mana's Notifications), log(line), save(), stopping() }
  */
@@ -455,14 +478,6 @@ function gaveUp(ctx, g, kind, cands, why) {
 async function manaBatch(g, msgs, cands, ctx, now) {
   const own = ctx.own === true;
   const recent = (list) => list.filter((m) => m.mana && now - (Number(m.mana.at) || 0) < HOUR_MS);
-  const answers = (list) => new Set(recent(list).map((m) => m.mana.draft).filter(Boolean)).size;
-  const used = answers(msgs);
-  // His own assistant's answers (a key: lib/assistant.mjs) don't use up what the others may get.
-  const all = () => answers(ctx.state.messages.filter((m) => !m.mana?.key));
-  if (used >= (own ? OWN_PER_HOUR : MANA_PER_HOUR) || (own && all() >= OWN_TOTAL_PER_HOUR)) {
-    ctx.log(`replies ${g.name}: a message to Mana not answered: Mana answered ${used} times here in the last hour, the most it may here or in all chats together`);
-    return settle(ctx, g, "mana", cands, now, { skipped: "limit" });
-  }
   // No sure call: Claude judges it, so many times an hour, and a failure isn't worth a card. Ordinary talk has a count of
   // its own, so a busy group never uses up the calls by name.
   const calls = cands.map((m) => callOf(m, g, own));
@@ -493,8 +508,10 @@ async function turn(g, msgs, list, ctx, judged = 0) {
   note();
   const asks = list.slice(-ROOM_ASKS);
   const one = chatType(g) === "contact" || !!cleanPhone(waTitle(g));
-  const thread = roomThread(msgs, asks, own);
   const stopped = { group: g.name, kind: "mana", status: "stopped", ids: list.map((m) => m.id) };
+  const his = ctx.his ? await ctx.his(g, asks.at(-1).id) : own ? [] : ownersOwn(msgs, ctx.sentIds()).map((m) => m.id);
+  if (ctx.stopping()) return stopped;
+  const thread = roomThread(msgs, asks, own, new Set(his));
   let r;
   try {
     // With one person the room is theirs: the chat's own name says so.

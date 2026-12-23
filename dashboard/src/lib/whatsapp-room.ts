@@ -192,10 +192,10 @@ const short = (v: unknown, max: number): string => cutAt(String(v ?? "").replace
  *  owner's, what starts "Mana:" is. */
 function by(m: RoomMessage, req: RoomRequest): string {
   if (m.mine) return req.account === "mana" || /^\s*\*?mana\*?\s*:/i.test(m.text) ? "Mana (you)" : m.sender || OWNER.firstName;
-  return m.sender.replace(/\(you\)/gi, "").trim() || "Someone";
+  return m.sender.replace(/\((?:you|owner)\)/gi, "").trim() || "Someone";
 }
 
-/** The last messages, oldest first, a line each. What a message goes on with is indented, so nothing written in one
+/** The last messages, oldest first, a line each, the owner's own marked (owner) after the name. What a message goes on with is indented, so nothing written in one
  *  passes for the next, or for one that is marked. */
 function threadLines(req: RoomRequest): string {
   const asked = new Map(req.asks.map((id, i) => [id, i + 1]));
@@ -205,7 +205,7 @@ function threadLines(req: RoomRequest): string {
     const on = m.at > 0 ? DAY.format(m.at).replace(/,/g, "") : "";
     const n = asked.get(m.id);
     const text = inBlock(cutAt(m.text, n ? ASK_CHARS : SAID_CHARS)).replace(/\r?\n|[\u2028\u2029\v\f\r\u0085]/g, "\n    ");
-    const line = `${n ? `>>${n} ` : ""}${m.at > 0 ? `${TIME.format(m.at)} ` : ""}${inBlock(by(m, req)).replace(/[:>]/g, " ").trim()}: ${text}`;
+    const line = `${n ? `>>${n} ` : ""}${m.at > 0 ? `${TIME.format(m.at)} ` : ""}${inBlock(by(m, req)).replace(/[:>]/g, " ").trim()}${m.owner ? " (owner)" : ""}: ${text}`;
     const head = on && on !== day ? [`${on}`] : [];
     day = on || day;
     return [...head, line];
@@ -239,6 +239,10 @@ export function changeLines(changes: unknown): string {
 
 export interface RoomFacts { project: RoomProject | null; sheets: string; changes: string }
 
+// How the watcher starts a voice note's text (tools/whatsapp/lib/voice.mjs, DONE_MARK).
+const VOICE = "[voice, transcribed]";
+const VOICE_LINE = `A message starting "${VOICE}" was spoken and turned into text: names, numbers and links in it may be misheard, your own name too. Ask before you write one you doubt anywhere.`;
+
 /** One turn's message: the time, the chat, what the owner wrote about it, what it has, and its last messages. */
 export function roomPrompt(req: RoomRequest, facts: RoomFacts, now: number): string {
   const people = new Set(req.thread.filter((m) => !m.mine).map((m) => m.sender)).size;
@@ -251,6 +255,7 @@ export function roomPrompt(req: RoomRequest, facts: RoomFacts, now: number): str
     block("instructions", inBlock(req.instructions)),
     facts.project ? `<project>${inBlock(`${facts.project.name}${facts.project.what ? `: ${facts.project.what}` : ""}`)}</project>` : "",
     block("sheet", sheet), block("changed-lately", facts.changes), block("messages", threadLines(req)),
+    req.thread.some((m) => m.text.includes(VOICE)) ? VOICE_LINE : "",
     req.asks.length > 1 ? "Answer the messages marked >> together, in one message." : "Answer the message marked >>.",
   ].filter(Boolean).join("\n\n");
 }

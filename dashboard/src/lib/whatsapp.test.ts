@@ -71,7 +71,7 @@ const happy = watcher((path, method) => {
 
 interface CallOptions {
   role?: string; headers?: Record<string, string>; dev?: boolean; fetch?: typeof fetch; port?: number; body?: string; login?: string;
-  understand?: (o: { chat: string; instructions: string; claude: { model: string; effort: string } }) => Promise<Understood>; mana?: boolean; home?: string; ownerHome?: string;
+  understand?: (o: { chat: string; instructions: string; claude: { model: string; effort: string } }) => Promise<Understood>; mana?: boolean; watcher?: boolean; home?: string; ownerHome?: string;
   restart?: () => Promise<{ ok: boolean; error?: string }>; now?: number; logFile?: string; env?: NodeJS.ProcessEnv;
 }
 async function call(method: string, path: string, o: CallOptions = {}) {
@@ -85,7 +85,7 @@ async function call(method: string, path: string, o: CallOptions = {}) {
   const req = Object.assign(Readable.from(o.body === undefined ? [] : [Buffer.from(o.body)]), { method, headers: o.headers ?? SIGNED_IN });
   await routeWhatsapp(req as never, res as never, new URL(`http://x${path}`), {
     role: o.role ?? "owner", login: o.login ?? "alex@example.com", dev: o.dev ?? false, port: o.port ?? 8846, fetch: o.fetch ?? happy,
-    home: o.home ?? HOME, ownerHome: o.ownerHome, mana: o.mana, understand: o.understand ?? (async () => { throw new Error("no Claude in this test"); }),
+    home: o.home ?? HOME, ownerHome: o.ownerHome, mana: o.mana, watcher: o.watcher, understand: o.understand ?? (async () => { throw new Error("no Claude in this test"); }),
     apps: () => [{ id: 1, name: "Quote portal", status: "active", path: null, repo: null }, { id: 2, name: "Harbor (booking app)", status: "active", path: null, repo: null }],
     logFile: o.logFile ?? join(HOME, "watcher.log"), restart: o.restart, now: o.now ? () => o.now! : undefined, env: o.env ?? {},
     sendJson: (_r, c, obj) => { status = c; json = obj; },
@@ -593,6 +593,18 @@ assert.deepEqual(JSON.parse(readFileSync(join(HOME, "groups.json"), "utf8")).sen
   assert.deepEqual([byMana.status, byMana.json.lines[0]], [200, "Files problems and requests in Quote portal backlog"]);
   assert.equal((await patch({ chat: "Automation Check", replies: "live" }, { mana: true, headers: {}, role: "member" })).status, 403);
   assert.equal((await call("GET", "/api/whatsapp/groups", { mana: true, headers: {} })).status, 403);
+
+  // One more line for the instructions, from Mana's tools or the watcher, which may do nothing else. Said twice, it's there once.
+  reset({ ...CHAT, context: "Dana decides." }, LATER);
+  const read = async (): Promise<Understood> => ({ does: { file: "auto", tasks: "auto", briefs: "auto", notes: ["Answers in German"] }, asks: [] });
+  for (const who of [{ mana: true }, { watcher: true }]) {
+    const more = await patch({ chat: "Automation Check", add: " answer in  German\n" }, { ...who, headers: {}, understand: read });
+    assert.deepEqual([more.status, more.json.instructions, more.json.read, disk().groups[0]?.context], [200, "Dana decides.\nanswer in German", "ok", "Dana decides.\nanswer in German"], JSON.stringify(more.json));
+  }
+  for (const body of [{ replies: "live" }, { instructions: "x" }, { add: "x", replies: "live" }, { read: true }]) assert.equal((await patch({ chat: "Automation Check", ...body }, { watcher: true, headers: {} })).status, 403, JSON.stringify(body));
+  assert.equal((await patch({ chat: "Automation Check", add: "x" }, { headers: {} })).status, 403);
+  for (const add of ["", 3, "x".repeat(2001)]) assert.equal((await patch({ chat: "Automation Check", add })).status, 400);
+  assert.equal((await patch({ chat: "Automation Check", add: "x", instructions: "y" })).status, 400);
 
   // Refused, and nothing written.
   const text = readFileSync(join(HOME, "groups.json"), "utf8");

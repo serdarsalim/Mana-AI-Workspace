@@ -28,8 +28,9 @@
 //                                 groups that are in the owner's list too, by their name there.
 //   PUT  /api/whatsapp/groups     groups.json, checked, written atomically, the old one kept as groups.json.bak; its
 //                                 sendTo only when the body has one. A 400 names what's wrong, and nothing is written
-//   PATCH /api/whatsapp/chat      { chat, instructions?, replies?, voice?, read? }: one chat's three choices, for the page
-//                                 and for Mana in the owner's own chat with it (patchChat below). New instructions are
+//   PATCH /api/whatsapp/chat      { chat, instructions?, add?, replies?, voice?, read? }: one chat's three choices, for the page
+//                                 and for Mana in the owner's own chat with it (patchChat below). add is one more line for
+//                                 the instructions, what he said about the chat. New instructions are
 //                                 saved and then read by Claude (whatsapp-understand.ts) into does; read: true has it
 //                                 read the ones that are there.
 //   GET  /api/whatsapp/claude     the model and effort for everything Mana does in WhatsApp chats (Account settings ›
@@ -48,7 +49,7 @@
 // Who gets in: the owner through a signed-in door, never the loopback owner fallback (signedInOwner below). The
 // screenshot shows his chats, the QR links a phone and a draft sends as him, so no job on the Pro gets them by
 // being local. One exception: PATCH /api/whatsapp/chat also takes Mana's own tools (deps.mana, the cockpit token), which
-// reads nothing of a chat but what it just set.
+// reads nothing of a chat but what it just set, and the watcher (its secret), which may only add.
 
 import type http from "node:http";
 import { execFile } from "node:child_process";
@@ -85,6 +86,7 @@ export interface WhatsappDeps {
   label?: string; // the watcher's launchd job, LAUNCHD_LABEL
   owner?: string; // what the owner is called, for the page's switch between the two accounts
   mana?: boolean; // Mana's own tools are asking: from this machine, with the cockpit token (PATCH /api/whatsapp/chat only)
+  watcher?: boolean; // the watcher is: from this machine, with its secret (the same, only to add)
   apps?: () => AppRef[]; // the office directory, for the app a chat's project names
   understand?: (o: { chat: string; instructions: string; claude: WaClaude }) => Promise<Understood>; // tests stand in for Claude
   logFile?: string; // the watcher's log, WATCHER_LOG
@@ -222,8 +224,8 @@ export const UPSTREAM_HEADER = "x-mana-upstream";
 // A status asks Chrome for the page's state and a picture takes a screenshot: a few seconds on a busy page. A poll
 // opens every chat before it answers; Cloudflare gives up at 100 s. A search types into WhatsApp's search box and
 // waits for its results, after any read or send that holds Chrome; resolving opens the chat a search found. A sheet he
-// says belongs to a chat is read on Google first.
-const SLOW: Record<string, number> = { "/sheets": 10_000, "/sheets/decide": 30_000, "/access": 10_000, "/status": 10_000, "/qr.png": 10_000, "/shot.png": 10_000, "/poll": 90_000, "/search": 45_000, "/resolve": 75_000 };
+// says belongs to a chat is read on Google first. An issue he places is written up by Claude, then filed.
+const SLOW: Record<string, number> = { "/sheets": 10_000, "/sheets/decide": 30_000, "/places": 10_000, "/place": 90_000, "/access": 10_000, "/status": 10_000, "/qr.png": 10_000, "/shot.png": 10_000, "/poll": 90_000, "/search": 45_000, "/resolve": 75_000 };
 export const timeoutFor = (path: string): number => SLOW[path] ?? PROXY_TIMEOUT_MS;
 const MAX_BODY = 64 * 1024;
 // A watcher page (approve) runs on the cockpit's origin: nothing from elsewhere, no framing, its link's key never
@@ -474,7 +476,15 @@ async function askWatcher(deps: WhatsappDeps, port: number, path: string, body?:
   } catch { return { data: null, error: "the watcher isn't running" }; }
 }
 
-/** PATCH /api/whatsapp/chat { chat, instructions?, replies?, voice?, read? } → { ok, chat, account, does, lines, read, … }.
+const MAX_ADD = 2000;
+/** The instructions with one more line, unless they say it already. */
+function withLine(text: string, add: string): string {
+  const flat = (s: string): string => s.replace(/\s+/g, " ").trim().toLowerCase();
+  const line = add.replace(/\s+/g, " ").trim();
+  return flat(text).includes(flat(line)) ? text : [text.trimEnd(), line].filter(Boolean).join("\n");
+}
+
+/** PATCH /api/whatsapp/chat { chat, instructions?, add?, replies?, voice?, read? } → { ok, chat, account, does, lines, read, … }.
  *
  *  The chat is one of the owner's, else one on Mana's own account; under /api/whatsapp-mana/ only one of Mana's. A group
  *  both are in has one set of instructions and one Replies choice: the instructions are the owner's entry's, and Replies
@@ -492,12 +502,14 @@ async function patchChat(req: http.IncomingMessage, res: http.ServerResponse, de
   let body: Record<string, unknown>;
   try { body = (await readJsonBody(req, 256 * 1024)) as Record<string, unknown>; } catch { return no(400, "send the change as JSON"); }
   if (!body || typeof body !== "object" || Array.isArray(body)) return no(400, "send the change as JSON");
-  const extra = Object.keys(body).filter((k) => !["chat", "instructions", "replies", "voice", "read"].includes(k));
+  const extra = Object.keys(body).filter((k) => !["chat", "instructions", "add", "replies", "voice", "read"].includes(k));
   if (extra.length) return no(400, `a chat has instructions, replies and voice to set here, not ${extra.join(", ")}`);
-  const { instructions, replies, voice } = body as { instructions?: unknown; replies?: unknown; voice?: unknown };
+  const { instructions, add, replies, voice } = body as { instructions?: unknown; add?: unknown; replies?: unknown; voice?: unknown };
+  if (deps.watcher && !deps.mana && (typeof add !== "string" || Object.keys(body).some((k) => k !== "chat" && k !== "add"))) return no(403, "the watcher only adds to a chat's instructions");
   const reread = body.read === true;
-  if (instructions === undefined && replies === undefined && voice === undefined && !reread) return no(400, "send instructions, replies or voice");
+  if (instructions === undefined && add === undefined && replies === undefined && voice === undefined && !reread) return no(400, "send instructions, replies or voice");
   if (instructions !== undefined && (typeof instructions !== "string" || instructions.length > MAX_INSTRUCTIONS)) return no(400, `instructions must be text of at most ${MAX_INSTRUCTIONS} characters`);
+  if (add !== undefined && (instructions !== undefined || typeof add !== "string" || !add.trim() || add.length > MAX_ADD)) return no(400, `add must be text of at most ${MAX_ADD} characters, without instructions beside it`);
   if (replies !== undefined && !(REPLIES as readonly unknown[]).includes(replies)) return no(400, `replies must be ${REPLIES.join(", ")}`);
   if (voice !== undefined && !(VOICES as readonly unknown[]).includes(voice)) return no(400, `voice must be ${VOICES.join(" or ")}`);
 
@@ -544,7 +556,7 @@ async function patchChat(req: http.IncomingMessage, res: http.ServerResponse, de
   };
   const first = change((c) => ({
     ...c,
-    ...(instructions !== undefined ? { context: (instructions as string).trim() } : {}),
+    ...(instructions !== undefined ? { context: (instructions as string).trim() } : add !== undefined ? { context: withLine(c.context ?? "", add as string) } : {}),
     ...(replies !== undefined && own ? { replies: replies as Replies } : {}),
     ...(voice !== undefined ? { voice: voice as Voice } : {}),
   }));
@@ -556,7 +568,7 @@ async function patchChat(req: http.IncomingMessage, res: http.ServerResponse, de
   let problem = "";
   let asks: Ask[] = [];
   const text = chat.context ?? "";
-  if ((instructions !== undefined || reread) && text) {
+  if ((instructions !== undefined || add !== undefined || reread) && text) {
     try {
       const u = await (deps.understand ?? understand)({ chat: name, instructions: text, claude: accountClaude(owners.home).claude });
       asks = u.asks;
@@ -703,7 +715,7 @@ export async function routeWhatsapp(req: http.IncomingMessage, res: http.ServerR
   const { sendJson } = deps;
   // Live and private: nothing here goes into a cache.
   res.setHeader("cache-control", "no-store");
-  const manaSetting = deps.mana === true && deps.role === "owner" && req.method === "PATCH" && url.pathname === "/api/whatsapp/chat";
+  const manaSetting = (deps.mana === true || deps.watcher === true) && deps.role === "owner" && req.method === "PATCH" && url.pathname === "/api/whatsapp/chat";
   if (!manaSetting && !signedInOwner(deps.role, req.headers, deps.dev)) return sendJson(res, 403, { error: "Only the owner, signed in, can see WhatsApp." });
 
   if (url.pathname === "/api/whatsapp/pair") {

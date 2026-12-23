@@ -26,13 +26,13 @@ const MOST = 100; // the cockpit takes no more
 const short = (v, max) => { const s = String(v ?? "").replace(/\s+/g, " ").trim(); return s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s; };
 
 /** The looks of a batch, one per project, waiting to run. o: { key, ids, issues (as filed: app, no, known, answer, …),
- *  listOf(issue) (what its log is called) } → how many. An issue that only says one is closed needs none. */
-export function addLooks(state, group, { key, ids, issues, listOf = () => group.name }, now) {
+ *  listOf(issue) (what its log is called), of? (the one issue of the batch it's about, when the owner placed it) } → how many. An issue that only says one is closed needs none. */
+export function addLooks(state, group, { key, ids, issues, listOf = () => group.name, of = null }, now) {
   const by = new Map();
   for (const it of issues) if (it.app && it.problem && !it.asked && !it.closes) by.set(it.app.id, [...(by.get(it.app.id) ?? []), it]);
   for (const [id, list] of by) {
-    state.looks[`${key}:${id}`] = {
-      chat: group.name, batch: key, ids, app: { id, name: list[0].app.name }, at: now, nextAt: now,
+    state.looks[`${key}:${id}${of == null ? "" : `:${of}`}`] = {
+      chat: group.name, batch: key, ids, ...(of == null ? {} : { of }), app: { id, name: list[0].app.name }, at: now, nextAt: now,
       issues: list.map((it, i) => ({
         n: i + 1, problem: it.problem, who: it.who, ...(it.no != null ? { no: String(it.no) } : {}),
         ...(it.known && it.answer ? { known: { no: String(it.no ?? ""), answer: it.answer } } : {}),
@@ -80,7 +80,7 @@ const said = (messages, l) => messages.filter((m) => m.group === l.chat && l.ids
 async function look(key, l, ctx) {
   const settle = (what, costUsd) => {
     // The line first: a stop between the two asks once more, and gets the same answer.
-    ctx.record("triage", { at: new Date(ctx.now()).toISOString(), group: l.chat, ids: l.ids, key: l.batch, look: { project: l.app.name, at: ctx.now(), ...what }, ...(costUsd ? { costUsd } : {}) });
+    ctx.record("triage", { at: new Date(ctx.now()).toISOString(), group: l.chat, ids: l.ids, key: l.batch, look: { project: l.app.name, at: ctx.now(), ...(l.of == null ? {} : { of: l.of }), ...what }, ...(costUsd ? { costUsd } : {}) });
     delete ctx.state.looks[key];
     ctx.save();
     ctx.moved?.(l.chat);

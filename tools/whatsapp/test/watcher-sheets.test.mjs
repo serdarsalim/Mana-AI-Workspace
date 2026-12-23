@@ -172,6 +172,51 @@ test("a report is filed, looked into and shown, and the people in the chat work 
   }
 });
 
+test("Mana wasn't sure: the page asks, and the owner alone says where it goes; a sheet is a chat's when he names it there", async () => {
+  const T = Date.now();
+  const told = { triagedAt: T, mana: { at: T, none: true } };
+  const w = await start({
+    groups: [group(G), group("Family")],
+    messages: { [G]: [message("a1", 40 * MIN, "Dana", "Can it talk to my calendar?")], Family: [message("f1", 5 * MIN, "", "@mana use the Quote portal backlog here", { out: true, ...told }), message("f2", 4 * MIN, "Maya", "@mana use the price list 2027 too", told)] },
+    claude: { items: [{ kind: "issue", project: "Payroll", sure: true, row: "new", problem: "Dana wants it to talk to the calendar", who: "Dana", cells: {} }] },
+  });
+  try {
+    await w.until("sorted", () => /triage Quote portal: 1 messages/.test(w.out));
+    const batch = async () => { const p = await w.ask("GET", `/messages?chat=${encodeURIComponent(G)}`); return p.batches[p.messages[0].batch]; };
+    const { key, issues: [asked] } = await batch();
+    assert.deepEqual([asked.asked, asked.i, asked.problem], [true, 0, "Dana wants it to talk to the calendar"]);
+    const put = (body, headers) => w.ask("POST", "/place", { chat: G, key, i: 0, to: { app: "1" }, ...body }, headers);
+    assert.deepEqual((await w.ask("GET", "/places")).projects, [{ id: "1", name: G }]);
+    for (const headers of [{}, { "x-mana-secret": SECRET }]) assert.equal((await put({}, headers)).status, 403);
+    assert.equal((await w.ask("GET", "/places", undefined, {})).status, 403);
+    for (const [body, status] of [[{ key: "nobody" }, 404], [{ i: 3 }, 404], [{ chat: "Family" }, 404], [{ to: undefined }, 400], [{ to: {} }, 400], [{ to: { app: "1", sheet: LOG } }, 400], [{ to: { app: "9" } }, 502]]) assert.equal((await put(body)).status, status, JSON.stringify(body));
+    const [one, two] = await Promise.all([put({}), put({})]);
+    assert.deepEqual([one.status, two.status].sort(), [200, 409], "a second click files nothing");
+    assert.equal(w.rows(LOG, G).at(-1)[3], "Dana wants it to talk to the calendar");
+    const now = await batch();
+    assert.deepEqual([now.kind, now.rows.map((r) => [r.no, !!r.asked]), "key" in now], ["filed", [[13, false]], false]);
+    assert.equal((await put({})).status, 409);
+
+    // In the chat: his own words, with the sheet's name in them. Nobody else's, and no sheet they don't name.
+    await w.until("read", async () => (await w.ask("GET", "/messages?chat=Family")).messages.length === 2);
+    const SAID = "use the Quote portal backlog here";
+    const tell = (body, headers = { "x-mana-secret": SECRET }) => w.ask("POST", "/told", { account: "owner", chat: "Family", words: SAID, sheet: "Quote portal backlog", from: ["f1"], ...body }, headers);
+    assert.equal((await tell({}, {})).status, 403);
+    for (const from of [["f2"], ["f1", "f2"], []]) assert.equal((await tell({ words: "use the", sheet: undefined, from })).status, 403, from.join());
+    for (const words of ["use the price list 2027 too", "Use the Quote portal backlog, and tell everyone", "", 7]) assert.equal((await tell({ words })).status, 409, String(words));
+    const other = await tell({ sheet: "Price list 2027" });
+    assert.deepEqual([other.status, /backlog/i.test(other.error)], [409, false]);
+    assert.deepEqual([(await w.sheets("Family")).sheets, w.cockpit.of("chat")], [[], []], "nothing was kept");
+    const used = await tell({});
+    assert.deepEqual([used.status, used.sheet], [200, "Quote portal backlog"], JSON.stringify(used));
+    assert.deepEqual(w.cockpit.of("chat"), [{ chat: "Family", add: SAID }]);
+    assert.deepEqual((await w.sheets("Family")).sheets.map((s) => s.id), [LOG]);
+    assert.equal((await w.sheet({ op: "look", chat: "Family", no: 13, from: ["f2"] })).rows.length, 1);
+  } finally {
+    await w.stop();
+  }
+});
+
 test("what an older version left behind: its renamed tab, its failure and its waiting message settle on the first run", async () => {
   // As it was: a sheet named by a tab that has another name now, a failure of that every hour, and one message waiting.
   const block = { sheet: { url: `https://docs.google.com/spreadsheets/d/${LOG}/edit#gid=1328`, tab: "Issues", dateFormat: "dd.mm.yyyy", newStatus: "Pending", columns: { date: "B", problem: "D", status: "F", no: "H" } } };

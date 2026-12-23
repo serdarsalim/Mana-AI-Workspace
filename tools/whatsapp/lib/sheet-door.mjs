@@ -10,7 +10,7 @@ import { appendFileSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { cut, fold, numberOf } from "./sheet-cells.mjs";
 import { SheetError, find, newestFirst, open, parseRef, rowUrl, undo, write } from "./sheet-live.mjs";
-import { decide, isRefusable, maybeKey, maybeOfRoom, setJobs, sheetLink, sheetsOfRoom, usualLog } from "./sheet-links.mjs";
+import { decide, isRefusable, maybeKey, maybeOfRoom, setJobs, sheetLink, sheetMeant, sheetsOfRoom, usualLog } from "./sheet-links.mjs";
 import { extractJsonObject } from "./triage.mjs";
 import { sheetSays } from "./telegram-messages.mjs";
 import { turns } from "./turns.mjs";
@@ -257,6 +257,18 @@ export function sheetDoor(ctx) {
   async function settle(room, { id, use }, name) {
     const s = ctx.doc().sheets[id];
     if (!s || !isRefusable(s, room)) throw new SheetError("That sheet isn't one of this chat's.");
+    return say(room, id, use, name);
+  }
+  /** The owner names a sheet for a chat, in the chat itself. words: what he wrote (watcher.mjs checks that it's his). */
+  async function useNamed(room, said, words) {
+    let meant;
+    try { meant = sheetMeant(ctx.doc(), said, words); } catch (e) { throw new SheetError(e.message); }
+    await say(room, meant.id, true, room.name);
+    const link = sheetsOfRoom(ctx.doc(), room).find((x) => x.id === meant.id)?.link;
+    return { ok: true, sheet: meant.name, files: link?.job === "log" };
+  }
+  async function say(room, id, use, name) {
+    const s = ctx.doc().sheets[id];
     decide(ctx.doc(), id, room, use, ctx.now());
     ctx.log(`sheets: ${s.name} ${use ? "is used" : "isn't used"} in ${room.name}, the owner said so`);
     ctx.save();
@@ -268,7 +280,7 @@ export function sheetDoor(ctx) {
 
   const OPS = { look, add, change: changeRow, undo: takeBack };
   return {
-    inLine, read, change, view, settle, link: rowLink,
+    inLine, read, change, view, settle, useNamed, link: rowLink,
     /** What stands in the way, for the owner: with what he can do. */
     says: (e) => sheetSays(e, { email: ctx.client()?.email, retries: true }),
     /** What POST /sheet asks for a room → its answer, or a throw (sheetWhy says why). */

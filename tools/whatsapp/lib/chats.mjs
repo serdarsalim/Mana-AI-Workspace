@@ -10,7 +10,8 @@
 //                  asked, task, note }], sheets [{ id, name, gid }] (those it wrote in or found them in), range. no: the
 //                  row's number; sheet: the spreadsheet it's in, none for an issue only noted (no: Mana's own number then)
 //                  or asked about; updated: it went on with a row already there; known: a finished row had answered it,
-//                  nothing was written; asked: Mana wasn't sure which project it's about, nothing was written; task: the
+//                  nothing was written; asked: Mana wasn't sure which project it's about, nothing was written, and the
+//                  owner picks (i: its place among the batch's issues, problem, and the batch's key); task: the
 //                  issue has its task in the owner's week; note: its note's file name in Notes (lib/actions.mjs). A line
 //                  from before a line named its sheets: the chat's log, else no sheets.
 //   noted          issues and no sheet: issues [{ no, updated, asked, task, note }] (no: Mana's own number, lib/state.mjs
@@ -29,7 +30,7 @@
 //   retry          the last triage failed: at, its next try; error
 //
 // What a chat's Replies did about a message (lib/replies.mjs), as its reply, only when there's something to say: an
-// @mana Mana didn't answer (status "limit": its hourly most was reached; "none": Claude had nothing to answer; "error"),
+// @mana Mana didn't answer (status "none": Claude had nothing to answer; "error"),
 // or a question whose draft answer failed ("error"). A sent answer, and a draft waiting for the owner, show as themselves.
 //
 // Pure functions on plain data, plus readTail, so test/chats.test.mjs covers them without Chrome.
@@ -42,6 +43,7 @@ import { OFF_REASON } from "./pipeline.mjs";
 export const PAGE = 100; // messages per page, unless the caller asks for n
 export const MAX_PAGE = 200;
 export const PREVIEW_CHARS = 80;
+const ASKED_CHARS = 400; // of an issue the page asks about
 export const RECENT = 50; // incoming message times per chat in the list, for the page's unread count
 export const TAIL_BYTES = 4 * 1024 * 1024;
 export const PER_GROUP = 10_000; // message ids per chat the index keeps; the oldest go first
@@ -111,13 +113,15 @@ function acted(it) {
   return { ...(task ? { task: true } : {}), ...(note ? { note } : {}) };
 }
 
-const flags = (it) => ({ ...(it.updated === true ? { updated: true } : {}), ...(it.known === true ? { known: true } : {}), ...(it.asked === true ? { asked: true } : {}), ...acted(it) });
+const flags = (it, i) => ({ ...(it.updated === true ? { updated: true } : {}), ...(it.known === true ? { known: true } : {}), ...(it.asked === true ? { asked: true, i, problem: short(it.problem, ASKED_CHARS) } : {}), ...acted(it) });
 
 function triageBatch(line, at) {
   const items = (Array.isArray(line.items) ? line.items : []).filter(isObj);
-  const issues = items.filter((i) => i.kind === "issue");
+  const all = items.filter((i) => i.kind === "issue");
+  const issues = all.filter((i) => i.dropped !== true); // the owner said these are nothing to file
+  const place = new Map(all.map((it, i) => [it, i]));
   const key = typeof line.key === "string" ? line.key : "";
-  if (issues.length && line.sheet === false) return { kind: "noted", at, key, issues: issues.map((it) => ({ no: num(it.no), ...flags(it) })) };
+  if (issues.length && line.sheet === false) return { kind: "noted", at, key, issues: issues.map((it) => ({ no: num(it.no), ...flags(it, place.get(it)) })) };
   if (issues.length) {
     const sheets = (Array.isArray(line.sheets) ? line.sheets : []).filter((s) => isObj(s) && typeof s.id === "string").map((s) => ({ id: s.id, name: short(s.name, 200), gid: s.gid ?? null }));
     // Each issue's own row when the line has it (an update's is the row it changed); an older line's issues were all
@@ -128,12 +132,25 @@ function triageBatch(line, at) {
       const own = num(it.row);
       const row = own != null && own > 0 ? own : it.updated !== true && first != null ? first + k : null;
       if (it.updated !== true) k++;
-      return { no: num(it.no), row, ...(typeof it.sheet === "string" ? { sheet: it.sheet, ...(it.gid != null ? { gid: String(it.gid) } : {}) } : {}), ...flags(it) };
+      return { no: num(it.no), row, ...(typeof it.sheet === "string" ? { sheet: it.sheet, ...(it.gid != null ? { gid: String(it.gid) } : {}) } : {}), ...flags(it, place.get(it)) };
     });
     return { kind: "filed", at, key, range: typeof line.range === "string" ? line.range : "", rows, ...(sheets.length ? { sheets } : {}) };
   }
   const reasons = items.map((s) => short(s.reason, 160)).filter(Boolean).slice(0, 3);
   return { kind: "not-issue", at, reasons };
+}
+
+/** A batch's line with one of its issues filed, or left out, since the owner said where it goes. */
+function placedIn(line, by) {
+  const items = [...(Array.isArray(line.items) ? line.items : [])];
+  const at = items.map((it, i) => (isObj(it) && it.kind === "issue" ? i : -1)).filter((i) => i >= 0)[by.placed];
+  const item = Array.isArray(by.items) ? by.items[0] : null;
+  if (at == null || !isObj(item)) return line;
+  // One he left out stays an issue in its place, so the others keep their numbers.
+  items[at] = item.kind === "issue" ? item : { ...items[at], asked: false, dropped: true, reason: item.reason };
+  const sheets = [...(Array.isArray(line.sheets) ? line.sheets : []), ...(Array.isArray(by.sheets) ? by.sheets : [])];
+  const { sheet: _s, ...rest } = line;
+  return { ...rest, items, ...(sheets.length ? { sheets: [...new Map(sheets.map((s) => [s.id, s])).values()] } : { sheet: false }) };
 }
 
 /** What a look's line says, for its batch. */
@@ -156,21 +173,34 @@ function skippedBatch(line, at) {
 // The triage and skipped lines by message id, per chat: add(kind, line) for each line as it's written, load(kind,
 // text) for a log's tail at the start. A look's line goes to the batch it's about. A line without ids (a triage's skip, repeated from its triage line) adds
 // nothing.
+// A line about one issue the owner said where to file (placed: which of its batch's issues) changes its batch.
 export function batchIndex({ perGroup = PER_GROUP } = {}) {
   const groups = new Map();
+  const lines = new WeakMap(); // a triaged batch → its line, as it stands
+  const batchOf = (group, ids, key) => ids.map((id) => groups.get(group)?.get(id)).find((b) => b && b.key === key);
   const add = (kind, line) => {
     if (!isObj(line) || !Array.isArray(line.ids) || !line.ids.length) return null;
     const group = typeof line.group === "string" ? line.group.trim() : "";
     const at = Date.parse(line.at);
     if (!group || !Number.isFinite(at)) return null;
     if (isObj(line.look)) {
-      const batch = line.ids.map((id) => groups.get(group)?.get(id)).find((b) => b && b.key === line.key);
+      const batch = batchOf(group, line.ids, line.key);
       if (!batch) return null;
       const look = lookOf(line.look);
-      batch.look = [...(batch.look ?? []).filter((l) => l.project !== look.project), look];
+      const of = line.look.of ?? null; // of one issue the owner placed: beside what was found about the others
+      batch.look = [...(batch.look ?? []).filter((l) => l.project !== look.project || (l.of ?? null) !== of), { ...look, ...(of != null ? { of } : {}) }];
       return batch;
     }
+    let was = null;
+    if (Number.isInteger(line.placed)) {
+      was = batchOf(group, line.ids, line.key);
+      const before = was && lines.get(was);
+      if (!before) return null;
+      line = placedIn(before, line);
+    }
     const batch = kind === "triage" ? triageBatch(line, at) : skippedBatch(line, at);
+    if (kind === "triage") lines.set(batch, line);
+    if (was?.look) batch.look = was.look;
     let ids = groups.get(group);
     if (!ids) groups.set(group, (ids = new Map()));
     for (const id of line.ids) {
@@ -204,7 +234,9 @@ export function batchIndex({ perGroup = PER_GROUP } = {}) {
     groups.set(to, now);
     groups.delete(from);
   };
-  return { add, load, rename, get: (group, id) => groups.get(group)?.get(id) ?? null, size: (group) => groups.get(group)?.size ?? 0 };
+  /** The line of a chat's batch, as it stands, or null. */
+  const line = (group, key) => lines.get([...(groups.get(group)?.values() ?? [])].find((b) => b.key === key) ?? {}) ?? null;
+  return { add, load, rename, line, get: (group, id) => groups.get(group)?.get(id) ?? null, size: (group) => groups.get(group)?.size ?? 0 };
 }
 
 // --- One chat's page -----------------------------------------------------------------------------------
@@ -258,7 +290,6 @@ function replyOf(m) {
   const [kind, r] = isObj(m.mana) ? ["mana", m.mana] : isObj(m.ask) ? ["ask", m.ask] : [];
   if (!r) return null;
   if (r.context) return null; // ordinary talk that was only checked for being meant for Mana
-  if (kind === "mana" && r.skipped === "limit") return { kind, status: "limit" };
   if (kind === "mana" && r.none) return { kind, status: "none" };
   if (r.error && r.final) return { kind, status: "error", error: short(r.error, 200) };
   return null;
@@ -269,7 +300,8 @@ function shownBatch({ at: _at, key, ...b }, name, { log, looks }) {
   const running = key ? Object.values(looks).filter((l) => l.chat === name && l.batch === key).map((l) => ({ project: short(l.app?.name, 200), running: true })) : [];
   const look = [...(b.look ?? []), ...running.filter((r) => !b.look?.some((l) => l.project === r.project))];
   const old = b.kind === "filed" && !b.sheets && log;
-  return { ...b, ...(old ? { sheets: [log], rows: b.rows.map((r) => ({ ...r, sheet: log.id })) } : {}), ...(look.length ? { look } : {}) };
+  const asks = (b.rows ?? b.issues ?? []).some((r) => r.asked); // the page answers by the batch's key
+  return { ...b, ...(asks ? { key } : {}), ...(old ? { sheets: [log], rows: b.rows.map((r) => ({ ...r, sheet: log.id })) } : {}), ...(look.length ? { look } : {}) };
 }
 
 /**

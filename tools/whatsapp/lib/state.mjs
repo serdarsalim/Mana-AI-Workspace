@@ -25,7 +25,7 @@ export const HISTORY_MARGIN_MS = 6 * 60 * 60 * 1000;
 export const RETRY_MS = [2 * 60 * 1000, 5 * 60 * 1000];
 export const PAUSE_MS = 60 * 60 * 1000;
 export const ANSWER_TTL_MS = 24 * 60 * 60 * 1000;
-const ANSWER_VERSION = 2;
+export const ANSWER_VERSION = 2;
 
 // Why a paused chat's messages weren't acted on: the skipped line's reason (lib/chats.mjs shows it as "paused").
 export const PAUSED_REASON = "the chat was paused";
