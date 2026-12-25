@@ -415,60 +415,17 @@ export type OpsAction =
   | { action: "open-person"; person: number }
   | { action: "error"; message: string };
 
-// ── Voice ops tool calls ────────────────────────────────────────────────────
-
-export type VoiceOpName =
-  | "add_commitment"
-  | "add_goal"
-  | "add_key_result"
-  | "mark_commitment_done"
-  | "mark_kr_done"
-  | "remove_commitment"
-  | "remove_kr"
-  | "set_goal_status"
-  | "rename_goal"
-  | "rename_kr"
-  | "set_kr_date"
-  | "rename_commitment"
-  | "carry_commitment"
-  | "load_week"
-  | "add_grocery"
-  | "mark_bought"
-  | "mark_used"
-  | "remove_grocery";
-
-export interface VoiceOpRequest {
-  name: VoiceOpName;
-  arguments: Record<string, unknown>;
-}
-
-export interface VoiceOpResult {
-  ok: boolean;
-  message?: string;
-  refresh?: boolean;
-  week?: IsoWeek;
-}
-
-// ── Realtime session mint response ──────────────────────────────────────────
-
-export interface RealtimeSession {
-  clientSecret: string;
-  expiresAt: number;
-  sessionId: string | undefined;
-  model: string | undefined;
-  voice: string | undefined;
-  tools: VoiceOpName[];
-}
-
 // ── Mentor stream-json adapter ──────────────────────────────────────────────
 
 export interface StreamMentorArgs {
   userMessage: string;
   claudeSessionId: string;
   resumeSession?: boolean;
+  /** The owner's chats that aren't lean pass it to --allowedTools. It pre-approves and limits nothing; anybody
+   * else's chat ignores it (lib/chat-start.ts). */
   allowedTools?: string;
-  // Per-user mentor scope. When set, --add-dir + cwd point here instead of the
-  // shared vault root, so a member's mentor can only see/edit their own subtree.
+  /** The folder the chat's process starts in and its prompt, memories and notes come from: the whole vault for the
+   * owner, users/<slug>/ for a member. A chat that isn't the owner's doesn't start without one. */
   vaultRoot?: string;
   /** Optional Claude model id (e.g. "claude-sonnet-4-6"). When omitted, the
    * claude CLI inherits its own default. */
@@ -478,14 +435,14 @@ export interface StreamMentorArgs {
   /** Which persona's operating doc gets injected as the system prompt.
    * Defaults to "goals-advisor" when omitted, matching the pre-routing era. */
   persona?: PersonaKey;
-  /** Who is actually operating this session. Owner gets the owner's context;
-   * a member gets their own name and an explicit isolation note so the agent
-   * never role-plays as the owner or reaches for his data. Defaults to owner. */
-  operator?: { name: string; isOwner: boolean };
+  /** Who is actually operating this session; every caller says it. Only isOwner: true makes it the owner's chat,
+   * with the owner's context and Claude Code's own tools. Anybody else gets their own name, an explicit isolation
+   * note so the agent never role-plays as the owner, and a process with nothing of the machine (lib/chat-start.ts).
+   * login is who Mana's app tools act as. */
+  operator: { name: string; isOwner: boolean; login?: string };
   /** Lean chat (new house threads): Mana's own memory and app tools looked up
-   * on demand instead of state pasted into every message. login is who the
-   * app tools act as. See mentor.ts, "Lean chat". */
-  lean?: { login: string } | null;
+   * on demand instead of state pasted into every message. See mentor.ts, "Lean chat". */
+  lean?: boolean;
   /** What the user currently has on screen in the cockpit right pane (active
    * tool + sub-view summary). Injected into the turn as a <viewing-now> block
    * so the keeper can resolve "this" / "what I'm looking at". */

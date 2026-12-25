@@ -6,6 +6,8 @@ export const MAX_IMAGE_SIDE = 1568;
 /** Kept beside the stored copy when a picture may fill a whole screen: the Tools background (lib/tools-background.ts). */
 export const LARGE_IMAGE_SIDE = 2560;
 export const imageSize = (bytes: number): string => `${Math.ceil(bytes / 1024)} KB`;
+/** [longest side, WebP quality], tried in turn until the file is small enough. */
+const STEPS = [[MAX_IMAGE_SIDE, 80], [MAX_IMAGE_SIDE, 65], [1280, 60], [1024, 55], [768, 50]] as const;
 
 export async function prepareStoredImage(raw: Buffer): Promise<{ buf: Buffer; ext: "webp"; width: number; height: number }> {
   try {
@@ -14,7 +16,7 @@ export async function prepareStoredImage(raw: Buffer): Promise<{ buf: Buffer; ex
     if (meta.format === "webp" && raw.length <= MAX_IMAGE_BYTES && (meta.width ?? 0) <= MAX_IMAGE_SIDE && height <= MAX_IMAGE_SIDE && !meta.orientation) {
       return { buf: raw, ext: "webp", width: meta.width ?? 0, height };
     }
-    for (const [side, quality] of [[1568, 80], [1568, 65], [1280, 60], [1024, 55], [768, 50]]) {
+    for (const [side, quality] of STEPS) {
       const { data, info } = await sharp(raw, { animated: true }).rotate()
         .resize({ width: side, height: side, fit: "inside", withoutEnlargement: true })
         .webp({ quality, effort: 4 }).toBuffer({ resolveWithObject: true });
@@ -36,4 +38,24 @@ export async function prepareLargeImage(raw: Buffer): Promise<Buffer | null> {
   return sharp(raw).rotate()
     .resize({ width: LARGE_IMAGE_SIDE, height: LARGE_IMAGE_SIDE, fit: "inside", withoutEnlargement: true })
     .webp({ quality: 84, effort: 4 }).toBuffer();
+}
+
+/** The most pixels a picture for Claude may have before it's made small: a phone's largest photo fits, and a file made to fill
+ *  the memory when it's opened doesn't. */
+const MAX_LOOK_PIXELS = 50_000_000;
+/** How a JPEG, PNG, GIF, WebP and AVIF file starts. */
+const PICTURE = /^(?:\xff\xd8\xff|\x89PNG\r\n|GIF8[79]a|RIFF[^]{4}WEBP|[^]{4}ftypavi[fs])/;
+
+/** A picture for Claude to look at, from somebody else's file: one still, upright, on white where it was see-through, within
+ *  MAX_IMAGE_SIDE and MAX_IMAGE_BYTES. Always made anew, so nothing else that was in the file comes along. Throws when it can't
+ *  be read, or is of a kind no chat shows as a picture: what it's called is the sender's word, so its first bytes say it. */
+export async function imageForClaude(raw: Buffer): Promise<{ buf: Buffer; type: "image/webp" }> {
+  if (!PICTURE.test(raw.toString("latin1", 0, 12))) throw new Error("it isn't a picture");
+  for (const [side, quality] of STEPS) {
+    const buf = await sharp(raw, { limitInputPixels: MAX_LOOK_PIXELS }).timeout({ seconds: 5 }).rotate()
+      .resize({ width: side, height: side, fit: "inside", withoutEnlargement: true })
+      .flatten({ background: "#ffffff" }).webp({ quality, effort: 4 }).toBuffer();
+    if (buf.length <= MAX_IMAGE_BYTES) return { buf, type: "image/webp" };
+  }
+  throw new Error(`it stays above ${imageSize(MAX_IMAGE_BYTES)}`);
 }

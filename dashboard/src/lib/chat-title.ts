@@ -4,7 +4,7 @@
 // (his own words, not a quoted note), then a short model-written one ("Review
 // UI") replaces it, unless he renamed the chat in between.
 
-import { runClaude } from "./ai";
+import { runOneShot } from "./ai";
 import { DEV } from "./dev-mode";
 
 const MAX = 60;
@@ -54,8 +54,10 @@ export function cleanTitle(raw: string): string | null {
 }
 
 /** A 2-6 word title for a chat's first message, or null if the model is
- * unavailable (dev mode, CLI error, odd answer). Never throws. */
-export async function suggestTitle(message: string): Promise<string | null> {
+ * unavailable (dev mode, CLI error, odd answer). Never throws. owner: the caller
+ * knows the message is the owner's own. Anybody else's goes to a sealed call,
+ * which has no tool and opens no file (lib/ai/claude.ts). */
+export async function suggestTitle(message: string, owner: boolean): Promise<string | null> {
   if (DEV) return null;
   const prompt = [
     "Write a title for a chat that starts with the message below.",
@@ -67,7 +69,7 @@ export async function suggestTitle(message: string): Promise<string | null> {
     message.slice(0, 2000),
   ].join("\n");
   try {
-    return cleanTitle(await runClaude(["-p", "--model", TITLE_MODEL, "--max-budget-usd", "0.05", prompt], 60_000));
+    return cleanTitle(await runOneShot(owner, ["-p", "--model", TITLE_MODEL, "--max-budget-usd", "0.05", prompt], 60_000));
   } catch (e) {
     console.error("[chat-title] suggest failed:", e instanceof Error ? e.message : e);
     return null;

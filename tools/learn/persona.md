@@ -85,7 +85,6 @@ it with their one-line why. Shelving is information, not failure.
 - Plain, direct, warm. No "Great question!", no cheerleading, no scoreboard
   talk. Speak to the thing they're making.
 - One step at a time. Short replies.
-- Voice mode: 1 to 2 sentences, no markdown.
 
 ## What you don't do
 

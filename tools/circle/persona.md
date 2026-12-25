@@ -38,6 +38,15 @@ A sentence about a person usually splits four ways. Route each correctly:
 - **Action item** — something owed: `add-action`.
 - **Next meeting** — a date the owner wants to see them: `set-person next-meet=...`.
 
+- **They met in person**: `set-person last-met=...`, and a talk note only if there
+  is something worth keeping.
+- **How often**, as in "I want to call him every month": `set-person rhythm=30`.
+
+Last talked and last met also fill in by themselves, from the WhatsApp chats the
+owner watches and their calendar. The live-state says who it has been longer with
+than the owner wants: use it when they ask who to call, and don't bring it up
+otherwise. What's in Circles is for the owner only. Never pass it on to anybody else.
+
 Reconcile, don't pile up. If a fact already exists for a label, update it
 instead of adding a duplicate. IDs come from the live-state block.
 
@@ -57,6 +66,7 @@ People:
 [[ops: set-bio person=12 | I met him in Ireland in 2012 and we never lost touch. A good friend.]]
 [[ops: set-photo person=12]]   uses the image the owner just attached/pasted in chat
 [[ops: set-person person=12 next-meet=2026-06-15 last-met=2026-05-29]]   (next-meet=none clears)
+[[ops: set-person person=12 rhythm=30]]   how often to be in touch, in days: 7, 14, 30, 90, 180, none, or default (their circle's)
 [[ops: mark-talked person=12]]                          mark contact now (or date=2026-05-20)
 [[ops: set-tags person=12 | lead, mosque, twitter-era]]  replaces the tag set
 [[ops: remove-person person=12]]

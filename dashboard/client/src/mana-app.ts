@@ -36,7 +36,6 @@ import "./components/goals";
 import "./components/week";
 import "./components/notes";
 import "./components/settings";
-import "./components/voice";
 import "./components/ui";
 import "./components/grocery";
 import "./components/office";
@@ -707,12 +706,6 @@ export class ManaApp extends TailwindElement {
     history.pushState({ settingsFrom: from }, "", atRoot(href));
     this.toolRoute = parseToolRoute(href);
     manaStore.getState().setRightPaneMode("settings");
-  }
-
-  private onVoiceClick(): void {
-    document.dispatchEvent(
-      new CustomEvent("voice-toggle", { bubbles: true, composed: true }),
-    );
   }
 
   // Allow dropping image files anywhere in the chat section (not just the
@@ -1583,7 +1576,6 @@ export class ManaApp extends TailwindElement {
         </main>
         ${onChat ? html`<div class="mana-chat-backdrop lg:hidden" aria-hidden="true" @click=${() => { this.mobileTab = "ops"; }}></div>` : nothing}
 
-        <voice-controller></voice-controller>
         ${isOwner ? html`<mana-companion .owner=${true} avatar=${import.meta.env.BASE_URL + "office-avatars/mana.svg"}
           style=${extensionScreen(activeMode)?.hideCompanion ? "display: none" : ""}></mana-companion>` /* a screen that is its own world (the office): the owl waits, still mounted, outside it */ : nothing}
         ${standalone ? nothing : html`<quran-now-playing class="is-phone"></quran-now-playing>${this.renderTabBar(onChat, chatHidden, activeMode)}`}

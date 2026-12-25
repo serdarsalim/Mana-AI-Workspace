@@ -5,18 +5,23 @@
 // leaving the tab (the section unmounts) clears them all.
 //
 // `removed` refs (a task the agent deleted or parked) become ghosts: the row's
-// title, struck through, in the same tint, cleared the same way.
+// title, struck through, in the same tint. A ghost says what went and asks
+// nothing of him: it leaves by itself after GHOST_MS, or at once on a click.
 
 import type { ReactiveController, ReactiveControllerHost } from "lit";
 import type { OpsAction, OpsAddedKind } from "@shared/types";
 
 export type FlashGhost = { id: number; title: string };
 
+/** How long a removed row's ghost stays before it leaves by itself. */
+export const GHOST_MS = 8000;
+
 export class FlashSet implements ReactiveController {
   // Replaced (never mutated) on every change, so a child row that receives it
   // as a property re-renders when it changes.
   ids: ReadonlySet<number> = new Set();
   ghosts: readonly FlashGhost[] = [];
+  private leaving = new Map<number, ReturnType<typeof setTimeout>>();
 
   constructor(private host: ReactiveControllerHost & HTMLElement, private kind: OpsAddedKind) {
     host.addController(this);
@@ -33,6 +38,10 @@ export class FlashSet implements ReactiveController {
       const goneIds = new Set(gone.map((g) => g.id));
       this.ghosts = [...this.ghosts.filter((g) => !goneIds.has(g.id)), ...gone.map(({ id, title }) => ({ id, title }))];
       this.ids = new Set([...this.ids].filter((id) => !goneIds.has(id)));
+      for (const id of goneIds) {
+        clearTimeout(this.leaving.get(id));
+        this.leaving.set(id, setTimeout(() => this.seen(id), GHOST_MS));
+      }
     }
     this.host.requestUpdate();
   }
@@ -56,6 +65,8 @@ export class FlashSet implements ReactiveController {
       this.ids = next;
       this.host.requestUpdate();
     }
+    clearTimeout(this.leaving.get(id));
+    this.leaving.delete(id);
     if (this.ghosts.some((g) => g.id === id)) {
       this.ghosts = this.ghosts.filter((g) => g.id !== id);
       this.host.requestUpdate();
@@ -86,5 +97,7 @@ export class FlashSet implements ReactiveController {
     this.host.removeEventListener("pointerdown", this.onPress);
     this.ids = new Set();
     this.ghosts = [];
+    for (const t of this.leaving.values()) clearTimeout(t);
+    this.leaving.clear();
   }
 }

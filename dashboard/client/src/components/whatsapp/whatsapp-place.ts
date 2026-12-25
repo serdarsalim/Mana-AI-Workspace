@@ -1,10 +1,11 @@
 // An issue Mana wasn't sure where to file, on the chat it came from: what it is, a list of where it can go (his projects,
-// and the sheets no project has), and File it. The watcher files it (POST /place) and then does what it would have done.
+// and the sheets no project has), and File it, a tick named on hover (Try again when the list didn't load). The watcher files it (POST /place) and then does what it would have done.
 import { html, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { TailwindElement } from "@/base/tailwind-element";
 import { DEMO_TOAST, loadPlaces, placeIssue, type Places } from "./whatsapp-api";
 import { BTN_SECONDARY } from "./whatsapp-ui";
+import "@/components/ui/sc-tooltip";
 import { placeOf } from "./whatsapp-view";
 
 @customElement("wa-place")
@@ -19,6 +20,8 @@ export class WaPlace extends TailwindElement {
   @state() private picked = "";
   @state() private busy = false;
   @state() private error = "";
+  /** The list of places didn't load: the button asks for it again. */
+  @state() private failed = false;
 
   override connectedCallback(): void {
     super.connectedCallback();
@@ -26,9 +29,12 @@ export class WaPlace extends TailwindElement {
   }
 
   private async load(): Promise<void> {
+    this.failed = false;
     const a = await loadPlaces();
     if (a.data) this.places = a.data;
-    this.error = a.data || a.demo ? "" : a.error;
+    // Why the list didn't come is the watcher's wording, not something he can act on: say what he sees and offer a retry.
+    this.failed = !a.data && !a.demo;
+    this.error = this.failed ? "The list of places didn't load." : "";
   }
 
   private tell(name: string, detail?: unknown): void {
@@ -57,16 +63,19 @@ export class WaPlace extends TailwindElement {
   override render() {
     const p = this.places;
     const id = `wa-place-${this.batch}-${this.i}`;
-    return html`<p id=${id}>Mana wasn't sure where this goes:</p>
+    const go = this.busy ? "Filing…" : this.picked === "none" ? "Leave it out" : "File it";
+    return html`<p id=${id}>Where to file this?</p>
       <p class="wa-did-look">${this.problem}</p>
       <div class="wa-place">
         <select aria-labelledby=${id} ?disabled=${this.busy || !p} @change=${(e: Event) => { this.picked = (e.target as HTMLSelectElement).value; }}>
-          <option value="" ?selected=${!this.picked}>${p || this.error ? "Choose where" : "Loading…"}</option>
+          <option value="" ?selected=${!this.picked}>${p ? "Choose where" : this.failed ? "No list" : "Loading…"}</option>
           ${p?.projects.length ? html`<optgroup label="Projects">${p.projects.map((x) => html`<option value=${`app:${x.id}`}>${x.name}</option>`)}</optgroup>` : nothing}
           ${p?.sheets.length ? html`<optgroup label="Sheets">${p.sheets.map((x) => html`<option value=${`sheet:${x.id}`}>${x.name}</option>`)}</optgroup>` : nothing}
           <option value="none">Nowhere, leave it out</option>
         </select>
-        <button type="button" class=${BTN_SECONDARY} ?disabled=${this.busy || !this.picked} @click=${() => void this.file()}>${this.busy ? "Filing…" : this.picked === "none" ? "Leave it out" : "File it"}</button>
+        ${this.failed
+          ? html`<button type="button" class=${BTN_SECONDARY} @click=${() => void this.load()}>Try again</button>`
+          : html`<sc-tooltip content=${go}><button type="button" class="wa-icon" aria-label=${go} ?disabled=${this.busy || !this.picked} @click=${() => void this.file()}><sc-icon name="lucide-check" aria-hidden="true"></sc-icon></button></sc-tooltip>`}
       </div>
       ${this.error ? html`<p role="alert">${this.error}</p>` : nothing}`;
   }

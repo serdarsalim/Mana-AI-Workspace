@@ -274,24 +274,29 @@ export function notSent(d: { status: string }): boolean {
 
 /** summary, transcript: posted back into the chat as the owner's own message, quoting the note. copy: text to the
  *  clipboard. */
-export type MenuAction = "summary" | "transcript" | "copy";
+export type MenuAction = "reply" | "summary" | "transcript" | "copy" | "ask" | "issue";
 export interface MenuItem {
   action: MenuAction;
-  label: "Send summary to chat" | "Send transcript to chat" | "Copy transcript" | "Copy";
+  label: "Reply" | "Send summary to chat" | "Send transcript to chat" | "Copy transcript" | "Copy" | "Ask Mana" | "File as issue";
   /** What Copy copies. */
   text?: string;
 }
 
 /** A voice note can send whichever text is visible and copy its transcript when shown. A text can be copied. */
-export function messageMenu(m: { text?: string; links?: string[]; voice?: { status: string; transcript?: string; summary?: string } }): MenuItem[] {
+export function messageMenu(m: { id?: string; text?: string; links?: string[]; voice?: { status: string; transcript?: string; summary?: string } }, o: { raise?: boolean; ask?: boolean } = {}): MenuItem[] {
+  // Reply quotes the message in WhatsApp: only one the watcher has (an id) can be quoted, so a draft gets none.
+  const reply: MenuItem[] = m.id ? [{ action: "reply", label: "Reply" }] : [];
+  // Ask Mana (o.ask: his assistant is on this page) and File as issue (o.raise: the page says this message may be
+  // raised) need words to ask about or file, as Copy needs them to copy.
+  const issue: MenuItem[] = [...(m.id && o.ask ? [{ action: "ask", label: "Ask Mana" } as const] : []), ...(m.id && o.raise ? [{ action: "issue", label: "File as issue" } as const] : [])];
   if (m.voice) {
-    if (m.voice.status !== "done") return [];
+    if (m.voice.status !== "done") return reply;
     const transcript = (m.voice.transcript ?? "").trim();
-    const items: MenuItem[] = [];
+    const items: MenuItem[] = [...reply];
     if (m.voice.summary?.trim()) items.push({ action: "summary", label: "Send summary to chat" });
-    if (transcript) items.push({ action: "transcript", label: "Send transcript to chat" }, { action: "copy", label: "Copy transcript", text: transcript });
+    if (transcript) items.push({ action: "transcript", label: "Send transcript to chat" }, { action: "copy", label: "Copy transcript", text: transcript }, ...issue);
     return items;
   }
   const text = (m.text ?? "").trim() || (m.links?.[0] ?? "").trim();
-  return text ? [{ action: "copy", label: "Copy", text }] : [];
+  return text ? [...reply, { action: "copy", label: "Copy", text }, ...issue] : reply;
 }

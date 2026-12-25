@@ -290,6 +290,10 @@ await call("POST", "/api/whatsapp/w/sheets/decide", { fetch: sheetWatcher, body:
 assert.deepEqual(asked.map((a) => [a.method, a.url, a.headers["x-mana-secret"]]), [
   ["GET", "http://127.0.0.1:8846/sheets?account=mana&chat=Ops", "s3cret value"], ["POST", "http://127.0.0.1:8846/sheets/decide", "s3cret value"],
 ]);
+// Where an issue can go names his projects: the watcher gives that list only to the signed-in owner, so it carries both.
+asked = [];
+await call("GET", "/api/whatsapp/w/places", { fetch: watcher(() => jsonReply(200, { projects: [], sheets: [] })) });
+assert.deepEqual(asked[0], { url: "http://127.0.0.1:8846/places", method: "GET", body: "", headers: { "x-mana-user": "alex@example.com", "x-mana-secret": "s3cret value" } });
 // Another site can't make his browser send, nobody else gets anything, and the watcher isn't asked.
 asked = [];
 assert.equal((await call("POST", "/api/whatsapp/w/send", { fetch: pageWatcher, body: "{}", headers: { ...SIGNED_IN, "sec-fetch-site": "cross-site" } })).status, 403);

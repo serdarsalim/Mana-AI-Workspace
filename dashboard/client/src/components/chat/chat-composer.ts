@@ -1,6 +1,5 @@
 // Bottom of the left pane. Text input, send button, paperclip upload,
-// paste-to-upload, voice talk button (emits `voice-toggle`; <voice-controller>
-// in Phase 1.6 listens), and a slash-command placeholder.
+// paste-to-upload, a dictate button, and a slash-command placeholder.
 //
 // Owns the in-flight tray attachments and the SSE send loop. Mentor reply
 // text is streamed by appending to a live <chat-message> element held by
@@ -186,6 +185,8 @@ export class ChatComposer extends TailwindElement {
     document.addEventListener("keydown", this.onDictateKey, true);
     document.addEventListener("selectionchange", this.onSelection);
     document.addEventListener("select", this.onSelection, true);
+    document.addEventListener("copy", this.onCopy, true);
+    document.addEventListener("mana-frame-selection", this.onFrameSelection);
     document.addEventListener("mana-chat-quote", this.onQuoteRequest);
     document.addEventListener("mana-chat-ask", this.onAsk);
   }
@@ -203,6 +204,8 @@ export class ChatComposer extends TailwindElement {
     void this.recorder.cancel();
     document.removeEventListener("selectionchange", this.onSelection);
     document.removeEventListener("select", this.onSelection, true);
+    document.removeEventListener("copy", this.onCopy, true);
+    document.removeEventListener("mana-frame-selection", this.onFrameSelection);
     document.removeEventListener("mana-chat-quote", this.onQuoteRequest);
     document.removeEventListener("mana-chat-ask", this.onAsk);
   }
@@ -247,22 +250,47 @@ export class ChatComposer extends TailwindElement {
     void this.updateComplete.then(() => this.textarea?.focus());
   };
 
+  /** What is selected in a row's own field (a task, a parked item, a goal, a key result he is editing), with where
+   *  it's from. The field keeps its selection after he leaves it, and after its row puts it away. */
+  private fieldPick(field: unknown): { text: string; from: string } | null {
+    if (!(field instanceof HTMLTextAreaElement || field instanceof HTMLInputElement) || !field.dataset.quoteFrom) return null;
+    const start = field.selectionStart ?? 0;
+    const end = field.selectionEnd ?? start;
+    const text = field.value.slice(start, end).trim().slice(0, 4000);
+    return text ? { text, from: field.dataset.quoteFrom } : null;
+  }
+
+  /** Copying from such a field is his own pick, also when it is the select-all a row opens with (which the chat
+   *  otherwise leaves alone, quoteSkip): what he copied becomes the quote. */
+  private onCopy = (e: Event): void => {
+    const pick = this.fieldPick(e.target);
+    if (!pick) return;
+    delete (e.target as HTMLElement).dataset.quoteSkip;
+    this.quote = { ...pick, range: null };
+  };
+
+  /** A book's page is a frame, which tells the page nothing when text in it is selected: the reader says so
+   *  (mana-frame-selection), and the passage becomes the quote as it does in a note. */
+  private onFrameSelection = (e: Event): void => {
+    const picked = selectedInFrames();
+    const from = (e as CustomEvent<{ from?: string }>).detail?.from || this.openScreen();
+    if (picked) this.quote = { text: picked.text, from, range: null, around: picked.around, frame: picked.doc };
+    else if (this.quote?.frame) this.quote = null;
+  };
+
   /** Text selected anywhere on the page becomes the quote, whatever the tool
    * (lib/screen-reader); clicking elsewhere on the page clears it. Focus moving
    * here leaves it. A row, a note and a chat message say themselves what they
    * are; the rest goes by what's open. */
   private onSelection = (): void => {
     const field = document.activeElement;
-    // A weekly task or parked item being edited: its source rides on the field.
-    if (field instanceof HTMLTextAreaElement && field.dataset.quoteFrom) {
+    // A weekly task, parked item, goal or key result being edited: its source rides on the field.
+    if ((field instanceof HTMLTextAreaElement || field instanceof HTMLInputElement) && field.dataset.quoteFrom) {
       if (field.dataset.quoteSkip) return;
-      const start = field.selectionStart ?? 0;
-      const end = field.selectionEnd ?? start;
-      const text = field.value.slice(start, end).trim().slice(0, 4000);
-      if (!text) { this.quote = null; return; }
-      const from = field.dataset.quoteFrom;
-      if (text === this.quote?.text && from === this.quote.from) return;
-      this.quote = { text, from, range: null };
+      const pick = this.fieldPick(field);
+      if (!pick) { this.quote = null; return; }
+      if (pick.text === this.quote?.text && pick.from === this.quote.from) return;
+      this.quote = { ...pick, range: null };
       return;
     }
     if (field instanceof HTMLTextAreaElement && field.closest("publisher-editor")) {
@@ -315,11 +343,16 @@ export class ChatComposer extends TailwindElement {
     return (viewContext?.summary || rightPaneMode || "the open screen").slice(0, 120);
   }
 
-  /** A frame (a book's page) tells the page nothing when text in it is selected: looked for when he turns to the chat. */
-  private readonly onFocusIn = (): void => {
+  /** He turns to the chat. From a row's field with text still selected (he clicked a task, then the chat): that text
+   *  is the quote. Else a frame is looked in, for a page whose reader doesn't say when its selection changes. */
+  private readonly onFocusIn = (left: EventTarget | null = null): void => {
+    const pick = this.fieldPick(left);
+    if (pick) { this.quote = { ...pick, range: null }; return; }
     if (this.quote && !this.quote.frame) return;
     const picked = selectedInFrames();
-    this.quote = picked ? { text: picked.text, from: this.openScreen(), range: null, around: picked.around, frame: picked.doc } : null;
+    // The passage its reader already named keeps that name.
+    const from = picked && this.quote?.frame === picked.doc && this.quote.text === picked.text ? this.quote.from : this.openScreen();
+    this.quote = picked ? { text: picked.text, from, range: null, around: picked.around, frame: picked.doc } : null;
   };
 
   /** Done with the quote. In a frame the selection itself goes too, or it would come back with the next message. */
@@ -515,16 +548,41 @@ export class ChatComposer extends TailwindElement {
   }
 
   private dictationPlaceholder(): string {
-    const key = shortcutLabel(manaStore.getState().settings?.[SHORTCUT_SETTING] ?? DEFAULT_SHORTCUT);
     if (this.dictation === "opening") return "Opening the mic…";
-    if (this.dictation === "listening") return `Listening… ${key} to finish, Esc to cancel`;
+    if (this.dictation === "listening") {
+      return matchMedia("(pointer: coarse)").matches ? "Listening… tap mic to finish" : "Listening… Esc to cancel";
+    }
     if (this.dictation === "writing") return "Writing it down…";
     return this.dictationNote || this.promptLabel || "Type / for commands";
   }
 
-  // ── voice ───────────────────────────────────────────────────────────────
-  private onVoiceToggle(): void {
-    this.dispatchEvent(new CustomEvent("voice-toggle", { bubbles: true, composed: true }));
+  /** Dictation's button: the mic beside send. Pressed again it finishes, like the shortcut. */
+  private renderDictate() {
+    // The website has no server behind it to write the words down.
+    if (import.meta.env.VITE_DEMO) return nothing;
+    const on = this.dictation === "opening" || this.dictation === "listening";
+    const busy = this.dictation === "writing";
+    const key = shortcutLabel(manaStore.getState().settings?.[SHORTCUT_SETTING] ?? DEFAULT_SHORTCUT);
+    // mousedown is swallowed so the box keeps its cursor: the words go where he was typing.
+    return html`
+      <button
+        type="button"
+        data-dictate
+        class="shrink-0 w-8 h-8 flex items-center justify-center rounded-lg ${on ? "bg-accent/15 text-accent" : "text-ink/60 hover:text-ink hover:bg-hover"} ${busy ? "animate-pulse" : ""}"
+        aria-label=${on ? "Finish dictating" : busy ? "Writing it down" : "Dictate"}
+        aria-pressed=${on ? "true" : "false"}
+        title=${on ? `Finish (${key})` : `Dictate (${key})`}
+        ?disabled=${busy}
+        @mousedown=${(e: MouseEvent) => e.preventDefault()}
+        @click=${() => void (this.dictation === "opening" ? this.cancelDictation() : this.toggleDictation())}
+      >
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+          <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+          <line x1="12" x2="12" y1="19" y2="22"/>
+        </svg>
+      </button>
+    `;
   }
 
   // Auto-grow the textarea up to a 240px cap, then scroll inside it. Reset to
@@ -1073,8 +1131,8 @@ export class ChatComposer extends TailwindElement {
               aria-label="Don't include the highlighted text" @click=${() => { this.dropQuote(); this.quotePrevThread = null; }}>×</button>
           </div>
 ` : nothing}
-        <!-- input box: textarea + send/voice button, both inside the border
-             (the button is part of prompting, so it stays in the field) -->
+        <!-- input box: textarea + dictate and send, inside the border
+             (they are part of prompting, so they stay in the field) -->
         <div class="chat-composer-box flex items-end gap-2 rounded-2xl border ${this.dictation === "listening" ? "border-accent" : "border-line"} bg-surface pl-4 pr-2.5 py-2.5 transition-colors focus-within:border-muted/60">
           <textarea
             data-composer-input
@@ -1086,10 +1144,12 @@ export class ChatComposer extends TailwindElement {
             @input=${this.onInput}
             @keydown=${this.onKeyDown}
             @paste=${(e: ClipboardEvent) => void this.onPaste(e)}
-            @focus=${() => { this.inputFocused = true; this.onFocusIn(); }}
+            @focus=${(e: FocusEvent) => { this.inputFocused = true; this.onFocusIn(e.relatedTarget); }}
             @blur=${() => { this.inputFocused = false; }}
           ></textarea>
 
+          <div class="shrink-0 flex items-center gap-0.5">
+          ${this.renderDictate()}
           ${this.text.trim() || this.sending
             ? html`
                 <button
@@ -1107,21 +1167,8 @@ export class ChatComposer extends TailwindElement {
                     `}
                 </button>
               `
-            : html`
-                <button
-                  type="button"
-                  class="shrink-0 w-8 h-8 flex items-center justify-center rounded-lg text-ink/60 hover:text-ink hover:bg-hover"
-                  title="Voice"
-                  @click=${this.onVoiceToggle}
-                >
-                  <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
-                    <line x1="6" y1="9" x2="6" y2="15" />
-                    <line x1="10" y1="6" x2="10" y2="18" />
-                    <line x1="14" y1="3" x2="14" y2="21" />
-                    <line x1="18" y1="7" x2="18" y2="17" />
-                  </svg>
-                </button>
-              `}
+            : nothing}
+          </div>
         </div>
 
         <!-- model+context pill, outside the input border, bottom-right.

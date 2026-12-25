@@ -8,6 +8,8 @@
 // module is first imported, so module-level db.prepare() would run too early.
 
 import { db, currentUser, getSetting, setSetting } from "./db";
+import { OWNER } from "./owner";
+import { localYmd } from "./zone";
 
 const now = () => Math.floor(Date.now() / 1000);
 
@@ -53,6 +55,19 @@ function ensureCircleSchema(): void {
   CREATE INDEX IF NOT EXISTS idx_circle_memberships_person ON circle_memberships(person_id);`);
   db.exec(`INSERT OR IGNORE INTO circle_memberships (user_login, person_id, circle_id)
            SELECT user_login, id, circle_id FROM circle_people WHERE circle_id IS NOT NULL`);
+  for (const c of ["rhythm_days INTEGER", "wa_name TEXT", "wa_link TEXT", "wa_photo TEXT", "wa_photo_key TEXT"]) {
+    try { db.exec(`ALTER TABLE circle_people ADD COLUMN ${c}`); } catch { /* exists */ }
+  }
+  db.exec(`CREATE TABLE IF NOT EXISTS circle_touches (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_login  TEXT NOT NULL,
+    person_id   INTEGER NOT NULL,
+    day         TEXT NOT NULL,
+    source      TEXT NOT NULL CHECK (source IN ('whatsapp','calendar')),
+    at          INTEGER NOT NULL,
+    UNIQUE (user_login, person_id, day, source)
+  );
+  CREATE INDEX IF NOT EXISTS idx_circle_touches_person ON circle_touches(person_id);`);
   circleSchemaReady = true;
 }
 
@@ -84,6 +99,11 @@ export interface PersonRow {
   next_meet_notify: number;
   last_talked_at: number | null;
   last_met_at: number | null;
+  rhythm_days: number | null; // null = the circle's default, 0 = none (circle-model.ts)
+  wa_name: string | null; // the WhatsApp name he picked; null = found by itself, "" = not linked
+  wa_link: string | null; // the WhatsApp name the days and photo below come from
+  wa_photo: string | null; // data URL; shown when he set no photo of his own
+  wa_photo_key: string | null;
   created_at: number;
   updated_at: number;
 }
@@ -274,36 +294,48 @@ export interface CreatePersonArgs {
 
 export type PersonListRow = PersonRow & { circle_ids: number[] };
 
+// last_talked_at and last_met_at as he sees them: the later of what's on the row (his notes, what he set) and the
+// days WhatsApp and the calendar know of. Joined on read, so unlinking somebody takes the wrong days away again.
+const TOUCHED = `(SELECT MAX(t.at) FROM circle_touches t WHERE t.person_id = p.id AND t.user_login = p.user_login AND t.source = 'whatsapp') AS wa_at,
+                 (SELECT MAX(t.at) FROM circle_touches t WHERE t.person_id = p.id AND t.user_login = p.user_login AND t.source = 'calendar') AS cal_at`;
+type Touched = { wa_at: number | null; cal_at: number | null };
+function withTouches<T extends PersonRow>({ wa_at, cal_at, ...p }: T & Touched): Omit<T & Touched, "wa_at" | "cal_at"> {
+  return { ...p, last_talked_at: Math.max(p.last_talked_at ?? 0, wa_at ?? 0) || null, last_met_at: Math.max(p.last_met_at ?? 0, cal_at ?? 0) || null };
+}
+
 export function listPeople(circleName?: string | null): PersonListRow[] {
   ensureCircleDefaults();
   ensureCircleSchema();
   const user = currentUser();
-  const withIds = (rows: Array<PersonRow & { circle_ids_csv: string | null }>): PersonListRow[] =>
+  type Row = PersonRow & Touched & { circle_ids_csv: string | null };
+  const withIds = (rows: Row[]): PersonListRow[] =>
     rows.map(({ circle_ids_csv, ...p }) => ({
-      ...p,
+      ...withTouches(p),
       circle_ids: circle_ids_csv ? circle_ids_csv.split(",").map(Number) : [],
     }));
-  const idsSub = `(SELECT GROUP_CONCAT(m.circle_id) FROM circle_memberships m
-                   WHERE m.person_id = p.id AND m.user_login = p.user_login) AS circle_ids_csv`;
+  const idsSub = `(SELECT GROUP_CONCAT(circle_id) FROM (SELECT m.circle_id FROM circle_memberships m
+                   WHERE m.person_id = p.id AND m.user_login = p.user_login ORDER BY m.created_at ASC, m.id ASC)) AS circle_ids_csv`;
   if (circleName && circleName.trim()) {
     const cid = db.prepare<[string, string], CircleRow>(
       `SELECT * FROM circle_circles WHERE user_login = ? AND name = ? COLLATE NOCASE`,
     ).get(user, circleName.trim())?.id ?? -1;
-    return withIds(db.prepare<[string, number], PersonRow & { circle_ids_csv: string | null }>(
-      `SELECT p.*, ${idsSub} FROM circle_people p WHERE p.user_login = ?
+    return withIds(db.prepare<[string, number], Row>(
+      `SELECT p.*, ${idsSub}, ${TOUCHED} FROM circle_people p WHERE p.user_login = ?
        AND EXISTS (SELECT 1 FROM circle_memberships m WHERE m.person_id = p.id AND m.circle_id = ?)
        ORDER BY p.name COLLATE NOCASE ASC`,
     ).all(user, cid));
   }
-  return withIds(db.prepare<[string], PersonRow & { circle_ids_csv: string | null }>(
-    `SELECT p.*, ${idsSub} FROM circle_people p WHERE p.user_login = ? ORDER BY p.name COLLATE NOCASE ASC`,
+  return withIds(db.prepare<[string], Row>(
+    `SELECT p.*, ${idsSub}, ${TOUCHED} FROM circle_people p WHERE p.user_login = ? ORDER BY p.name COLLATE NOCASE ASC`,
   ).all(user));
 }
 
 export function getPerson(id: number): PersonRow | undefined {
-  return db.prepare<[number, string], PersonRow>(
-    `SELECT * FROM circle_people WHERE id = ? AND user_login = ?`,
+  ensureCircleSchema();
+  const row = db.prepare<[number, string], PersonRow & Touched>(
+    `SELECT p.*, ${TOUCHED} FROM circle_people p WHERE p.id = ? AND p.user_login = ?`,
   ).get(id, currentUser());
+  return row && withTouches(row);
 }
 
 // Case-insensitive best-effort lookup by name — used by the keeper / harvest to
@@ -345,14 +377,14 @@ export function createPerson(args: CreatePersonArgs): number {
 
 type PersonPatch = Partial<Pick<PersonRow,
   "name" | "circle_id" | "photo" | "title" | "company" | "location" | "email" | "phone" | "tags" | "bio" |
-  "next_meet_date" | "next_meet_notify" | "last_talked_at" | "last_met_at">>;
+  "next_meet_date" | "next_meet_notify" | "last_talked_at" | "last_met_at" | "rhythm_days" | "wa_name">>;
 
 export function patchPerson(id: number, patch: PersonPatch): boolean {
+  ensureCircleSchema();
   // Setting circle_id directly (keeper's set-circle verb) keeps its historical
   // "move" meaning: the old primary membership is swapped for the new one.
   // Adding without removing goes through addPersonToCircle instead.
   if ("circle_id" in patch) {
-    ensureCircleSchema();
     const before = getPerson(id);
     if (before) {
       if (before.circle_id != null && before.circle_id !== patch.circle_id) {
@@ -367,7 +399,7 @@ export function patchPerson(id: number, patch: PersonPatch): boolean {
   }
   const cols = [
     "name", "circle_id", "photo", "title", "company", "location", "email", "phone",
-    "tags", "bio", "next_meet_date", "next_meet_notify", "last_talked_at", "last_met_at",
+    "tags", "bio", "next_meet_date", "next_meet_notify", "last_talked_at", "last_met_at", "rhythm_days", "wa_name",
   ] as const;
   const fields: string[] = [];
   const values: Array<string | number | null> = [];
@@ -385,12 +417,67 @@ export function deletePerson(id: number): boolean {
   ensureCircleSchema();
   const user = currentUser();
   const tx = db.transaction(() => {
-    for (const t of ["circle_facts", "circle_notes", "circle_actions", "circle_pending", "circle_memberships"]) {
+    for (const t of ["circle_facts", "circle_notes", "circle_actions", "circle_pending", "circle_memberships", "circle_touches"]) {
       db.prepare(`DELETE FROM ${t} WHERE person_id = ? AND user_login = ?`).run(id, user);
     }
     return db.prepare(`DELETE FROM circle_people WHERE id = ? AND user_login = ?`).run(id, user).changes;
   });
   return (tx() as number) > 0;
+}
+
+// ── What WhatsApp and the calendar know (circle-sync.ts) ─────────────────────
+
+export type LinkablePerson = Pick<PersonRow, "id" | "name" | "email" | "phone" | "wa_name" | "wa_link" | "wa_photo_key">;
+
+// Email and phone often sit among the details, under that label, rather than in their own field.
+const detail = (label: "email" | "phone"): string =>
+  `(SELECT f.value FROM circle_facts f WHERE f.person_id = p.id AND f.user_login = p.user_login AND lower(trim(f.label)) = '${label}' ORDER BY f.id LIMIT 1)`;
+
+export function linkablePeople(): LinkablePerson[] {
+  ensureCircleSchema();
+  return db.prepare<[string], LinkablePerson>(
+    `SELECT id, name, COALESCE(email, ${detail("email")}) AS email, COALESCE(phone, ${detail("phone")}) AS phone, wa_name, wa_link, wa_photo_key
+     FROM circle_people p WHERE user_login = ?`,
+  ).all(currentUser());
+}
+
+/** Notes the days they were in touch (day → its last time). link, for WhatsApp: the name they come from. Another name
+ *  than before, or null, first takes away what the old one brought. */
+export function saveTouches(personId: number, source: "whatsapp" | "calendar", link: string | null | undefined, days: Map<string, number>): void {
+  ensureCircleSchema();
+  const user = currentUser();
+  db.transaction(() => {
+    if (link !== undefined) {
+      const was = db.prepare<[number, string], { wa_link: string | null }>(`SELECT wa_link FROM circle_people WHERE id = ? AND user_login = ?`).get(personId, user);
+      if (!was) return;
+      if (was.wa_link !== link) {
+        db.prepare(`DELETE FROM circle_touches WHERE person_id = ? AND user_login = ? AND source = 'whatsapp'`).run(personId, user);
+        db.prepare(`UPDATE circle_people SET wa_link = ?, wa_photo = NULL, wa_photo_key = NULL WHERE id = ? AND user_login = ?`).run(link, personId, user);
+      }
+    }
+    const put = db.prepare(`INSERT INTO circle_touches (user_login, person_id, day, source, at) VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT (user_login, person_id, day, source) DO UPDATE SET at = MAX(at, excluded.at)`);
+    for (const [day, at] of days) put.run(user, personId, day, source, at);
+  })();
+}
+
+export function setWhatsappPhoto(personId: number, key: string, photo: string): void {
+  db.prepare(`UPDATE circle_people SET wa_photo = ?, wa_photo_key = ? WHERE id = ? AND user_login = ?`).run(photo, key, personId, currentUser());
+}
+
+/** On how many of the last 30 days he was in touch with each person: WhatsApp, the calendar and his notes. */
+export function contactDays(): Map<number, number> {
+  ensureCircleSchema();
+  const user = currentUser();
+  const since = localYmd(now() - 29 * 86400, OWNER.timeZone);
+  const rows = db.prepare<[string, string, string, string], { person_id: number; n: number }>(
+    `SELECT person_id, COUNT(*) AS n FROM (
+       SELECT person_id, day FROM circle_touches WHERE user_login = ? AND day >= ?
+       UNION SELECT person_id, COALESCE(occurred_on, date(created_at, 'unixepoch')) AS day FROM circle_notes
+         WHERE user_login = ? AND kind = 'talk' AND COALESCE(occurred_on, date(created_at, 'unixepoch')) >= ?)
+     GROUP BY person_id`,
+  ).all(user, since, user, since);
+  return new Map(rows.map((r) => [r.person_id, r.n]));
 }
 
 // ── Facts ──────────────────────────────────────────────────────────────────────
@@ -453,10 +540,11 @@ export function addNote(personId: number, body: string, kind: "talk" | "diary" =
     `INSERT INTO circle_notes (user_login, person_id, kind, title, body, occurred_on) VALUES (?, ?, ?, ?, ?, ?)`,
   ).run(user, personId, kind, title && title.trim() ? title.trim() : null, body.trim(),
     occurredOn && /^\d{4}-\d{2}-\d{2}$/.test(occurredOn) ? occurredOn : null);
-  // A 'talk' note means contact happened — bump last_talked_at.
+  // A 'talk' note means contact happened: on its own day, and never earlier than what's already known.
   if (kind === "talk") {
-    db.prepare(`UPDATE circle_people SET last_talked_at = ?, updated_at = strftime('%s','now') WHERE id = ? AND user_login = ?`)
-      .run(now(), personId, user);
+    const at = occurredOn && /^\d{4}-\d{2}-\d{2}$/.test(occurredOn) ? Math.min(now(), Math.floor(Date.parse(`${occurredOn}T12:00:00Z`) / 1000)) : now();
+    db.prepare(`UPDATE circle_people SET last_talked_at = MAX(COALESCE(last_talked_at, 0), ?), updated_at = strftime('%s','now') WHERE id = ? AND user_login = ?`)
+      .run(at, personId, user);
   }
   return Number(info.lastInsertRowid);
 }
@@ -484,6 +572,13 @@ export function listActions(personId: number): ActionRow[] {
   return db.prepare<[number, string], ActionRow>(
     `SELECT * FROM circle_actions WHERE person_id = ? AND user_login = ? ORDER BY done ASC, created_at DESC`,
   ).all(personId, currentUser());
+}
+
+/** Everything he still owes somebody, oldest first. */
+export function listOpenActions(): Array<Pick<ActionRow, "id" | "person_id" | "body">> {
+  return db.prepare<[string], Pick<ActionRow, "id" | "person_id" | "body">>(
+    `SELECT id, person_id, body FROM circle_actions WHERE user_login = ? AND done = 0 ORDER BY created_at ASC, id ASC`,
+  ).all(currentUser());
 }
 
 // People with at least one open action — the "needs you" view.
@@ -654,9 +749,11 @@ export function confirmPending(id: number, personIdOverride?: number | null): bo
 export interface PersonDetail extends PersonRow {
   circle_name: string | null;
   circles: Array<{ id: number; name: string }>;
+  circle_ids: number[]; // the same circles, as the list gives them
   facts: FactRow[];
   notes: NoteRow[];
   actions: ActionRow[];
+  contact_days: number; // in the last 30 days
 }
 
 export function getPersonDetail(id: number): PersonDetail | null {
@@ -673,9 +770,11 @@ export function getPersonDetail(id: number): PersonDetail | null {
     ...p,
     circle_name: circle?.name ?? null,
     circles,
+    circle_ids: circles.map((c) => c.id),
     facts: listFacts(id),
     notes: listNotes(id),
     actions: listActions(id),
+    contact_days: contactDays().get(id) ?? 0,
   };
 }
 

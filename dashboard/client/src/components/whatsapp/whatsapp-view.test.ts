@@ -250,6 +250,17 @@ test("a text's menu copies it, a message that's only a link copies the link, and
   assert.deepEqual(messageMenu({ text: "What time is Friday's call?" }), [{ action: "copy", label: "Copy", text: "What time is Friday's call?" }]);
   assert.deepEqual(messageMenu({ text: "", links: ["https://example.com/a"] }), [{ action: "copy", label: "Copy", text: "https://example.com/a" }]);
   assert.deepEqual(messageMenu({ text: "  " }), []);
+  // A message the watcher has can be answered: Reply leads its menu, also on a picture or a note with no text yet.
+  assert.deepEqual(messageMenu({ id: "m1", text: "Hi" }).map((i) => i.label), ["Reply", "Copy"]);
+  assert.deepEqual(messageMenu({ id: "m2", text: "" }), [{ action: "reply", label: "Reply" }]);
+  assert.deepEqual(messageMenu({ id: "m3", voice: { status: "pending" } }).map((i) => i.label), ["Reply"]);
+  // File as issue comes last, where the page allows it and the message has words to file.
+  assert.deepEqual(messageMenu({ id: "m1", text: "Hi" }, { raise: true }).map((i) => i.label), ["Reply", "Copy", "File as issue"]);
+  assert.deepEqual(messageMenu({ id: "m2", text: "" }, { raise: true }).map((i) => i.label), ["Reply"]);
+  assert.deepEqual(messageMenu({ text: "a draft" }, { raise: true }).map((i) => i.label), ["Copy"]);
+  // Ask Mana sits before it, where his assistant is on the page, on the same messages.
+  assert.deepEqual(messageMenu({ id: "m1", text: "Hi" }, { raise: true, ask: true }).map((i) => i.label), ["Reply", "Copy", "Ask Mana", "File as issue"]);
+  assert.deepEqual(messageMenu({ id: "m2", text: "" }, { ask: true }).map((i) => i.label), ["Reply"]);
 });
 
 test("Replies says what the picked one does, and whose account answers", () => {
@@ -299,7 +310,7 @@ test("where an issue goes: a project, a sheet or nowhere", () => {
   assert.deepEqual([placeOf("app:7"), placeOf("sheet:1Ql_x-9"), placeOf("none")], [{ app: "7" }, { sheet: "1Ql_x-9" }, null]);
 });
 
-test("Use this reply fills an empty box, goes after what's typed, and never in twice", () => {
+test("Use fills an empty box, goes after what's typed, and never in twice", () => {
   const reply = "Each consultant can set that themselves. I'll show you tomorrow.";
   assert.equal(withReply("  ", `${reply}\n`), reply);
   const both = withReply("Hi Maya, ", reply);

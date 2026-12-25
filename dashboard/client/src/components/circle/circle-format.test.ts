@@ -1,0 +1,20 @@
+import assert from "node:assert/strict";
+import { ago, dayText, initials, offered, roleLine } from "./circle-format";
+
+const at = (y: number, m: number, d: number, h = 12) => new Date(y, m - 1, d, h).getTime() / 1000;
+const now = at(2026, 12, 24, 1);
+assert.equal(ago(at(2026, 12, 23, 23), now), "yesterday", "two hours ago, but the day before");
+assert.equal(ago(at(2026, 12, 24, 0), now), "today");
+assert.equal(ago(at(2026, 12, 19), now), "5 days ago");
+assert.equal(ago(at(2026, 12, 10), now), "2 weeks ago");
+assert.equal(ago(at(2026, 6, 26), now), "5 months ago");
+assert.equal(ago(at(2025, 12, 20), now), "1 year ago");
+assert.equal(dayText("2026-06-30", now), "30 June");
+assert.equal(dayText("2027-01-02", now, true).endsWith("2027"), true);
+assert.equal(roleLine({ title: "Product Leader, Nartio", company: "Nartio" }), "Product Leader, Nartio");
+assert.equal(roleLine({ title: "Founder", company: "Marble Crust" }), "Founder, Marble Crust");
+assert.equal(roleLine({ title: null, company: "Marble Crust" }), "Marble Crust");
+assert.equal(initials("Azra"), "AZ");
+assert.equal(initials("Öykü Can Şahin"), "ÖŞ");
+assert.deepEqual(offered("Ida Demir", ["Deniz Gürsoy", "Elif", "Ida Lila"], new Set(["Deniz Gürsoy"])), ["Ida Lila", "Elif"]);
+console.log("circle-format.test.ts passed");

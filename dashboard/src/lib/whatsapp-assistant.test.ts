@@ -9,6 +9,8 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import type { Turn } from "./claude-standin";
+import { photo, photoServer, shownIn } from "./photo-standin";
 
 const dir = mkdtempSync(path.join(tmpdir(), "whatsapp-assistant-"));
 const vault = path.join(dir, "vault");
@@ -70,7 +72,8 @@ async function call([name, tool, input]) {
 let cost = 0;
 let opened = false;
 createInterface({ input: process.stdin }).on("line", async (line) => {
-  const text = JSON.parse(line).message.content;
+  const { content } = JSON.parse(line).message;
+  const text = typeof content === "string" ? content : content.at(-1).text;
   const plan = JSON.parse(readFileSync(at("plan.json"), "utf8"));
   if (!opened && arg("--resume") && !known(arg("--resume"))) {
     const why = "No conversation found with session ID: " + arg("--resume");
@@ -80,7 +83,7 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
   }
   opened = true;
   writeFileSync(at("session-" + (arg("--resume") || arg("--session-id"))), "");
-  note("turns.jsonl", { pid: process.pid, text, at: Date.now() });
+  note("turns.jsonl", { pid: process.pid, text, at: Date.now(), ...(typeof content === "string" ? {} : { content }) });
   out({ type: "system", subtype: "init" });
   const said = (t) => out({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text: t } } });
   if (plan.before) said(plan.before);
@@ -105,7 +108,7 @@ interface Plan { answer?: string; calls?: Call[][]; before?: string; error?: str
 const plan = (p: Plan): void => writeFileSync(path.join(stubDir, "plan.json"), JSON.stringify({ answer: "Done.", ...p }));
 const logged = <T>(file: string): T[] => { const f = path.join(stubDir, file); return existsSync(f) ? readFileSync(f, "utf8").trim().split("\n").map((l) => JSON.parse(l) as T) : []; };
 const starts = () => logged<{ pid: number; args: string[]; env: Record<string, string> }>("starts.jsonl");
-const turns = () => logged<{ pid: number; text: string; at: number }>("turns.jsonl");
+const turns = () => logged<Turn>("turns.jsonl");
 const nth = <T>(list: T[], i: number): T => { const v = list.at(i); assert.ok(v !== undefined, `nothing at ${i} of ${list.length}`); return v; };
 /** What call i of the last turn that made any answered. */
 const got = (i: number): string => nth(nth(logged<string[]>("got.jsonl"), -1), i);
@@ -183,6 +186,7 @@ try {
   assert.equal(hisWords([m("one", "somebody else's"), m("", "only a quote"), passedOn("somebody else's too"), m("two")]), "one\ntwo");
   assert.equal(onlyStandIns("[a voice note, which Mana can't hear yet]\n[a photo, which Mana can't see yet]\n[a file named Plan (2).pdf, which Mana can't open yet]"), true);
   assert.equal(onlyStandIns("[a photo, which Mana can't see yet]\nis this ripe?"), false);
+  assert.deepEqual(["[a photo]", "[a photo]\n[a photo]\n[a video, which Mana can't see yet]", "[a photo]\nyes"].map(onlyStandIns), [true, true, false], "a photo Mana does see is no word of his either");
 
   // ── What goes back to him ──
   assert.equal(answerFrom("Added.", "Let me look. Added."), "Added.", "without what it said on the way");
@@ -349,7 +353,7 @@ try {
   asked.length = 0;
   plan({ answer: "Delete tea from the list?", calls: [[tea]] });
   await g.assistant(says("tea can go"));
-  for (const wordless of [says("yes, delete it", { forwarded: true }), says("", { quote: "yes, delete it" }), says("[a voice note, which Mana can't hear yet]")]) {
+  for (const wordless of [says("yes, delete it", { forwarded: true }), says("", { quote: "yes, delete it" }), says("[a voice note, which Mana can't hear yet]"), says("[a photo]")]) {
     await g.assistant(wordless);
     assert.match(got(0), /^Not done yet/);
     assert.deepEqual(readTurns(), []);
@@ -536,6 +540,55 @@ try {
     assert.equal(json(f.turnFile).turn, turn + 1, "still one turn");
     assert.match(nth(turns(), -1).text, /Alex: hello\n[\s\S]*You: Hello\.\n<\/earlier-conversation>\n\nthere\?$/);
     assert.equal(rows().filter((r) => r.content === "there?" && !JSON.parse(r.tool_calls!).failed).length, gone === "exit" ? 1 : 2, "and one message of his");
+  }
+
+  // ── His photos: inside the message, whichever process gets it ──
+  {
+    const [red, green, blue] = await Promise.all([photo("red"), photo("green"), photo("blue")]);
+    const watcher = await photoServer(red!, green!, blue!);
+    const v = world({ watcher: watcher.url });
+    put(path.join(v.home, "env"), "WA_COCKPIT_SECRET=his-secret\n");
+    const sends = (p: typeof red, text: string, o: Parameters<typeof says>[1] = {}): AssistantRequest => { const r = says(text, o); return { ...r, messages: r.messages.map((x) => ({ ...x, picture: p!.picture })) }; };
+    const seen = async (): Promise<string[]> => (await shownIn(nth(turns(), -1).content)).slice(0, -1);
+    clock += QUIET_MS + MIN; // a new session
+    remembered.length = 0;
+    const count = starts().length;
+    plan({ answer: "Ripe." });
+    assert.deepEqual(await v.assistant(sends(red, "[a photo]\nis this ripe?")), { ok: true, answer: "Ripe.", costUsd: 0.25 });
+    assert.deepEqual(await seen(), ["Photo 1:", "image/webp red"]);
+    assert.match(nth(turns(), -1).text, /<\/now>\n[\s\S]*\[a photo, shown to you as Photo 1\]\nis this ripe\?$/);
+    assert.equal(nth(turns(), -1).content!.at(-1)!.text, nth(turns(), -1).text, "the words last");
+    assert.deepEqual(watcher.asked, [{ key: red!.picture.key, secret: "his-secret" }]);
+    assert.deepEqual([nth(rows(), -2).content, remembered.map((r) => r.text)], ["[a photo]\nis this ripe?", ["[a photo]\nis this ripe?"]], "on record as he sent it");
+    const [born] = starts().slice(count);
+    assert.ok(flag(born!.args, "--session-id") && flag(born!.args, "--tools") === "WebSearch,WebFetch,ToolSearch", "a new process, with no tool to open a file");
+
+    await v.assistant({ ...sends(green, "[a photo]"), messages: [...sends(green, "[a photo]").messages, ...sends(blue, "[a photo]\nor these?", { forwarded: true }).messages] });
+    assert.deepEqual(await seen(), ["Photo 1:", "image/webp green", "Photo 2:", "image/webp blue"], "two in one batch, in the order he sent them");
+    assert.match(nth(turns(), -1).text, /\[a photo, shown to you as Photo 1\]\n\n<forwarded>\n\[a photo, shown to you as Photo 2\]\nor these\?\n<\/forwarded>$/);
+    assert.equal(starts().length, count + 1, "to the process that was still there");
+    assert.equal(remembered.length, 1, "a photo without a word of his is nothing to remember");
+
+    await stopClaude();
+    await v.assistant(sends(blue, "[a photo]"));
+    assert.deepEqual(await seen(), ["Photo 1:", "image/webp blue"]);
+    assert.equal(flag(nth(starts(), -1).args, "--resume"), flag(born!.args, "--session-id"), "to one that picks the session up again");
+
+    // Claude no longer has the session: the same photos on the new one, fetched once.
+    for (const name of readdirSync(stubDir)) if (name.startsWith("session-")) rmSync(path.join(stubDir, name));
+    await stopClaude();
+    watcher.asked.length = 0;
+    plan({ answer: "Still ripe.", gone: "exit" });
+    assert.deepEqual(await quiet(() => v.assistant(sends(red, "[a photo]\nand now?"))), { ok: true, answer: "Still ripe.", costUsd: 0.25 });
+    assert.deepEqual([await seen(), watcher.asked.length], [["Photo 1:", "image/webp red"], 1]);
+
+    // One that can't be had: he gets his answer, and Mana knows there was a photo it didn't see.
+    plan({ answer: "It didn't reach me." });
+    const gone = await photo("purple");
+    assert.deepEqual(await v.assistant(sends(gone, "[a photo]\nwhat's this?")), { ok: true, answer: "It didn't reach me.", costUsd: 0.25 });
+    assert.equal(nth(turns(), -1).content, undefined);
+    assert.match(nth(turns(), -1).text, /<\/now>\n\n\[a photo, which Mana can't see yet\]\nwhat's this\?$/);
+    watcher.close();
   }
 
   // ── Not started ──

@@ -179,7 +179,7 @@ export async function getAccessToken(): Promise<string> {
 }
 
 // Public: account id (UUID) — handy when constructing requests that benefit
-// from chatgpt-account-id headers (not currently required for realtime).
+// from chatgpt-account-id headers.
 export async function getAccountId(): Promise<string | null> {
   const auth = await readAuth();
   return auth?.tokens?.account_id || null;

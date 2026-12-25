@@ -13,7 +13,7 @@ import { fakeWhisper, TRANSCRIPT } from "./fake-whisper.mjs";
 const {
   DONE_MARK, PENDING_TEXT, FETCH_ATTEMPTS, FETCH_SPACING_MS, RETRY_MS, doneText, failedText, shortReason, clock, seconds, voiceOnArrival, voiceToFetch, nextFetchAt,
   voiceFetched, voiceFetchFailed, nextVoiceJob, voiceRunFailed, voiceDone, holdsThread, expireVoice, countPending, encodeWav, mixDown,
-  toBase64, isWav, PAGE_WAV, JS_FETCH_VOICE, voiceFile, saveWav, sweepVoiceFiles, fetchVoiceNotes, whisperArgs, whisperText,
+  toBase64, isWav, PAGE_WAV, JS_FETCH_VOICE, voiceFile, saveWav, sweepVoiceFiles, fetchVoiceNotes, whisperArgs, whisperText, detectArgs, detectedLanguage,
   whisperMissing, transcribe, transcribeNext, postBack, postsBack,
   voiceSwitchedOff, voiceGate, wavSeconds, fixtureVoice, fetchSummary, voiceQueue, postBacker, isPostedBack, HAND_OVER_WAITS_MS,
 } = voice;
@@ -341,6 +341,10 @@ test("whisper's arguments and output", () => {
   assert.ok(a.includes("-nt") && a.includes("-np"));
   assert.ok(!a.includes("-bs") && !a.includes("-bo"), "whisper's own beam: greedy lost half a Turkish clip");
   assert.equal(whisperArgs({ model: "m", language: "", wavPath: "w" })[3], "auto");
+  assert.ok(!a.includes("--prompt"), "no words, no prompt");
+  const w = whisperArgs({ model: "m", wavPath: "w", prompt: "Pusula, Santra." });
+  assert.equal(w[w.indexOf("--prompt") + 1], "Pusula, Santra.");
+  assert.equal(whisperText(" Altyazı M.K.\n"), "", "what silence taken for Turkish gave on the Pro");
   assert.equal(whisperText(" Merhaba Alex.\n Yarın ikide.\n [BLANK_AUDIO]\n\n"), "Merhaba Alex. Yarın ikide.");
   assert.equal(whisperText("[BLANK_AUDIO]\n[ Silence ]"), "");
   assert.equal(whisperText(" -\n"), "", "a lone dash is what a silent note gave on the Pro");
@@ -360,6 +364,42 @@ test("whisperMissing: the binary (a path or a name on PATH) and the model", () =
     assert.match(whisperMissing({ whisperBin: join(dir, "nope"), whisperModel: model }), /^whisper not installed \(no .*nope\)$/);
     assert.match(whisperMissing({ whisperBin: bin, whisperModel: join(dir, "gone.bin") }), /^whisper not installed \(no model at .*gone\.bin\)$/);
   } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("transcribe: the small model tells the language first, and is believed only when it's sure", async () => {
+  assert.deepEqual(detectArgs({ model: "/s.bin", wavPath: "/w.wav" }), ["-m", "/s.bin", "-l", "auto", "-dl", "-t", "4", "-f", "/w.wav"]);
+  assert.deepEqual(detectedLanguage("x\nwhisper_full_with_state: auto-detected language: tr (p = 0.992001)\n"), { language: "tr", sure: 0.992001 });
+  assert.equal(detectedLanguage("nothing"), null);
+  const dir = tmp();
+  const saved = { ...process.env };
+  try {
+    const wavPath = join(dir, "note.wav");
+    writeFileSync(wavPath, Buffer.from(encodeWav(new Float32Array(16), 16000)));
+    const detectModel = join(dir, "small.bin");
+    writeFileSync(detectModel, "m");
+    process.env.FAKE_WHISPER_DUMP = join(dir, "dump.json");
+    process.env.FAKE_WHISPER_MODE = "ok";
+    const heard = async (said, over = {}) => {
+      process.env.FAKE_WHISPER_LANG = said;
+      const r = await transcribe({ whisperBin: fakeWhisper(dir), model: "/models/turbo.bin", detectModel, wavPath, ...over });
+      const { args } = JSON.parse(readFileSync(join(dir, "dump.json"), "utf8"));
+      assert.equal(r.text, TRANSCRIPT);
+      assert.deepEqual([args[1], args[3]], ["/models/turbo.bin", r.language], "the large model writes it out, in that language");
+      return r.language;
+    };
+    assert.equal(await heard("tr 0.98"), "tr");
+    assert.equal(await heard("en 0.84"), "auto", "not sure enough: the large model tells it");
+    assert.equal(await heard(""), "auto", "a failed detection never costs the note");
+    assert.equal(await heard("de 0.99", { language: "tr" }), "tr", "a language that was set is kept");
+    assert.equal(await heard("tr 0.98", { detectModel: join(dir, "gone.bin") }), "auto", "no small model");
+    rmSync(join(dir, "dump.json"));
+    process.env.FAKE_WHISPER_LANG = "stop";
+    await assert.rejects(transcribe({ whisperBin: fakeWhisper(dir), model: "/models/turbo.bin", detectModel, wavPath }), /was stopped \(SIGTERM\)/);
+    assert.ok(JSON.parse(readFileSync(join(dir, "dump.json"), "utf8")).args.includes("-dl"), "stopping doesn't start the large one");
+  } finally {
+    process.env = saved;
     rmSync(dir, { recursive: true, force: true });
   }
 });
@@ -415,6 +455,24 @@ function queue(messages, result) {
   };
   return q;
 }
+
+test("transcribeNext: whisper gets the chat's words, and the text is kept with its names fixed", async () => {
+  const m = note("a", 4, { wav: "/v/a.wav", seconds: 9 });
+  const q = queue([m], { text: "Pusla hazır", seconds: 9 });
+  q.ctx.prompt = (x) => `${x.group} words.`;
+  q.ctx.fixed = async (x, text) => { assert.ok(q.files.has("/v/a.wav"), "a crash meanwhile still has the audio"); return text.replace("Pusla", "Pusula"); };
+  await transcribeNext(q.ctx);
+  assert.equal(q.opts.prompt, `${m.group} words.`);
+  assert.equal(m.text, "[voice, transcribed] Pusula hazır");
+  assert.deepEqual(q.posted, [["a", "Pusula hazır"]]);
+  assert.deepEqual(q.removed, ["/v/a.wav"]);
+  const m2 = note("b", 4, { wav: "/v/b.wav", seconds: 9 });
+  const q2 = queue([m2], { text: "Pusla hazır", seconds: 9 });
+  q2.ctx.fixed = async () => { throw new Error("claude timed out"); };
+  await transcribeNext(q2.ctx);
+  assert.equal(m2.text, "[voice, transcribed] Pusla hazır", "whisper's own text when Claude can't be asked");
+  assert.match(q2.logs[0], /transcript not checked \(claude timed out\)/);
+});
 
 test("transcribeNext: a note through whisper, its WAV gone, one log line without the text", async () => {
   const m = note("a", 4, { wav: "/v/a.wav", seconds: 168 });
@@ -653,8 +711,10 @@ test("summarizer: Claude with no tools and its own role, the answer cleaned to t
   const s = await voice.summarizer({ run, claudeBin: "claude", model: "haiku" })("Transkript metni");
   assert.deepEqual(s, { text: "Yarın 10'da toplantı var.\nElif raporu getirecek.\nMurat gelmeyecek.", costUsd: 0.004 });
   assert.deepEqual({ ...calls[0], prompt: "" }, { claudeBin: "claude", model: "haiku", effort: "normal", capUsd: voice.SUMMARY_CAP_USD, mcpConfig: "", systemPrompt: voice.SUMMARY_SYSTEM, prompt: "", timeoutMs: voice.SUMMARY_TIMEOUT_MS });
-  assert.match(calls[0].prompt, /2 or 3 short lines, in the language it was spoken in/);
+  assert.match(calls[0].prompt, /1 to 3 short lines and at most 20 words, in the language it was spoken in/);
   assert.ok(calls[0].prompt.endsWith("Transkript metni"));
+  await voice.summarizer({ run, claudeBin: "claude", model: "haiku" })("söz ".repeat(160));
+  assert.match(calls.pop().prompt, /at most 40 words/, "a quarter of the note");
   await voice.summarizer({ run, claudeBin: "claude", model: "haiku", claude: () => ({ model: "claude-sonnet-5-6", effort: "high" }) })("Transkript");
   assert.deepEqual([calls[1].model, calls[1].effort], ["claude-sonnet-5-6", "high"], "the account's Claude");
   await assert.rejects(voice.summarizer({ run: async () => ({ answer: "", error: "claude reached the $0.15 cap before answering" }), claudeBin: "c", model: "m" })("t"), /cap/);
@@ -666,18 +726,32 @@ test("summarizer: Claude with no tools and its own role, the answer cleaned to t
 test("noteSummary: a long note's, made once and kept on it; a short one gets none and a dry run asks nothing", async () => {
   const logs = [];
   const log = (l) => logs.push(l);
+  const long = "söz ".repeat(80).trim();
   const n = { id: "a", group: G, voice: { status: "done", seconds: 95 } };
-  assert.deepEqual(await voice.noteSummary({ note: n, text: "Uzun bir transkript", summarize: async (t) => ({ text: `Özet (${t.length})`, costUsd: 0.002 }), log, now: () => NOW }), { text: "Özet (19)", costUsd: 0.002 });
-  assert.deepEqual(n.voice.summary, { text: "Özet (19)", at: NOW });
+  assert.deepEqual(await voice.noteSummary({ note: n, text: long, summarize: async (t) => ({ text: `Özet (${t.length})`, costUsd: 0.002 }), log, now: () => NOW }), { text: "Özet (319)", costUsd: 0.002 });
+  assert.deepEqual(n.voice.summary, { text: "Özet (319)", at: NOW });
   const failing = async () => { throw new Error("claude reached the $0.15 cap before answering"); };
   const m = { id: "b", group: G, voice: { status: "done", seconds: 40 } };
-  assert.equal(await voice.noteSummary({ note: m, text: "metin", summarize: failing, log, now: () => NOW }), null);
+  assert.equal(await voice.noteSummary({ note: m, text: long, summarize: failing, log, now: () => NOW }), null);
   assert.deepEqual(m.voice.summary, { error: "claude reached the $0.15 cap before answering", at: NOW });
   const never = () => assert.fail("not asked");
-  assert.equal(await voice.noteSummary({ note: { group: G, voice: { seconds: 19 } }, text: "x".repeat(900), summarize: never }), null);
-  assert.equal(await voice.noteSummary({ note: { group: G }, text: "x".repeat(299), summarize: never }), null, "no length known: the transcript's");
-  assert.equal(await voice.noteSummary({ note: { group: G, voice: { seconds: 40 } }, text: "x", summarize: never, dry: "fixture run", log }), null);
-  assert.deepEqual(logs, ["voice Automation Check: summary of 19 chars in 9 chars, $0.002", "error voice Automation Check: no summary (claude reached the $0.15 cap before answering)", "voice Automation Check: would make a summary (fixture run)"]);
+  assert.equal(await voice.noteSummary({ note: { group: G, voice: { seconds: 30 } }, text: long, summarize: never }), null, "30 seconds, however fast");
+  assert.equal(await voice.noteSummary({ note: { group: G, voice: { seconds: 59 } }, text: "söz ".repeat(79), summarize: never }), null, "a minute with little said");
+  assert.equal(await voice.noteSummary({ note: { group: G }, text: "söz ".repeat(79), summarize: never }), null, "no length known: its words");
+  assert.equal(await voice.noteSummary({ note: { group: G, voice: { seconds: 40 } }, text: long, summarize: never, dry: "fixture run", log }), null);
+  const o = { id: "c", group: G, voice: { status: "done", seconds: 40 } };
+  assert.equal(await voice.noteSummary({ note: o, text: long, summarize: async () => ({ text: "x".repeat(160), costUsd: 0 }), log }), null);
+  assert.equal(o.voice.summary, undefined, "over half as long as the note: not kept");
+  assert.deepEqual(logs, ["voice Automation Check: summary of 319 chars in 10 chars, $0.002", "error voice Automation Check: no summary (claude reached the $0.15 cap before answering)", "voice Automation Check: would make a summary (fixture run)", "voice Automation Check: no summary kept, it was over half as long as the note"]);
+});
+
+test("summaryOf: one made before the rule shows only where a new note would get it", () => {
+  const of = (words, summary, seconds = 60) => voice.summaryOf({ text: `[voice, transcribed] ${"söz ".repeat(words)}`, voice: { status: "done", seconds, summary: { text: summary } } });
+  assert.equal(of(80, " Kısa özet \n"), "Kısa özet");
+  assert.equal(of(79, "Kısa özet"), "");
+  assert.equal(of(200, "Kısa özet", 28), "");
+  assert.equal(of(80, "x".repeat(200)), "");
+  assert.equal(voice.summaryOf({ text: "typed" }), "");
 });
 
 test("voiceSwitchedOff: a chat's pending notes fail once transcription is off; others stay", () => {

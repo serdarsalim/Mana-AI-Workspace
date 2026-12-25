@@ -476,6 +476,8 @@ export class BooksSection extends TailwindElement {
   private onDocLoad = (e: CustomEvent<{ doc: Document }>): void => {
     const doc = e.detail.doc;
     doc.addEventListener("keydown", this.onKey);
+    // A selected passage shows in the chat as a quote, as it does in a note: the frame tells the page nothing by itself.
+    doc.addEventListener("selectionchange", () => document.dispatchEvent(new CustomEvent("mana-frame-selection", { detail: { from: this.quoteFrom() } })));
     doc.addEventListener("pointerdown", () => { this.menu = null; this.look = false; this.closeDrawers(); });
     doc.addEventListener("contextmenu", (ev: MouseEvent) => this.onPageMenu(ev, doc));
     // Touch has no right-click: a selection there shows a small bar instead.
@@ -530,16 +532,21 @@ export class BooksSection extends TailwindElement {
   private clearSelection(): void { this.view?.deselect(); this.touchPick = null; }
 
   // ── Ask Mana ────────────────────────────────────────────────────────────
-  private askMana(text: string): void {
+  /** Where a passage of the open book is from, as the chat shows it. It tells Mana how far he has read, so the
+   *  answer keeps to what he already knows. */
+  private quoteFrom(): string {
     const book = this.open;
-    if (!book) return;
+    if (!book) return "";
     const chapter = this.chapterLabel(this.where?.tocItem) || "the start";
     const page = this.page(), total = this.pages();
     const at = page && total ? `page ${page} of ${total}` : "the start";
+    return `${book.title} by ${book.author}, ${chapter} (${at}; he has read up to here, no spoilers past it)`;
+  }
+  private askMana(text: string): void {
+    const book = this.open;
+    if (!book) return;
     document.dispatchEvent(new CustomEvent("mana-reveal-chat"));
-    // The quote's source line tells Mana how far he has read, so the answer
-    // keeps to what he already knows.
-    const detail = { from: `${book.title} by ${book.author}, ${chapter} (${at}; he has read up to here, no spoilers past it)`, text, topic: `books:${book.slug}` };
+    const detail = { from: this.quoteFrom(), text, topic: `books:${book.slug}` };
     requestAnimationFrame(() => document.dispatchEvent(new CustomEvent("mana-chat-quote", { detail })));
   }
   private pageText(): string {

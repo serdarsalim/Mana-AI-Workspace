@@ -32,6 +32,7 @@
 // or WhatsApp.
 import { FULL_NAME, ME } from "./owner.mjs";
 import { extractJsonObject, instructionsOf, threadText, projectOf, zoneOf, MANA_TEXT, VOICE_LINE } from "./triage.mjs";
+import { pictureOf, standIn } from "./attachments.mjs";
 import { splitQuote } from "./chats.mjs";
 import { DONE_MARK, isPostedBack } from "./voice.mjs";
 import { turnKey } from "./cockpit.mjs";
@@ -264,12 +265,12 @@ ${instructionsOf(g) || "(none)"}
 
 // The thread Claude reads: the chat's last THREAD messages, from a little before the first one it answers when that's
 // older, with those marked ">>".
-function threadOf(g, msgs, cands, own = false) {
+function threadOf(g, msgs, cands, own = false, drafted = null) {
   const first = msgs.indexOf(cands[0]);
   const from = Math.max(0, Math.min(msgs.length - THREAD, first - 5));
   const list = msgs.slice(from);
   const voice = list.some((m) => m.voice) ? `\n${VOICE_LINE} "Mana" may be misheard too, as "Mâna" for one.` : "";
-  return `${threadText(list, zoneOf(g), { mark: new Set(cands.map((m) => m.id)), own })}${voice}`;
+  return `${threadText(list, zoneOf(g), { mark: new Set(cands.map((m) => m.id)), own, drafted })}${voice}`;
 }
 
 const people = (own) => (own ? `"Mana" is you; ${ME} is in the chat only if the thread shows them.` : `"${ME} (me)" is ${ME}; "Mana" is you.`);
@@ -292,7 +293,7 @@ Reply with only this JSON object: {"mine": true} or {"mine": false}`;
 }
 
 /** Asked when the cockpit can't be: an answer from the thread alone, and whether that's enough. */
-export function plainPrompt(g, msgs, cands, own = false) {
+export function plainPrompt(g, msgs, cands, own = false, drafted = null) {
   const facts = own
     ? `- Answer what the >> messages ask you, from the notes and the thread, and from what is commonly known when it's a general question. About ${ME}, their work or this chat's business, say only what the notes and the thread say; when the answer isn't there, say you don't know. Never make up facts, numbers, dates or prices, and never promise anything for ${ME}.`
     : `- Answer what the >> messages ask you, from the notes and the thread. When the answer isn't there, say you don't know and that ${ME} will follow up. Never make up facts, numbers, dates or prices, and never promise anything for ${ME}.`;
@@ -301,7 +302,7 @@ export function plainPrompt(g, msgs, cands, own = false) {
 ${notes(g, `use what helps the answer, but never quote them, paste them or say they exist, and leave out anything private about ${ME} or anyone else.`)}
 
 The chat's recent messages, oldest first. ${people(own)} The messages marked >> are the ones that need your answer.
-${threadOf(g, msgs, cands, own)}
+${threadOf(g, msgs, cands, own, drafted)}
 
 You can only write right now: you can't look anything up, nor add or change anything in a list, a sheet, a calendar or anywhere else. "needs" is true when a >> message asks for something like that; then "answer" is "". Otherwise write your answer as one WhatsApp message:
 ${facts}
@@ -326,15 +327,27 @@ export function languageOf(texts) {
   return tr > de || TR_PARTICLE.test(t) ? "tr" : de ? "de" : "en";
 }
 
-/** A room's thread: the last messages, those it answers always among them, as the cockpit takes them. his: the ids of those
- *  the owner wrote for sure, whatever name someone else goes by. */
-export function roomThread(msgs, asks, own = false, his = new Set()) {
+// A message as a room reads it: a stand-in for what isn't words, then its words and links. A voice note's text says itself
+// where it stands.
+function roomText(m) {
+  const text = String(m.text ?? "");
+  const besides = m.voice ? "" : standIn(m, text);
+  return [besides, text === "[media]" ? "" : text, ...(m.links ?? []).filter((x) => !text.includes(x))].filter(Boolean).join("\n");
+}
+
+/** A room's thread: the last messages, those it answers always among them, as the cockpit takes them, each with its picture.
+ *  his: the ids of those the owner wrote for sure, whatever name someone else goes by. drafted: the ids of those Mana
+ *  drafted for him and he sent as his own. */
+export function roomThread(msgs, asks, own = false, his = new Set(), drafted = new Set()) {
   const last = new Set([...msgs.slice(-THREAD), ...asks]);
-  return msgs.filter((m) => last.has(m)).map((m) => ({
-    id: m.id, at: when(m), sender: m.out ? (own ? "Mana" : FULL_NAME) : String(m.sender ?? "").trim() || "Someone",
-    text: [String(m.text ?? ""), ...(m.links ?? []).filter((x) => !String(m.text ?? "").includes(x))].filter(Boolean).join("\n"),
-    ...(m.out ? { mine: true } : {}), ...(his.has(m.id) ? { owner: true } : {}),
-  }));
+  return msgs.filter((m) => last.has(m)).map((m) => {
+    const picture = pictureOf(m);
+    return {
+      id: m.id, at: when(m), sender: m.out ? (own ? "Mana" : FULL_NAME) : String(m.sender ?? "").trim() || "Someone",
+      text: roomText(m), ...(picture ? { picture } : {}),
+      ...(m.out ? { mine: true } : {}), ...(his.has(m.id) ? { owner: true } : {}), ...(m.out && drafted.has(m.id) ? { drafted: true } : {}),
+    };
+  });
 }
 
 export function askPrompt(g, msgs, cands) {
@@ -511,7 +524,7 @@ async function turn(g, msgs, list, ctx, judged = 0) {
   const stopped = { group: g.name, kind: "mana", status: "stopped", ids: list.map((m) => m.id) };
   const his = ctx.his ? await ctx.his(g, asks.at(-1).id) : own ? [] : ownersOwn(msgs, ctx.sentIds()).map((m) => m.id);
   if (ctx.stopping()) return stopped;
-  const thread = roomThread(msgs, asks, own, new Set(his));
+  const thread = roomThread(msgs, asks, own, new Set(his), ctx.drafted?.() ?? new Set());
   let r;
   try {
     // With one person the room is theirs: the chat's own name says so.
@@ -562,7 +575,7 @@ function say(g, list, ctx, base, answer, costUsd, more = "", extra = {}) {
 // the cockpit, "" when this watcher has none.
 async function fromThread(g, msgs, list, ctx, base, spent, why) {
   const own = ctx.own === true;
-  const r = await askClaude(ctx, g, "mana", plainPrompt(g, msgs, list, own), manaSystem(own), "answer", list, spent);
+  const r = await askClaude(ctx, g, "mana", plainPrompt(g, msgs, list, own, ctx.drafted?.() ?? null), manaSystem(own), "answer", list, spent);
   if (ctx.stopping()) return { group: g.name, kind: "mana", status: "stopped", ids: list.map((m) => m.id) };
   if (r.error && !why) return failed(ctx, g, "mana", list, ctx.now(), r.error, r.costUsd);
   if (r.error || r.value.needs === true) return cannot(g, list, ctx, base, r.costUsd, why || "there's no cockpit to do it in", "cant", r.value?.language);

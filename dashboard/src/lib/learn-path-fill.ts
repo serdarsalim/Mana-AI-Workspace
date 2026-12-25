@@ -13,8 +13,13 @@
 //               example, a write-it-from-scratch probe), stored on the step.
 //
 // The panel polls /api/learn and picks results up when statuses flip.
+//
+// A quest, its steps and its proof are the user's own words. The owner's go to
+// Claude as before; anybody else's go to a sealed call, which has no tool and
+// opens no file (lib/ai/claude.ts).
 
-import { spawnClaude } from "./ai";
+import { spawnOneShot } from "./ai";
+import { OWNER } from "./owner";
 import {
   runAsUser,
   members,
@@ -29,10 +34,10 @@ import {
 } from "./db";
 
 
-function runClaude(prompt: string): Promise<string> {
+function runClaude(prompt: string, login: string): Promise<string> {
   return new Promise((resolve) => {
     let out = "";
-    const child = spawnClaude(["-p", "--max-budget-usd", "0.50", prompt], {
+    const child = spawnOneShot(login === OWNER.login, ["-p", "--max-budget-usd", "0.50", prompt], {
       stdio: ["ignore", "pipe", "pipe"],
       env: { ...process.env, FORCE_COLOR: "0" },
     });
@@ -132,7 +137,7 @@ async function runStepsFill(skillId: number, login: string): Promise<void> {
   const quest = runAsUser(login, () => getLearnSkill(skillId));
   if (!quest) return;
   try {
-    const raw = await runClaude(buildStepsPrompt(quest));
+    const raw = await runClaude(buildStepsPrompt(quest), login);
     const parsed = firstJson(raw);
     const steps = parseSteps(parsed);
     runAsUser(login, () => {
@@ -197,7 +202,7 @@ async function runJudge(lessonId: number, login: string): Promise<void> {
   });
   if (!ctx) return;
   try {
-    const raw = await runClaude(buildJudgePrompt(ctx.quest, ctx.step));
+    const raw = await runClaude(buildJudgePrompt(ctx.quest, ctx.step), login);
     const parsed = firstJson(raw) as { verdict?: unknown; note?: unknown; smaller?: unknown } | null;
     const verdict = str(parsed?.verdict).toLowerCase();
     const note = str(parsed?.note);
@@ -262,7 +267,7 @@ async function runScroll(lessonId: number, login: string): Promise<void> {
   });
   if (!ctx) return;
   try {
-    const raw = (await runClaude(buildScrollPrompt(ctx.quest, ctx.step))).trim();
+    const raw = (await runClaude(buildScrollPrompt(ctx.quest, ctx.step), login)).trim();
     const body = raw.includes("## ") ? raw.slice(raw.indexOf("## ")) : raw;
     runAsUser(login, () => {
       if (!body) patchLearnLesson(lessonId, { scroll_status: "failed" });

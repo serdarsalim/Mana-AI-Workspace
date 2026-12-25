@@ -82,6 +82,12 @@ assert.deepEqual(Object.keys(all.apps).sort(), Object.keys(APP_GUIDE).sort());
 assert.equal(all.apps.quran.total > 0, true);
 assert.equal(all.apps.finance.total, 0);
 
+// Finance says how often something was logged and never an amount. Agents outside may read usage through the
+// memory connection (mcp/src/extras.js), which offers no finance tools.
+for (const [recurring, at] of [[null, T], [null, T - 86400], [9, T]]) db.prepare("INSERT INTO finance_transactions (user_login, recurring_id, created_at) VALUES (?, ?, ?)").run(OTHER, recurring, at);
+assert.deepEqual((usageSummary(db, OTHER, { app: "finance", ...win }) as any).usage, { manualTransactions: 2, recurringLogged: 1, activity: { total: 2, activeDays: 2, perWeek: { "2026-W49": 2 }, last: "2026-12-02" } });
+assert.deepEqual((usageSummary(db, OTHER, { app: "all", ...win }) as any).apps.finance, { total: 2, last: "2026-12-02" });
+
 // Bad input is a clear error, not a crash.
 assert.throws(() => usageSummary(db, ME, { app: "weather" }), UsageError);
 assert.throws(() => usageSummary(db, ME, { app: "quran", from: "02/12/2026" }), UsageError);

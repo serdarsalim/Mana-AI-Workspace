@@ -17,7 +17,8 @@
 //   noted          issues and no sheet: issues [{ no, updated, asked, task, note }] (no: Mana's own number, lib/state.mjs
 //                  noteIssues)
 //                  Both also carry look, what Mana found out about them, one per project (lib/looks.mjs): [{ project,
-//                  running: true }], [{ project, error }] or [{ project, at, text, reply, items }]
+//                  running: true }], [{ project, error }] or [{ project, at, text, items }]. The reply it got ready is one
+//                  of the page's suggested (suggestedReplies): a draft of the owner's, not part of what was found
 //   not-issue      the triage found no issue: reasons, Claude's reasons (at most 3)
 //   sheet-off      the chat isn't sorted (lib/pipeline.mjs): read, never triaged
 //   checked        triaged, but no line about it is left (the logs are read from their last 4 MB)
@@ -35,7 +36,7 @@
 //
 // Pure functions on plain data, plus readTail, so test/chats.test.mjs covers them without Chrome.
 import { closeSync, fstatSync, openSync, readSync } from "node:fs";
-import { DONE_MARK, holdsThread, WAIT_MS } from "./voice.mjs";
+import { DONE_MARK, holdsThread, shortNote, summaryOf, WAIT_MS } from "./voice.mjs";
 import { identityOf } from "./jid.mjs";
 import { PAUSED_REASON } from "./state.mjs";
 import { OFF_REASON } from "./pipeline.mjs";
@@ -153,6 +154,16 @@ function placedIn(line, by) {
   return { ...rest, items, ...(sheets.length ? { sheets: [...new Map(sheets.map((s) => [s.id, s])).values()] } : { sheet: false }) };
 }
 
+/** The line File as issue writes (watcher.mjs POST /raise): the message as a batch of its own, with one issue the owner
+ *  is asked about, so the page's card shows under that message. Its key says which message. m: { id, sender?, text }. */
+export const raisedKey = (id) => `raised:${id}`;
+export function raisedLine({ group, m, at }) {
+  return {
+    at, key: raisedKey(m.id), group, ids: [m.id], raised: true, sheet: false, costUsd: 0,
+    items: [{ kind: "issue", project: null, sure: false, asked: true, problem: short(m.text, ASKED_CHARS), who: short(m.sender, 200) }],
+  };
+}
+
 /** What a look's line says, for its batch. */
 function lookOf(l) {
   const project = short(l.project, 200);
@@ -262,8 +273,9 @@ function voiceOf(m, draftsById) {
   if (status === "done") {
     out.transcript = transcriptOf(m).slice(0, MAX_TEXT);
     const s = isObj(v.summary) ? v.summary : null;
-    if (typeof s?.text === "string" && s.text.trim()) out.summary = s.text.trim().slice(0, MAX_TEXT);
-    else if (s?.error) out.summaryError = short(s.error, 120);
+    const summary = summaryOf(m);
+    if (summary) out.summary = summary.slice(0, MAX_TEXT);
+    else if (s?.error && !shortNote(m, transcriptOf(m))) out.summaryError = short(s.error, 120);
   }
   if (status === "failed" && v.error) out.error = short(v.error, 120);
   if (isObj(v.reply)) {
@@ -295,10 +307,20 @@ function replyOf(m) {
   return null;
 }
 
+/** The replies Mana got ready for what was reported in a chat (lib/looks.mjs), oldest first: [{ id, project, at, text }].
+ *  The owner puts one in his composer or discards it. done: the ones he sent or discarded (state.suggested). */
+export function suggestedReplies({ name, messages, index, done = {} }) {
+  const batches = new Set(messages.filter((m) => m.group === name).map((m) => index?.get(name, m.id)).filter((b) => b?.look));
+  return [...batches]
+    .flatMap((b) => b.look.filter((l) => l.reply).map((l) => ({ id: [b.key, l.project, l.of ?? "", l.at ?? ""].join(":"), project: l.project, at: l.at ?? b.at, text: l.reply })))
+    .filter((s) => !Object.hasOwn(done, s.id))
+    .sort((a, b) => a.at - b.at);
+}
+
 /** A batch as the page gets it: with the looks still running, and the sheet an older line didn't name. */
 function shownBatch({ at: _at, key, ...b }, name, { log, looks }) {
   const running = key ? Object.values(looks).filter((l) => l.chat === name && l.batch === key).map((l) => ({ project: short(l.app?.name, 200), running: true })) : [];
-  const look = [...(b.look ?? []), ...running.filter((r) => !b.look?.some((l) => l.project === r.project))];
+  const look = [...(b.look ?? []).map(({ reply: _reply, ...l }) => l), ...running.filter((r) => !b.look?.some((l) => l.project === r.project))];
   const old = b.kind === "filed" && !b.sheets && log;
   const asks = (b.rows ?? b.issues ?? []).some((r) => r.asked); // the page answers by the batch's key
   return { ...b, ...(asks ? { key } : {}), ...(old ? { sheets: [log], rows: b.rows.map((r) => ({ ...r, sheet: log.id })) } : {}), ...(look.length ? { look } : {}) };
@@ -307,15 +329,16 @@ function shownBatch({ at: _at, key, ...b }, name, { log, looks }) {
 /**
  * One chat's messages, oldest first: the last n (default 100, at most 200) before the message before (an id), with
  * what Mana did about them (batches, by the key each incoming message carries) and its drafts. The first page (no
- * before) carries every open draft (pending, approved); every page carries the decided drafts of its own stretch of
+ * before) carries every open draft (pending, approved) and suggested reply (suggestedReplies); every page carries the decided drafts of its own stretch of
  * time that didn't become one of its messages. → { code: 200, page } or { code: 404, error }.
- * page: { chat: { name, kind, title, jid, phone, type, paused?, manaHere? }, messages, batches, drafts, more }. sendTo:
+ * page: { chat: { name, kind, title, jid, phone, type, paused?, manaHere? }, messages, batches, drafts, suggested?, more }. sendTo:
  * groups.json's sendTo as entries (lib/jid.mjs sendToList). faces: the chat's senders' photos (state.faces), so every
  * message of theirs shows the same one. sorts(group): whether the chat's messages are sorted. log: the sheet the chat's
  * issues go in, { id, name, gid } or null, for lines that don't say. looks: those that haven't come back (state.looks).
+ * suggested: the suggested replies the owner is done with (state.suggested).
  * mana(group): on the owner's account, the chat on Mana's own, { name, access }, or null.
  */
-export function chatPage({ gate = () => null, mana = () => null, sorts = () => true, log = null, looks = {}, faces = {}, name, groups = [], sendTo = [], messages = [], drafts = [], index, failures = {}, quietMs = 0, voiceWaitMs = WAIT_MS, now, n, before }) {
+export function chatPage({ gate = () => null, mana = () => null, sorts = () => true, log = null, looks = {}, suggested = {}, faces = {}, name, groups = [], sendTo = [], messages = [], drafts = [], index, failures = {}, quietMs = 0, voiceWaitMs = WAIT_MS, now, n, before }) {
   const group = groups.find((g) => g.name === name) || null;
   const only = sendTo.find((c) => c.name === name) || null;
   const chatDrafts = drafts.filter((d) => d.chat === name);
@@ -393,16 +416,14 @@ export function chatPage({ gate = () => null, mana = () => null, sorts = () => t
     .sort((a, b) => draftAt(a) - draftAt(b))
     .slice(-MAX_DRAFTS)
     .map((d) => pageDraft(d, d.answers ? all.find((m) => m.id === d.answers)?.sender || null : null));
-  return { code: 200, page: { chat, messages: out, batches, drafts: pageDrafts, more: start > 0 } };
+  const replies = before ? [] : suggestedReplies({ name, messages: all, index, done: suggested });
+  return { code: 200, page: { chat, messages: out, batches, drafts: pageDrafts, ...(replies.length ? { suggested: replies } : {}), more: start > 0 } };
 }
 
 // --- The list ------------------------------------------------------------------------------------------
 
 /** A visible snippet of a stored voice note, for a chat list or search preview. */
-export function voicePreviewText(m) {
-  const summary = m.voice?.summary?.text;
-  return (typeof summary === "string" && summary.trim()) || transcriptOf(m);
-}
+export const voicePreviewText = (m) => summaryOf(m) || transcriptOf(m);
 
 function preview(m) {
   const voice = isObj(m.voice);

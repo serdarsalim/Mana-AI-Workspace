@@ -6,10 +6,12 @@ import { join } from "node:path";
 import { Readable } from "node:stream";
 import { test } from "node:test";
 import {
-  KEEP_MS, chatHash, cleanLinks, noteFiles, oneLine, plainTitle, readActions, renameActionNote, routeWhatsappActions, secretMatches, taskTitle, writeActions,
+  KEEP_MS, chatHash, cleanLinks, nameOnce, noteFiles, oneLine, plainTitle, readActions, renameActionNote, routeWhatsappActions, secretMatches, taskTitle, writeActions,
   type ActionsDeps, type AssistantReply, type AssistantRequest, type BriefRequest, type RoomReply, type RoomRequest,
 } from "./whatsapp-actions";
 import { pageHash } from "./notification-kinds";
+// @ts-ignore: the watcher's own, plain JS without types
+import { pictureOf } from "../../../tools/whatsapp/lib/attachments.mjs";
 import type { NotificationAction } from "../types";
 
 const SECRET = "s3cret-s3cret-s3cret-42";
@@ -154,6 +156,13 @@ test("a task: one per issue, ever, with its links after the words", async () => 
   await call(w, TASK, { key: "Ops#17", title: "Call back (from Alex)", from: "Dana [x](https://evil.example)", links: [links[1]] });
   assert.match(w.tasks.at(-1)!.title, /^Call back from Alex \(from Dana x\) \(\[No 14\]\(https:\/\/docs\.google\.com/);
   assert.equal(w.tasks.at(-1)!.words, "Call back from Alex", "the goal filer reads the task alone");
+  // Named once, the name being the link to the chat: where the words have it, else at the end.
+  const chat = { label: "Dana Hill", url: "https://app.example.com/#/app/whatsapp?chat=Dana%20Hill" };
+  await call(w, TASK, { key: "Ops#18", title: "Write to Dana's team", from: "Dana Hill", links: [chat, links[1]] });
+  assert.equal(w.tasks.at(-1)!.title, `Write to [Dana](${chat.url})'s team ([No 14](${links[1]!.url}))`);
+  await call(w, TASK, { key: "Ops#19", title: "Fix the date", from: "Dana Hill", links: [chat] });
+  assert.equal(w.tasks.at(-1)!.title, `Fix the date (from [Dana Hill](${chat.url}))`);
+  assert.equal(nameOnce("Update the Danavan page", "Dana Hill"), "Update the Danavan page (from Dana Hill)", "part of a word is no name");
 });
 
 test("a brief: once per issue, with a card; none without a project", async () => {
@@ -291,6 +300,40 @@ test("his own chat with Mana: a checked batch goes to it, and an error says whet
   // One he forwarded is marked, and in doubt it's somebody else's. Every other is his own.
   await ask([{ ...fine, forwarded: true }, { ...fine, forwarded: "true" }, { ...fine, forwarded: false }, fine]);
   assert.deepEqual((batches as AssistantRequest[])[2]?.messages.map((m) => m.forwarded), [true, true, undefined, undefined]);
+});
+
+test("a message's photo: only a file the watcher could have named, in his chat and in any other", async () => {
+  const w = world();
+  const batches: AssistantRequest[] = [];
+  const rooms: RoomRequest[] = [];
+  w.deps.assistant = async (b) => { batches.push(b); return { ok: true, answer: "" }; };
+  w.deps.room = async (r) => { rooms.push(r); return { ok: true, answer: "", did: [] }; };
+  const message = (picture: unknown, text = "[a photo]") => ({ id: "m1", at: NOW, sender: "Dana", text, picture });
+  const his = (picture: unknown, text?: string) => call(w, ASSISTANT, { key: "Alex#m1", messages: [message(picture, text)] });
+  const theirs = (picture: unknown, text?: string) => call(w, ROOM, { key: "Ops#m1", account: "mana", chat: "Ops", sender: "Dana", sheet: false, project: "", instructions: "", asks: ["m1"], thread: [message(picture, text)] });
+  const hash = "0123456789abcdef".repeat(4);
+
+  // Every photo the watcher names is taken: one it could name and this refused would close the chat it's in.
+  const named = ["jpg", "jpeg", "png", "webp", "gif", "avif", "heic", "jxl", "tiff", "bmp", "svg", "mp4", "pdf", "bin"].map((ext) => pictureOf({ attachment: { kind: "image", key: `${hash}.${ext}` } }) as { key: string; type: string } | null).filter((p) => p !== null);
+  assert.deepEqual(named.map((p) => p.type), ["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"]);
+  for (const picture of named) {
+    assert.deepEqual([(await his(picture)).status, (await theirs({ ...picture, path: "/etc/passwd" })).status], [200, 200], picture.key);
+    assert.deepEqual([batches.at(-1)?.messages[0]?.picture, rooms.at(-1)?.thread[0]?.picture], [picture, picture], "its key and type, and nothing else that was sent with them");
+  }
+  await his(named[0], "");
+  assert.deepEqual(batches.at(-1)?.messages[0]?.picture, named[0], "one without a word is a message too");
+  await his(undefined);
+  await theirs(undefined);
+  assert.ok(!("picture" in batches.at(-1)!.messages[0]!) && !("picture" in rooms.at(-1)!.thread[0]!), "and a message without one says nothing of it");
+
+  const before = [batches.length, rooms.length];
+  const jpg = { key: `${hash}.jpg`, type: "image/jpeg" };
+  for (const bad of [null, "", false, `${hash}.jpg`, [], [jpg], {}, { key: jpg.key }, { type: jpg.type }, { ...jpg, type: "image/png" }, { ...jpg, type: "IMAGE/JPEG" }, { ...jpg, key: [jpg.key] },
+    ...[`${hash.toUpperCase()}.jpg`, `${hash.slice(1)}.jpg`, `0${hash}.jpg`, `${"g".repeat(64)}.jpg`, `../${jpg.key}`, `${hash}/../env.jpg`, `${jpg.key}\n`, `${jpg.key}?x=1`, `${hash}.JPG`, hash, `${hash}.`, `${hash}.constructor`].map((key) => ({ ...jpg, key })),
+    { key: `${hash}.mp4`, type: "video/mp4" }, { key: `${hash}.pdf`, type: "application/pdf" }, { key: `${hash}.svg`, type: "image/svg+xml" }, { key: `${hash}.bin`, type: "application/octet-stream" }, { key: `${hash}.bin`, type: "image/jpeg" }]) {
+    for (const r of [await his(bad), await theirs(bad)]) assert.deepEqual([r.status, r.json.retry], [400, false], JSON.stringify(bad));
+  }
+  assert.deepEqual([batches.length, rooms.length], before, "none of them reached Claude");
 });
 
 test("actions.json keeps a year and reads a bad file as empty", () => {

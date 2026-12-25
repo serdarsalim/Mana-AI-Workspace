@@ -5,7 +5,9 @@
  *
  * Shows a tooltip on hover/focus of the slotted trigger. Public API mirrors
  * Shoelace: `content`, `placement`, `disabled`, `trigger` (space-separated
- * list), plus `sc-show`/`sc-hide` events.
+ * list), plus `sc-show`/`sc-hide` events. Content of more than one line goes in
+ * the `content` slot, with `--sc-tooltip-white-space: normal` and a
+ * `--sc-tooltip-max-width`.
  */
 import { LitElement, html, css } from "lit";
 import { customElement, property } from "lit/decorators.js";
@@ -24,11 +26,18 @@ export class ScTooltip extends LitElement {
       background: var(--sc-tooltip-bg, #111827);
       color: var(--sc-tooltip-color, #ffffff);
       font-size: 12px;
-      padding: 4px 8px;
-      border-radius: 4px;
-      max-width: 240px;
+      padding: var(--sc-tooltip-padding, 4px 8px);
+      border: var(--sc-tooltip-border, none);
+      border-radius: var(--sc-tooltip-radius, 4px);
+      box-shadow: var(--sc-tooltip-shadow, none);
+      width: max-content;
+      max-width: var(--sc-tooltip-max-width, 240px);
       pointer-events: none;
-      white-space: nowrap;
+      white-space: var(--sc-tooltip-white-space, nowrap);
+    }
+    /* Closed, it takes no room: a hidden box still widens whatever scrolls around it. */
+    :host(:not([open])) .tooltip {
+      display: none;
     }
   `;
 
@@ -99,7 +108,7 @@ export class ScTooltip extends LitElement {
         distance=${this.distance}
       >
         <span slot="anchor"><slot></slot></span>
-        <div class="tooltip" role="tooltip">${this.content}</div>
+        <div class="tooltip" role="tooltip"><slot name="content">${this.content}</slot></div>
       </sc-popup>
     `;
   }

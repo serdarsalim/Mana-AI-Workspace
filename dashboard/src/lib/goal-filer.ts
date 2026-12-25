@@ -8,9 +8,9 @@
 // posters") and only make sense against what each goal means. Haiku costs a
 // fraction of a cent per task. Dev mode never calls it.
 
-import { runClaude, extractJsonObject } from "./ai";
+import { runOneShot, extractJsonObject } from "./ai";
 import { DEV } from "./dev-mode";
-import { activeGoals, currentUser, getCommitment, keyResults, patchCommitment, runAsUser } from "./db";
+import { activeGoals, currentUser, getCommitment, keyResults, patchCommitment, runAsUser, runsAsOwner } from "./db";
 import { publishLive } from "./live";
 import { TITLE_MODEL } from "./chat-title";
 
@@ -61,15 +61,18 @@ function openGoals(): FilerGoal[] {
 }
 
 /** Call right after a task is created without a goal. Returns at once; never
- *  throws. A goal he set in the meantime is left alone. */
-export function fileUnassignedCommitment(id: number | bigint, title: string): void {
+ *  throws. A goal he set in the meantime is left alone. othersWords: the title
+ *  holds what somebody else said (a WhatsApp chat). Then, and for anybody but
+ *  the owner, the model call is sealed: no tool, no file (lib/ai/claude.ts). */
+export function fileUnassignedCommitment(id: number | bigint, title: string, othersWords = false): void {
   if (DEV || !title.trim()) return;
   const login = currentUser();
+  const owner = !othersWords && runsAsOwner();
   const goals = openGoals();
   if (!goals.length) return;
   void (async () => {
     try {
-      const answer = await runClaude(["-p", "--model", TITLE_MODEL, "--max-budget-usd", "0.05", filerPrompt(title, goals)], 60_000);
+      const answer = await runOneShot(owner, ["-p", "--model", TITLE_MODEL, "--max-budget-usd", "0.05", filerPrompt(title, goals)], 60_000);
       const pick = readPick(extractJsonObject(answer), goals);
       if (!pick) return;
       const filed = runAsUser(login, () => {

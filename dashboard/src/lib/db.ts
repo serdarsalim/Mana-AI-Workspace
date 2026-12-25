@@ -209,6 +209,12 @@ export function runAsUser<T>(login: string, fn: () => T): T {
 export function currentUser(): string {
   return _userContext.getStore() || OWNER_BACKFILL;
 }
+/** Whether this code runs for the owner and was told so: inside runAsUser with his login. Out of context it is
+ *  false, where currentUser() falls back to him. For what only the owner gets, like a model call that isn't sealed
+ *  (lib/ai/claude.ts). */
+export function runsAsOwner(): boolean {
+  return _userContext.getStore() === OWNER_BACKFILL;
+}
 
 // One-time migration: copy color + symbol from each goal's linked north star
 // down onto the goal row, so the UI can render markers without the join.
@@ -869,11 +875,37 @@ export function setKeyResultSortOrder(id: number | bigint, sortOrder: number): v
   setKRSort.run({ id, sort_order: sortOrder, user_login: currentUser() });
 }
 
+const setKRGoal = db.prepare<{ id: number | bigint; goal_id: number | bigint; user_login: string }>(
+  `UPDATE key_results SET goal_id = @goal_id WHERE id = @id AND user_login = @user_login`
+);
+const setKRTasksGoal = db.prepare<{ id: number | bigint; goal_id: number | bigint; user_login: string }>(
+  `UPDATE weekly_commitments SET goal_id = @goal_id WHERE key_result_id = @id AND user_login = @user_login`
+);
+
 /** Drop a KR at an arbitrary target index within its goal. Renumbers every
- * sibling 0..N so the list stays stable. */
-export function reorderKeyResult(id: number | bigint, targetIndex: number): void {
+ * sibling 0..N so the list stays stable.
+ *
+ * goalId names another goal of his: the KR moves there, to targetIndex among
+ * that goal's KRs (past the end: last), and its tasks follow it, since a task
+ * under a KR carries the KR's goal too. Both goals are renumbered. A goal that
+ * isn't his moves nothing. */
+export function reorderKeyResult(id: number | bigint, targetIndex: number, goalId?: number | bigint | null): void {
   const row = getKRGoal.get({ id, user_login: currentUser() });
   if (!row) return;
+  if (goalId != null && Number(goalId) !== Number(row.goal_id)) {
+    const user_login = currentUser();
+    if (!getGoalStmt.get({ id: goalId, user_login })) return;
+    const left = keyResults(row.goal_id).filter((k) => Number(k.id) !== Number(id));
+    const joined: (number | bigint)[] = keyResults(goalId).map((k) => k.id);
+    joined.splice(Math.max(0, Math.min(targetIndex, joined.length)), 0, id);
+    db.transaction(() => {
+      setKRGoal.run({ id, goal_id: goalId, user_login });
+      setKRTasksGoal.run({ id, goal_id: goalId, user_login });
+      left.forEach((k, i) => setKRSort.run({ id: k.id, sort_order: i, user_login }));
+      joined.forEach((k, i) => setKRSort.run({ id: k, sort_order: i, user_login }));
+    })();
+    return;
+  }
   const krs = keyResults(row.goal_id);
   const fromIdx = krs.findIndex((k) => Number(k.id) === Number(id));
   if (fromIdx < 0) return;

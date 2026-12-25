@@ -39,8 +39,8 @@ export const RISKY = {
   forget_memory: always("it takes a memory away"),
   // With section and no text, that part of the note goes.
   save_memory: (a) => a.section != null && !String(a.text ?? "").trim() && "it removes a part of a note",
-  // Without his words it only queues, and he approves it in the cockpit.
-  whatsapp_draft: (a) => !!String(a.authorization ?? "").trim() && "it sends a message in his name",
+  // Without his words it only queues, and he approves it in the cockpit. From Mana's own account unless account names his.
+  whatsapp_draft: (a) => !!String(a.authorization ?? "").trim() && (a.account && a.account !== "mana" ? "it sends a message in his name" : "it sends a WhatsApp message to someone"),
   goals_delete_commitment: always("it deletes a task"),
   goals_edit: (a) => a.status === "archived" && "it takes a goal off his board",
   // A block of time for himself reaches nobody.
@@ -61,6 +61,7 @@ export const RISKY = {
 /** Tools that carry one of the two hints and still run at once. */
 export const HARMLESS = new Set([
   "calendar_upcoming", // reads his calendars, which are at Google
+  "mail_search", "mail_read", "mail_thread", // read his mail, which is there too
 ]);
 
 // Any write to the cockpit's API, except the two he wants done at once: a new note, and an edit to one. An edit has to

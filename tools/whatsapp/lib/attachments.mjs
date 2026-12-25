@@ -77,9 +77,32 @@ function assetScript(id, photo) {
   })()`;
 }
 
+const typeOf = (key) => TYPES.get(/^[a-f0-9]{64}\.([a-z0-9]+)$/.exec(key || "")?.[1]);
+
+/** The picture a message carries, for Mana to look at: { key, type }, and the cockpit asks for the file by its key (GET
+ *  /attachment). null when it has none, or its file isn't stored here. What a voice note shows as one is its sender's photo. */
+export function pictureOf(m) {
+  const { kind, key } = m.attachment ?? {};
+  const type = kind === "image" && !m.voice ? typeOf(key) : undefined;
+  return type?.startsWith("image/") ? { key, type } : null;
+}
+
+/** What a message holds besides words, said in its place to the Claude that answers. The picture itself goes along with
+ *  "[a photo]" (pictureOf); the rest Mana can't take in yet. words: the message's own. "" when there's nothing else to it. */
+export function standIn(m, words) {
+  if (pictureOf(m)) return "[a photo]";
+  const name = String(m.attachment?.name ?? "").replace(/[[\]\s]+/g, " ").trim().slice(0, 40);
+  switch (m.attachment?.kind) {
+    case "image": return "[a photo, which Mana can't see yet]";
+    case "video": return "[a video, which Mana can't see yet]";
+    case "audio": return "[an audio file, which Mana can't hear yet]";
+    case undefined: return words === "[media]" && !m.links?.length ? "[an attachment, which Mana can't see yet]" : "";
+    default: return `[a file${name ? ` named ${name}` : ""}, which Mana can't open yet]`;
+  }
+}
+
 export function readAttachment(dir, key) {
-  const ext = /^[a-f0-9]{64}\.([a-z0-9]+)$/.exec(key || "")?.[1];
-  const type = TYPES.get(ext);
+  const type = typeOf(key);
   if (!type) return null;
   try { return { body: readFileSync(join(dir, key)), type }; }
   catch (error) { if (error.code !== "ENOENT") throw error; return null; }

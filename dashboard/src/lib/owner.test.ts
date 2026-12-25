@@ -24,7 +24,7 @@ try {
   assert.deepEqual(a, {
     login: "alex@example.com", name: "Alex Doe", firstName: "Alex", timeZone: "Europe/Istanbul",
     household: "Alex and Sam", family: [], cockpitToken: TOKEN, requireCockpitToken: false,
-    publicUrl: null, signInUrl: null, blogUrl: null, calendar: { work: null, personal: null },
+    publicUrl: null, signInUrl: null, blogUrl: null, calendar: { work: null, personal: null }, mail: { work: null, personal: null },
     ai: { claude: "subscription", openai: "chatgpt-login" }, file,
   });
   assert.deepEqual(warnings, []);
@@ -49,6 +49,12 @@ try {
     "https://blog.example.com", { work: "alex@acme.example", personal: "alex@example.com" }]);
   const uEnv = resolveOwner({ file, mode: "production", env: { MANA_SIGN_IN_URL: "https://app.example.com", MANA_CALENDAR_PERSONAL: "sam@example.com" } });
   assert.deepEqual([uEnv.signInUrl, uEnv.calendar.personal], ["https://app.example.com", "sam@example.com"]);
+  // Mail's accounts are their own block: the calendar's say nothing about them.
+  assert.deepEqual(u.mail, { work: null, personal: null });
+  write({ login: "alex@example.com", timeZone: "UTC", mail: { work: "Alex@Acme.example", personal: "alex@example.com" } });
+  const m = resolveOwner({ file, mode: "production" });
+  assert.deepEqual([m.mail, m.calendar], [{ work: "alex@acme.example", personal: "alex@example.com" }, { work: null, personal: null }]);
+  assert.deepEqual(resolveOwner({ file, mode: "production", env: { MANA_MAIL_WORK: "sam@acme.example", MANA_MAIL_PERSONAL: "sam@example.com" } }).mail, { work: "sam@acme.example", personal: "sam@example.com" });
   write({ login: "alex@example.com", timeZone: "UTC", family: [" Sam ", "Mia", "Sam", 3] });
   assert.deepEqual(resolveOwner({ file, mode: "production" }).family, ["Sam", "Mia"]);
   assert.deepEqual(resolveOwner({ file, mode: "production", env: { MANA_OWNER_FAMILY: "Kim, Lee" } }).family, ["Kim", "Lee"]);
@@ -58,6 +64,8 @@ try {
   assert.throws(() => resolveOwner({ file, mode: "production" }), /isn't an http\(s\) address/);
   write({ login: "alex@example.com", timeZone: "UTC", calendar: { work: "nobody" } });
   assert.throws(() => resolveOwner({ file, mode: "production" }), /calendar.work "nobody"/);
+  write({ login: "alex@example.com", timeZone: "UTC", mail: { personal: "nobody" } });
+  assert.throws(() => resolveOwner({ file, mode: "production" }), /mail.personal "nobody"/);
   write({ login: "Alex@Example.com ", name: "Alex Doe", timeZone: "Europe/Istanbul", household: "Alex and Sam", cockpitToken: TOKEN });
 
   // An empty env var counts as unset.

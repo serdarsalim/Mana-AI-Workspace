@@ -2,8 +2,7 @@
 // until it stops, then handed back as the WAV dictation.ts builds. Browser
 // only, so it lives apart from the parts the server-side tests import.
 //
-// It opens the mic the way the cockpit's voice mode does, the capture that
-// has heard him: the browser's own channel layout, the context resumed once
+// It opens the mic with the capture that has heard him: the browser's own channel layout, the context resumed once
 // the mic is live, the source node held for the whole take. A software-only
 // mic is passed over for his real one. A take that's pure silence never goes
 // to whisper, which writes "you" for silence; it comes back naming the mic
@@ -25,7 +24,7 @@ export function setPreferredMicId(id: string): void {
   } catch { /* private mode */ }
 }
 
-/** His mic, for dictation, voice mode and Quran recite-to-find: uses the saved
+/** His mic, for dictation and Quran recite-to-find: uses the saved
  * device if chosen and available, else the browser's pick (passing over
  * software-only mics like Zoom's for a real one). */
 export function openMic(): Promise<MicCapture> {

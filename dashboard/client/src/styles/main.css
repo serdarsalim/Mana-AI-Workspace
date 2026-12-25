@@ -550,6 +550,17 @@ sidebar-threads { display: block; padding: 0 8px 12px; }
 .mana-chat-menu button.is-danger { color: #dc2626; }
 .mana-chat-menu sc-icon { width: 14px; height: 14px; opacity: .75; }
 .mana-chat-menu hr { margin: 4px 6px; border: 0; border-top: 1px solid var(--line); }
+/* A menu opened from a button (ui/open-menu.ts), on <body>: over the page's own layers, rows a thumb can hit. */
+.mana-menu { z-index: 1000; max-height: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain; }
+.mana-menu button:disabled { opacity: .5; cursor: default; background: none; }
+.mana-menu button { overflow-wrap: anywhere; }
+@media (pointer: coarse) { .mana-menu button { min-height: 40px; font-size: 14px; } }
+/* A small (i) beside a label and what it says (ui/info-tip.ts). */
+.info-tip { display: inline-grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
+.info-tip:hover, .info-tip:focus-visible { background: var(--hover); color: var(--ink); }
+.info-tip sc-icon { width: 13px; height: 13px; }
+.info-tip-pop { position: fixed; inset: 0 auto auto 0; margin: 0; max-width: min(320px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); height: fit-content; padding: 16px; border: 0; border-radius: 10px; overflow-y: auto; overscroll-behavior: contain; visibility: hidden; background: var(--popover); color: var(--ink); box-shadow: var(--popover-shadow); font-size: 14px; line-height: 20px; font-weight: 400; white-space: normal; }
+.info-tip-pop[data-positioned] { visibility: visible; }
 .mana-chat-titlebar { position: relative; display: flex; align-items: center; gap: 4px; min-width: 0; }
 .mana-chat-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 500; color: var(--ink); }
 .mana-chat-title.is-new { color: var(--muted); font-weight: 400; }

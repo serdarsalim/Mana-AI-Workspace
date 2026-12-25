@@ -221,6 +221,48 @@ test("both watchers on one group: Mana's account answers in its own name, the ow
   }
 });
 
+test("an agent's draft on Mana's own account: it waits for the owner like any draft, and Telegram says whose account it waits on", async () => {
+  const root = mkdtempSync(join(tmpdir(), "wa-own-draft-"));
+  const mana = manaHome(join(root, "whatsapp"));
+  mkdirSync(join(root, "whatsapp"));
+  mkdirSync(mana);
+  const SECRET = "e2e-cockpit-secret-0123456789";
+  const port = await freePort();
+  writeFileSync(join(mana, "groups.json"), JSON.stringify({ groups: [{ name: G, access: "open" }] }));
+  writeFileSync(join(mana, "state.json"), JSON.stringify({ version: 1, messages: [] }));
+  writeFileSync(join(mana, "SNAPSHOT.json"), JSON.stringify({ pulledAt: new Date().toISOString() }));
+  // Dev's copy (WA_SNAPSHOT): a send happens in the copy only and Telegram goes to the log, so the whole way is seen.
+  const env = { ...process.env, WA_ACCOUNT: "mana", WA_SNAPSHOT: "1", WA_HOME: mana, WA_PORT: String(port), WA_COCKPIT_SECRET: SECRET, WA_CLAUDE_BIN: fakeClaude(mana), WA_WHISPER_BIN: join(mana, "none") };
+  const child = spawn(process.execPath, [fileURLToPath(new URL("../watcher.mjs", import.meta.url))], { env, stdio: ["ignore", "pipe", "pipe"] });
+  let out = "";
+  child.stdout.on("data", (d) => { out += d; });
+  child.stderr.on("data", (d) => { out += d; });
+  const exited = new Promise((r) => child.on("close", r));
+  const waitFor = async (re) => {
+    for (let i = 0; i < 100 && !re.test(out); i++) await new Promise((r) => setTimeout(r, 50));
+    assert.match(out, re);
+  };
+  const post = (path, body, headers = {}) => fetch(`http://127.0.0.1:${port}${path}`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) }).then(async (r) => ({ status: r.status, json: await r.json() }));
+  try {
+    await waitFor(/http: listening on/);
+    // As Mana's whatsapp_draft tool queues it: no cockpit secret, so nothing lets it go by itself.
+    const q = await post("/drafts", { chat: G, text: "Looking into it.", from: "mcp:claude-code" });
+    assert.deepEqual([q.status, q.json.draft.status, q.json.draft.from], [201, "pending", "mcp:claude-code"]);
+    await waitFor(/telegram \(dev, not sent\): Mana's own WhatsApp: Draft ready to review in \*Portal team\*\./);
+    assert.doesNotMatch(out, /send \S+ → "Portal team"/, "nothing goes out before he approves it");
+    assert.equal((await post("/drafts", { chat: "Not Mana's chat", text: "x", from: "mcp:claude-code" })).status, 403);
+    // His yes, through the cockpit's door.
+    const yes = await post(`/drafts/${q.json.draft.id}/approve`, {}, { "x-mana-secret": SECRET, "x-mana-user": "alex@example.com" });
+    assert.deepEqual([yes.status, yes.json.draft.by], [200, "cockpit:alex@example.com"]);
+    await waitFor(/sent in dev's copy only, nothing reached WhatsApp/);
+    await waitFor(/message 1 rewritten: Mana's own WhatsApp: \*Portal team\*: ✓ Sent/);
+  } finally {
+    child.kill("SIGTERM");
+    await exited;
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("a transcript Mana posted: read as what the note's sender said, never as Mana's words", async () => {
   const messages = [
     msg("v", 3 * MIN, { voice: { status: "done" }, text: doneText("The demo is on Friday") }), msg("t", 2 * MIN, { out: true, sender: "", text: "(reply to: Elif Voice message) The demo is on Friday" }), msg("q", MIN, { text: "Mana, when is it?" })];

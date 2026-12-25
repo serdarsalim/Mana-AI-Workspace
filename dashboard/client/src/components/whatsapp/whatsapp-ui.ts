@@ -5,7 +5,6 @@
 import { html, nothing, type TemplateResult } from "lit";
 import { keyed } from "lit/directives/keyed.js";
 import { styleMap } from "lit/directives/style-map.js";
-import { AsyncDirective, directive } from "lit/async-directive.js";
 import { chatType, cleanJid, phoneOf } from "@shared/lib/whatsapp-model";
 import { openPictureOnClick } from "@/lib/picture-viewer";
 import { waUrl, type ChatIdentity, type PageAttachment } from "./whatsapp-api";
@@ -69,56 +68,7 @@ export const AREA = "w-full px-3 py-2 rounded-lg bg-surface text-sm text-ink rin
 export const PILL = "inline-flex items-center gap-1.5 h-5 px-2 rounded-full text-xs font-medium shrink-0";
 export const ICON_BTN = "shrink-0 w-8 h-8 grid place-items-center rounded-full text-muted hover:text-ink hover:bg-hover";
 
-/** Keep native light dismissal and place the top-layer panel after it has a measurable box. */
-class InfoPosition extends AsyncDirective {
-  private openEvents?: AbortController;
-
-  protected override disconnected(): void {
-    this.openEvents?.abort();
-  }
-
-  render() {
-    return (event: ToggleEvent) => {
-      this.openEvents?.abort();
-      if (event.newState !== "open") return;
-      const panel = event.currentTarget as HTMLElement;
-      const anchor = panel.previousElementSibling;
-      if (!anchor) return;
-
-      panel.removeAttribute("data-positioned");
-      const events = this.openEvents = new AbortController();
-      requestAnimationFrame(() => {
-        if (events.signal.aborted || !panel.matches(":popover-open")) return;
-        const inset = 8;
-        const gap = 6;
-        const rect = anchor.getBoundingClientRect();
-        const below = window.innerHeight - inset - rect.bottom - gap;
-        const above = rect.top - gap - inset;
-        panel.style.maxHeight = "";
-        const flip = panel.offsetHeight > below && above > below;
-        panel.style.maxHeight = `${Math.max(0, flip ? above : below)}px`;
-        panel.style.top = `${flip ? rect.top - gap - panel.offsetHeight : rect.bottom + gap}px`;
-        panel.style.left = `${Math.max(inset, Math.min(rect.left, window.innerWidth - panel.offsetWidth - inset))}px`;
-        panel.setAttribute("data-positioned", "");
-
-        const close = () => panel.hidePopover();
-        window.addEventListener("resize", close, { signal: events.signal });
-        window.addEventListener("scroll", (e) => {
-          if (!(e.target instanceof Node) || !panel.contains(e.target)) close();
-        }, { capture: true, signal: events.signal });
-      });
-    };
-  }
-}
-
-const infoPosition = directive(InfoPosition);
-
-/** A small (i) beside a label: the note shows on hover (title) and on tap (a popover by the button). */
-export function infoTip(id: string, text: string) {
-  return html`<button type="button" class="wa-info-btn" title=${text} aria-label=${text} popovertarget=${id}>
-      <sc-icon name="lucide-info" aria-hidden="true"></sc-icon></button>
-    <span id=${id} popover="auto" class="wa-info-pop" @beforetoggle=${infoPosition()}>${text}</span>`;
-}
+export { infoTip } from "@/components/ui/info-tip";
 
 /** Text with its https links clickable. Everything stays text, never HTML. */
 export function linkify(text: string) {

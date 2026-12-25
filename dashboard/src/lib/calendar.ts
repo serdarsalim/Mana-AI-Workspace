@@ -11,10 +11,8 @@
 // Dev reads the real calendar through a loopback tunnel up.sh opens, and
 // never writes to it; without the tunnel it serves a sample week.
 
-import { readFileSync } from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import { DEV } from "./dev-mode";
+import { n8nLink } from "./n8n-link";
 import { OWNER } from "./owner";
 import { offsetLabel, zonedToSec } from "./zone";
 import type { CalendarAttendee, CalendarEvent, CalendarResponse, CalendarWeek, IsoWeek } from "../types";
@@ -36,19 +34,7 @@ const TIMEOUT_MS = 15_000;
 
 // ── config ──────────────────────────────────────────────────────────────────
 
-function calendarEnv(): { url: string; key: string } | null {
-  const file = process.env.MANA_CALENDAR_ENV || path.join(os.homedir(), ".mana", "calendar.env");
-  const env: Record<string, string> = {};
-  try {
-    for (const line of readFileSync(file, "utf8").split("\n")) {
-      const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/);
-      if (m) env[m[1]!] = m[2]!.replace(/^(['"])(.*)\1$/, "$2");
-    }
-  } catch { return null; }
-  const url = process.env.MANA_CALENDAR_URL || env.MANA_CALENDAR_URL || "";
-  const key = process.env.MANA_CALENDAR_KEY || env.MANA_CALENDAR_KEY || "";
-  return url && key ? { url, key } : null;
-}
+const calendarEnv = () => n8nLink({ file: "calendar.env", at: "MANA_CALENDAR_ENV", url: "MANA_CALENDAR_URL", key: "MANA_CALENDAR_KEY" });
 
 // ── week range ──────────────────────────────────────────────────────────────
 
@@ -473,6 +459,12 @@ export async function answerInvite(refText: string, answer: unknown): Promise<Ca
   const r = await one({ method: "PATCH", path: `${eventsPath(ref.calendarId)}/${ref.id}`, query: { sendUpdates: "all" }, body: { attendees } }, "answer the invite");
   cache.clear();
   return shapeEvent(r.data as GoogleEvent, ref.calendarId)!;
+}
+
+/** His real meetings of this week and last week, for who he met (circle-sync.ts). [] while the calendar isn't linked. */
+export async function recentMeetings(): Promise<CalendarEvent[]> {
+  const got = await Promise.all([Date.now(), Date.now() - 7 * 86_400_000].map((at) => calendarWeek(isoWeekOf(new Date(at)))));
+  return got.flatMap((g) => (g.source === "live" ? g.events : []));
 }
 
 /** Upcoming meetings as data (for tools): now through `days` days, with refs. */

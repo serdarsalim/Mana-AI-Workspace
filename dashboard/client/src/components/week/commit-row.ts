@@ -8,6 +8,7 @@ import { bindStore } from "@/store/lit-binding";
 import type { WeeklyCommitmentRow } from "@shared/types";
 import { LUCIDE_ICON_BODIES, wrapLucideSvg } from "@/components/lucide-icons";
 import { pasteAsLink, renderInlineMarkdown } from "@/rich-text";
+import { CHAT_NAMES_EVENT } from "@/lib/chat-names";
 import { attachSwipe, isPendingDelete, isPhone, PENDING_DELETE_EVENT, showUndo } from "@/lib/touch-rows";
 import { removeTask } from "@/lib/hide-rows";
 import { openGoalsSheet } from "@/components/goals/goals-sheet";
@@ -40,6 +41,7 @@ export class CommitRow extends TailwindElement {
     this.unsubFocused = bindStore(this, manaStore, (s) => s.focusedRowKey);
     this.unsubLit = bindStore(this, shownGoalStore, (s) => s.lit);
     window.addEventListener(PENDING_DELETE_EVENT, this.onPendingDelete);
+    window.addEventListener(CHAT_NAMES_EVENT, this.onPendingDelete);
   }
   override disconnectedCallback(): void {
     super.disconnectedCallback();
@@ -51,6 +53,7 @@ export class CommitRow extends TailwindElement {
     this.detachSwipe?.();
     this.detachSwipe = undefined;
     window.removeEventListener(PENDING_DELETE_EVENT, this.onPendingDelete);
+    window.removeEventListener(CHAT_NAMES_EVENT, this.onPendingDelete);
   }
 
   private detachSwipe?: () => void;

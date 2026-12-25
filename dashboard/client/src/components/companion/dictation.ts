@@ -1,6 +1,6 @@
 // Dictation for the bubble. The mic records one take, which is encoded as the
-// 16 kHz mono WAV that Mana's whisper.cpp relay wants (POST /api/voice/stt,
-// the endpoint the cockpit's voice mode already uses), and the transcript
+// 16 kHz mono WAV that Mana's whisper.cpp relay wants (POST /api/voice/stt),
+// and the transcript
 // is sent directly, with the words available only on request. It stays on the
 // Pro: nothing goes to an outside service.
 //
@@ -16,7 +16,7 @@ export const MAX_TAKE_MS = 30_000;
 /** Longer than a conversational breath. Never end a take before speech starts. */
 export const SPEECH_PAUSE_MS = 1600;
 
-/** Energy VAD, using the cockpit voice controller's start/stop thresholds.
+/** Energy VAD: speech starts above one loudness and stops below a lower one.
  * Short sounds cannot arm it; pauses within a sentence reset on resumed speech. */
 export class SpeechPause {
   private voicedMs = 0;

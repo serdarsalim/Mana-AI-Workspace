@@ -11,7 +11,8 @@ import {
   BACKGROUND_KEYS, BACKGROUND_PICTURES_KEY, BLUR_KEYS, backgroundOf, type Background, type BackgroundTheme,
 } from "@shared/lib/tools-background-model";
 
-/** The public website keeps the default: it has no server to save a choice on. */
+/** The public website shows the one it was built with (the owner's own, copied on every ship) and offers no other: it
+ *  has no server to save a choice on. */
 export const CAN_CHOOSE_BACKGROUND = !import.meta.env.VITE_DEMO;
 
 type Settings = Record<string, string | undefined>;
@@ -24,7 +25,7 @@ try { copy = JSON.parse(localStorage.getItem(COPY_KEY) || "null") as Settings | 
 const unread = manaStore.getState().settings; // the empty list the store starts with
 const settingsRead = (): boolean => manaStore.getState().settings !== unread;
 
-if (CAN_CHOOSE_BACKGROUND) manaStore.subscribe(({ settings }, before) => {
+manaStore.subscribe(({ settings }, before) => {
   if (settings === before.settings) return;
   copy = Object.fromEntries(KEYS.filter((key) => settings[key] !== undefined).map((key) => [key, settings[key]]));
   try { localStorage.setItem(COPY_KEY, JSON.stringify(copy)); } catch { /* the next visit asks the server */ }
@@ -48,7 +49,6 @@ export function changeBackground(): void {
 
 /** The background to show for a theme. Null while nobody knows it yet: a first visit, before the settings are in. */
 export function toolsBackground(theme: BackgroundTheme): Background | null {
-  if (!CAN_CHOOSE_BACKGROUND) return { kind: "default", value: "default" };
   const settings: Settings | null = settingsRead() ? manaStore.getState().settings : copy;
   const { pending } = backgroundStore.getState();
   if (!settings && !pending[BACKGROUND_KEYS[theme]]) return null;

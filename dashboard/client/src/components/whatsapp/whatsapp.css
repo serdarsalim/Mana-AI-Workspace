@@ -96,6 +96,11 @@ whatsapp-section {
 .wa-older { align-self: center; margin: 2px 0 8px; }
 .wa-day { align-self: center; margin: 10px 0 6px; padding: 4px 10px; border-radius: 8px; background: var(--vc-field); box-shadow: var(--vc-shadow); color: var(--vc-stamp); font-size: 12px; line-height: 16px; }
 .wa-foot { display: flex; flex-direction: column; gap: 6px; padding: 10px 14px; }
+.wa-replying { display: flex; align-items: center; gap: 10px; padding: 4px 4px 4px 14px; border-radius: 12px; background: var(--surface); color: var(--muted); }
+.wa-replying > sc-icon { flex: none; width: 16px; height: 16px; }
+.wa-replying p { flex: 1; min-width: 0; margin: 0; display: flex; flex-direction: column; font-size: 13px; line-height: 18px; }
+.wa-replying strong { font-size: 12px; font-weight: 600; color: var(--ink); }
+.wa-replying span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .wa-foot .vc-compose { gap: 8px; padding: 0; background: none; box-shadow: none; }
 .wa-foot .vc-input { min-height: 40px; padding: 10px 16px; border-radius: 20px; background: var(--surface); }
 .wa-foot .vc-input:focus-visible { outline: 1px solid var(--accent); }
@@ -143,20 +148,21 @@ a.wa-attachment-label { color: var(--ink); text-decoration: underline; }
    is a shade deeper than the time's so it reads on the tint; one that opens something (a plan) or shows a reason darkens
    on hover. */
 .wa-log .vc-stamp { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 3px 6px; max-width: 100%; white-space: normal; }
-.wa-tag { display: inline-block; padding: 0 6px; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--vc-stamp) 14%, transparent); font: inherit; font-size: 11px; line-height: 16px; color: color-mix(in srgb, var(--vc-stamp) 75%, var(--vc-ink)); white-space: nowrap; text-decoration: none; }
-a.wa-tag, button.wa-tag { cursor: pointer; }
-a.wa-tag:hover, button.wa-tag:hover, button.wa-tag[aria-expanded="true"] { background: color-mix(in srgb, var(--vc-stamp) 26%, transparent); color: var(--vc-ink); }
+.wa-tag { display: inline-flex; align-items: center; gap: 2px; padding: 1px 3px; border: 0; border-radius: 6px; background: none; font: inherit; font-size: 11px; line-height: 14px; color: var(--vc-stamp); white-space: nowrap; text-decoration: none; }
+.wa-tag sc-icon { width: 13px; height: 13px; }
+a.wa-tag { cursor: pointer; }
+a.wa-tag:hover, .wa-tag[tabindex]:hover { background: color-mix(in srgb, var(--vc-stamp) 22%, transparent); color: var(--vc-ink); }
+.wa-log sc-tooltip, wa-place sc-tooltip { --sc-tooltip-bg: var(--surface); --sc-tooltip-color: var(--ink); --sc-tooltip-border: 1px solid var(--line); --sc-tooltip-radius: 10px; --sc-tooltip-padding: 7px 10px; --sc-tooltip-shadow: 0 8px 24px rgba(0, 0, 0, 0.12), 0 2px 6px rgba(0, 0, 0, 0.08); --sc-tooltip-white-space: normal; --sc-tooltip-max-width: min(280px, 45vw); }
+.wa-tip { display: flex; flex-direction: column; gap: 3px; font-size: 12px; line-height: 16px; text-align: left; overflow-wrap: anywhere; }
+.wa-tip strong { font-weight: 600; }
+.wa-tip span { color: var(--muted); }
 .wa-tag:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 /* A tag's reason, under its bubble once the tag is clicked. */
-.wa-why { max-width: min(85%, 36rem); margin: 3px 4px 4px; padding: 0; list-style: none; font-size: 12.5px; line-height: 17px; color: var(--vc-stamp); overflow-wrap: anywhere; }
-.vc-row.is-out .wa-why { text-align: right; }
-.wa-why[hidden] { display: none; }
-/* Under a batch's last bubble: where its issues went, what Mana found when it looked into them, and the reply it got
-   ready. Only the owner sees it, so it's no bubble: smaller, on a tint of the paper. */
+/* Under a batch's last bubble: where its issues went, and what Mana found when it looked into them. Only the owner sees
+   it, so it's no bubble: smaller, on a tint of the paper. */
 .wa-did { box-sizing: border-box; max-width: min(85%, 36rem); margin: 4px 0 6px; padding: 8px 12px; border-radius: 12px; background: color-mix(in srgb, var(--vc-ink) 5%, transparent); font-size: 13px; line-height: 19px; color: color-mix(in srgb, var(--vc-stamp) 60%, var(--vc-ink)); overflow-wrap: anywhere; }
 .wa-did p { margin: 0; }
 .wa-did p + p { margin-top: 8px; }
-.wa-did-use + p { margin-top: 14px; }
 .wa-did-look { color: var(--vc-ink); white-space: pre-line; }
 .wa-did-look strong { font-weight: 600; }
 /* An issue Mana asks about: its text, then the list and its button on one line. */
@@ -167,20 +173,19 @@ a.wa-tag:hover, button.wa-tag:hover, button.wa-tag[aria-expanded="true"] { backg
 .wa-place + p { margin-top: 8px; }
 .wa-place select { flex: 1 1 8rem; min-width: 0; max-width: 15rem; height: 32px; padding: 0 8px; border: 1px solid color-mix(in srgb, var(--ink) 22%, transparent); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; }
 [data-theme="dark"] .wa-place :is(select, button) { background: color-mix(in srgb, var(--ink) 14%, var(--surface)); }
-.wa-place button:disabled { opacity: .55; }
+.wa-place .wa-icon { border: 1px solid color-mix(in srgb, var(--ink) 22%, transparent); color: var(--ink); }
+.wa-place button:disabled { opacity: .55; cursor: default; }
 .wa-did .wa-link { color: inherit; }
 .wa-did .wa-link:hover { color: var(--vc-ink); }
-.wa-did-use { margin-top: 8px; }
-/* On the dark tint the surface doesn't stand out, and a button has to look like one without a hover. */
-[data-theme="dark"] .wa-did-use { background: color-mix(in srgb, var(--ink) 14%, transparent); }
+.wa-did .wa-label + p { margin-top: 2px; }
 
-/* A message's menu (whatsapp-menu.ts): a chevron in its bubble's top-right corner, shown on hover, on keyboard focus
+/* A message's menu (ui/open-menu.ts): a chevron in its bubble's top-right corner, shown on hover, on keyboard focus
    and while its menu is open, the bubble fading under it as in WhatsApp. A touch screen has no hover: there the
    chevron always shows, and takes its own room at the top of the bubble so it never covers the text. */
 .wa-log .vc-bubble { position: relative; }
 .wa-log .vc-row.is-in .vc-bubble { --wa-bubble: var(--vc-in); }
 .wa-log .vc-row.is-out .vc-bubble { --wa-bubble: var(--vc-out); }
-.wa-log .wa-draft .vc-bubble { --wa-bubble: var(--vc-field); }
+.wa-log .vc-row.wa-draft .vc-bubble { --wa-bubble: var(--vc-field); }
 .wa-menu-btn { position: absolute; top: 2px; right: 2px; display: flex; align-items: center; justify-content: flex-end; width: 34px; height: 24px; padding: 0 3px 0 0; border: 0; border-radius: 0 6px 0 0; background: linear-gradient(to right, transparent, var(--wa-bubble) 45%); color: var(--vc-stamp); cursor: pointer; opacity: 0; }
 .vc-bubble:hover > .wa-menu-btn, .wa-menu-btn:focus-visible, .wa-menu-btn[aria-expanded="true"] { opacity: 1; }
 .wa-menu-btn:hover, .wa-menu-btn[aria-expanded="true"] { color: var(--vc-ink); }
@@ -189,17 +194,13 @@ a.wa-tag:hover, button.wa-tag:hover, button.wa-tag[aria-expanded="true"] { backg
 @media (hover: none) {
   .wa-menu-btn { position: static; float: right; justify-content: center; width: 24px; height: 22px; margin: -3px -6px 0 4px; padding: 0; background: none; opacity: 1; }
 }
-/* The menu itself, on <body> in the chat list's menu look: over the page's own layers, rows a thumb can hit. */
-.wa-menu { z-index: 1000; }
-.wa-menu button:disabled { opacity: .5; cursor: default; background: none; }
 @media (pointer: coarse) {
-  .wa-menu button { min-height: 40px; font-size: 14px; }
   .wa-does .wa-does-no { padding: 7px 0; }
 }
 
 /* A draft waiting for the owner: an outline instead of the sent green, Skip and Send under it. A message that didn't go
    out is left out of the chat; were one let in, it shows muted. */
-.wa-draft .vc-bubble { background: var(--vc-field); box-shadow: none; outline: 1.5px dashed color-mix(in srgb, var(--vc-stamp) 60%, transparent); outline-offset: -1.5px; }
+.wa-log .vc-row.wa-draft .vc-bubble { --vc-stamp: var(--muted); background: var(--vc-field); box-shadow: none; outline: 1.5px dashed color-mix(in srgb, var(--vc-stamp) 60%, transparent); outline-offset: -1.5px; }
 .wa-draft-actions { display: flex; justify-content: flex-end; gap: 6px; margin: 6px 0 8px; }
 .vc-row.is-muted .vc-bubble { opacity: .6; }
 /* Over the composer while Mana's own account doesn't talk in the chat: what they want, and the owner's choice. */
@@ -228,7 +229,7 @@ a.wa-tag:hover, button.wa-tag:hover, button.wa-tag[aria-expanded="true"] { backg
 .wa-email { color: var(--ink-2); overflow-wrap: anywhere; user-select: all; }
 .wa-problem { margin: 8px 0 0; font-size: 13px; line-height: 18px; color: var(--nsc-red); }
 .wa-say { margin: 14px 0 0; font-size: 14px; line-height: 20px; color: var(--ink); }
-.wa-say .wa-info-btn { vertical-align: middle; }
+.wa-say .info-tip { vertical-align: middle; }
 .wa-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
 .wa-link { display: inline; padding: 0; border: 0; background: none; font: inherit; color: var(--ink-2); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .wa-link:hover { color: var(--ink); }
@@ -284,11 +285,6 @@ a.wa-tag:hover, button.wa-tag:hover, button.wa-tag[aria-expanded="true"] { backg
 .wa-repick { margin-top: 14px; }
 
 /* (i): the note on hover, and by the button on tap. */
-.wa-info-btn { display: inline-grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
-.wa-info-btn:hover, .wa-info-btn:focus-visible { background: var(--hover); color: var(--ink); }
-.wa-info-btn sc-icon { width: 13px; height: 13px; }
-.wa-info-pop { position: fixed; inset: 0 auto auto 0; margin: 0; max-width: min(320px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); height: fit-content; padding: 16px; border: 0; border-radius: 10px; overflow-y: auto; overscroll-behavior: contain; visibility: hidden; background: var(--popover); color: var(--ink); box-shadow: var(--popover-shadow); font-size: 14px; line-height: 20px; font-weight: 400; white-space: normal; }
-.wa-info-pop[data-positioned] { visibility: visible; }
 
 /* Narrow: one pane at a time, the list or the right pane, with a back at the pane's top instead of Back to chat. */
 @container (max-width: 720px) {

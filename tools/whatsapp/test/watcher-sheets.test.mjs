@@ -122,6 +122,18 @@ test("a report is filed, looked into and shown, and the people in the chat work 
     assert.match(JSON.stringify(batch), /The email takes the list price/);
     assert.equal((await w.ask("GET", "/status")).groups[G].waiting, 0);
 
+    // The reply it got ready is a draft of the owner's, until he's done with it: he alone, signed in, and it stays gone.
+    assert.deepEqual(page.suggested.map((s) => [s.project, s.text]), [[G, "Found it, it takes the list price. I'll fix it."]]);
+    assert.doesNotMatch(JSON.stringify(page.batches), /I'll fix it/);
+    const [{ id }] = page.suggested;
+    const settle = (body, headers) => w.ask("POST", "/suggested", { chat: G, id, ...body }, headers);
+    for (const headers of [{}, { "x-mana-secret": SECRET }]) assert.equal((await settle({}, headers)).status, 403);
+    for (const body of [{ id: "nobody" }, { id: undefined }, { id: 7 }, { chat: "Family" }]) assert.equal((await settle(body)).status, 404, JSON.stringify(body));
+    assert.equal((await w.ask("GET", "/suggested")).status, 405);
+    assert.deepEqual([(await settle()).status, (await settle()).status], [200, 200], "done with on two screens");
+    assert.equal("suggested" in (await w.ask("GET", `/messages?chat=${encodeURIComponent(G)}`)), false);
+    assert.deepEqual(Object.keys(w.json("state.json").suggested), [id], "over a restart too");
+
     // The settings page: its sheet, why, and nothing of what's only shared with Mana.
     const view = await w.sheets();
     assert.deepEqual(view.sheets.map((s) => [s.id, s.name, s.gid, s.job, s.canEdit]), [[LOG, "Quote portal backlog", "1328", "log", true]]);

@@ -116,6 +116,7 @@ test("a chat's times are on Alex's clock; an older entry's own clock still count
   assert.match(triagePrompt({ name: "Ops", timeZone: "Europe/Vienna" }, [msg("m1", "Ops", 58, { text: "x" })]), /\[2026-12-07 03:02 UTC\+01:00\] Elif: x/);
   assert.equal(threadText([{ ts: Date.UTC(2026, 11, 7, 2, 2), sender: "Elif", text: "x" }], "UTC"), "[2026-12-07 02:02 UTC+00:00] Elif: x");
   assert.equal(threadText([{ ts: Date.UTC(2026, 11, 7, 2, 2), sender: "Elif", text: "x" }], "Asia/Kolkata"), "[2026-12-07 07:32 UTC+05:30] Elif: x");
+  assert.match(threadText([{ id: "d", ts: Date.UTC(2026, 11, 7, 2, 2), out: true, text: "One sec" }], "UTC", { drafted: new Set(["d"]) }), /\(me, sending a reply Mana drafted for them\): One sec$/);
 });
 
 test("threadText: unknown times and senders, long texts cut", () => {

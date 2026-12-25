@@ -93,6 +93,8 @@ export class GoalRowEl extends TailwindElement {
   // KRs an agent just edited (live feed): brief green wash, owned by goals-section.
   @property({ attribute: false }) flashKrIds: ReadonlySet<number> = new Set();
   @state() private editingTitle = false;
+  /** A key result of another goal is held over this one: it will land here. */
+  @state() private krOver = false;
   @state() private markerOpen = false;
   private closeMenu?: () => void;
   @state() private creatingKR = false;
@@ -155,6 +157,31 @@ export class GoalRowEl extends TailwindElement {
     this.collapsed = next;
     saveCollapsed(next);
   }
+
+  // A key result dragged from another goal lands on this one, last, when dropped anywhere on the goal that isn't
+  // one of its own key results (a row takes the drop itself, at its place). One of this goal's own stays put.
+  private heldKr(e: DragEvent): boolean {
+    return !!e.dataTransfer?.types.includes("text/x-kr-id") && !(e.target as Element | null)?.closest?.("key-result-row");
+  }
+  private onKrOver = (e: DragEvent): void => {
+    if (!this.heldKr(e)) { this.krOver = false; return; }
+    e.preventDefault();
+    e.dataTransfer!.dropEffect = "move";
+    this.krOver = true;
+  };
+  private onKrLeave = (e: DragEvent): void => {
+    if (!(e.currentTarget as Element).contains(e.relatedTarget as Node | null)) this.krOver = false;
+  };
+  private onKrDrop = async (e: DragEvent): Promise<void> => {
+    const held = this.heldKr(e);
+    this.krOver = false;
+    if (!held) return;
+    e.preventDefault();
+    const id = Number(e.dataTransfer?.getData("text/x-kr-id"));
+    const own = this.goal.keyResults ?? [];
+    if (!Number.isFinite(id) || own.some((k) => k.id === id)) return;
+    await manaStore.getState().reorderKeyResult(id, own.length, this.goal.id);
+  };
 
   private onCardClick(e: MouseEvent): void {
     const target = e.target as HTMLElement;
@@ -418,8 +445,11 @@ export class GoalRowEl extends TailwindElement {
     const focusBg = focused ? "bg-hover" : "";
     return html`
       <li
-        class="goal group relative flex flex-col px-2 -mx-2 py-3 rounded-lg ${isExpanded ? "" : "cursor-pointer hover:bg-hover"} ${dimmed} ${focusBg}"
+        class="goal group relative flex flex-col px-2 -mx-2 py-3 rounded-lg ${isExpanded ? "" : "cursor-pointer hover:bg-hover"} ${dimmed} ${this.krOver ? "bg-hover" : focusBg}"
         data-id=${this.goal.id}
+        @dragover=${this.onKrOver}
+        @dragleave=${this.onKrLeave}
+        @drop=${this.onKrDrop}
         data-row-key=${rowKey}
         tabindex="0"
         @click=${this.onCardClick}
@@ -449,6 +479,9 @@ export class GoalRowEl extends TailwindElement {
                     .value=${this.goal.title}
                     autofocus
                     data-no-toggle
+                    data-quote-from="my goals"
+                    data-quote-skip="1"
+                    @pointerdown=${(e: Event) => delete (e.currentTarget as HTMLElement).dataset.quoteSkip}
                     @keydown=${this.onTitleKeydown}
                     @blur=${(e: Event) =>
                       this.commitTitle((e.target as HTMLInputElement).value)}

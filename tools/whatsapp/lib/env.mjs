@@ -53,6 +53,8 @@ const expand = (p) => (typeof p === "string" && p.startsWith("~/") ? join(homedi
 // The model voice notes are transcribed with: the repo's tools/whisper/models (gitignored; on the Pro it's
 // there, install-whisper.sh fetches it elsewhere). Multilingual, Turkish and English.
 export const WHISPER_MODEL = fileURLToPath(new URL("../../whisper/models/ggml-large-v3-turbo-q5_0.bin", import.meta.url));
+/** The small model that only tells which language a note is in (lib/voice.mjs). Notes work without it. */
+export const WHISPER_DETECT_MODEL = fileURLToPath(new URL("../../whisper/models/ggml-small-q5_1.bin", import.meta.url));
 
 // The claude CLI: /usr/local/bin on the Pro, Homebrew's on the laptop; else the usual install places
 // (mcp/src/ai.js finds it), else whatever PATH finds.
@@ -107,6 +109,7 @@ export function settings(env = process.env, file = accountEnv()) {
     voice: !/^(0|false|off|no)$/i.test(get("WA_VOICE", "1")),
     whisperBin: expand(get("WA_WHISPER_BIN", "")) || findWhisper(),
     whisperModel: expand(get("WA_WHISPER_MODEL", "")) || WHISPER_MODEL,
+    whisperDetectModel: expand(get("WA_WHISPER_DETECT_MODEL", "")) || WHISPER_DETECT_MODEL,
     voiceLanguage: get("WA_VOICE_LANGUAGE", "auto"),
     voiceTimeoutMs: num("WA_VOICE_TIMEOUT_MINUTES", 15, 1) * 60 * 1000,
     voiceWaitMs: num("WA_VOICE_WAIT_MINUTES", 20, 1) * 60 * 1000,

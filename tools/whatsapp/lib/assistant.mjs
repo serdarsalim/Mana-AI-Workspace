@@ -15,6 +15,7 @@
 // draft, none, skipped, error }; costUsd on a batch's first message.
 //
 // Pure but for ctx, so test/assistant.test.mjs covers it without WhatsApp or a cockpit.
+import { pictureOf, standIn } from "./attachments.mjs";
 import { splitQuote } from "./chats.mjs";
 import { turnKey } from "./cockpit.mjs";
 import { phoneOf } from "./jid.mjs";
@@ -38,26 +39,16 @@ const short = (v, max) => {
 
 // --- What the cockpit gets --------------------------------------------------------------------------------------------
 
-// What Mana can't take in on WhatsApp yet, said so in his place: a voice note, or what WhatsApp Web showed as a file.
-function standIn(m, text) {
-  if (m.voice) return m.voice.status === "done" ? "" : "[a voice note, which Mana can't hear yet]";
-  const name = String(m.attachment?.name ?? "").replace(/[[\]\s]+/g, " ").trim().slice(0, 40);
-  switch (m.attachment?.kind) {
-    case "image": return "[a photo, which Mana can't see yet]";
-    case "video": return "[a video, which Mana can't see yet]";
-    case "audio": return "[an audio file, which Mana can't hear yet]";
-    case undefined: return text === "[media]" && !m.links?.length ? "[an attachment, which Mana can't see yet]" : "";
-    default: return `[a file${name ? ` named ${name}` : ""}, which Mana can't open yet]`;
-  }
-}
-
-/** A message as the cockpit takes it: his words, what he replied to apart from them, and a stand-in for what Mana can't
- *  take in. forwarded: somebody else wrote it, he only passed it on. */
+/** A message as the cockpit takes it: his words, what he replied to apart from them, its picture, and a stand-in for what
+ *  isn't words. forwarded: somebody else wrote it, he only passed it on. */
 export function asMessage(m) {
   const said = splitQuote(m.text);
-  const words = m.voice && m.voice.status !== "done" ? "" : said.text === "[media]" ? (m.links || []).join("\n") : said.text;
+  const unheard = m.voice && m.voice.status !== "done";
+  const words = unheard ? "" : said.text === "[media]" ? (m.links || []).join("\n") : said.text;
+  const besides = unheard ? "[a voice note, which Mana can't hear yet]" : m.voice ? "" : standIn(m, said.text);
+  const picture = pictureOf(m);
   const cut = (s) => (s.length > MAX_TEXT ? `${s.slice(0, MAX_TEXT - 40).trimEnd()} [cut here: the message goes on]` : s);
-  return { id: m.id, at: when(m), text: cut([standIn(m, said.text), words].filter(Boolean).join("\n")), ...(said.quote ? { quote: cut(said.quote) } : {}), ...(m.forwarded === true ? { forwarded: true } : {}) };
+  return { id: m.id, at: when(m), text: cut([besides, words].filter(Boolean).join("\n")), ...(picture ? { picture } : {}), ...(said.quote ? { quote: cut(said.quote) } : {}), ...(m.forwarded === true ? { forwarded: true } : {}) };
 }
 
 // --- What waits for an answer -----------------------------------------------------------------------------------------

@@ -37,9 +37,6 @@ export interface StreamChatArgs {
   /** What the user currently has on screen (active tool + sub-view). Injected
    * into the turn so the keeper resolves "this"/"here"/"what I'm looking at". */
   view?: { tool: string; summary: string; item?: number | null };
-  /** Spoken surface: tags both rows mode:voice and appends the server's
-   * voice-style note so the mentor answers in short speakable sentences. */
-  voice?: boolean;
   signal?: AbortSignal;
 }
 
@@ -61,7 +58,6 @@ export async function* streamChat(args: StreamChatArgs): AsyncGenerator<StreamEv
       persona: args.persona,
       fresh: args.fresh === true,
       view: args.view,
-      voice: args.voice === true,
     }),
     signal: args.signal,
   });

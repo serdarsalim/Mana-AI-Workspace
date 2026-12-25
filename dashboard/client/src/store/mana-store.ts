@@ -178,7 +178,8 @@ export interface ManaState {
   updateKeyResult: (id: number, body: { title?: string; done?: boolean; targetDate?: string | null; progressSource?: "publisher" | null; publisherTarget?: number }) => Promise<void>;
   deleteKeyResult: (id: number) => Promise<void>;
   moveKeyResult: (id: number, direction: "up" | "down") => Promise<void>;
-  reorderKeyResult: (id: number, targetIndex: number) => Promise<void>;
+  /** goalId: the goal it was dropped on; another goal than its own moves it there, with its tasks. */
+  reorderKeyResult: (id: number, targetIndex: number, goalId?: number) => Promise<void>;
 
   // ── this-week commitments ─────────────────────────────────────────────────
   currentWeek: IsoWeek | null;
@@ -437,9 +438,10 @@ export const manaStore = createStore<ManaState>((set, get) => ({
     await api.keyResults.move(id, direction);
     await get().loadGoals();
   },
-  async reorderKeyResult(id, targetIndex) {
-    await api.keyResults.reorder(id, targetIndex);
-    await get().loadGoals();
+  async reorderKeyResult(id, targetIndex, goalId) {
+    await api.keyResults.reorder(id, targetIndex, goalId);
+    // A key result that changed goal took its tasks along: the week shows them under the new goal.
+    await Promise.all([get().loadGoals(), ...(goalId ? [get().loadCommitments()] : [])]);
   },
 
   // commitments ─────────────────────────────────────────────────────────────

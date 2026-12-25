@@ -1,9 +1,11 @@
-// One chat on the WhatsApp page: its messages oldest first on the chat paper, the drafts waiting for the owner's yes at
-// the foot, and the composer. What Mana did about each incoming batch (the watcher's own record,
-// tools/whatsapp/lib/chats.mjs: nothing here is guessed) and who sent a message Mana wrote are small grey tags in the
-// bubble's footer, beside its time; a tag's reason (Not an issue: Claude's) shows under the bubble on a click. Under a
+// One chat on the WhatsApp page: its messages oldest first on the chat paper, the drafts waiting for the owner's yes and
+// the replies Mana suggests at the foot, and the composer. What Mana did about each incoming batch (the watcher's own record,
+// tools/whatsapp/lib/chats.mjs: nothing here is guessed) and who sent a message Mana wrote are small grey symbols in the
+// bubble's footer, beside its time, each opening a box on hover with its name and, when it has one, why (words there compete with
+// the message, and a reason under the bubble pushed the chat around). Under a
 // batch's last bubble a quiet block says which sheet its issues were filed in, as which numbers, and what Mana found when
-// it looked into them, with a reply he can put in the composer (Use this reply: it never sends). No failed send shows in
+// it looked into them, which only he sees. The reply it got ready waits at the foot on his own side, like a draft: Use
+// moves it into the composer (it never sends), Discard drops it for good. No failed send shows in
 // the chat: a message that never went out is left out (notSent), and Mana's Notifications tell it. What he types goes out
 // at once: his Send is the approval (the watcher's POST /send). A voice note shows its text, with a long one's summary
 // above and the text under Transcript. Each bubble's menu opens from its chevron or with a right-click. It can send any visible voice text back as his own message, quoting the note, and
@@ -23,10 +25,13 @@ import { composer } from "./composer";
 import { chatType, cleanPhone, phoneOf, sheetLink, waTitle } from "@shared/lib/whatsapp-model";
 import {
   DEMO_TOAST, MAX_TEXT, ask, clock, dayName, decideAccess, duration, markSeen, messagesUrl, myLogin, readProblem, working,
-  type AccessDecision, type ChatPage, type Gate, type IssueDone, type ListChat, type Look, type Outcome, type PageDraft, type PageMessage, type PageVoice, type ReplyKind, type WatchedChat, type WatcherStatus,
+  type AccessDecision, type ChatPage, type Gate, type IssueDone, type ListChat, type Look, type Outcome, type PageDraft, type PageMessage, type PageVoice, type ReplyKind, type SuggestedReply, type WatchedChat, type WatcherStatus,
+  currentAccount, settleSuggested,
 } from "./whatsapp-api";
+import { quoteInChat } from "@/lib/row-text-actions";
 import "./whatsapp-place";
-import { openMessageMenu, type MenuEntry } from "./whatsapp-menu";
+import "@/components/ui/sc-tooltip";
+import { openMenu, type MenuEntry } from "@/components/ui/open-menu";
 import { BTN_PRIMARY, BTN_QUIET, BTN_SECONDARY, chatAvatar, linkify, messageAttachment, senderAvatar } from "./whatsapp-ui";
 import { filedLines, messageMenu, notSent, voiceView, withReply, type FiledIn, type FiledIssue, type FiledWhat, type MenuItem } from "./whatsapp-view";
 
@@ -53,15 +58,17 @@ function visible(el: HTMLElement): boolean {
  *  an href opens what it names (a plan in Notes); one with a reason (why) shows the reason under the bubble on a click,
  *  and folds it again on the next. */
 interface Tag {
-  text: string;
+  /** The symbol it shows (a lucide name): words here would compete with the message beside them. */
+  icon: string;
+  /** What the symbol means, on hover and for a screen reader. */
+  label: string;
+  /** What stays written beside the symbol: an issue's number, how many tasks. */
+  short?: string;
   href?: string;
-  title?: string;
-  /** The reason a click shows, and the key it's open under (reasonsOpen). */
-  why?: { key: string; lines: string[] };
+  /** Why, under its name in the hover box. */
+  why?: string[];
 }
 
-/** Where a tag's reason shows (aria-controls): one per tag on the page. */
-const whyId = (key: string): string => `wa-why-${key.replace(/[^\w-]/g, "_")}`;
 const upper = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** The tag of an issue no sheet holds: "Issue #3" by Mana's own number, "updated" when the batch went on with it. */
@@ -72,23 +79,26 @@ const FILED_WORDS: Record<Exclude<FiledWhat, "noted">, string> = { filed: "Filed
 const looksOf = (o: Outcome): Look[] => ((o.kind === "filed" || o.kind === "noted") && Array.isArray(o.look) ? o.look : []);
 
 /** Who sent a message Mana wrote, as its tag: an agent on the owner's say-so in their chat with it (approval; who, and their
- *  words, on hover), Mana's own answer to an @mana (a chat's Replies), or Mana, on its own (a voice note posted back)
+ *  words, in its hover box), Mana's own answer to an @mana (a chat's Replies), or Mana, on its own (a voice note posted back)
  *  or on his Send here. */
 function sentTag(s: { from?: string; approval?: string; mana?: boolean }): Tag {
   if (s.approval) {
     const who = s.from?.replace(/^mcp:/, "");
-    return { text: "On your chat approval", title: `Sent${who ? ` by ${who}` : ""} on your chat approval. You said: ${s.approval}` };
+    return { icon: "circle-check", label: `Sent${who ? ` by ${who}` : ""} on your chat approval`, why: [`You said: ${s.approval}`] };
   }
-  if (s.mana) return { text: "Mana's answer", title: "Mana's answer to a message meant for it, sent on its own" };
-  return { text: "Sent by Mana" };
+  if (s.mana) return { icon: "sparkles", label: "Mana's own answer to a message meant for it" };
+  return { icon: "send", label: "Sent by Mana" };
 }
 
 /** What a chat's Replies didn't do about a message, as its tag, why on a click (PageMessage.reply). An answer that
  *  failed gets none: Mana's Notifications tell it, not the chat. */
-function replyTags(id: string, r: NonNullable<PageMessage["reply"]>): Tag[] {
+function replyTags(r: NonNullable<PageMessage["reply"]>): Tag[] {
   const why = r.status === "none" ? "Mana found nothing to answer." : "";
-  return why ? [{ text: "Not answered", why: { key: `reply:${id}`, lines: [why] } }] : [];
+  return why ? [{ icon: "message-circle", label: "Not answered", why: [why] }] : [];
 }
+
+/** How many messages before the one he asks Mana about go along, so Mana sees what it answers. */
+const ASK_BEFORE = 5;
 
 /** Simulated by the dev copy: nothing reached WhatsApp. */
 const DEV_MARK = html`<span class="wa-dev">Dev, not sent</span>`;
@@ -99,6 +109,8 @@ export class WhatsappConversation extends TailwindElement {
   @property({ attribute: false }) config: WatchedChat | null = null;
   @property({ attribute: false }) status: WatcherStatus | null = null;
   @property({ attribute: false }) statusError = "";
+  /** His assistant is on this page (the Mana row in the list): a message's menu offers Ask Mana. */
+  @property({ type: Boolean }) assistant = false;
   /** Bumped by the page when the watcher's status says something moved. */
   @property({ type: Number }) tick = 0;
   /** The page shows this pane (a phone shows the list or the chat): its newest message counts as read when it does. */
@@ -109,15 +121,21 @@ export class WhatsappConversation extends TailwindElement {
   @state() private loadingOlder = false;
   @state() private sending = false;
   @state() private sendError = "";
+  /** The message his next send quotes (Reply in its menu): its id, and who and what, for the bar over the composer. */
+  @state() private replyTo: { id: string; who: string; text: string } | null = null;
   @state() private chars = 0;
   @state() private deciding: ReadonlySet<string> = new Set();
+  /** The suggested replies he put in the composer: off the chat while they're there, back when he empties it, done with
+   *  once he sends. */
+  @state() private using: ReadonlySet<string> = new Set();
   /** A choice in the bar over the composer, on its way. */
   @state() private gating = false;
   /** A voice note's summary or transcript on its way to the watcher from its menu: "<message id>:<transcript|summary>". */
   @state() private posting: ReadonlySet<string> = new Set();
+  /** Messages whose File as issue is on its way. */
+  @state() private raising: ReadonlySet<string> = new Set();
   /** Voice notes whose transcript is open (Transcript, Show more), by message id; all folded in a chat just opened. */
   @state() private expanded: ReadonlySet<string> = new Set();
-  @state() private reasonsOpen: ReadonlySet<string> = new Set();
   /** The bubble whose menu is open, so its chevron stays and says so: a message's id, or "draft:<id>". */
   @state() private menuFor = "";
   @query(".wa-log") private log?: HTMLElement;
@@ -153,8 +171,9 @@ export class WhatsappConversation extends TailwindElement {
       this.page = null;
       this.error = "";
       this.sendError = "";
+      this.replyTo = null;
+      this.using = new Set();
       this.expanded = new Set();
-      this.reasonsOpen = new Set();
       this.fastUntil = 0;
       this.lookUntil = 0;
       clearTimeout(this.fastTimer);
@@ -261,13 +280,16 @@ export class WhatsappConversation extends TailwindElement {
     if (!chat || !text || this.sending) return;
     this.sending = true;
     this.sendError = "";
-    const a = await ask<{ ok: boolean; draft: PageDraft }>("POST", "/api/whatsapp/w/send", { chat: chat.name, text });
+    const used = [...this.using]; // before the wait: another chat opened meanwhile starts with none
+    const a = await ask<{ ok: boolean; draft: PageDraft }>("POST", "/api/whatsapp/w/send", { chat: chat.name, text, ...(this.replyTo ? { replyTo: this.replyTo.id } : {}) });
     this.sending = false;
     if (a.demo) return this.toast(DEMO_TOAST);
     if (!a.ok || !a.data?.draft) { this.sendError = a.error || "Couldn't send. Try again."; return; }
     if (this.input) { this.input.value = ""; this.grow(); }
     this.chars = 0;
+    this.replyTo = null;
     this.onItsWay(a.data.draft);
+    if (used.length) void this.sentSuggested(chat.name, used);
   }
 
   /** Send summary to chat or Send transcript to chat in a voice note's menu: as the owner's own message quoting the note.
@@ -282,6 +304,51 @@ export class WhatsappConversation extends TailwindElement {
     if (a.demo) return this.toast(DEMO_TOAST);
     if (!a.ok || !a.data?.draft) return this.toast(`Couldn't send the ${kind}: ${a.error || "try again"}`, "error");
     this.onItsWay(a.data.draft);
+  }
+
+  /** Reply in a message's menu: his next send quotes it in WhatsApp. The bar over the composer says which, until he
+   *  sends, closes it or presses Escape. */
+  private reply(m: PageMessage): void {
+    const text = (m.text ?? "").trim() || (m.voice ? "Voice note" : (m.links?.[0] ?? "").trim() || "Attachment");
+    this.replyTo = { id: m.id, who: m.out ? "You" : m.sender || this.chat?.name || "", text };
+    this.input?.focus();
+  }
+
+  /** Ask Mana in a message's menu: his chat with Mana opens with the message attached as a quote, the few before it
+   *  under it so Mana sees what it answers, and he types the question (quoteInChat, as the Quran reader and a task do).
+   *  Asking again about the same chat goes on in the same Mana chat. */
+  private askMana(m: PageMessage): void {
+    const chat = this.chat;
+    if (!chat) return;
+    const words = (x: PageMessage): string => (x.text ?? "").trim() || (x.voice?.transcript ?? "").trim() || (x.links?.[0] ?? "").trim();
+    const line = (x: PageMessage): string => `${x.out ? "Me" : x.sender || chat.name}, ${clock(x.ts)}: ${words(x)}`;
+    const all = this.page?.messages ?? [];
+    const before = all.slice(Math.max(0, all.indexOf(m) - ASK_BEFORE), Math.max(0, all.indexOf(m))).filter((x) => words(x));
+    const text = [line(m), ...(before.length ? ["", "The messages before it:", ...before.map(line)] : [])].join("\n");
+    quoteInChat(text, `the WhatsApp chat ${chat.name}`, `whatsapp:${chat.name}`);
+  }
+
+  /** Whether File as issue is in a message's menu: on his own account, in a chat Mana watches, for a message Mana is
+   *  done with (one it still waits on gets sorted by itself) that he hasn't raised yet. */
+  private canRaise(m: PageMessage): boolean {
+    if (currentAccount() !== "owner" || !this.config) return false;
+    const o = m.batch ? this.page?.batches[m.batch] : undefined;
+    if (o && (o.kind === "waiting" || o.kind === "waiting-voice" || o.kind === "retry")) return false;
+    return !m.batch?.startsWith("raised:");
+  }
+
+  /** File as issue in a message's menu: he says it's one, whatever Mana made of it. The watcher asks where it goes, in
+   *  the card under the message (wa-place); nothing is filed until he says. */
+  private async raise(m: PageMessage): Promise<void> {
+    const chat = this.chat;
+    if (!chat || this.raising.has(m.id)) return;
+    this.raising = new Set([...this.raising, m.id]);
+    const a = await ask<{ ok: boolean }>("POST", "/api/whatsapp/w/raise", { chat: chat.name, id: m.id }, "owner");
+    this.raising = new Set([...this.raising].filter((k) => k !== m.id));
+    if (a.demo || a.dev) return this.toast(a.dev ? "Dev copy: nothing was raised." : DEMO_TOAST);
+    if (!a.ok) return this.toast(a.error || "Couldn't raise it. Try again.", "error");
+    this.lookUntil = Date.now() + LOOK_FOR_MS;
+    void this.load();
   }
 
   /** Copy in a message's menu: its text on the clipboard, and a word to say so. */
@@ -335,6 +402,9 @@ export class WhatsappConversation extends TailwindElement {
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !matchMedia("(pointer: coarse)").matches) {
       e.preventDefault();
       void this.send();
+    } else if (e.key === "Escape" && this.replyTo) {
+      e.preventDefault();
+      this.replyTo = null;
     }
   }
 
@@ -345,23 +415,52 @@ export class WhatsappConversation extends TailwindElement {
     el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
   }
 
-  private toggle(set: "expanded" | "reasonsOpen", key: string): void {
+  private toggle(set: "expanded", key: string): void {
     const next = new Set(this[set]);
     if (next.has(key)) next.delete(key); else next.add(key);
     this[set] = next;
   }
 
-  /** Use this reply: the reply Mana got ready, in the composer for him to read, change and send. What he had typed stays. */
-  private useReply(reply: string): void {
+  /** Use: the reply Mana got ready moves into the composer, for him to read, change and send. What he had typed stays. */
+  private useReply(s: SuggestedReply): void {
     const el = this.input;
     if (!el) return this.toast(this.cantSend() || "There's nowhere to write here right now.", "error");
-    el.value = withReply(el.value, reply);
+    el.value = withReply(el.value, s.text);
+    this.using = new Set([...this.using, s.id]);
     this.chars = el.value.trim().length;
     this.sendError = "";
     this.grow();
     el.focus();
     el.setSelectionRange(el.value.length, el.value.length);
     el.scrollTop = el.scrollHeight;
+  }
+
+  /** Discard: the suggested reply goes, here and on his other screens. */
+  private async discard(s: SuggestedReply): Promise<void> {
+    const chat = this.chat;
+    if (!chat || this.deciding.has(s.id)) return;
+    this.deciding = new Set([...this.deciding, s.id]);
+    const a = await settleSuggested(chat.name, s.id);
+    this.deciding = new Set([...this.deciding].filter((id) => id !== s.id));
+    if (a.demo) return this.toast(DEMO_TOAST);
+    // Not there any more is what he asked for.
+    if (!a.ok && a.status !== 404) return this.toast(`Couldn't discard it: ${a.error}`, "error");
+    this.dropSuggested(chat.name, [s.id]);
+  }
+
+  /** His message went out with the suggested replies he had put in the composer: they're done with. One the watcher didn't
+   *  take note of is back at the foot, where he can discard it. */
+  private async sentSuggested(chat: string, ids: string[]): Promise<void> {
+    const done = await Promise.all(ids.map(async (id) => ((await settleSuggested(chat, id)).ok ? id : "")));
+    this.dropSuggested(chat, done.filter(Boolean));
+    if (chat === this.chat?.name) this.using = new Set([...this.using].filter((id) => !ids.includes(id)));
+  }
+
+  /** Off the page at once, and the chat read again, so an answer asked for before this can't bring them back. */
+  private dropSuggested(chat: string, ids: string[]): void {
+    if (this.page?.chat.name !== chat || chat !== this.chat?.name) return;
+    this.page = { ...this.page, suggested: (this.page.suggested ?? []).filter((s) => !ids.includes(s.id)) };
+    void this.load();
   }
 
   // Public Mana's sheet and plan notes are made up: their links say so instead of opening Google's "file not found"
@@ -374,11 +473,15 @@ export class WhatsappConversation extends TailwindElement {
 
   // ── a message's menu ───────────────────────────────────────────────────────────────────────────────────────
 
-  /** What a message's menu does (messageMenu): Send … to chat posts the note's summary or transcript back (postBack),
+  /** What a message's menu does (messageMenu): Reply quotes the message in his next send (reply; bubble leaves it out where he
+   *  can't send), Ask Mana hands the message to his chat with Mana (askMana), File as issue has Mana ask where the message goes (raise), Send … to chat posts the note's summary or transcript back (postBack),
    *  Copy copies. A post still on its way reads Sending… and can't go twice. m: the message, for a post back. */
   private entries(items: MenuItem[], m?: PageMessage): MenuEntry[] {
     return items.map((it): MenuEntry => {
+      if (it.action === "reply") return { label: it.label, icon: "lucide-undo-2", run: () => { if (m) this.reply(m); } };
       if (it.action === "copy") return { label: it.label, icon: "lucide-copy", run: () => void this.copy(it.text ?? "") };
+      if (it.action === "ask") return { label: it.label, icon: "lucide-message-circle", run: () => { if (m) this.askMana(m); } };
+      if (it.action === "issue") return { label: it.label, icon: "lucide-flag", disabled: !m || this.raising.has(m.id), run: () => { if (m) void this.raise(m); } };
       const kind = it.action;
       const busy = !m || this.posting.has(`${m.id}:${kind}`);
       return { label: busy ? "Sending…" : it.label, icon: "lucide-send", disabled: busy, run: () => { if (m) void this.postBack(m, kind); } };
@@ -389,7 +492,7 @@ export class WhatsappConversation extends TailwindElement {
     const token = {};
     this.menuToken = token;
     this.menuFor = key;
-    this.closeMenu = openMessageMenu({
+    this.closeMenu = openMenu({
       anchor, side, entries, point, label: "Message options",
       onClose: () => {
         if (this.menuToken !== token) return;
@@ -417,7 +520,9 @@ export class WhatsappConversation extends TailwindElement {
    *  something (messageMenu); its body; its footer, its tags and then its time. No whitespace between its parts: the
    *  bubble keeps its text's line breaks (white-space: pre-wrap). key: the bubble's, for its menu (a message's id,
    *  "draft:<id>"). */
-  private bubble(key: string, side: "in" | "out", items: MenuItem[], body: unknown, foot: unknown, m?: PageMessage) {
+  private bubble(key: string, side: "in" | "out", all: MenuItem[], body: unknown, foot: unknown, m?: PageMessage) {
+    // Reply needs a message to quote and a chat he can send in: without them a menu of only Reply would open empty.
+    const items = all.filter((it) => it.action !== "reply" || (!!m && !this.cantSend()));
     const entries = () => this.entries(items, m);
     const open = this.menuFor === key;
     const chevron = items.length
@@ -437,10 +542,10 @@ export class WhatsappConversation extends TailwindElement {
     const tasks = items.filter((r) => r.task).length;
     const notes = items.filter((r): r is { no: number | null; note: string } => !!r.note);
     const tags: Tag[] = [];
-    if (tasks) tags.push({ text: tasks === 1 ? "Task" : `${tasks} tasks`, title: tasks === 1 ? "A task in your week" : `${tasks} tasks in your week` });
+    if (tasks) tags.push({ icon: "list-todo", label: tasks === 1 ? "Task in your week" : `${tasks} tasks in your week`, ...(tasks > 1 ? { short: String(tasks) } : {}) });
     for (const r of notes) {
       tags.push({
-        text: notes.length === 1 ? "Plan" : `Plan #${r.no ?? "?"}`, title: "The plan in your notes",
+        icon: "file-text", label: notes.length === 1 ? "Plan in your notes" : `Plan #${r.no ?? "?"} in your notes`, ...(notes.length > 1 ? { short: `#${r.no ?? "?"}` } : {}),
         href: `#/notes/${encodeURIComponent(r.note.replace(/\.md$/i, ""))}`,
       });
     }
@@ -455,39 +560,42 @@ export class WhatsappConversation extends TailwindElement {
     const now = Date.now();
     switch (o.kind) {
       case "filed": return this.doneTags(o.rows);
-      case "noted": return [...o.issues.filter((r) => !r.asked).map((r): Tag => ({ text: issueText(r.no, r.updated) })), ...this.doneTags(o.issues)];
-      case "not-issue": return [o.reasons.length ? { text: "Not an issue", why: { key, lines: o.reasons } } : { text: "Not an issue" }];
-      case "sheet-off": return [{ text: "Not sorted", why: { key, lines: ["This chat had nothing to file into then."] } }];
-      case "checked": return [o.reason ? { text: "Checked", why: { key, lines: [upper(o.reason)] } } : { text: "Checked" }];
-      case "baseline": return [{ text: "Before watching" }];
-      case "history": return [{ text: "Older history", title: "Older history, not filed" }];
-      case "waiting": return [{ text: o.after > now ? `Checks for issues at ${clock(o.after)}` : "Checks for issues soon" }];
-      case "waiting-voice": return [{ text: "Waiting for a transcript", ...(o.until > now ? { title: `Until ${clock(o.until)}` } : {}) }];
-      case "retry": return [{ text: o.at > now ? `Checks again at ${clock(o.at)}` : "Checks again soon" }];
-      case "paused": return [{ text: "Paused", title: "Not acted on: the chat was paused" }];
+      case "noted": return [...o.issues.filter((r) => !r.asked).map((r): Tag => ({ icon: "flag", label: issueText(r.no, r.updated), ...(r.no != null ? { short: `#${r.no}` } : {}) })), ...this.doneTags(o.issues)];
+      case "not-issue": return [{ icon: "minus", label: "Not an issue", ...(o.reasons.length ? { why: o.reasons } : {}) }];
+      case "sheet-off": return [{ icon: "info", label: "Not checked for issues", why: ["Mana wasn't checking this chat for issues when this came in: the chat was paused, or it's a chat with Mana itself."] }];
+      case "checked": return [{ icon: "check", label: "Checked", ...(o.reason ? { why: [upper(o.reason)] } : {}) }];
+      case "baseline": return [{ icon: "eye-off", label: "Before watching" }];
+      case "history": return [{ icon: "eye-off", label: "Older history, not filed" }];
+      case "waiting": return [{ icon: "clock", label: o.after > now ? `Checks for issues at ${clock(o.after)}` : "Checks for issues soon" }];
+      case "waiting-voice": return [{ icon: "mic", label: o.until > now ? `Waiting for a transcript until ${clock(o.until)}` : "Waiting for a transcript" }];
+      case "retry": return [{ icon: "clock", label: o.at > now ? `Checks again at ${clock(o.at)}` : "Checks again soon" }];
+      case "paused": return [{ icon: "pause", label: "Not acted on: the chat was paused" }];
       default: return [];
     }
   }
 
-  /** A bubble's tags, for its footer (Tag). */
+  /** A bubble's tags, for its footer (Tag): a symbol each. Hovering one (or reaching it with Tab) opens a box with its name
+   *  and, when it has one, why: nothing opens under the bubble. The box opens toward the middle of the chat (aim), so the
+   *  chat's edge never cuts it. */
   private tags(tags: Tag[]) {
     return tags.map((t) => {
-      if (t.href) {
-        return html`<a class="wa-tag" href=${t.href} title=${t.title ?? nothing} data-demo="Demo: the plan note is made up" @click=${this.demoLink}>${t.text}</a>`;
-      }
-      const why = t.why;
-      if (!why) return html`<span class="wa-tag" title=${t.title ?? nothing}>${t.text}</span>`;
-      return html`<button type="button" class="wa-tag" aria-expanded=${this.reasonsOpen.has(why.key)} aria-controls=${whyId(why.key)}
-        @click=${() => this.toggle("reasonsOpen", why.key)}>${t.text}</button>`;
+      const face = html`<sc-icon name=${`lucide-${t.icon}`} aria-hidden="true"></sc-icon>${t.short ?? nothing}`;
+      const said = [t.label, ...(t.why ?? [])].join(". ");
+      const tag = t.href
+        ? html`<a class="wa-tag" href=${t.href} aria-label=${said} data-demo="Demo: the plan note is made up" @click=${this.demoLink}>${face}</a>`
+        : html`<span class="wa-tag" role="img" aria-label=${said} tabindex=${t.why ? 0 : nothing}>${face}</span>`;
+      return html`<sc-tooltip placement="top-start" @mouseenter=${this.aim} @focusin=${this.aim}>${tag}<span slot="content" class="wa-tip"
+        ><strong>${t.label}</strong>${(t.why ?? []).map((l) => html`<span>${l}</span>`)}</span></sc-tooltip>`;
     });
   }
 
-  /** Under a bubble: a tag's reason, once the tag is clicked. */
-  private reasons(tags: Tag[]) {
-    return tags.map((t) => (t.why
-      ? html`<ul class="wa-why" id=${whyId(t.why.key)} ?hidden=${!this.reasonsOpen.has(t.why.key)}>${t.why.lines.map((l) => html`<li>${l}</li>`)}</ul>`
-      : nothing));
-  }
+  /** A tag's hover box opens to the right of a tag in the chat's left half and to the left of one in its right half. */
+  private aim = (e: Event): void => {
+    const tip = e.currentTarget as HTMLElement & { placement: string };
+    const tag = tip.querySelector(".wa-tag")?.getBoundingClientRect();
+    const log = this.log?.getBoundingClientRect();
+    if (tag && log) tip.placement = tag.left + tag.width / 2 > log.left + log.width / 2 ? "top-end" : "top-start";
+  };
 
   /** A sheet, or a row in it, as a link; just its words when the record doesn't say which tab. */
   private sheetRef(text: string, sheet: FiledIn | null, row: number | null = null) {
@@ -509,11 +617,11 @@ export class WhatsappConversation extends TailwindElement {
     if (l.running) return html`<p class="wa-did-quiet">Looking into ${at ? `it in${at}` : "it"}…</p>`;
     if (l.error) return html`<p class="wa-did-quiet">Couldn't look into it${at ? ` in${at}` : ""}. ${l.error}</p>`;
     if (!l.text) return nothing;
-    return html`<p class="wa-did-look">${at ? html`<strong>${l.project}:</strong> ` : nothing}${linkify(l.text)}</p>
-      ${l.reply ? html`<button type="button" class="${BTN_SECONDARY} wa-did-use" @click=${() => this.useReply(l.reply!)}>Use this reply</button>` : nothing}`;
+    return html`<p class="wa-did-look">${at ? html`<strong>${l.project}:</strong> ` : nothing}${linkify(l.text)}</p>`;
   }
 
-  /** The quiet block under a batch's last bubble: where its issues went, and what Mana found about them. */
+  /** The quiet block under a batch's last bubble: where its issues went, and what Mana found about them. With findings it
+   *  says that only he sees it: they read like a message, on the side of the person that wrote. */
   private did(o: Outcome) {
     const filed = o.kind === "filed" ? filedLines(o.rows, o.sheets) : null;
     const unsure = filed?.unsure ?? (o.kind === "noted" ? o.issues.filter((i) => i.asked) : []);
@@ -521,6 +629,7 @@ export class WhatsappConversation extends TailwindElement {
     const looks = looksOf(o);
     if (!filed && !unsure.length && !looks.length) return nothing;
     return html`<div class="wa-did">
+      ${looks.some((l) => l.text) ? html`<p class="wa-label">Only you see this</p>` : nothing}
       ${filed?.lines.map((l) => html`<p>${l.parts.map((x, i) => html`${i ? " " : ""}${this.filedSentence(x.what, x.issues, l.sheet, i === 0)}`)}</p>`) ?? nothing}
       ${key ? repeat(unsure.filter((i) => i.i != null), (i) => `${key}/${i.i}`, (i) => html`<wa-place .chat=${this.chat?.name ?? ""} .batch=${key} .i=${i.i!} .problem=${i.problem ?? ""} @wa-placed=${() => { this.lookUntil = Date.now() + LOOK_FOR_MS; void this.load(); }}></wa-place>`) : nothing}
       ${looks.map((l) => this.look(l, looks.length > 1))}
@@ -566,22 +675,21 @@ export class WhatsappConversation extends TailwindElement {
   }
 
   /** A message: its bubble, with what Mana did about its batch (on the batch's last message), what Replies didn't do
-   *  and who sent it as tags beside its time; under it a tag's reason once clicked, and what the batch became. */
+   *  and who sent it as tags beside its time; under it what the batch became. */
   private message(m: PageMessage, start: boolean, named: boolean, lastOfBatch: boolean) {
     const side = m.out ? "out" : "in";
     const dev = m.sent?.dev === true;
     const batch = lastOfBatch && m.batch ? this.page?.batches[m.batch] : undefined;
     const tags: Tag[] = [
       ...(batch && m.batch ? this.outcomeTags(m.batch, batch) : []),
-      ...(m.reply ? replyTags(m.id, m.reply) : []),
+      ...(m.reply ? replyTags(m.reply) : []),
       ...(m.sent?.by === "mana" && !dev ? [sentTag(m.sent)] : []),
     ];
     const showSender = named && !m.out;
     return html`<div class="vc-row is-${side} ${start ? "is-start" : ""} ${showSender ? "wa-group-message" : ""}">
         ${start && showSender && m.sender ? html`${senderAvatar(m.sender, m.avatar)}<span class="vc-who">${m.sender}</span>` : nothing}
-        ${this.bubble(m.id, side, messageMenu(m), this.body(m), html`${this.tags(tags)}${dev ? DEV_MARK : nothing}${clock(m.ts)}`, m)}
+        ${this.bubble(m.id, side, messageMenu(m, { raise: this.canRaise(m), ask: this.assistant && !import.meta.env.VITE_DEMO }), this.body(m), html`${this.tags(tags)}${dev ? DEV_MARK : nothing}${clock(m.ts)}`, m)}
         ${m.reactions?.length ? html`<span class="wa-reactions" aria-label=${`Reactions: ${m.reactions.join(" ")}`}>${m.reactions.join(" ")}</span>` : nothing}
-        ${this.reasons(tags)}
         ${batch ? this.did(batch) : nothing}
       </div>`;
   }
@@ -593,7 +701,7 @@ export class WhatsappConversation extends TailwindElement {
     const sent = d.status === "sent";
     const dev = sent && d.dev === true;
     const tags: Tag[] = sent ? (d.direct || dev ? [] : [sentTag(d)])
-      : [{ text: d.status === "rejected" ? "Skipped" : d.status === "expired" ? "Expired" : "Not sent" }];
+      : [d.status === "expired" ? { icon: "clock", label: "Expired" } : { icon: "x", label: d.status === "rejected" ? "Skipped" : "Not sent" }];
     return html`<div class="vc-row is-out ${start ? "is-start" : ""} ${sent ? "" : "is-muted"}">
       ${this.bubble(`draft:${d.id}`, "out", messageMenu({ text: d.text }), html`<span class="vc-text">${d.text}</span>`, html`${this.tags(tags)}${dev ? DEV_MARK : nothing}${clock(draftAt(d))}`)}
     </div>`;
@@ -621,6 +729,20 @@ export class WhatsappConversation extends TailwindElement {
     </div>`;
   }
 
+  /** A reply Mana got ready with what it found, at the foot on his side. Nothing goes out from here: Use moves it into the
+   *  composer. It waits for days if he lets it, so its time names the day once that isn't today. */
+  private suggested(s: SuggestedReply, start: boolean, several: boolean) {
+    const busy = this.deciding.has(s.id);
+    const day = dayName(s.at);
+    return html`<div class="vc-row is-out wa-draft ${start ? "is-start" : ""}">
+      ${this.bubble(`draft:${s.id}`, "out", messageMenu({ text: s.text }), html`<span class="wa-label">Suggested reply${several && s.project ? `, ${s.project}` : ""}</span><span class="vc-text">${s.text}</span>`, `${day === "Today" ? "" : `${day} `}${clock(s.at)}`)}
+      <div class="wa-draft-actions">
+        <button type="button" class=${BTN_QUIET} ?disabled=${busy} @click=${() => void this.discard(s)}>Discard</button>
+        <button type="button" class=${BTN_PRIMARY} ?disabled=${busy} @click=${() => this.useReply(s)}>Use</button>
+      </div>
+    </div>`;
+  }
+
   private renderLog() {
     const p = this.page;
     if (!p) {
@@ -635,7 +757,11 @@ export class WhatsappConversation extends TailwindElement {
       // Drafts that never went out are left out (notSent): the chat shows what's in WhatsApp.
       ...p.drafts.filter((d) => !OPEN.has(d.status) && !notSent(d)).map((d) => ({ t: draftAt(d), d })),
     ].sort((a, b) => a.t - b.t);
-    const openDrafts = p.drafts.filter((d) => OPEN.has(d.status)).sort((a, b) => a.createdAt - b.createdAt);
+    const replies = (p.suggested ?? []).filter((s) => !this.using.has(s.id));
+    const waiting = [
+      ...p.drafts.filter((d) => OPEN.has(d.status)).map((d) => ({ t: d.createdAt, draw: (start: boolean) => this.open(d, start) })),
+      ...replies.map((s) => ({ t: s.at, draw: (start: boolean) => this.suggested(s, start, replies.length > 1) })),
+    ].sort((a, b) => a.t - b.t);
     // Names over the bubbles only where more than one person writes.
     const named = p.chat.type === "group" || this.chat?.type === "group" || new Set(p.messages.filter((m) => !m.out && m.sender).map((m) => m.sender)).size > 1;
     const out: unknown[] = [];
@@ -652,8 +778,8 @@ export class WhatsappConversation extends TailwindElement {
       if (it.m) out.push(this.message(it.m, start, named, lastOf.get(it.m.batch ?? "") === index.get(it.m.id)));
       else out.push(this.decided(it.d, start));
     }
-    openDrafts.forEach((d, i) => out.push(this.open(d, i === 0 && prev?.side !== "out")));
-    const empty = !items.length && !openDrafts.length;
+    waiting.forEach((w, i) => out.push(w.draw(i === 0 && prev?.side !== "out")));
+    const empty = !items.length && !waiting.length;
     return html`<div class="wa-log" role="log" aria-label=${`Messages in ${p.chat.name}`}>
       ${p.more ? html`<button type="button" class="${BTN_SECONDARY} wa-older" ?disabled=${this.loadingOlder} @click=${() => void this.loadOlder()}>
         ${this.loadingOlder ? "Loading…" : "Show older messages"}</button>` : nothing}
@@ -711,9 +837,19 @@ export class WhatsappConversation extends TailwindElement {
     return html`<div class="wa-foot">
       ${this.renderGate()}
       ${this.sendError ? html`<p class="vc-pill is-error" role="alert">${this.sendError}</p>` : nothing}
+      ${this.replyTo && !why ? html`<div class="wa-replying">
+        <sc-icon name="lucide-undo-2" aria-hidden="true"></sc-icon>
+        <p><strong>Replying to ${this.replyTo.who}</strong><span>${this.replyTo.text}</span></p>
+        <button type="button" class="wa-icon" aria-label="Cancel reply" @click=${() => { this.replyTo = null; this.input?.focus(); }}><sc-icon name="lucide-x"></sc-icon></button>
+      </div>` : nothing}
       ${why ? html`<p class="vc-pill">${why}</p>` : composer({
         placeholder: "Message", label: `Message ${c.name}`, busy: this.sending, max: MAX_TEXT, chars: this.chars, canSend: this.chars > 0,
-        onInput: () => { this.grow(); this.chars = this.input?.value.trim().length ?? 0; this.sendError = ""; },
+        onInput: () => {
+          this.grow();
+          this.chars = this.input?.value.trim().length ?? 0;
+          this.sendError = "";
+          if (!this.chars && this.using.size && !this.sending) this.using = new Set();
+        },
         onKey: (e) => this.onKey(e), onSend: () => void this.send(),
       })}
     </div>`;

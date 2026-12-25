@@ -95,8 +95,10 @@ export function sentReplyMatches(rowText, text) {
 }
 
 // A voice note's reply that couldn't quote the note says which note it answers: "Re voice note 14:05: <text>",
-// the note's time on the chat's clock (timeZone, else the machine's), or "Re voice note: <text>" without one.
+// the note's time on the chat's clock (timeZone, else the machine's), or "Re voice note: <text>" without one. His own
+// typed reply to a message (direct, no kind) goes as he wrote it: it's his words, and it may answer any message.
 export function replyText(d, timeZone) {
+  if (d?.direct && !d?.kind) return String(d?.text ?? "");
   const t = Number(d?.replyAt);
   let hm = "";
   if (Number.isFinite(t) && t > 0) {
@@ -196,9 +198,10 @@ export function addDraft(drafts, input, { sendTo = [], groupNames = [], autoChat
 // with Send to chat under the note (kind, and replyTo: the note's id; it goes out quoting the note). His Send is
 // the approval, so the draft starts approved (by "cockpit:<login>", from "owner", direct), never waits, and
 // nobody is asked in Telegram. The same checks as any draft: a chat outside sendTo and the watched groups is
-// refused (403) and kept as no draft, since nothing was queued; bad input is a 400. A replyTo must be a voice note
-// in that chat (note(chat, id) gives its time, or null), and a kind needs one.
-export function addDirect(drafts, input, { sendTo = [], groupNames = [], login, note = () => null, now, ttlMs }) {
+// refused (403) and kept as no draft, since nothing was queued; bad input is a 400. A kind needs a replyTo, which must
+// be a voice note in that chat (note(chat, id) gives its time, or null). A replyTo with no kind is Reply in a message's
+// menu: what he typed, quoting any message of that chat the watcher has (message(chat, id), the same way).
+export function addDirect(drafts, input, { sendTo = [], groupNames = [], login, note = () => null, message = note, now, ttlMs }) {
   const c = checkDraft({ chat: input?.chat, text: input?.text, from: "owner", kind: input?.kind, replyTo: input?.replyTo });
   if (c.error) return { code: 400, error: c.error };
   const why = refusal(c.chat, sendTo, groupNames);
@@ -206,8 +209,8 @@ export function addDirect(drafts, input, { sendTo = [], groupNames = [], login, 
   const who = cleanLabel(login, MAX_LOGIN);
   if (!who) return { code: 403, error: `only ${ME}, signed in to the cockpit, sends their own messages` };
   if (c.kind && !c.replyTo) return { code: 400, error: "kind needs replyTo, the voice note it answers" };
-  const replyAt = c.replyTo ? note(c.chat, c.replyTo) : null;
-  if (c.replyTo && !Number.isFinite(replyAt)) return { code: 400, error: `that voice note isn't in Mana's copy of "${c.chat}"` };
+  const replyAt = c.replyTo ? (c.kind ? note : message)(c.chat, c.replyTo) : null;
+  if (c.replyTo && !Number.isFinite(replyAt)) return { code: 400, error: `that ${c.kind ? "voice note" : "message"} isn't in Mana's copy of "${c.chat}"` };
   const d = {
     id: freshId(drafts), chat: c.chat, text: c.text, from: "owner", createdAt: now, expiresAt: now + ttlMs,
     status: "approved", by: `cockpit:${who}`, decidedAt: now,

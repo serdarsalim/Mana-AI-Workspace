@@ -10,6 +10,9 @@ import path from "node:path";
  *  message after this one in the same session. */
 export interface Plan { answer?: string; reads?: Array<string | { name: string; input: Record<string, unknown> }>; unhooked?: boolean; then?: string; calls?: Array<[server: string, tool: string, args?: unknown]>; before?: string; error?: string; dies?: boolean; hangs?: boolean; waitMs?: number }
 export interface Start { pid: number; args: string[]; env: Record<string, string>; cwd: string }
+/** A message it read. text: its words. content: the whole of it, when it came as a list of blocks. */
+export interface Turn { pid: number; text: string; at: number; content?: Block[] }
+export interface Block { type: string; text?: string; source?: { type: string; media_type: string; data: string } }
 
 export function standInClaude(dir: string) {
   mkdirSync(dir, { recursive: true });
@@ -61,11 +64,12 @@ function read(want, unhooked) {
 }
 let then;
 createInterface({ input: process.stdin }).on("line", async (line) => {
-  const text = JSON.parse(line).message.content;
+  const { content } = JSON.parse(line).message;
+  const text = typeof content === "string" ? content : content.at(-1).text;
   const plans = JSON.parse(readFileSync(at("plan.json"), "utf8"));
   const plan = then !== undefined ? { answer: then } : plans.find((p) => !p.when || text.includes(p.when)) || {};
   then = plan.then;
-  note("turns.jsonl", { pid: process.pid, text, at: Date.now() });
+  note("turns.jsonl", { pid: process.pid, text, at: Date.now(), ...(typeof content === "string" ? {} : { content }) });
   out({ type: "system", subtype: "init" });
   const said = (t) => out({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text: t } } });
   if (plan.before) said(plan.before);
@@ -92,7 +96,7 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
     /** What it does from now on; with when, for the messages that hold that text. */
     plan: (...plans: Array<Plan & { when?: string }>): void => writeFileSync(path.join(dir, "plan.json"), JSON.stringify(plans)),
     starts: () => logged<Start>("starts.jsonl"),
-    turns: () => logged<{ pid: number; text: string; at: number }>("turns.jsonl"),
+    turns: () => logged<Turn>("turns.jsonl"),
     ends: () => logged<{ pid: number; at: number }>("ends.jsonl"),
     got: () => logged<unknown[]>("got.jsonl"),
     /** Forgets what it noted so far. */

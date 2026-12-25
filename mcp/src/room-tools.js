@@ -228,7 +228,7 @@ const SETS = [
           const id = createHash("sha256").update(JSON.stringify([ctx.room.account, ctx.room.chat, who.ids, title.toLowerCase()])).digest("hex").slice(0, 32);
           if (!ctx.tasks.has(id) && ctx.tasks.size >= MAX_TASKS) throw new Error(`That's ${MAX_TASKS} tasks already, the most for one answer. Nothing was added.`);
           ctx.tasks.add(id);
-          const r = await cockpitPost(ctx, "task", { key: `room:${id}`, title, from: who.sender }, `${ctx.room.owner}'s week`);
+          const r = await cockpitPost(ctx, "task", { key: `room:${id}`, title, from: who.sender, account: ctx.room.account, chat: ctx.room.chat }, `${ctx.room.owner}'s week`);
           if (r.added) ctx.did({ did: "task", from: who.ids, title });
           return r.added ? { done: true } : { done: false, note: "It was there already." };
         },

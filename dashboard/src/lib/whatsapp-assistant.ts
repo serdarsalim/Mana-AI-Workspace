@@ -22,7 +22,9 @@ import { beginTurn, endTurn, markedPrivate, noFileMentions, renewSession, type T
 import { buildSystemPrompt, leanTurnBlock, runPersistentTurn } from "./mentor";
 import { companionEffortArg } from "./models";
 import { OWNER } from "./owner";
+import { cockpitSecret, watcherFile, watcherUrl } from "./whatsapp";
 import type { AssistantMessage, AssistantReply, AssistantRequest } from "./whatsapp-actions";
+import { withPhotos, type WithPhotos } from "./whatsapp-pictures";
 import {
   answerFrom, because, claudeModel, createLine, CUT_OFF, failedWhy, fitMessage, keepGoing, KEEP_MS, keptIn, LINE_MS, listen, PART_DONE, readWhole, SILENCE, stillKept, timed, writeWhole,
   type Kept as KeptBatch, type Ran as Heard,
@@ -46,8 +48,9 @@ const EARLY = "(He wrote this before he could read your last answer.)\n";
 /** His own words in the batch, as they go on record and into memory: without what he quoted or forwarded. */
 export const hisWords = (messages: AssistantMessage[]): string => messages.map((m) => (m.forwarded ? "" : m.text)).filter(Boolean).join("\n");
 
-/** Nothing in it is his: only what the watcher writes for something Mana can't take in, "[a photo, which Mana can't see yet]". */
-export const onlyStandIns = (words: string): boolean => !words.replace(/\[an? [^\][\n]{1,60}, which Mana can't [a-z ]{1,20} yet\]/gi, "").trim();
+/** Nothing in it is his: only what the watcher writes for something that isn't words, "[a photo]" or, when Mana can't take it
+ *  in, "[a photo, which Mana can't see yet]". */
+export const onlyStandIns = (words: string): boolean => !words.replace(/\[a photo\]|\[an? [^\][\n]{1,60}, which Mana can't [a-z ]{1,20} yet\]/gi, "").trim();
 
 const CLOCK = new Intl.DateTimeFormat("en-GB", { timeZone: OWNER.timeZone, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
@@ -123,6 +126,7 @@ export interface AssistantDeps {
   // Tests stand in for these.
   run?: typeof runPersistentTurn;
   prompt?: () => Promise<string>;
+  watcher?: string;
   dev?: boolean;
   now?: () => number;
   turnMs?: number;
@@ -138,6 +142,7 @@ export function createAssistant(deps: AssistantDeps): (req: AssistantRequest) =>
   const now = deps.now ?? Date.now;
   const run = deps.run ?? runPersistentTurn;
   const prompt = deps.prompt ?? (() => buildSystemPrompt(deps.vaultRoot, "house", { name: OWNER.name, isOwner: true }, { lean: true, whatsapp: true }));
+  const watcher = deps.watcher ?? watcherUrl("mana"); // this chat is on Mana's own account
   const asked = new Map<string, Promise<AssistantReply>>(); // by key, from when it arrives until it's answered
   const line = createLine(1);
 
@@ -166,13 +171,14 @@ export function createAssistant(deps: AssistantDeps): (req: AssistantRequest) =>
   }
 
   /** One run of Claude on the batch. Never throws: failed says what went wrong. */
-  async function runOnce(req: AssistantRequest, home: string, systemPrompt: string, turn: Turn, early: boolean, signal: AbortSignal): Promise<Ran> {
+  async function runOnce(req: AssistantRequest, photos: Promise<WithPhotos<AssistantMessage>>, home: string, systemPrompt: string, turn: Turn, early: boolean, signal: AbortSignal): Promise<Ran> {
     const ran: Ran = await listen(() => run({
       claudeSessionId: turn.sessionId, resumeSession: turn.resume, systemPrompt, signal,
-      enrichedUserMessage: noFileMentions(`${leanTurnBlock(true)}${turn.carried}${early ? EARLY : ""}${forClaude(req.messages, now())}`),
+      enrichedUserMessage: photos.then(({ messages }) => noFileMentions(`${leanTurnBlock(true)}${turn.carried}${early ? EARLY : ""}${forClaude(messages, now())}`)),
+      images: photos.then((p) => p.images),
       model: claudeModel(req.model), effort: companionEffortArg(req.effort ?? getSetting("cockpit.mentor_effort")),
       allowedTools: "", vaultRoot: deps.vaultRoot, persona: "house",
-      lean: { isOwner: true, login: OWNER.login, whatsapp: { askFirst: askFirstFolder(home) } },
+      operator: { isOwner: true, login: OWNER.login }, lean: { whatsapp: { askFirst: askFirstFolder(home) } },
     }));
     ran.gone = turn.resume && !ran.said && /No conversation found/i.test(ran.failed ?? "");
     return ran;
@@ -220,13 +226,14 @@ export function createAssistant(deps: AssistantDeps): (req: AssistantRequest) =>
     let turn = begun;
     const limit = deps.turnMs ?? TURN_MS;
     const time = timed(limit);
-    let ran: Ran = await time.first(runOnce(req, home, systemPrompt, turn, heard.early, time.stop));
+    const photos = withPhotos(req.messages, { asked: () => true, fetch: (key) => watcherFile(watcher, key, cockpitSecret(home)) });
+    let ran: Ran = await time.first(runOnce(req, photos, home, systemPrompt, turn, heard.early, time.stop));
     if (ran.gone && !time.stop.aborted) {
       // The session was never opened, so nothing of this turn has run: the same turn, on a new one.
       try {
         turn = renewSession(turn, now());
         writeTurn(home, number, turn.sessionId, heard.read);
-        ran = await time.first(runOnce(req, home, systemPrompt, turn, heard.early, time.stop));
+        ran = await time.first(runOnce(req, photos, home, systemPrompt, turn, heard.early, time.stop));
       } catch (e) { ran.failed = because(e); }
     }
     time.done();

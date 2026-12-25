@@ -24,6 +24,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (!file || !existsSync(file)) {
     process.stderr.write(`error: input file not found '${file}'\n`);
     process.exitCode = 2;
+  } else if (args.includes("-dl")) {
+    // Only telling the language: FAKE_WHISPER_LANG is "tr 0.98"; "stop" is a run the watcher stopped.
+    const [language, p] = (process.env.FAKE_WHISPER_LANG || "").split(" ");
+    if (language === "stop") process.kill(process.pid, "SIGTERM");
+    else if (p) process.stderr.write(`whisper_full_with_state: auto-detected language: ${language} (p = ${p})\n`);
+    else process.exitCode = 1;
   } else if (mode === "ok") {
     // Written in two pieces that split "ı" (two bytes in UTF-8) down the middle.
     const out = Buffer.from(`${SEGMENTS.map((s) => ` ${s}\n`).join("")} [BLANK_AUDIO]\n`);

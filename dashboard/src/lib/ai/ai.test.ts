@@ -108,9 +108,6 @@ try {
     originator: "pi", "OpenAI-Beta": "responses=experimental", accept: "text/event-stream",
   }), "the office reads the account id from the auth file");
   assert.equal((await ai.responsesEndpoint("office", { ...login, account: async () => null })).headers["chatgpt-account-id"], undefined);
-  const voice = await ai.realtimeEndpoint(login);
-  assert.equal(voice.url, "https://api.openai.com/v1/realtime/client_secrets");
-  assert.deepEqual(Object.entries(voice.headers), Object.entries({ authorization: `Bearer ${LOGIN_TOKEN}`, "content-type": "application/json" }));
   // The login's errors read as before.
   await assert.rejects(ai.responsesEndpoint("chat", { ...login, token: async () => { throw new Error("no refresh_token in auth file"); } }), /^Error: OpenAI auth failed: no refresh_token in auth file$/);
   await assert.rejects(ai.responsesEndpoint("chat", { ...login, token: async () => "not-a-jwt" }), /OpenAI token parse failed: bad JWT/);
@@ -152,7 +149,6 @@ try {
   assert.ok(!fs.existsSync(path.join(tmp, "args.txt")), "no claude started");
   await assert.rejects(ai.execFileClaude(["auth", "status"]), /turns off both/);
   await assert.rejects(ai.responsesEndpoint("images", login), /needs an OpenAI key|turns off both/);
-  await assert.rejects(ai.realtimeEndpoint(login), (e: Error) => e instanceof ai.AiProviderOffError);
   assert.equal(sent.length, 0, "no OpenAI request either");
 
   // ── Claude off, OpenAI on a key: one-shot calls run on the public API ────

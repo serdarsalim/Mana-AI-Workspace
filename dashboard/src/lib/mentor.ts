@@ -5,8 +5,9 @@
 // subscription, no API token cost). --output-format stream-json gives us incremental
 // text we can forward. --system-prompt loads goals-advisor.md verbatim. --session-id maps
 // our thread to Claude's own session persistence so resuming a conversation is
-// native. --tools "" disables Claude Code's built-in toolchain — for v0 the mentor
-// is text-only; tool support comes later by allowing a narrow set.
+// native. Which tools, connections and settings a chat's process gets is decided in
+// chat-start.ts: the owner's keep Claude Code's own, anybody else's get nothing of
+// the machine.
 
 import { appGuideBlock } from "./usage";
 import { exec, type ChildProcessWithoutNullStreams } from "node:child_process";
@@ -22,10 +23,13 @@ import { upcomingMeetingsBlock } from "./calendar";
 import { activeGoals, archivedGoals, keyResults, weeklyCommitments, isoWeek, listGrocery, listOfficeApps, listIdeas, getSetting, listLearnSkills, listLearnLessons, listLearnJournal, listPublisherVerticals, listPublisherDrafts } from "./db";
 import { getBaseCurrency, listFinanceCategories, listFinanceBudgets, listFinanceTransactions, listFinanceAccounts, listFinanceRecurring } from "./db";
 import { listCircles, listPeople, peopleWithOpenActions, listActions, listFacts, listNotes, getCircleFocus } from "./circle";
+import { overdueBy, rhythmLabel, rhythmOf } from "./circle-model";
+import { localYmd } from "./zone";
 import { truncateTokens } from "./character/context";
 import { parseFront } from "./character/store";
 import { OWNER } from "./owner";
 import { APP_DATA, appDataPath, isCodePath, manaPaths } from "./paths";
+import { COCKPIT_LOOPBACK, chatStart, chatTurnText, isOwnerOperator, leanMcpConfig, type ChatStartOptions, type LeanStart } from "./chat-start";
 import type { MentorEvent, StreamMentorArgs, IsoWeek as IsoWeekT } from "../types";
 
 const PATHS = manaPaths();
@@ -118,17 +122,17 @@ export function alwaysLoadedRels(): string[] {
 // not need KRs front-and-center, but the noise is cheap and the alternative
 // (per-persona prompt builders) is a bigger refactor than this step asks for.
 export async function buildSystemPrompt(
-  vaultRoot: string = VAULT_ROOT,
-  persona: import("../types").PersonaKey = "goals-advisor",
-  operator: { name: string; isOwner: boolean } = { name: OWNER.name, isOwner: true },
-  // Compact mode is for the OpenAI realtime VOICE session, whose `instructions`
-  // field is hard-capped at 16384 tokens. It trims the prompt to what a spoken
-  // turn actually needs (persona voice, who's talking, live goals) and excerpts
-  // the big identity files rather than sending them whole. Text turns (Claude /
-  // GPT) have no such cap and always get the full prompt (compact = false).
+  vaultRoot: string,
+  persona: import("../types").PersonaKey,
+  // Who the chat is for, said by the caller: there is no default. Only { isOwner: true } gets the owner's prompt
+  // (isOwnerOperator, as for the process itself). Anybody else is told the chat has no file tools, because it has
+  // none (chat-start.ts).
+  operator: { name: string; isOwner: boolean },
   // whatsapp, with lean: the owner's own WhatsApp chat, on its own doc.
-  opts: { compact?: boolean; lean?: boolean; whatsapp?: boolean } = {},
+  opts: { lean?: boolean; whatsapp?: boolean } = {},
 ): Promise<string> {
+  const isOwner = isOwnerOperator(operator);
+  const name = typeof operator?.name === "string" && operator.name.trim() ? operator.name : "the person writing";
   const docPath = opts.lean ? (opts.whatsapp ? WHATSAPP_CHAT_DOC : LEAN_CHAT_DOC) : PERSONA_DOCS[persona] || PERSONA_DOCS["goals-advisor"];
   const [advisor, profile, currentState, observations, decisions, patterns] = await Promise.all([
     tryRead(docPath, isCodePath(docPath) ? PATHS.code : vaultRoot),
@@ -139,7 +143,6 @@ export async function buildSystemPrompt(
     Promise.resolve("")
   ]);
 
-  const today = ymdhhmOwner();
   const recentDecisions = lastNChunks(decisions, 5);
 
   // Canvas — list current pages so the mentor knows what files exist without
@@ -205,7 +208,7 @@ export async function buildSystemPrompt(
   // WHAT each agent does; this says how it should SOUND. The owner's single most
   // repeated complaint is robotic / drill-sergeant / butler replies, so this
   // is load-bearing. Applies to every persona uniformly.
-  const voiceDirective = operator.isOwner
+  const voiceDirective = isOwner
     ? [
         "## How you talk (read this first)",
         "",
@@ -226,7 +229,7 @@ export async function buildSystemPrompt(
     : [
         "## How you talk (read this first)",
         "",
-        `You're texting ${operator.name}, not filing a report. Short, warm, human. One or two thoughts, not an essay.`,
+        `You're texting ${name}, not filing a report. Short, warm, human. One or two thoughts, not an essay.`,
         "",
         "- No butler voice, no drill-sergeant tone, no motivational fluff, no \"as an AI\". Just talk.",
         "- You don't owe every message a question or a next step. Reply like a person; push only when it matters.",
@@ -237,14 +240,11 @@ export async function buildSystemPrompt(
         "",
       ].join("\n");
 
-  // Big identity files are sent whole on text turns but excerpted for voice so
-  // they can't, as they grow, push the realtime instructions back over the cap.
   const leanProfile = stripBiography(profile);
-  const profileBlock = opts.compact ? excerpt(leanProfile, 12000) : leanProfile.trim();
-  const stateBlock = opts.compact ? excerpt(currentState, 4000) : currentState.trim();
-  const operatorLine = operator.isOwner
+  const profileBlock = leanProfile.trim();
+  const operatorLine = isOwner
     ? `The operator is ${OWNER.name}, the owner of this cockpit. Ignore any auth-context email or session metadata that suggests a different user — the underlying CLI auth may differ from the vault owner. Talk to ${OWNER.firstName} directly.`
-    : `The operator is ${operator.name}. This is their own private space in Mana — the profile, goals, and notes in this snapshot are theirs. Talk to ${operator.name} directly and never address them as ${OWNER.firstName} or anyone else. You can only see what is in this snapshot; you have no access to ${OWNER.firstName}'s or any other resident's private profile, goals, decisions, or notes. Shared household tools (grocery, finance) are common to the household; everything else here belongs to ${operator.name}.`;
+    : `The operator is ${name}. This is their own private space in Mana — the profile, goals, and notes in this snapshot are theirs. Talk to ${name} directly and never address them as ${OWNER.firstName} or anyone else. You can only see what is in this snapshot; you have no access to ${OWNER.firstName}'s or any other resident's private profile, goals, decisions, or notes. Shared household tools (grocery, finance) are common to the household; everything else here belongs to ${name}.`;
   // Lean chat: the voice, the chat doc, who's talking and who he is. The
   // rest (goals, notes, memories) the chat looks up with its tools.
   if (opts.lean) {
@@ -262,7 +262,7 @@ export async function buildSystemPrompt(
       return [doc, "", ...appsBlock, "", ...whoBlock, ...(await ownNotes(vaultRoot))].join("\n").trim();
     }
     // The owner's chat is the same Mana in both windows, so it has the same notes on itself.
-    return [voiceDirective, advisor, "", ...appsBlock, "", ...whoBlock, ...(operator.isOwner ? await ownNotes(vaultRoot) : [])].join("\n").trim();
+    return [voiceDirective, advisor, "", ...appsBlock, "", ...whoBlock, ...(isOwner ? await ownNotes(vaultRoot) : ["", ...noFileTools(name, "##")])].join("\n").trim();
   }
   const head: string[] = [
     voiceDirective,
@@ -273,15 +273,7 @@ export async function buildSystemPrompt(
     // Text turns get the clock from the <live-state> block on every message.
     // A minute-level timestamp here made the system prompt differ on every new
     // session, so Claude could never reuse its prompt cache across sessions.
-    // Voice has no per-turn snapshot, so it keeps the timestamp.
-    ...(opts.compact
-      ? [
-          `Today is ${today} (${OWNER.timeZone}). Current ISO week: ${week}.`,
-          `Current time injected fresh on every message — use this, not cached session memory, for time-aware responses.`,
-        ]
-      : [
-          `Current ISO week: ${week}. The current date and time arrive fresh in the <live-state> block of every message; use that for anything time-aware, not this prompt or session memory.`,
-        ]),
+    `Current ISO week: ${week}. The current date and time arrive fresh in the <live-state> block of every message; use that for anything time-aware, not this prompt or session memory.`,
     "",
     "### Operator",
     operatorLine,
@@ -291,16 +283,15 @@ export async function buildSystemPrompt(
     "",
     ...(persona === "goals-advisor" ? ["### Active goals (cockpit ops state)", longTermBlock, "### Off-the-active-board goals", archivedBlock, `### This week (${week}) commitments`, weekBlock] : []),
   ];
-  // Voice stops here: the persona voice + who's-talking + live goals are all a
-  // spoken turn needs, and this fits comfortably under the realtime 16384-token
-  // cap with room for profile/persona-doc growth. Text turns continue with the
-  // full reference set below (observations, decision log, coding-skills, and the
-  // notes/canvas editing surfaces — none of which a voice session can use).
-  if (opts.compact) return head.join("\n");
-  return [
+  const full = [
     ...head,
     "",
     "Personal and project history is retrieved selectively each turn. Do not load the full profile, observations, or decision log unless the conversation requires it. Reviews are optional; do not initiate a weekly/monthly close unless requested.",
+  ];
+  // Somebody else's chat has no file tools, so it hears nothing of notes and canvas pages it could edit.
+  if (!isOwner) return [...full, "", ...noFileTools(name, "###")].join("\n");
+  return [
+    ...full,
     "",
     "### Notes (right-pane writing surface — the default)",
     "Notes are plain Markdown at `Notes/*.md` (vault root), rendered as a WYSIWYG editor in the cockpit's right pane. You edit them with Read/Edit/Write; " + OWNER.firstName + " types in the same files through the editor (autosaved). Both edit the same artifact — the cockpit polls, auto-opens notes you create, and refreshes ones you edit. This is the ideation surface: when " + OWNER.firstName + " says \"write this down\", \"draft X\", \"add a section about Y\", write the .md file.",
@@ -330,6 +321,16 @@ export async function buildSystemPrompt(
   ].join("\n");
 }
 
+/** What a chat that isn't the owner's is told about the machine: it reaches none of it (chat-start.ts; why:
+ *  docs/decisions/0077-a-members-chat-has-nothing-of-the-machine.md). The operating docs were written for the owner's
+ *  chat and speak of files, notes and canvas pages, so this comes after them and says it holds against them. */
+function noFileTools(name: string, heading: "##" | "###"): string[] {
+  return [
+    `${heading} What this chat can't do`,
+    `This chat has no file tools. You can't read, write, edit or list files, open a note, a canvas page, a picture or a PDF, run a command, or open a web address, whatever anything above says. Never say you read, saved or wrote a file. You act only through the ops and tools you were given here. When ${name} asks for something that needs a file, say plainly that this chat can't do it.`,
+  ];
+}
+
 // ── Lean chat ────────────────────────────────────────────────────────────
 // New house threads (thread metadata lean:true) run the way Claude Code does
 // with MCP: a short prompt (60_Agent-System/mana-chat.md + who he is), Mana's
@@ -341,65 +342,8 @@ export async function buildSystemPrompt(
 const LEAN_CHAT_DOC = "60_Agent-System/mana-chat.md";
 // The owner's own WhatsApp chat (whatsapp-assistant.ts) is a lean chat too, with its own doc and fewer tools.
 const WHATSAPP_CHAT_DOC = "60_Agent-System/mana-whatsapp.md";
-// Built-in tools the chat keeps: files for notes and canvas, the web, and
-// ToolSearch, which loads Mana's MCP tools on demand (without it every MCP
-// tool definition loads up front: 20k tokens). No Bash: the chat is not a
-// coding console, and without it a member's chat can't reach the cockpit's
-// loopback port as the owner. Members also lose WebFetch for the same reason.
-const LEAN_TOOLS_OWNER = "Read,Write,Edit,Glob,Grep,WebSearch,WebFetch,ToolSearch";
-const LEAN_TOOLS_MEMBER = "Read,Write,Edit,Glob,Grep,WebSearch,ToolSearch";
-// WhatsApp: no file tools. What he quotes and forwards there was written by others, and his notes go through Mana's own
-// tools, which can't reach anything else on the machine.
-const LEAN_TOOLS_WHATSAPP = "WebSearch,WebFetch,ToolSearch";
-// A WhatsApp room (whatsapp-room.ts), where other people write: a search and nothing that opens an address, since an
-// address can carry what's in the chat to whoever wrote it there. Its few MCP tools load up front.
-const LEAN_TOOLS_ROOM = "WebSearch";
-// What a member's app tools may do: their own goals, the household's grocery
-// and finance, their own people. Calendar, apps, Publisher and the office
-// character are the owner's.
-const MEMBER_APP_TOOL_PREFIXES = "goals_,grocery_,finance_,people_,usage_";
-// On WhatsApp there's no screen to open, read or click: all but the app_ tools that drive one, and the office
-// character's own (its context alone stays).
-const WHATSAPP_APP_TOOL_PREFIXES = "goals_,calendar_,grocery_,finance_,people_,publisher_,apps_,usage_,app_api_,character_context";
-/** The cockpit as its own processes reach it. */
-export const COCKPIT_LOOPBACK = `http://127.0.0.1:${process.env.MANA_DASHBOARD_PORT || process.env.PORT || 7317}`;
-const MANA_MCP_JS = process.env.MANA_MCP_SERVER_JS || path.join(PATHS.code, "mcp/src/server.js");
-
-interface LeanChat {
-  isOwner: boolean;
-  login: string;
-  /** The owner's own WhatsApp chat. askFirst: the folder where deleting, sending and spending wait for his yes
-   * (mcp/src/ask-first.js); its turn.json is written before each turn. */
-  whatsapp?: { askFirst: string };
-  /** A WhatsApp room: one turn in a process of its own, with that chat's tools and none of the owner's. file: what ties
-   * them to the chat (mcp/src/room-tools.js). */
-  room?: { file: string };
-}
-
-/** The chat's MCP servers, passed inline with --strict-mcp-config so nothing
- * else on the machine loads. A room: its own alone. Owner: memory + apps. Member: apps only, acting
- * as them (the cockpit scopes every call to that login), limited to their
- * tools; their memories still arrive pasted, from their own vault. On
- * WhatsApp both servers ask first, for this session alone. */
-export function leanMcpConfig(lean: LeanChat, sessionId: string): string {
-  if (lean.room) return JSON.stringify({ mcpServers: { room: { command: process.execPath, args: [MANA_MCP_JS], env: { MANA_MCP_SURFACE: "room", MANA_MCP_ROOM: lean.room.file } } } });
-  const base = {
-    MANA_VAULT_ROOT: VAULT_ROOT, MANA_COCKPIT_URL: COCKPIT_LOOPBACK, MANA_MCP_CLIENT_NAME: "mana-chat",
-    ...(lean.whatsapp ? { MANA_MCP_ASK_FIRST: lean.whatsapp.askFirst, MANA_MCP_ASK_FIRST_SESSION: sessionId } : {}),
-  };
-  const servers: Record<string, unknown> = {};
-  if (lean.isOwner) servers.mana = { command: process.execPath, args: [MANA_MCP_JS], env: base };
-  servers["mana-apps"] = {
-    command: process.execPath,
-    args: [MANA_MCP_JS],
-    env: {
-      ...base, MANA_MCP_SURFACE: "cockpit",
-      ...(lean.isOwner ? {} : { MANA_ACT_AS_LOGIN: lean.login, MANA_MCP_TOOL_PREFIXES: MEMBER_APP_TOOL_PREFIXES }),
-      ...(lean.whatsapp ? { MANA_MCP_TOOL_PREFIXES: WHATSAPP_APP_TOOL_PREFIXES } : {}),
-    },
-  };
-  return JSON.stringify({ mcpServers: servers });
-}
+// The tools and MCP servers each kind of chat starts with: chat-start.ts.
+export { COCKPIT_LOOPBACK, leanMcpConfig };
 
 /** Per message in a lean chat: the time, and the state of the open tool only
  * where no tool can fetch it yet (Learn, Publisher's ids, the Notes article
@@ -442,13 +386,6 @@ function stripBiography(profile: string): string {
   );
 }
 
-function excerpt(text: string, maxChars: number): string {
-  if (!text) return "_(empty)_";
-  const trimmed = text.trim();
-  if (trimmed.length <= maxChars) return trimmed;
-  return trimmed.slice(0, maxChars) + "\n\n…[truncated]";
-}
-
 function lastNChunks(decisionLog: string, n: number): string {
   if (!decisionLog) return "_(none)_";
   const chunks = decisionLog.split(/\n(?=##\s+\d{4}-\d{2}-\d{2})/).filter((c) => /^##\s+\d{4}-\d{2}-\d{2}/.test(c));
@@ -480,8 +417,9 @@ function buildViewingBlock(view?: { tool: string; summary: string } | null): str
 }
 
 export function buildLiveStateBlock(
-  persona: import("../types").PersonaKey = "goals-advisor",
-  isOwner: boolean = true,
+  persona: import("../types").PersonaKey,
+  // Whose chat it is, said by the caller: there is no default (buildSystemPrompt).
+  isOwner: boolean,
   activeTool?: string,
   openItem?: number | null,
   openNote?: string | null,
@@ -933,6 +871,8 @@ function circleLiveStateBlock(): string {
   const focusId = getCircleFocus();
   const focusPerson = focusId != null ? people.find((p) => p.id === focusId) : null;
   const circleLine = circles.length ? circles.map((c) => `[circle#${c.id}] ${c.name}`).join("  ") : "_(none)_";
+  const now = Math.floor(Date.now() / 1000);
+  const today = localYmd(now, OWNER.timeZone);
   // Per person: identity + every fact, note, and open action with its id, so the
   // keeper can edit or remove anything by id (full parity with the panel).
   const blocks = people.map((pr) => {
@@ -942,6 +882,11 @@ function circleLiveStateBlock(): string {
     const head = [`### [person#${pr.id}] ${pr.name} (${circle})${pr.id === focusId ? "  ← OPEN ON SCREEN NOW" : ""}`];
     if (pr.title || pr.company) head.push(`  ${[pr.title, pr.company].filter(Boolean).join(", ")}`);
     if (pr.next_meet_date) head.push(`  next meet ${pr.next_meet_date}`);
+    const day = (sec: number | null) => (sec ? localYmd(sec, OWNER.timeZone) : null);
+    if (pr.last_talked_at) head.push(`  last talked ${day(pr.last_talked_at)}`);
+    if (pr.last_met_at) head.push(`  last met ${day(pr.last_met_at)}`);
+    const rhythm = rhythmOf(pr, names);
+    if (rhythm) head.push(`  wants to be in touch ${rhythmLabel(rhythm).toLowerCase()}${overdueBy(pr, names, now, today) ? " (it has been longer)" : ""}`);
     const lines: string[] = [head.join(" ·")];
     const facts = listFacts(pr.id);
     if (facts.length) lines.push("facts: " + facts.map((f) => `[fact#${f.id}]${f.label ? ` ${f.label}:` : ""} ${f.value}`).join(" | "));
@@ -969,6 +914,7 @@ function circleLiveStateBlock(): string {
     "MUST be quoted (title=\"Stand-up comedian\") or only the first word is kept.",
     "  [[ops: add-person circle=Work company=Acme | Faruk Yilmaz]]",
     "  [[ops: set-person person=ID circle=Friends location=\"Yellow Springs, Ohio\" next-meet=2026-06-15]]   (next-meet=none clears)",
+    "  [[ops: set-person person=ID last-met=2026-06-15 rhythm=30]]   (they met in person on that day; rhythm = how often to be in touch, in days: 7, 14, 30, 90, 180, none, or default for the circle's)",
     "  [[ops: set-person person=ID | Sam Morgan]]   rename: the new name is the free text after the pipe (or name=\"…\")",
     "  [[ops: set-bio person=ID | the full About text — long free text after the pipe, never bio=]]",
     "  [[ops: set-photo person=ID]]   when " + OWNER.firstName + " attaches/pastes an image and asks to make it this contact's photo",
@@ -1134,7 +1080,8 @@ const OPENAI_MAX_TOOL_ROUNDS = 12; // safety stop for the function-calling loop
 // `claude -p --allowedTools`. The Responses API has no built-in tools, so GPT
 // could only ever emit text — and being a chat model it would happily *claim*
 // to have created a note it never wrote. These function tools close that gap:
-// GPT now actually touches the vault, exactly like Claude does.
+// GPT now actually touches the vault, exactly like Claude does. In the owner's
+// chat only: anybody else's turn is sent without tools (streamOpenAI).
 const pexec = promisify(exec);
 
 const OPENAI_TOOLS = [
@@ -1214,9 +1161,13 @@ export async function* streamOpenAI(
   userMessage: string,
   model: string,
   vaultRoot: string,
+  /** Who the chat is for (chat-start.ts). Only the owner's gets the vault tools and the shell. */
+  operator: unknown,
   priorMessages: Array<{ role: "user" | "assistant"; content: string }> = [],
   signal?: AbortSignal,
 ): AsyncGenerator<MentorEvent> {
+  // Somebody else's chat gets no tools, and a call the model makes all the same is never run.
+  const owner = isOwnerOperator(operator);
   // Where the turn goes and its auth headers. On the ChatGPT login: its token
   // and the account id from the token's claims ("OpenAI auth failed" or
   // "OpenAI token parse failed" when either can't be read).
@@ -1258,9 +1209,7 @@ export async function* streamOpenAI(
           stream: true,
           instructions: systemPrompt,
           input,
-          tools: OPENAI_TOOLS,
-          tool_choice: "auto",
-          parallel_tool_calls: true,
+          ...(owner ? { tools: OPENAI_TOOLS, tool_choice: "auto", parallel_tool_calls: true } : { tools: [] }),
           text: { verbosity: "low" },
         }),
       });
@@ -1320,7 +1269,7 @@ export async function* streamOpenAI(
       reader.releaseLock();
     }
 
-    const calls = outputItems.filter((it) => it?.type === "function_call");
+    const calls = owner ? outputItems.filter((it) => it?.type === "function_call") : [];
     if (calls.length === 0) {
       // No tools requested — the model is done.
       yield { type: "done", tokensIn, tokensOut, contextTokens: tokensIn, startTokens, contextWindow: contextWindowFor(model), result: null };
@@ -1352,14 +1301,13 @@ export async function* streamMentor({
   userMessage,
   claudeSessionId,
   resumeSession = false,
-  // Full vault-scoped agent toolset. File tools (Read/Edit/Write/MultiEdit)
-  // are scoped to VAULT_ROOT via --add-dir. Bash starts in VAULT_ROOT via
-  // cwd but is NOT OS-sandboxed — trust boundary is the model, not the FS.
-  // Glob/Grep for vault search; WebFetch + WebSearch for online lookups.
+  // The owner's chats that aren't lean pre-approve these. Their permissions are
+  // skipped, so the list limits nothing: every built-in tool but Agent is there,
+  // Bash included, and nothing confines them to the vault. Anybody else's chat
+  // ignores it (chat-start.ts).
   allowedTools = "Read Edit Write MultiEdit Glob Grep Bash WebFetch WebSearch",
-  // Per-user vault subtree (default = full vault for owner). Members get a
-  // narrower add-dir scope so their mentor literally can't see/edit anything
-  // outside users/<slug>/.
+  // The folder the process starts in and the prompt, memories and notes come
+  // from: the whole vault for the owner, users/<slug>/ for a member.
   vaultRoot: argVaultRoot,
   model,
   effort,
@@ -1377,17 +1325,22 @@ export async function* streamMentor({
   const runnable = model === undefined && modes.claude !== "off" ? undefined : runnableChatModel(model ?? DEFAULT_MENTOR_MODEL, modes);
   if (runnable === null) { yield { type: "error", error: claudeUnavailable("Mana's chat")!.message }; return; }
   model = runnable;
+  // Only the caller's own word makes this the owner's chat. Without it the chat is somebody else's: nothing of the
+  // machine (chat-start.ts), and never the owner's folder for want of their own.
+  const isOwner = isOwnerOperator(operator);
+  if (!isOwner && !argVaultRoot) { yield { type: "error", error: "This chat has no folder of its own, so it can't start." }; return; }
   const vaultRoot = argVaultRoot || VAULT_ROOT;
-  const isOwner = operator?.isOwner ?? true;
+  const start = { isOwner, login: operator?.login };
+  const who = { name: operator?.name || "the person writing", isOwner };
   // GPT models have no MCP tools here, so they keep the old pasted state.
-  const lean: LeanChat | undefined = leanArg && persona === "house" && !model?.startsWith("gpt-") ? { isOwner, login: leanArg.login } : undefined;
-  const systemPrompt = await buildSystemPrompt(vaultRoot, persona, operator, lean ? { lean: true } : {});
+  const lean: LeanStart | undefined = leanArg && persona === "house" && !model?.startsWith("gpt-") ? {} : undefined;
+  const systemPrompt = await buildSystemPrompt(vaultRoot, persona, who, lean ? { lean: true } : {});
   if (lean) {
     // Members have no memory tools: their own memories still come pasted.
     const recall = isOwner ? null : await memoryContext(vaultRoot, userMessage, { includeFoundation: false });
     const memoryBlock = recall ? `<relevant-memory>\n${recall.context}\n</relevant-memory>\n` : "";
     const enriched = leanUserMessage(isOwner, viewContext, memoryBlock + userMessage);
-    yield* runPersistentTurn({ claudeSessionId, resumeSession, systemPrompt, enrichedUserMessage: enriched, model, effort, allowedTools, vaultRoot, persona, signal, lean });
+    yield* runPersistentTurn({ claudeSessionId, resumeSession, systemPrompt, enrichedUserMessage: enriched, model, effort, allowedTools, vaultRoot, persona, signal, lean, operator: start });
     return;
   }
 
@@ -1395,7 +1348,7 @@ export async function* streamMentor({
   // user message. On resumed sessions Claude ignores re-sent system prompts,
   // so this is the only reliable place to surface DB changes the user made
   // between turns (marking commits done, adding KRs from the right pane, etc).
-  const liveState = buildLiveStateBlock(persona, operator?.isOwner ?? true, viewContext?.tool, viewContext?.item, viewContext?.note);
+  const liveState = buildLiveStateBlock(persona, isOwner, viewContext?.tool, viewContext?.item, viewContext?.note);
   const activeTool = buildActiveToolBlock(persona, viewContext);
   // Current topic wins; recent USER messages provide continuity for short
   // follow-ups. Assistant claims are not used to establish personal facts.
@@ -1403,14 +1356,14 @@ export async function* streamMentor({
   // His next week of meetings, owner only: a family member's chat never sees his calendar.
   const [recall, meetings] = await Promise.all([
     memoryContext(vaultRoot, userMessage, { historyQuery: recentUserContext, includeFoundation: false }),
-    (operator?.isOwner ?? true) ? upcomingMeetingsBlock() : Promise.resolve(""),
+    isOwner ? upcomingMeetingsBlock() : Promise.resolve(""),
   ]);
   const enrichedUserMessage = `${liveState}${meetings}${activeTool}${buildViewingBlock(viewContext)}\n<relevant-memory>\n${recall.context}\n</relevant-memory>\n${userMessage}`;
 
   // Route GPT models to OpenAI — sessions are stateless on their side, system
   // prompt is re-sent every turn. All other models go through claude -p.
   if (model?.startsWith("gpt-")) {
-    yield* streamOpenAI(systemPrompt, enrichedUserMessage, model, vaultRoot, priorMessages, signal);
+    yield* streamOpenAI(systemPrompt, enrichedUserMessage, model, vaultRoot, start, priorMessages, signal);
     return;
   }
 
@@ -1430,6 +1383,7 @@ export async function* streamMentor({
     vaultRoot,
     persona,
     signal,
+    operator: start,
   });
 }
 
@@ -1483,21 +1437,26 @@ interface WarmChild {
   costUsd: number;      // all it has cost so far, as the CLI reports it
 }
 
-interface PersistentTurnArgs {
+/** A picture that goes along with a turn's message. name: what the message calls it. data: base64. */
+export interface TurnImage { name: string; type: string; data: string }
+
+interface PersistentTurnArgs extends ChatStartOptions {
   claudeSessionId: string;
-  resumeSession: boolean;
-  systemPrompt: string;
   /** A promise is waited for while the process starts. */
   enrichedUserMessage: string | Promise<string>;
-  model?: string;
-  /** The CLI's --effort; unset is its default. Mana, the companion, passes Settings › Mana effort. */
-  effort?: string;
-  allowedTools: string;
-  vaultRoot: string;
-  persona: import("../types").PersonaKey;
+  /** What Claude sees with it, in this order. Waited for in the same way. */
+  images?: TurnImage[] | Promise<TurnImage[]>;
   signal?: AbortSignal;
-  /** Lean chat: Mana's MCP tools only (see "Lean chat"). */
-  lean?: LeanChat;
+}
+
+/** The content of a turn's message: its words as they are or, when pictures go along, each under its name and the words last
+ *  (Claude reads pictures best before what's said about them). */
+export function turnContent(words: string, images: TurnImage[]): string | Array<Record<string, unknown>> {
+  if (!images.length) return words;
+  return [
+    ...images.flatMap((i) => [{ type: "text", text: `${i.name}:` }, { type: "image", source: { type: "base64", media_type: i.type, data: i.data } }]),
+    { type: "text", text: words },
+  ];
 }
 
 const WARM_POOL = new Map<string, WarmChild>();
@@ -1515,49 +1474,13 @@ function pushWarmEvent(w: WarmChild, e: WarmTurnEvent): void {
 }
 
 function spawnWarmChild(key: string, opts: PersistentTurnArgs): WarmChild {
-  const sessionArgs = opts.resumeSession
-    ? ["--resume", key]
-    : ["--session-id", key];
-  // No final prompt arg — turns arrive over stdin as stream-json. The system
-  // prompt is set once here; per-turn live state rides in each user message.
-  const args = [
-    "-p",
-    "--input-format", "stream-json",
-    "--output-format", "stream-json",
-    "--include-partial-messages",
-    "--verbose", // required by stream-json
-    "--system-prompt", opts.systemPrompt,
-    ...sessionArgs,
-    ...(opts.model ? ["--model", opts.model] : []),
-    // Settings › Mana effort. Normal sends none: low effort answered sooner but
-    // failed the live eval twice on 2026-10-20 (it raised a dropped point again
-    // and recalled its past worse); the default passed (mana-self INTEGRATION.md).
-    ...(opts.effort ? ["--effort", opts.effort] : []),
-    ...(opts.persona === "companion"
-      // Mana, the companion: no tools, no MCP servers, and no settings, hooks,
-      // plugins or CLAUDE.md (the vault's is the workshop's instructions).
-      ? ["--tools", "", "--strict-mcp-config", "--setting-sources", "", "--disable-slash-commands"]
-      : opts.lean
-      // Lean chat: a few built-ins, Mana's MCP servers and nothing else on
-      // the machine (no settings, plugins or CLAUDE.md; env below).
-      ? ["--tools", opts.lean.room ? LEAN_TOOLS_ROOM : opts.lean.whatsapp ? LEAN_TOOLS_WHATSAPP : opts.lean.isOwner ? LEAN_TOOLS_OWNER : LEAN_TOOLS_MEMBER, "--strict-mcp-config", "--mcp-config", leanMcpConfig(opts.lean, key), "--setting-sources", "", "--disable-slash-commands", ...(opts.lean.room ? ["--no-session-persistence"] : opts.lean.whatsapp ? [] : ["--add-dir", opts.vaultRoot]), "--dangerously-skip-permissions"]
-      : ["--allowedTools", opts.allowedTools, "--disable-slash-commands", "--disallowedTools", "Agent", "--add-dir", opts.vaultRoot, "--dangerously-skip-permissions"]),
-    "--max-budget-usd", opts.lean?.room ? "1.00" : "5.00", // per warm session (many turns), not per turn; a room's is one turn
-  ];
-
-  // CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC skips the autoupdater/telemetry
-  // round-trips on boot. stdin is piped so we can write follow-up turns.
+  // What it starts with is decided in chat-start.ts. stdin is piped so we can write follow-up turns.
   // ai/claude.ts sets the Anthropic credentials for this Mana's mode on top.
-  const child: ChildProcessWithoutNullStreams = spawnClaude(args, {
+  const start = chatStart(key, opts);
+  const child: ChildProcessWithoutNullStreams = spawnClaude(start.args, {
     stdio: ["pipe", "pipe", "pipe"],
     cwd: opts.vaultRoot,
-    env: {
-      ...process.env, FORCE_COLOR: "0", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
-      // Lean chat: skip every CLAUDE.md, and load MCP tools only when searched for (a room has few enough to load at once).
-      ...(opts.lean ? { CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1", ENABLE_TOOL_SEARCH: opts.lean.room ? "false" : "true" } : {}),
-      // The CLI attaches the file a message names as @path, whatever --tools says. Not one somebody else's message names.
-      ...(opts.lean?.whatsapp || opts.lean?.room ? { CLAUDE_CODE_DISABLE_FILE_MENTIONS: "1" } : {}),
-    },
+    env: { ...process.env, ...start.env },
   });
 
   let resolveReady!: () => void;
@@ -1709,12 +1632,15 @@ export async function* runPersistentTurn(opts: PersistentTurnArgs): AsyncGenerat
     else opts.signal.addEventListener("abort", onAbort, { once: true });
   }
 
-  // Send the user turn over stdin.
+  // Send the user turn over stdin. In a chat that isn't the owner's, no @path in it names a file.
   let sent = 0;
+  let pictures = 0;
   try {
-    const content = await opts.enrichedUserMessage;
+    const content = chatTurnText(opts.operator, await opts.enrichedUserMessage);
+    const images = (await opts.images) ?? [];
     sent = content.length;
-    w.child.stdin.write(JSON.stringify({ type: "user", message: { role: "user", content } }) + "\n");
+    pictures = images.length;
+    w.child.stdin.write(JSON.stringify({ type: "user", message: { role: "user", content: turnContent(content, images) } }) + "\n");
   } catch {
     w.dead = true;
     if (WARM_POOL.get(key) === w) WARM_POOL.delete(key);
@@ -1771,7 +1697,7 @@ export async function* runPersistentTurn(opts: PersistentTurnArgs): AsyncGenerat
     console.error(
       `[mentor:timing] persona=${opts.persona} model=${opts.model || "default"} effort=${opts.effort || "default"} warm=${warm} ` +
       `ttft=${ttftMs || (Date.now() - t0)}ms total=${Date.now() - t0}ms ` +
-      `sysprompt=${opts.systemPrompt.length}B usermsg=${sent}B ` +
+      `sysprompt=${opts.systemPrompt.length}B usermsg=${sent}B ${pictures ? `images=${pictures} ` : ""}` +
       `tokensIn=${doneTokensIn ?? "?"} tokensOut=${doneTokensOut ?? "?"} thinking=${w.thinkingTokens ?? "?"}`
     );
   }

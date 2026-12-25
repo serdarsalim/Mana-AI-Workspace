@@ -1,9 +1,8 @@
 // Where every OpenAI call goes and what it carries. Two ways in:
 //
 //   chatgpt-login  the owner's ChatGPT login (openai-auth.ts keeps its token): Responses calls go to the
-//                  Codex backend with the account-id headers the Codex CLI sends, voice to the public
-//                  realtime endpoint with the same token. The owner's setup; each request is the one the
-//                  cockpit has always sent.
+//                  Codex backend with the account-id headers the Codex CLI sends. The owner's setup; each
+//                  request is the one the cockpit has always sent.
 //   api-key        the owner's OpenAI key on the public API (api.openai.com/v1): the same bodies, with
 //                  `Authorization: Bearer <key>` and none of the Codex backend's headers.
 //
@@ -13,10 +12,7 @@ import { getAccessToken, getAccountId } from "../openai-auth";
 import { DEV } from "../dev-mode";
 import { AiProviderOffError, aiConfig, openaiUnavailable, redactSecrets, type OpenAIFeature } from "./state";
 
-/** The public API's origin: the browser's voice connection goes here too (the cockpit's CSP allows it). */
-export const OPENAI_API_ORIGIN = "https://api.openai.com";
-export const OPENAI_RESPONSES_URL = `${OPENAI_API_ORIGIN}/v1/responses`;
-export const OPENAI_REALTIME_SECRETS_URL = `${OPENAI_API_ORIGIN}/v1/realtime/client_secrets`;
+export const OPENAI_RESPONSES_URL = "https://api.openai.com/v1/responses";
 /** The Codex backend a ChatGPT login reaches the Responses API through. Not a public API. */
 export const CHATGPT_RESPONSES_URL = "https://chatgpt.com/backend-api/codex/responses";
 
@@ -94,13 +90,6 @@ export async function responsesEndpoint(call: ResponsesCall, login: TokenSource 
       accept: "text/event-stream",
     },
   };
-}
-
-/** Where voice mints its realtime client secret: the public endpoint either way, with the login's token or the key. */
-export async function realtimeEndpoint(login: Pick<TokenSource, "token"> = LOGIN): Promise<OpenAIEndpoint> {
-  const { via, key } = usable("voice");
-  const bearer = via === "api-key" ? key : await login.token();
-  return { url: OPENAI_REALTIME_SECRETS_URL, via, headers: { authorization: `Bearer ${bearer}`, "content-type": "application/json" } };
 }
 
 /** An OpenAI call that failed, with its HTTP status when it had one. The message never holds a key. */

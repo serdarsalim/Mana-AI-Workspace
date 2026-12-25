@@ -94,6 +94,7 @@ test("settings: voice notes", () => {
   assert.equal(s.voice, true);
   assert.match(s.whisperBin, /(^|\/)whisper-cli$/);
   assert.equal(s.whisperModel, fileURLToPath(new URL("../../whisper/models/ggml-large-v3-turbo-q5_0.bin", import.meta.url)), "the repo's tools/whisper/models");
+  assert.match(s.whisperDetectModel, /tools\/whisper\/models\/ggml-small-q5_1\.bin$/);
   assert.equal(s.voiceLanguage, "auto");
   assert.equal(s.voiceTimeoutMs, 15 * 60_000);
   assert.equal(s.voiceWaitMs, 20 * 60_000);

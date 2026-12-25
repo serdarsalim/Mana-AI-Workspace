@@ -128,18 +128,18 @@ export function manaTranscript(db: ManaThreadDb, asOwner: AsOwner): Transcript {
   };
 }
 
-/** mentor.ts's runPersistentTurn, as Mana exports it after the hand edit. */
-export type RunPersistentTurn = (args: { claudeSessionId: string; resumeSession: boolean; systemPrompt: string; enrichedUserMessage: string; model?: string; effort?: string; allowedTools: string; vaultRoot: string; persona: "companion"; signal?: AbortSignal }) => AsyncIterable<ModelEvent | { type: "ops"; action: unknown }>;
+/** mentor.ts's runPersistentTurn, as Mana exports it after the hand edit. operator: the companion is the owner's own. */
+export type RunPersistentTurn = (args: { claudeSessionId: string; resumeSession: boolean; systemPrompt: string; enrichedUserMessage: string; model?: string; effort?: string; allowedTools: string; vaultRoot: string; persona: "companion"; operator: { isOwner: true }; signal?: AbortSignal }) => AsyncIterable<ModelEvent | { type: "ops"; action: unknown }>;
 
 /** mentor.ts's prewarmPersistentTurn: starts a session's process without a turn. */
-export type PrewarmPersistentTurn = (args: { claudeSessionId: string; resumeSession: boolean; systemPrompt: string; model?: string; effort?: string; allowedTools: string; vaultRoot: string; persona: "companion" }) => void;
+export type PrewarmPersistentTurn = (args: { claudeSessionId: string; resumeSession: boolean; systemPrompt: string; model?: string; effort?: string; allowedTools: string; vaultRoot: string; persona: "companion"; operator: { isOwner: true } }) => void;
 
 /** The CLI's --effort, when one is set: without it the CLI thinks at its own default. */
 const effortArg = (effort?: () => string | undefined) => { const e = effort?.(); return e ? { effort: e } : {}; };
 
 export function manaRunModel(runPersistentTurn: RunPersistentTurn, opts: { vaultRoot: string; model?: () => string | undefined; effort?: () => string | undefined }): RunModel {
   return async function* (turn) {
-    for await (const ev of runPersistentTurn({ claudeSessionId: turn.sessionId, resumeSession: turn.resume, systemPrompt: turn.systemPrompt, enrichedUserMessage: turn.userMessage, model: opts.model?.(), ...effortArg(opts.effort), allowedTools: "", vaultRoot: opts.vaultRoot, persona: "companion", signal: turn.signal })) {
+    for await (const ev of runPersistentTurn({ claudeSessionId: turn.sessionId, resumeSession: turn.resume, systemPrompt: turn.systemPrompt, enrichedUserMessage: turn.userMessage, model: opts.model?.(), ...effortArg(opts.effort), allowedTools: "", vaultRoot: opts.vaultRoot, persona: "companion", operator: { isOwner: true }, signal: turn.signal })) {
       if (ev.type === "text" || ev.type === "done" || ev.type === "error") yield ev as ModelEvent;
     }
   };
@@ -334,7 +334,7 @@ export function openManaCompanion(d: ManaCompanionDeps): Companion {
     captureAboutHim: d.captureAboutHim,
     idle,
     timeZone: d.timeZone,
-    prewarmModel: prewarm ? s => prewarm({ claudeSessionId: s.sessionId, resumeSession: s.resume, systemPrompt: s.systemPrompt, model: d.model?.(), ...effortArg(d.effort), allowedTools: "", vaultRoot: d.vaultRoot, persona: "companion" }) : undefined,
+    prewarmModel: prewarm ? s => prewarm({ claudeSessionId: s.sessionId, resumeSession: s.resume, systemPrompt: s.systemPrompt, model: d.model?.(), ...effortArg(d.effort), allowedTools: "", vaultRoot: d.vaultRoot, persona: "companion", operator: { isOwner: true } }) : undefined,
   });
   // His first message after a restart shouldn't wait for the model to start.
   if (prewarm) setTimeout(() => void companion.warmNext().catch(e => console.error(`[companion] prewarm failed: ${e instanceof Error ? e.message : e}`)), 2000).unref?.();

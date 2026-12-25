@@ -15,7 +15,7 @@
 // Usage: node dist/distill.mjs --user <login> [--since 24h | --since 168h]
 // Runs under launchd nightly; same auth as cockpit mentor (Claude Code OAuth).
 
-import { spawnClaude } from "../lib/ai/index.js";
+import { spawnOneShot } from "../lib/ai/index.js";
 import { promises as fs, existsSync } from "node:fs";
 import path from "node:path";
 import { digestBatches, digestPrompts } from "../lib/memory-held.js";
@@ -297,11 +297,10 @@ async function distillOne(login: string, sinceHours: number): Promise<DistillRes
     const existing = await readExistingMemory(vault);
     const prompt = buildPrompt(login, transcript, existing);
 
-    // Spawn claude -p with --print-only output, restricted toolset (no
-    // edits — this is read-only extraction). Same auth as the cockpit mentor.
-    // No --allowedTools: we want a pure text answer, no file/bash tools.
-    // Claude Code defaults to a small toolset; with --dangerously-skip
-    // off these would just no-op anyway. Cheaper to just not arm them.
+    // A pure text answer from claude -p, same auth as the cockpit mentor. The
+    // transcript is a member's own words, so the call is sealed: no tool, no
+    // connection, none of the machine's settings, an empty folder, and no
+    // file for an @path in what they wrote (lib/ai/claude.ts).
     // Sonnet, not the CLI default (Opus): this is a background extraction, and
     // Opus on a 15-25 KB prompt blew through the old 0.50 cap most nights.
     // A budget overrun exits 1 with the error on STDOUT and nothing on stderr,
@@ -316,9 +315,8 @@ async function distillOne(login: string, sinceHours: number): Promise<DistillRes
     return new Promise<DistillResult>((resolve) => {
       let stdout = "";
       let stderr = "";
-      const child = spawnClaude(args, {
+      const child = spawnOneShot(false, args, {
         stdio: ["ignore", "pipe", "pipe"],
-        cwd: vault,
         env: { ...process.env, FORCE_COLOR: "0" },
       });
       child.stdout.on("data", (b: Buffer) => { stdout += b.toString(); });

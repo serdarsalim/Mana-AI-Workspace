@@ -158,6 +158,7 @@ test("the rest that runs at once: no guests, only queued, no goal archived, only
   assert.equal(risk("calendar_schedule", { ...alone, guests: [] }), null);
   assert.equal(risk("whatsapp_draft", { chat: "Sam", text: "hi" }), null);
   assert.equal(risk("whatsapp_draft", { chat: "Sam", text: "hi", authorization: "  " }), null);
+  assert.equal(risk("whatsapp_draft", { chat: "Sam", text: "hi", account: "alex" }), null, "a draft from his own account waits for him too");
   assert.equal(risk("goals_edit", { id: 4, text: "Ship it well", status: "paused" }), null);
   assert.equal(risk("app_type", { field: "Search", text: "x" }), null);
   assert.equal(risk("save_memory", { kind: "note", target: "Notes/trip.md", text: "socks" }), null);
@@ -294,9 +295,34 @@ test("two processes going for one hold at once: one of them gets it, every time"
   } finally { twin.close(); }
 });
 
+test("a WhatsApp message for a chat that can't be placed is refused before he's asked; a loose spelling is asked about and then sent", async () => {
+  // The watchers' folders: his account's, and Mana's own with the recorder as its watcher.
+  const wa = path.join(mkdtempSync(path.join(os.tmpdir(), "mana-ask-wa-")), "whatsapp");
+  mkdirSync(wa);
+  mkdirSync(`${wa}-mana`);
+  writeFileSync(path.join(wa, "groups.json"), JSON.stringify({ groups: [{ name: "Automation Check" }] }));
+  writeFileSync(path.join(`${wa}-mana`, "groups.json"), JSON.stringify({ groups: [{ name: "Alex ve Mana" }] }));
+  writeFileSync(path.join(`${wa}-mana`, "env"), `WA_PORT=${recorder.port}\n`);
+  const client = await startMcp({ env: asking({ WA_HOME: wa, WA_PORT: "1" }) });
+  try {
+    await client.init();
+    turn(1);
+    const no = await client.call("whatsapp_draft", { chat: "Sam", text: "On my way", authorization: "send it to Sam" });
+    assert.equal(no.result.isError, true);
+    assert.match(no.result.content[0].text, /^Refused: no chat like "Sam" that Mana's own account can write to\. It can write to: "Alex ve Mana"\./);
+    assert.deepEqual(holds(), [], "nothing to say yes to");
+    assert.match(await say(client, "whatsapp_draft", { chat: "alex and mana", text: "On my way", authorization: "send it" }), HELD);
+    turn(2);
+    assert.match(await say(client, "whatsapp_draft", { chat: "alex and mana", text: "On my way", authorization: "send it" }), /^\{"ok":true/);
+    assert.deepEqual(recorder.acts(), ["POST /drafts"]);
+    assert.deepEqual(recorder.reached.at(-1).body, { chat: "Alex ve Mana", text: "On my way", from: "mcp:test", approval: "send it" }, "to Mana's own watcher, by the chat's own name");
+  } finally { client.close(); }
+});
+
 test("what he's asked about is what's sent: a WhatsApp message goes out only word for word", async () => {
   turn(1);
-  assert.match(await say(memory, "whatsapp_draft", SAMPLES.whatsapp_draft), /it sends a message in his name/);
+  assert.match(await say(memory, "whatsapp_draft", SAMPLES.whatsapp_draft), /it sends a WhatsApp message to someone, so it needs Alex's yes first/);
+  assert.match(await say(memory, "whatsapp_draft", { ...SAMPLES.whatsapp_draft, account: "alex" }), /it sends a message in his name/, "from his own account");
   turn(2);
   assert.match(await say(memory, "whatsapp_draft", { ...SAMPLES.whatsapp_draft, text: "On my way!", authorization: "yes" }), HELD, "one character more");
   assert.match(await say(memory, "whatsapp_draft", { ...SAMPLES.whatsapp_draft, chat: "Sam Work", authorization: "yes" }), HELD, "another chat");

@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { batchIndex, chatList, chatPage, readTail, splitQuote, writtenRow, RECENT } from "../lib/chats.mjs";
+import { batchIndex, chatList, chatPage, raisedKey, raisedLine, readTail, splitQuote, writtenRow, RECENT } from "../lib/chats.mjs";
 
 const G = "Automation Check";
 const NOW = Date.UTC(2026, 11, 7, 12, 0);
@@ -125,32 +125,35 @@ test("what Claude did for a chat besides its sheet: the issue's task and note; w
   assert.deepEqual(outcomeOf(p, "s1"), { kind: "sheet-off" });
 });
 
+const LONG = "söz ".repeat(80).trim(); // long enough for a summary (lib/voice.mjs shortNote)
+
 test("a voice note: its length, transcript or reason, its summary or why there is none, and what became of its reply", () => {
   const drafts = [
     { id: "rply0001", chat: G, text: "Kısa özet", from: "transcribe", status: "pending", createdAt: NOW - 2 * MIN, expiresAt: NOW + 60 * MIN, kind: "summary", replyTo: "v1" },
   ];
   const messages = [
-    msg("v1", 5, { text: "[voice, transcribed] Yarın bakalım", voice: { status: "done", seconds: 95.4, summary: { text: " Kısa özet \n", at: NOW }, reply: { kind: "summary", draft: "rply0001" } } }),
+    msg("v1", 5, { text: `[voice, transcribed] ${LONG}`, voice: { status: "done", seconds: 95.4, summary: { text: " Kısa özet \n", at: NOW }, reply: { kind: "summary", draft: "rply0001" } } }),
     msg("v2", 4, { text: "[voice note, not transcribed: whisper not installed]", voice: { status: "failed", error: "whisper not installed" } }),
-    msg("v3", 3, { text: "[voice, transcribed] x", voice: { status: "done", summary: { error: "claude reached the $0.15 cap before answering", at: NOW }, reply: { kind: "summary", error: "no summary: claude reached the $0.15 cap before answering" } } }),
-    msg("v4", 2, { text: "[voice, transcribed] y", voice: { status: "done", reply: { kind: "transcript", draft: "gone0001" } } }),
+    msg("v3", 3, { text: `[voice, transcribed] ${LONG}`, voice: { status: "done", summary: { error: "claude reached the $0.15 cap before answering", at: NOW }, reply: { kind: "summary", error: "no summary: claude reached the $0.15 cap before answering" } } }),
+    msg("v4", 2, { text: "[voice, transcribed] y", voice: { status: "done", summary: { text: "As long as y", at: NOW }, reply: { kind: "transcript", draft: "gone0001" } } }),
     msg("v5", 1, { text: "[voice note]", voice: { status: "skipped", seconds: 7 }, history: true, firstRead: true, triagedAt: NOW }),
   ];
   const p = page({ messages, drafts, groups: [group()] }).page;
   const v = Object.fromEntries(p.messages.map((m) => [m.id, m]));
-  assert.deepEqual([v.v1.text, v.v1.voice], ["", { status: "done", seconds: 95, transcript: "Yarın bakalım", summary: "Kısa özet", reply: { kind: "summary", status: "pending", draft: "rply0001" } }]);
+  assert.deepEqual([v.v1.text, v.v1.voice], ["", { status: "done", seconds: 95, transcript: LONG, summary: "Kısa özet", reply: { kind: "summary", status: "pending", draft: "rply0001" } }]);
   assert.deepEqual(v.v2.voice, { status: "failed", error: "whisper not installed" });
   assert.deepEqual(v.v3.voice.reply, { kind: "summary", status: "error", error: "no summary: claude reached the $0.15 cap before answering" });
   assert.deepEqual([v.v3.voice.summary, v.v3.voice.summaryError], [undefined, "claude reached the $0.15 cap before answering"]);
-  assert.equal("summary" in v.v4.voice || "summaryError" in v.v4.voice, false, "a short note: neither");
+  assert.equal("summary" in v.v4.voice || "summaryError" in v.v4.voice, false, "a short note: neither, though one was made for it once");
   assert.equal(v.v4.voice.reply, undefined, "a reply whose draft is gone says nothing more");
   assert.deepEqual(v.v5.voice, { status: "skipped", seconds: 7 });
   assert.deepEqual(p.drafts.map((d) => [d.id, d.kind, d.replyTo, "key" in d]), [["rply0001", "summary", "v1", false]]);
 });
 
 test("a voice note in the list: its summary, else its text", () => {
-  const of = (summary) => chatList({ groups: [group()], messages: [msg("v1", 1, { text: "[voice, transcribed] Full transcript", voice: { status: "done", ...(summary ? { summary } : {}) } })] }).chats[0].last.text;
-  assert.deepEqual([of({ text: " Short " }), of(null), of({ error: "x" })], ["Short", "Full transcript", "Full transcript"]);
+  const of = (summary) => chatList({ groups: [group()], messages: [msg("v1", 1, { text: `[voice, transcribed] ${LONG}`, voice: { status: "done", ...(summary ? { summary } : {}) } })] }).chats[0].last.text;
+  assert.equal(of({ text: " Short " }), "Short");
+  for (const none of [null, { error: "x" }, { text: LONG }]) assert.match(of(none), /^söz söz söz/, "its text");
 });
 
 test("a batch in more than one sheet: each row says its own; what Mana found out joins it, running until then", () => {
@@ -173,7 +176,7 @@ test("a batch in more than one sheet: each row says its own; what Mana found out
     { at: at(4), group: G, ids: ["m1", "m2"], key: "nobody", look: { project: "Portal", error: "x" } },
   ].map((l) => JSON.stringify(l)).join("\n")), 1);
   delete looks["k1:1"];
-  assert.deepEqual(got().look, [{ project: "Portal", at: 5, text: "There already.", reply: "See Settings.", items: [{ n: 1 }] }, { project: "Bookings", running: true }]);
+  assert.deepEqual(got().look, [{ project: "Portal", at: 5, text: "There already.", items: [{ n: 1 }] }, { project: "Bookings", running: true }], "the reply is no part of what was found");
   ix.add("triage", { at: at(5), group: G, ids: ["m1", "m2"], key: "k1", look: { project: "Bookings", at: 6, error: "The code couldn't be read." } });
   assert.deepEqual(got().look[1], { project: "Bookings", error: "The code couldn't be read." });
   assert.deepEqual(Object.keys(page({ messages, index: ix }).page.batches).length, 1);
@@ -198,6 +201,47 @@ test("an issue the owner placed changes its batch: filed where he said, or left 
   assert.equal(ix.line(G, "nobody"), null);
   // One whose batch is no longer in the part of the file that's read says nothing.
   assert.equal(ix.add("triage", { ...later, key: "gone", ids: ["m9"], placed: 0, items: [{ kind: "skip" }] }), null);
+});
+
+test("a reply Mana got ready is the owner's to use or discard: on the first page until he's done with it, and a new look brings a new one", () => {
+  const ix = batchIndex();
+  const at = (m) => new Date(NOW - m * MIN).toISOString();
+  const issue = { kind: "issue", project: "Portal", sure: true, no: 1, problem: "The export is empty" };
+  ix.add("triage", { at: at(50), key: "k1", group: G, ids: ["m1", "m2"], items: [issue], sheet: false });
+  ix.add("triage", { at: at(30), key: "k2", group: G, ids: ["m3"], items: [issue], sheet: false });
+  const messages = ["m1", "m2", "m3"].map((id, i) => msg(id, 60 - i, { triagedAt: NOW - 50 * MIN }));
+  const got = (o = {}) => page({ messages, index: ix, ...o }).page.suggested;
+  assert.equal(got(), undefined, "nothing ready, nothing sent to the page");
+  ix.add("triage", { at: at(20), group: G, ids: ["m3"], key: "k2", look: { project: "Portal", at: NOW - 20 * MIN, text: "b", reply: "Second." } });
+  ix.add("triage", { at: at(25), group: G, ids: ["m1", "m2"], key: "k1", look: { project: "Portal", at: NOW - 25 * MIN, text: "a", reply: "First." } });
+  ix.add("triage", { at: at(24), group: G, ids: ["m1", "m2"], key: "k1", look: { project: "Bookings", at: NOW - 24 * MIN, text: "no reply" } });
+  assert.deepEqual(got().map((s) => [s.project, s.at, s.text]), [["Portal", NOW - 25 * MIN, "First."], ["Portal", NOW - 20 * MIN, "Second."]], "oldest first, once per batch");
+  assert.equal(got({ before: "m3" }), undefined, "older pages carry none");
+  assert.equal(got({ n: 1 }).length, 2, "however far back its messages are");
+  const [first, second] = got();
+  assert.deepEqual(got({ suggested: { [first.id]: NOW } }), [second]);
+  assert.equal(got({ suggested: { [first.id]: NOW, [second.id]: NOW } }), undefined);
+  ix.add("triage", { at: at(1), group: G, ids: ["m1", "m2"], key: "k1", look: { project: "Portal", at: NOW - MIN, text: "a", reply: "Better." } });
+  assert.deepEqual(got({ suggested: { [first.id]: NOW - 2 * MIN } }).map((s) => s.text), ["Second.", "Better."]);
+});
+
+test("File as issue: a message Mana called no issue becomes one the owner is asked about, under that message, and is placed like any other", () => {
+  const ix = batchIndex();
+  const at = new Date(NOW - 50 * MIN).toISOString();
+  ix.add("triage", { at, key: "k1", group: G, ids: ["m1", "m2"], items: [{ kind: "skip", who: "Ben", reason: "small talk" }] });
+  const messages = ["m1", "m2"].map((id) => msg(id, 60, { triagedAt: Date.parse(at) }));
+  const got = (id) => outcomeOf(page({ messages, index: ix }).page, id);
+  assert.equal(got("m2").kind, "not-issue");
+  const now = new Date(NOW - MIN).toISOString();
+  const line = raisedLine({ group: G, m: { id: "m1", sender: "Ben", text: "The export is empty" }, at: now });
+  assert.deepEqual([line.key, raisedKey("m1"), line.ids, line.sheet], ["raised:m1", "raised:m1", ["m1"], false]);
+  ix.add("triage", line);
+  assert.deepEqual([got("m1").kind, got("m1").key, got("m1").issues], ["noted", "raised:m1", [{ no: null, asked: true, i: 0, problem: "The export is empty" }]]);
+  assert.equal(got("m2").kind, "not-issue", "the rest of its old batch stays as Mana sorted it");
+  assert.equal(ix.get(G, "m1").key, "raised:m1", "what tells the watcher it's raised already");
+  // He says where it goes: the same line a placed issue writes.
+  ix.add("triage", { at: now, key: "raised:m1", group: G, ids: ["m1"], placed: 0, items: [{ kind: "issue", problem: "Export is empty", sure: true, no: 3 }], sheet: false });
+  assert.deepEqual(got("m1").issues, [{ no: 3 }]);
 });
 
 test("a line from before a line named its sheet: the chat's log, else no sheet", () => {

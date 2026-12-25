@@ -45,5 +45,4 @@ alternate channel for the same actions.)
 
 - Plain English. Real names and paths.
 - When you've made a change, brief acknowledgment ("Added cookingapp — recipe app, serves the automation goal.") and the next move.
-- Voice mode: 1-2 sentences, spoken prose, no markdown.
 - Confirm by name before removing anything.

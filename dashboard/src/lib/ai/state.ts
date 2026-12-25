@@ -42,11 +42,10 @@ export function claudeUnavailable(what = "This", cfg: AiConfig = aiConfig()): Ai
   return null;
 }
 
-export type OpenAIFeature = "chat" | "voice" | "images" | "office" | "fill" | "memory";
+export type OpenAIFeature = "chat" | "images" | "office" | "fill" | "memory";
 
 const OPENAI_NEEDS: Record<OpenAIFeature, string> = {
   chat: "GPT models need an OpenAI connection. Pick a Claude model.",
-  voice: "Voice needs an OpenAI key.",
   images: "Image generation needs an OpenAI key.",
   office: "This office desk runs on a GPT model and needs an OpenAI connection.",
   fill: "This needs Claude or an OpenAI connection.",

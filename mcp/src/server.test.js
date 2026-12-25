@@ -180,7 +180,9 @@ test("tool descriptions name the owner from the owner config", async () => {
   const describe = (name) => JSON.stringify(tools.find((t) => t.name === name));
   assert.match(describe("start_session"), /the rest of Alex's core context/);
   assert.match(describe("forget_memory"), /on Alex's explicit instruction/);
-  assert.match(describe("whatsapp_draft"), /from Alex's own account/);
+  assert.match(describe("whatsapp_draft"), /for Alex's approval/);
+  assert.match(describe("whatsapp_draft"), /\\"mana\\" \(the default\) is Mana's own account, for anything you wrote; \\"alex\\" is his own account/);
+  assert.deepEqual(tools.find((t) => t.name === "whatsapp_draft").inputSchema.properties.account.enum, ["mana", "alex"], "the owner's account goes by his first name");
 });
 
 // ── Session start and project lookup ────────────────────────────────────
@@ -673,6 +675,7 @@ test("notifications and recent activity", async () => {
 });
 
 test("whatsapp_draft: queued through the watcher's loopback, refused as it says, never for a member, and says when nothing runs", async () => {
+  // No WhatsApp folders here (the harness's WA_HOME names none): Mana has no account of its own, so the owner's it is.
   // A stand-in for tools/whatsapp's watcher: POST /drafts, answered by answer(body).
   const seen = [];
   const expiresAt = Date.UTC(2026, 11, 8, 9, 30);
@@ -694,19 +697,21 @@ test("whatsapp_draft: queued through the watcher's loopback, refused as it says,
     await wa.init();
     await member.init();
     assert.deepEqual(await wa.json("whatsapp_draft", { chat: "Automation Check", text: "Yarın 10'da bakalım.\nAlex" }), {
-      ok: true, id: "Ab3_x-9z", chat: "Automation Check", status: "pending", from: "mcp:claude-code", expiresAt: "2026-12-08T09:30:00.000Z", telegram: "sent",
-      note: "Queued for Alex's approval; nothing is sent until he approves it.",
+      ok: true, id: "Ab3_x-9z", chat: "Automation Check", account: "alex", status: "pending", from: "mcp:claude-code", expiresAt: "2026-12-08T09:30:00.000Z", telegram: "sent",
+      note: "Queued for Alex's approval, to go out from his own account; nothing is sent until he approves it.",
     });
     assert.deepEqual(seen[0], { method: "POST", url: "/drafts", host: `127.0.0.1:${port}`, origin: undefined, secret: undefined, body: { chat: "Automation Check", text: "Yarın 10'da bakalım.\nAlex", from: "mcp:claude-code" } }, "the watcher's own Host, no Origin, no cockpit secret: never the auto path");
     await wa.json("whatsapp_draft", { chat: "Automation Check", text: "x", from: "nightly-report" });
     assert.equal(seen[1].body.from, "mcp:nightly-report");
     answer = (body) => [201, { ok: true, draft: { id: "Cd4_y-0w", chat: body.chat, text: body.text, from: body.from, status: "approved", createdAt: expiresAt - 86_400_000, expiresAt, approval: body.approval }, telegram: "sent" }];
     assert.deepEqual(await wa.json("whatsapp_draft", { chat: "Automation Check", text: "Mesaj eski haline çevrildi", authorization: "yes send it" }), {
-      ok: true, id: "Cd4_y-0w", chat: "Automation Check", status: "approved", from: "mcp:claude-code", expiresAt: "2026-12-08T09:30:00.000Z", telegram: "sent",
-      note: "Sending now on Alex's chat approval; the cockpit's WhatsApp page shows it went, and his Telegram hears of it only if it fails.",
+      ok: true, id: "Cd4_y-0w", chat: "Automation Check", account: "alex", status: "approved", from: "mcp:claude-code", expiresAt: "2026-12-08T09:30:00.000Z", telegram: "sent",
+      note: "Sending now from his own account on Alex's chat approval; the cockpit's WhatsApp page shows it went, and his Telegram hears of it only if it fails.",
     });
     assert.deepEqual(seen[2].body, { chat: "Automation Check", text: "Mesaj eski haline çevrildi", from: "mcp:claude-code", approval: "yes send it" }, "his words go to the watcher as approval");
     assert.match((await wa.fail("whatsapp_draft", { chat: "Automation Check", text: "x", authorization: "" })).text, /"authorization" must be at least 1 character/);
+    assert.equal((await wa.fail("whatsapp_draft", { chat: "Automation Check", text: "x", account: "mana" })).text, "Refused: Mana has no WhatsApp account of its own on this machine. Nothing was queued.");
+    assert.match((await wa.fail("whatsapp_draft", { chat: "Automation Check", text: "x", account: "owner" })).text, /"account" must be one of mana, alex/);
     answer = (body) => [201, { ok: true, draft: { id: "Ab3_x-9z", chat: body.chat, text: body.text, from: body.from, status: "pending", createdAt: expiresAt - 86_400_000, expiresAt }, telegram: "sent" }];
     assert.match((await wa.fail("whatsapp_draft", { chat: "Automation Check", text: "x", auto: true })).text, /unknown argument "auto"/);
     assert.match((await wa.fail("whatsapp_draft", { chat: "Automation Check" })).text, /"text" is required/);
@@ -729,6 +734,127 @@ test("whatsapp_draft: queued through the watcher's loopback, refused as it says,
     assert.equal((await down.fail("whatsapp_draft", { chat: "Automation Check", text: "x" })).text, `The WhatsApp watcher is not running on this machine (nothing answers on 127.0.0.1:${port}). Nothing was queued.`);
   } finally {
     down.close();
+  }
+});
+
+// Two stand-ins for tools/whatsapp's watchers, the owner's and Mana's own, and their folders as the watchers keep them:
+// <home> and <home>-mana, each with its groups.json, Mana's with its port in its env file.
+async function twoWhatsappAccounts({ owner, mana, state = {} }) {
+  const seen = [];
+  const listen = async (account) => {
+    const server = http.createServer(async (req, res) => {
+      let raw = "";
+      for await (const chunk of req) raw += chunk;
+      const body = raw ? JSON.parse(raw) : {};
+      seen.push({ account, url: req.url, secret: req.headers["x-mana-secret"], body });
+      res.writeHead(201, { "content-type": "application/json" });
+      res.end(JSON.stringify({ ok: true, draft: { id: "Ab3_x-9z", chat: body.chat, text: body.text, from: body.from, status: body.approval ? "approved" : "pending", expiresAt: Date.UTC(2026, 11, 8, 9, 30) }, telegram: body.approval ? null : "sent" }));
+    });
+    await new Promise((r) => server.listen(0, "127.0.0.1", r));
+    return server;
+  };
+  const servers = { owner: await listen("owner"), mana: await listen("mana") };
+  const waHome = path.join(await mkdtemp(path.join(os.tmpdir(), "wa-two-")), "whatsapp");
+  await mkdir(waHome);
+  await mkdir(`${waHome}-mana`);
+  await writeFile(path.join(waHome, "groups.json"), JSON.stringify(owner));
+  await writeFile(path.join(`${waHome}-mana`, "groups.json"), JSON.stringify(mana));
+  await writeFile(path.join(`${waHome}-mana`, "env"), `# Mana's own account\nWA_PHONE=+65 9123 4567\nWA_PORT=${servers.mana.address().port}\n`);
+  if (state.owner) await writeFile(path.join(waHome, "state.json"), JSON.stringify(state.owner));
+  if (state.mana) await writeFile(path.join(`${waHome}-mana`, "state.json"), JSON.stringify(state.mana));
+  const env = { MANA_VAULT_ROOT: vault, MANA_PROPOSAL_DIR: proposals, MANA_COCKPIT_URL: cockpit.url, MANA_PORTFOLIO_HOME: home, MANA_CLIENT_CWD: "", MANA_MCP_STANDBY: "", MANA_MCP_SURFACE: "", MANA_MCP_CLIENT_NAME: "", MANA_WHATSAPP_PORT: "", MANA_ACT_AS_LOGIN: "", WA_HOME: waHome, WA_PORT: String(servers.owner.address().port) };
+  const close = (account) => new Promise((r) => servers[account].close(r));
+  return { seen, env, waHome, ports: { owner: servers.owner.address().port, mana: servers.mana.address().port }, close, closeAll: () => Promise.all([close("owner"), close("mana")]) };
+}
+
+test("whatsapp_draft: an agent's text goes out from Mana's own account, the owner's only when asked, and never to a chat the account isn't in", async () => {
+  const two = await twoWhatsappAccounts({
+    owner: { groups: [{ name: "Automation Check", project: "Pulse" }, { name: "Alex ve Mana" }], sendTo: ["Sam Lee"] },
+    mana: { groups: [{ name: "Alex ve Mana" }, { name: "Jordan", phone: "+44 7700 900123" }] },
+  });
+  const wa = await startMcp({ env: two.env, clientInfo: { name: "claude-code" } });
+  try {
+    await wa.init();
+    // No account: Mana's own.
+    assert.deepEqual(await wa.json("whatsapp_draft", { chat: "Alex ve Mana", text: "Bakıyorum." }), {
+      ok: true, id: "Ab3_x-9z", chat: "Alex ve Mana", account: "mana", status: "pending", from: "mcp:claude-code", expiresAt: "2026-12-08T09:30:00.000Z", telegram: "sent",
+      note: "Queued for Alex's approval, to go out from Mana's own account; nothing is sent until he approves it.",
+    });
+    assert.deepEqual(two.seen, [{ account: "mana", url: "/drafts", secret: undefined, body: { chat: "Alex ve Mana", text: "Bakıyorum.", from: "mcp:claude-code" } }], "queued on Mana's watcher, with no cockpit secret and no approval: it waits for him like any draft");
+    // His own words, from his account.
+    const his = await wa.json("whatsapp_draft", { chat: "Alex ve Mana", text: "Yarın konuşalım", account: "alex", authorization: "reply with: Yarın konuşalım" });
+    assert.equal(his.account, "alex");
+    assert.match(his.note, /^Sending now from his own account on Alex's chat approval/);
+    assert.deepEqual(two.seen[1], { account: "owner", url: "/drafts", secret: undefined, body: { chat: "Alex ve Mana", text: "Yarın konuşalım", from: "mcp:claude-code", approval: "reply with: Yarın konuşalım" } });
+    // His words approving Mana's text: sent at once, still from Mana's account.
+    const now = await wa.json("whatsapp_draft", { chat: "Jordan", text: "On it.", account: "mana", authorization: "yes send it" });
+    assert.match(now.note, /^Sending now from Mana's own account on Alex's chat approval/);
+    assert.deepEqual([two.seen[2].account, two.seen[2].body.approval], ["mana", "yes send it"]);
+    // A chat the chosen account isn't in: refused, and nothing reaches either watcher.
+    const calls = two.seen.length;
+    assert.equal((await wa.fail("whatsapp_draft", { chat: "Automation Check", text: "x" })).text,
+      'Refused: Mana\'s own account isn\'t in "Automation Check"; Alex\'s account is. account "alex" sends it under his name: use it for his own words, or tell him first that it goes out as him. He can also add Mana to that chat. Nothing was queued.');
+    assert.equal((await wa.fail("whatsapp_draft", { chat: "Jordan", text: "x", account: "alex", authorization: "send it" })).text,
+      'Refused: Alex\'s account can\'t write to "Jordan"; Mana\'s own account is in it. Leave account out to send it from there. Nothing was sent.');
+    assert.equal((await wa.fail("whatsapp_draft", { chat: "Someone Else", text: "x" })).text,
+      'Refused: no chat like "Someone Else" that Mana\'s own account can write to. It can write to: "Alex ve Mana", "Jordan". Nothing was queued.');
+    assert.equal((await wa.fail("whatsapp_draft", { chat: "Someone Else", text: "x", account: "alex" })).text,
+      'Refused: no chat like "Someone Else" that Alex\'s account can write to. It can write to: "Automation Check", "Alex ve Mana", "Sam Lee". Nothing was queued.');
+    assert.equal(two.seen.length, calls, "a refused chat never reaches a watcher");
+    // Mana's watcher down: it says whose, and never falls back to his account.
+    await two.close("mana");
+    assert.equal((await wa.fail("whatsapp_draft", { chat: "Alex ve Mana", text: "x" })).text, `The WhatsApp watcher of Mana's own account is not running on this machine (nothing answers on 127.0.0.1:${two.ports.mana}). Nothing was queued.`);
+    assert.equal(two.seen.length, calls);
+  } finally {
+    wa.close();
+    await two.close("owner");
+  }
+});
+
+test("whatsapp_draft: finds a chat without its exact spelling, among the account's own chats only, and never picks between two", async () => {
+  const two = await twoWhatsappAccounts({
+    owner: { groups: [{ name: "Automation Check", project: "Pulse" }, { name: "Alex ve Mana" }, { name: "Team", title: "Alex ve Ekip" }], sendTo: ["Sam Lee"] },
+    mana: { groups: [{ name: "Alex ve Mana" }, { name: "Alex ve Ekip" }, { name: "Jordan Lee", phone: "+44 7700 900123" }, { name: "Hotel Möwe" }, { name: "Möwe" }, { name: "Mowe" }, { name: "Ops 1" }, { name: "Ops 2" }, { name: "Ops 3" }] },
+    state: { mana: { messages: [
+      { id: "a", group: "Alex ve Mana", sender: "Robin Aydın", ts: 1 }, { id: "b", group: "Alex ve Mana", sender: "Maya", ts: 2 },
+      { id: "c", group: "Alex ve Ekip", sender: "Maya", ts: 3 }, { id: "d", group: "Alex ve Mana", sender: "Mana", ts: 4, out: true },
+    ] } },
+  });
+  const wa = await startMcp({ env: two.env, clientInfo: { name: "claude-code" } });
+  const sentTo = () => two.seen.map((x) => `${x.account}: ${x.body.chat}`);
+  const all = '"Alex ve Mana", "Alex ve Ekip", "Jordan Lee", "Hotel Möwe", "Möwe", "Mowe", "Ops 1", "Ops 2", "Ops 3"';
+  try {
+    await wa.init();
+    // The handoff's three tries. Two are spellings of the chat's name; the third is somebody who writes in it.
+    const and = await wa.json("whatsapp_draft", { chat: "Alex and Mana", text: "Bakıyorum." });
+    assert.deepEqual([and.chat, and.asked, and.account, and.status], ["Alex ve Mana", "Alex and Mana", "mana", "pending"]);
+    assert.equal(and.note, 'Took "Alex and Mana" as the chat "Alex ve Mana". Queued for Alex\'s approval, to go out from Mana\'s own account; nothing is sent until he approves it.');
+    assert.equal((await wa.json("whatsapp_draft", { chat: "alex & mana", text: "x" })).chat, "Alex ve Mana");
+    const robin = await wa.json("whatsapp_draft", { chat: "Robin", text: "x" });
+    assert.match(robin.note, /^Took "Robin" as the chat "Alex ve Mana", where Robin Aydın writes\. Queued for Alex's approval/);
+    assert.equal((await wa.json("whatsapp_draft", { chat: "hotel moewe", text: "x", authorization: "yes send it" })).chat, "Hotel Möwe", "a spelling counts for a message that goes out at once too");
+    // The owner's name for a group Mana's account knows by WhatsApp's title.
+    assert.equal((await wa.json("whatsapp_draft", { chat: "Team", text: "x" })).chat, "Alex ve Ekip");
+    const exact = await wa.json("whatsapp_draft", { chat: "Mowe", text: "x" });
+    assert.deepEqual([exact.chat, exact.asked, exact.note], ["Mowe", undefined, "Queued for Alex's approval, to go out from Mana's own account; nothing is sent until he approves it."]);
+    assert.deepEqual(sentTo(), ["mana: Alex ve Mana", "mana: Alex ve Mana", "mana: Alex ve Mana", "mana: Hotel Möwe", "mana: Alex ve Ekip", "mana: Mowe"], "the watcher always gets a name from its own list");
+
+    // Refused, each naming what to call next. None of these reaches a watcher.
+    const calls = two.seen.length;
+    const refused = async (args) => (await wa.fail("whatsapp_draft", { text: "x", ...args })).text;
+    assert.equal(await refused({ chat: "mowe" }), 'Refused: "mowe" fits 2 chats on Mana\'s own account: "Möwe", "Mowe". Call again with the name of the one you mean. Nothing was queued.');
+    assert.equal(await refused({ chat: "Maya" }), 'Refused: no chat is called "Maya", and somebody of that name writes in 2 chats on Mana\'s own account: "Alex ve Mana", "Alex ve Ekip". Call again with the name of the one you mean. Nothing was queued.');
+    assert.equal(await refused({ chat: "Robin", authorization: "send it to Robin" }), 'Refused: no chat is called "Robin". Somebody of that name writes in "Alex ve Mana". A message that goes out at once needs the chat\'s own name: call again with the one Alex approved it for. Nothing was sent.');
+    assert.equal(await refused({ chat: "sam lee" }), 'Refused: Mana\'s own account isn\'t in "Sam Lee"; Alex\'s account is. account "alex" sends it under his name: use it for his own words, or tell him first that it goes out as him. He can also add Mana to that chat. Nothing was queued.');
+    assert.equal(await refused({ chat: "jordan lee", account: "alex" }), 'Refused: Alex\'s account can\'t write to "Jordan Lee"; Mana\'s own account is in it. Leave account out to send it from there. Nothing was queued.');
+    assert.equal(await refused({ chat: "Hotel Mowe Bar" }), `Refused: no chat like "Hotel Mowe Bar" that Mana's own account can write to. Closest: "Hotel Möwe", "Möwe", "Mowe". It can write to: ${all}. Nothing was queued.`);
+    assert.equal(await refused({ chat: "Automaton Check" }), `Refused: no chat like "Automaton Check" that Mana's own account can write to. It can write to: ${all}. Alex's account has "Automation Check". Nothing was queued.`);
+    assert.equal(await refused({ chat: "Someone Else" }), `Refused: no chat like "Someone Else" that Mana's own account can write to. It can write to: ${all}. Nothing was queued.`);
+    assert.equal(await refused({ chat: "Someone Else", account: "alex" }), 'Refused: no chat like "Someone Else" that Alex\'s account can write to. It can write to: "Automation Check", "Alex ve Mana", "Team", "Sam Lee". Nothing was queued.');
+    assert.equal(two.seen.length, calls, "a name that fits no one chat never reaches a watcher");
+  } finally {
+    wa.close();
+    await two.closeAll();
   }
 });
 

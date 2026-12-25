@@ -32,6 +32,11 @@ CREATE TABLE IF NOT EXISTS circle_people (
   next_meet_notify INTEGER NOT NULL DEFAULT 1, -- fire a reminder on the day?
   last_talked_at   INTEGER,                 -- unix; bumped when you discuss them
   last_met_at      INTEGER,                 -- unix; in-person, set deliberately
+  rhythm_days      INTEGER,                 -- how often to be in touch; null = the circle's default, 0 = none
+  wa_name          TEXT,                    -- the WhatsApp name he picked; null = found by itself, '' = not linked
+  wa_link          TEXT,                    -- the WhatsApp name in use
+  wa_photo         TEXT,                    -- data URL; shown when photo is null
+  wa_photo_key     TEXT,                    -- which WhatsApp photo that is
   created_at       INTEGER NOT NULL DEFAULT (strftime('%s','now')),
   updated_at       INTEGER NOT NULL DEFAULT (strftime('%s','now'))
 );
@@ -46,6 +51,18 @@ CREATE TABLE IF NOT EXISTS circle_memberships (
   circle_id   INTEGER NOT NULL,
   created_at  INTEGER NOT NULL DEFAULT (strftime('%s','now')),
   UNIQUE (user_login, person_id, circle_id)
+);
+
+-- The days they were in touch, from the WhatsApp chats he watches and his calendar
+-- (lib/circle-sync.ts). WhatsApp messages are kept 30 days; these days stay.
+CREATE TABLE IF NOT EXISTS circle_touches (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_login  TEXT NOT NULL,
+  person_id   INTEGER NOT NULL,
+  day         TEXT NOT NULL,                -- yyyy-mm-dd, in the owner's time zone
+  source      TEXT NOT NULL CHECK (source IN ('whatsapp','calendar')),
+  at          INTEGER NOT NULL,             -- unix; the day's last message, or the meeting's start
+  UNIQUE (user_login, person_id, day, source)
 );
 
 -- Hard facts (label set, e.g. occupation/birthdate/spouse) AND loose
@@ -106,6 +123,7 @@ CREATE TABLE IF NOT EXISTS circle_pending (
 CREATE INDEX IF NOT EXISTS idx_circle_people_user    ON circle_people(user_login);
 CREATE INDEX IF NOT EXISTS idx_circle_people_circle  ON circle_people(circle_id);
 CREATE INDEX IF NOT EXISTS idx_circle_memberships_person ON circle_memberships(person_id);
+CREATE INDEX IF NOT EXISTS idx_circle_touches_person ON circle_touches(person_id);
 CREATE INDEX IF NOT EXISTS idx_circle_facts_person   ON circle_facts(person_id);
 CREATE INDEX IF NOT EXISTS idx_circle_notes_person   ON circle_notes(person_id);
 CREATE INDEX IF NOT EXISTS idx_circle_actions_person ON circle_actions(person_id);

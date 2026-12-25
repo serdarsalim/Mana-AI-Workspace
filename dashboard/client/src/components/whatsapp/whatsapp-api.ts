@@ -119,8 +119,10 @@ export interface PageMessage {
 /** task: the issue has its task in the owner's week; note: its plan note's file name in Notes. */
 export interface IssueDone { task?: boolean; note?: string }
 /** What Mana found when it looked into a batch's issues in one project's code: still looking, why it couldn't, or what it
- *  says to the owner, with a reply for the person that wrote. Only the owner sees either. */
-export interface Look { project?: string; at?: number; running?: boolean; error?: string; text?: string; reply?: string }
+ *  says to the owner. Only the owner sees it. */
+export interface Look { project?: string; at?: number; running?: boolean; error?: string; text?: string }
+/** A reply Mana got ready with what it found, for the owner to put in the composer or discard. */
+export interface SuggestedReply { id: string; project?: string; at: number; text: string }
 /** What Mana did with a batch of incoming messages (chats.mjs has the list). */
 export type Outcome =
   /** sheets: the ones its rows are in, each row naming its own. look: one per project. key: the batch's, when it has an
@@ -188,6 +190,8 @@ export interface ChatPage {
   messages: PageMessage[];
   batches: Record<string, Outcome>;
   drafts: PageDraft[];
+  /** On the first page: the ones the owner hasn't sent or discarded, oldest first. */
+  suggested?: SuggestedReply[];
   /** Older messages are kept. */
   more: boolean;
 }
@@ -291,6 +295,10 @@ export interface ChatPatched {
 /** read: have Mana read the instructions as they're saved. */
 export const patchChat = (chat: string, change: { read: true } | { replies: Replies }, of: Account = account): Promise<Answer<ChatPatched>> =>
   ask("PATCH", "/api/whatsapp/chat", { chat, ...change }, of);
+
+/** The owner sent a suggested reply, or discarded it: the watcher stops giving it. */
+export const settleSuggested = (chat: string, id: string): Promise<Answer<{ ok: boolean }>> =>
+  ask("POST", "/api/whatsapp/w/suggested", { chat, id }, "owner");
 
 // ── a chat's sheets ──────────────────────────────────────────────────────────────────────────────────────────
 // The owner's watcher keeps them for the chats of both accounts, so both asks go to his. The last answer per chat is

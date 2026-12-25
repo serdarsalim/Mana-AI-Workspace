@@ -13,7 +13,9 @@
 //                                 send the owner's own message (POST /w/send). The page reads its chats and their
 //                                 messages the same way (GET /w/chats, GET /w/messages?chat=), and which Google
 //                                 Sheets a chat has (GET /w/sheets?account=&chat=, POST /w/sheets/decide; both on the
-//                                 owner's watcher, for a chat of either account).
+//                                 owner's watcher, for a chat of either account). Three reads carry the login and
+//                                 secret too, since the watcher gives them to the owner only: GET /w/sheets,
+//                                 GET /w/places and GET /w/search with no q.
 //   GET  /api/whatsapp/status     aliases of the same: the JSON status,
 //   GET  /api/whatsapp/qr.png       the pairing QR (the watcher's 404 JSON when it isn't showing one),
 //   GET  /api/whatsapp/shot.png     a screenshot of the WhatsApp Web page,
@@ -105,6 +107,9 @@ export function watcherPort(env: NodeJS.ProcessEnv = process.env): number {
   const n = Number(env.MANA_WHATSAPP_PORT);
   return Number.isInteger(n) && n > 0 && n < 65536 ? n : WATCHER_PORT_DEFAULT;
 }
+
+/** Where the watcher that reads an account's chats answers: the owner's, or Mana's own one port up (manaRequest). */
+export const watcherUrl = (account: "owner" | "mana", env: NodeJS.ProcessEnv = process.env): string => `http://127.0.0.1:${watcherPort(env) + (account === "mana" ? 1 : 0)}`;
 
 /** The watcher's folder: WA_HOME, as the watcher reads it (tools/whatsapp/lib/env.mjs), else ~/.mana/whatsapp. */
 export function watcherHome(env: NodeJS.ProcessEnv = process.env): string {
@@ -260,9 +265,9 @@ async function proxy(req: http.IncomingMessage, res: http.ServerResponse, deps: 
       headers["content-type"] = "application/json";
     }
   }
-  // Browse can reveal the previews of chats outside Mana, and a chat's sheets are named by their links. Give only these
-  // reads the same owner door as the pick.
-  const guarded = path === "/sheets" || (path === "/search" && !(new URLSearchParams(search).get("q") ?? "").trim());
+  // Browse can reveal the previews of chats outside Mana, a chat's sheets are named by their links, and where an issue
+  // can go names his projects. Give only these reads the same owner door as the pick.
+  const guarded = path === "/sheets" || path === "/places" || (path === "/search" && !(new URLSearchParams(search).get("q") ?? "").trim());
   if (method === "POST" || guarded) {
     const login = (deps.login || String(req.headers["tailscale-user-login"] ?? "")).trim();
     if (login) headers["x-mana-user"] = login;
@@ -294,6 +299,15 @@ async function proxy(req: http.IncomingMessage, res: http.ServerResponse, deps: 
   }
   res.writeHead(answer.status, head);
   res.end(bytes);
+}
+
+/** A file a watcher keeps, by its key: what the page gets as GET /w/attachment, for the cockpit itself (whatsapp-pictures.ts).
+ *  watcher: watcherUrl. Throws when it has no such file, or doesn't answer in time. */
+export async function watcherFile(watcher: string, key: string, secret: string): Promise<Buffer> {
+  const path = "/attachment";
+  const answer = await fetch(`${watcher}${path}?key=${encodeURIComponent(key)}`, { redirect: "error", headers: secret ? { "x-mana-secret": secret } : {}, signal: AbortSignal.timeout(timeoutFor(path)) });
+  if (!answer.ok) throw new Error(`the watcher answered ${answer.status}`);
+  return Buffer.from(await answer.arrayBuffer());
 }
 
 // ── the watcher's folder ─────────────────────────────────────────────────────────────────────────────────────

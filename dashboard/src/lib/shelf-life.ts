@@ -4,8 +4,10 @@
 // batched estimate: one `claude -p` call covers every un-estimated pantry item,
 // then patches each. Runs detached; the UI poll picks up the values in a few
 // seconds. Grocery is shared (no user scoping), so this is safe off-request.
+// Anybody in the household writes the names, so the call is sealed: no tool,
+// no file (lib/ai/claude.ts).
 
-import { spawnClaude } from "./ai";
+import { spawnOneShot } from "./ai";
 import { devSkip } from "./dev-mode";
 import { listGrocery, patchGroceryItem } from "./db";
 
@@ -25,7 +27,7 @@ function runClaude(prompt: string): Promise<string> {
   return new Promise((resolve) => {
     let out = "";
     let err = "";
-    const child = spawnClaude(["-p", "--max-budget-usd", "0.10", prompt], {
+    const child = spawnOneShot(false, ["-p", "--max-budget-usd", "0.10", prompt], {
       stdio: ["ignore", "pipe", "pipe"],
       env: { ...process.env, FORCE_COLOR: "0" },
     });

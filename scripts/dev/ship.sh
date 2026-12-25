@@ -8,7 +8,7 @@
 #   scripts/dev/ship.sh --no-demo  skip the public demo
 #   scripts/dev/ship.sh --no-core  skip the Core release
 #
-#   0. copy dev's office (floor plan, wall pictures, outfits) into the demo and commit it
+#   0. copy dev's office (floor plan, wall pictures, outfits) and Tools background into the demo and commit it
 #   1. this checkout: on main, clean, not behind origin/main
 #   2. typecheck server and client, run the server tests, start the built server once (boot-check.sh)
 #   3. list the commits that would ship and ask for "ship"
@@ -54,17 +54,21 @@ cd "$MANA_DEV_REPO"
 # 1. this checkout
 [ "$(git rev-parse --abbrev-ref HEAD)" = main ] || die "ship from main (this is $(git rev-parse --abbrev-ref HEAD))"
 
-# 0. the demo's office follows dev's
+# 0. the demo's office and Tools background follow dev's
 if $demo && ! $check_only; then
   # The website extension holds the demo (docs/mana-core.md, "Extensions"); without it there's nothing to sync.
-  office=(extensions/website/client/demo/office-plan.json extensions/website/client/public/demo-office-art)
+  office=(extensions/website/client/demo/office-plan.json extensions/website/client/public/demo-office-art
+    extensions/website/client/demo/tools-background.json extensions/website/client/public/demo-background)
   if [ -f extensions/website/scripts/sync-demo-office.ts ]; then
     (cd dashboard && pnpm -s exec unrun ../extensions/website/scripts/sync-demo-office.ts) >/dev/null || die "couldn't copy dev's office into the demo"
   fi
+  if [ -f extensions/website/scripts/sync-demo-background.ts ]; then
+    (cd dashboard && pnpm -s exec unrun ../extensions/website/scripts/sync-demo-background.ts) >/dev/null || die "couldn't copy dev's Tools background into the demo"
+  fi
   if [ -n "$(git status --porcelain -- "${office[@]}")" ]; then
     git add -- "${office[@]}"
-    git commit -q -m "Demo: sync the office from dev" -- "${office[@]}"
-    echo "ship: committed dev's office layout for the demo"
+    git commit -q -m "Demo: sync the office and Tools background from dev" -- "${office[@]}"
+    echo "ship: committed dev's office layout and Tools background for the demo"
   fi
 fi
 if [ -n "$(git status --porcelain)" ]; then git status --short >&2; die "the tree isn't clean: commit or stash first"; fi

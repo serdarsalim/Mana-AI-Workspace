@@ -27,7 +27,7 @@
 // below size thresholds unless --force, so a freshly-curated vault is a
 // cheap no-op.
 
-import { spawnClaude } from "../lib/ai/index.js";
+import { spawnOneShot } from "../lib/ai/index.js";
 import { promises as fs, existsSync } from "node:fs";
 import path from "node:path";
 import { allUserLogins, members, getSetting, setSetting } from "../lib/db.js";
@@ -59,7 +59,9 @@ function isoDate(d: Date = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: OWNER.timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
 }
 
-function runClaude(prompt: string, cwd: string): Promise<string> {
+// Members only (the owner's memory is consolidated without this call). Their files are their own words, so the call
+// is sealed: no tool, no connection, an empty folder, no file for an @path (lib/ai/claude.ts).
+function runClaude(prompt: string): Promise<string> {
   // Sonnet, not the CLI default (Opus). The patterns pass feeds ~100 KB of
   // 40_Patterns/ into one prompt; Opus blew through the old 1.50 cap every
   // week while the (smaller) profile pass squeaked by. A budget overrun exits
@@ -69,9 +71,8 @@ function runClaude(prompt: string, cwd: string): Promise<string> {
   return new Promise((resolve, reject) => {
     let stdout = "";
     let stderr = "";
-    const child = spawnClaude(args, {
+    const child = spawnOneShot(false, args, {
       stdio: ["ignore", "pipe", "pipe"],
-      cwd,
       env: { ...process.env, FORCE_COLOR: "0" },
     });
     child.stdout.on("data", (b: Buffer) => { stdout += b.toString(); });
@@ -129,7 +130,7 @@ async function curateProfile(vault: string, login: string, force: boolean): Prom
     return `profile: skipped (${lineCount} lines < ${PROFILE_LINE_THRESHOLD})`;
   }
 
-  const out = (await runClaude(profilePrompt(login, profile), vault)).trim();
+  const out = (await runClaude(profilePrompt(login, profile))).trim();
   // Guard: never replace the profile with chatter or a refusal. The output
   // must be a markdown doc that is meaningfully smaller than the input.
   if (!out.startsWith("# ") || out.split("\n").length < 10 || out.length >= profile.length) {
@@ -200,7 +201,7 @@ async function mergePatterns(vault: string, login: string, force: boolean): Prom
     files.set(n, await fs.readFile(path.join(dir, n), "utf8"));
   }
 
-  const out = await runClaude(patternsPrompt(login, files), vault);
+  const out = await runClaude(patternsPrompt(login, files));
   // Parse "## <name>.md" sections.
   const merged = new Map<string, string>();
   let current: string | null = null;

@@ -41,6 +41,7 @@ import {
   notify,
   currentUser,
   runAsUser,
+  runsAsOwner,
   userMessageContent
 } from "./lib/db";
 import { GeoNamesPlaces } from "./lib/been-to-places";
@@ -56,9 +57,10 @@ const plannerHistory = new PlannerHistory(db);
 const beenTo = new BeenToStore(db);
 
 import { buildSystemPrompt, streamMentor, PERSONA_DOCS, alwaysLoadedRels, runPersistentTurn, prewarmPersistentTurn } from "./lib/mentor";
+import { attachmentLines, chatAttachments, photoToSet } from "./lib/chat-attachments";
 import { catchUp, dispatch, dispatchCompanion, fromRunClaudeJson, manaAgentDocs, manaEmbedder, manaMessageSource, manaNotes, openManaCharacter, openManaCompanion, streamCompanionTurn } from "./lib/character";
 import { embedPassage, embedQuery, warmEmbeddings } from "./lib/memory-index";
-import { aiModes, OPENAI_API_ORIGIN, runClaudeJson } from "./lib/ai";
+import { aiModes, runClaudeJson } from "./lib/ai";
 import { getPractice, listPractice, PracticeError, reviewPractice, startPractice } from "./lib/learn-practice";
 import { fallbackTitle, isSmallTalk, suggestTitle } from "./lib/chat-title";
 import { fileUnassignedCommitment } from "./lib/goal-filer";
@@ -124,13 +126,13 @@ import {
   addPersonToCircle, removePersonFromCircle,
   addFact, updateFact, deleteFact,
   addNote, updateNote, deleteNote,
-  addAction, setActionDone, updateActionBody, deleteAction, peopleWithOpenActions,
-  listPending, countPending, rejectPending, confirmPending,
+  addAction, setActionDone, updateActionBody, deleteAction,
+  listPending, countPending, rejectPending, confirmPending, listOpenActions, contactDays,
   setCircleFocus, setCircleLastImage, getCircleLastImage,
 } from "./lib/circle";
 import type { FinanceTxType, FinanceTransactionRow, FinanceAccountRow, FinanceRecurringRow } from "./types";
-import { mintRealtimeSession } from "./lib/realtime-token";
-import { calendarWeek, createEvent, updateEvent, cancelEvent, answerInvite, parseAccount, parseGuests, upcomingMeetings } from "./lib/calendar";
+import { calendarWeek, createEvent, updateEvent, cancelEvent, answerInvite, parseAccount, parseGuests, recentMeetings, upcomingMeetings } from "./lib/calendar";
+import { answerMail } from "./lib/mail";
 import { initExtensions, routeExtensions, routePublicExtensions, startExtensions, extensionDevSkips, noteSaved } from "./lib/extensions";
 import { claudeLoginStatus, startClaudeLogin, finishClaudeLogin } from "./lib/claude-login";
 import { pushLinkedInSoon, startLinkedInSiteSync } from "./lib/publisher-site";
@@ -147,7 +149,9 @@ import { setWeekZone } from "./lib/publisher-week";
 import { APP_DATA, LEGACY_APP_DATA, appDataPath, isCodePath, isReadOnlyCode, manaPaths } from "./lib/paths";
 import { moveAppData } from "./lib/app-data";
 import { createTokenGate, TOKEN_HEADER, tokenMatches } from "./lib/cockpit-token";
-import { manaRequest, routeWhatsapp, watcherHome, watcherPort } from "./lib/whatsapp";
+import { cockpitSecret, manaRequest, routeWhatsapp, watcherFile, watcherHome, watcherPort, watcherUrl } from "./lib/whatsapp";
+import { createCircleSync } from "./lib/circle-sync";
+import { RHYTHMS } from "./lib/circle-model";
 import { routeWhatsappDashboard } from "./lib/whatsapp-dashboard";
 import { fromWatcher, noteFiles, renameActionNote, routeWhatsappActions } from "./lib/whatsapp-actions";
 import { createAssistant } from "./lib/whatsapp-assistant";
@@ -1054,6 +1058,11 @@ async function executeOps(parsed: ParsedOps | null): Promise<OpsResult | null> {
       if (args["last-met"] !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(args["last-met"])) {
         patch.last_met_at = Math.floor(new Date(args["last-met"] + "T12:00:00").getTime() / 1000);
       }
+      if (args.rhythm !== undefined) {
+        const days = args.rhythm === "default" ? null : args.rhythm === "none" ? 0 : Number(args.rhythm);
+        if (days !== null && !RHYTHMS.some((r) => r.days === days)) return { action: "error", error: `rhythm is one of ${RHYTHMS.filter((r) => r.days).map((r) => r.days).join(", ")} (days), none or default` };
+        patch.rhythm_days = days;
+      }
       if (!Object.keys(patch).length) return { action: "error", error: "set-person needs at least one field" };
       patchPerson(id, patch);
       return { action: "refresh" };
@@ -1066,10 +1075,11 @@ async function executeOps(parsed: ParsedOps | null): Promise<OpsResult | null> {
       patchPerson(Number(args.person), { bio: bio || null });
       return { action: "refresh" };
     }
-    // Set a contact's photo from the image the user just attached in chat.
+    // Set a contact's photo from the image the user just attached in chat. Anybody but the owner names only a file
+    // the cockpit stored itself (lib/chat-attachments.ts).
     if (verb === "set-photo") {
       if (!args.person) return { action: "error", error: "set-photo needs person=ID" };
-      const imgPath = getCircleLastImage();
+      const imgPath = photoToSet(getCircleLastImage(), currentUser() === OWNER_LOGIN, UPLOAD_DIR);
       if (!imgPath) return { action: "error", error: "no image attached — paste an image in this chat first" };
       try {
         const buf = await fs.readFile(imgPath);
@@ -1620,6 +1630,22 @@ function whatsappHome(): string {
   return DEV && !process.env.WA_HOME ? path.join(PATHS.data ?? path.dirname(VAULT_ROOT), "whatsapp") : watcherHome();
 }
 
+// Circles from the WhatsApp chats he watches and his calendar (lib/circle-sync.ts). The owner's only: nobody else's
+// people are matched against his chats.
+const circleSync = createCircleSync({
+  home: whatsappHome(), zone: OWNER.timeZone, week: recentMeetings,
+  file: (key) => watcherFile(watcherUrl("owner"), key, cockpitSecret(whatsappHome())),
+});
+/** The days are in when it returns; the promise is the photos. */
+async function syncCircle(login: string): Promise<void> {
+  if (login !== OWNER_LOGIN) return;
+  try {
+    const photos = circleSync.whatsapp();
+    void circleSync.calendar();
+    await photos;
+  } catch (e) { console.error(`[circle] ${e instanceof Error ? e.message : String(e)}`); }
+}
+
 // Mana as his assistant in his own WhatsApp chat with it. One for the whole cockpit: it keeps the line its turns wait in.
 const whatsappAssistant = createAssistant({ home: whatsappHome, vaultRoot: VAULT_ROOT, capture: (text, source) => captureTurn(VAULT_ROOT, text, source) });
 
@@ -1649,10 +1675,6 @@ const WHISPER_URL = process.env.MANA_WHISPER_URL || "http://127.0.0.1:8910";
 // A second whisper.cpp server (launchd: ai.mana.whisper-quran) running Tarteel's
 // Quran-trained model, for the Quran reader's recite to find (tools/quran/README.md).
 const QURAN_WHISPER_URL = process.env.MANA_QURAN_WHISPER_URL || "http://127.0.0.1:8911";
-// Local Kokoro neural-TTS server (launchd: ai.mana.kokoro, tools/kokoro/) for
-// voice replies. Same contract as the retired Piper server it replaced, so the
-// old env name still works as a fallback.
-const TTS_URL = process.env.MANA_TTS_URL || process.env.MANA_PIPER_URL || "http://127.0.0.1:8920";
 // The WhatsApp watcher (tools/whatsapp/, launchd ai.mana.whatsapp) listens on this loopback port only, its
 // WA_PORT; the cockpit proxies it for the WhatsApp panel (lib/whatsapp.ts). MANA_WHATSAPP_PORT, default 8846.
 const WHATSAPP_PORT = watcherPort();
@@ -1810,15 +1832,9 @@ function slugForLogin(login: string): string {
   return local.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "user";
 }
 
-// Member advisor toolset — same surface as the owner's, minus the actually
-// dangerous "coding" tools (Bash for arbitrary execution, Grep for codebase
-// crawling, MultiEdit for refactors). They can still read/edit their own
-// notes via Read/Edit/Write/Glob and gather context via WebFetch/WebSearch.
-const MEMBER_ALLOWED_TOOLS = "Read Edit Write Glob WebFetch WebSearch";
-
 // The routes that run a model on the owner's subscription for whoever calls
 // them. A member whose AI is off (Members page) gets 403 "ai-off" here.
-const AI_ROUTES = new Set(["/api/chat", "/api/voice/session", "/api/voice/consult", "/api/tidy-text"]);
+const AI_ROUTES = new Set(["/api/chat", "/api/tidy-text"]);
 
 // Persona registry + role guard. Mana is owner-only — he's the
 // Palace builder; members don't have one. Goals advisor is
@@ -2545,9 +2561,8 @@ void blogOrigins().then((o) => { BLOG_CSP = { img: o.img.map((h) => ` ${h}`).joi
 
 async function serveStatic(req: http.IncomingMessage, res: http.ServerResponse, urlPath: string): Promise<void> {
   // CSP: locked-down defaults for a single-user local-network surface.
-  // connect-src allows /api/* (self) + the OpenAI Realtime SDP exchange.
-  // media-src 'self' covers the <audio> element we attach the remote track to;
-  // EveryAyah serves the Quran reader's recitations straight to the browser,
+  // connect-src allows /api/* (self).
+  // media-src: EveryAyah serves the Quran reader's recitations straight to the browser,
   // so no audio crosses the slow road to the server.
   // img-src includes data: + blob: so pasted-image previews (FileReader
   // dataURLs) render before the server upload completes. Pexels search uses
@@ -2567,7 +2582,7 @@ async function serveStatic(req: http.IncomingMessage, res: http.ServerResponse, 
   // Books draws each chapter in a frame built from the EPUB's own files as blob:
   // URLs (frame-src), with the book's stylesheets and fonts the same way; only
   // the page itself can create blob: URLs. Without it no book opened in production.
-  const csp = `default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; worker-src 'self' blob:; frame-src 'self' blob:; font-src 'self' blob: data:; style-src 'self' 'unsafe-inline' blob:; img-src 'self' data: blob: https://images.pexels.com${BLOG_CSP.img}; connect-src 'self' blob: https://everyayah.com ${OPENAI_API_ORIGIN}${BLOG_CSP.connect}; media-src 'self' blob: https://everyayah.com;`;
+  const csp = `default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; worker-src 'self' blob:; frame-src 'self' blob:; font-src 'self' blob: data:; style-src 'self' 'unsafe-inline' blob:; img-src 'self' data: blob: https://images.pexels.com${BLOG_CSP.img}; connect-src 'self' blob: https://everyayah.com${BLOG_CSP.connect}; media-src 'self' blob: https://everyayah.com;`;
   // Root → Lit cockpit (public/dist/index.html). All other paths resolve
   // directly under PUBLIC_DIR (Vite assets, image uploads, etc).
   const rel = urlPath === "/" ? "/dist/index.html" : urlPath;
@@ -2637,262 +2652,6 @@ async function compressedStatic(abs: string, stat: { size: number; mtimeMs: numb
   return body;
 }
 
-// ── voice ops dispatch ───────────────────────────────────────────────────────
-// Voice agent (gpt-realtime) has direct tools for every ops verb. When it
-// fires a tool call, the browser POSTs here; we map the tool name to the
-// same DB operation that text-chat [[ops: ...]] markers use, so voice and
-// text mutate state identically. Returns {ok, action, error?} for the
-// browser to (a) refresh the right pane and (b) feed back as tool_result.
-
-// Voice dispatch returns a runtime-faithful shape (mirrors original JS).
-// Diverges from shared `VoiceOpResult` in ./types — kept local for fidelity.
-type VoiceDispatchResult =
-  | { ok: true; action: OpsResult; id?: number | bigint }
-  | { ok: false; error: string };
-
-function dispatchVoiceOp(name: string, args: Record<string, unknown>, addedBy?: string): VoiceDispatchResult {
-  try {
-    switch (name) {
-      case "add_commitment": {
-        if (!args?.title) return { ok: false, error: "title required" };
-        const week = ((args.week as string) || isoWeek()) as IsoWeek;
-        const id = createWeeklyCommitment({
-          week,
-          title: String(args.title).trim(),
-          goalId: args.goal_id ? Number(args.goal_id) : null
-        });
-        if (!args.goal_id) fileUnassignedCommitment(id, String(args.title));
-        return { ok: true, action: { action: "refresh", week }, id };
-      }
-      case "add_goal": {
-        if (!args?.title) return { ok: false, error: "title required" };
-        const id = createGoal({
-          title: String(args.title).trim(),
-          definition: String(args.title).trim(),
-          northStar: (args.north_star as string) || null,
-          targetDate: (args.target_date as string) || null
-        });
-        return { ok: true, action: { action: "refresh" }, id };
-      }
-      case "add_key_result": {
-        if (!args?.title || !args?.goal_id) return { ok: false, error: "goal_id and title required" };
-        const id = createKeyResult({ goalId: Number(args.goal_id), title: String(args.title).trim() });
-        return { ok: true, action: { action: "refresh" }, id };
-      }
-      case "mark_commitment_done": {
-        if (!args?.commitment_id) return { ok: false, error: "commitment_id required" };
-        setCommitmentDone(Number(args.commitment_id), true);
-        return { ok: true, action: { action: "refresh" } };
-      }
-      case "mark_kr_done": {
-        if (!args?.kr_id) return { ok: false, error: "kr_id required" };
-        setKeyResultDone(Number(args.kr_id), true);
-        return { ok: true, action: { action: "refresh" } };
-      }
-      case "remove_commitment": {
-        if (!args?.commitment_id) return { ok: false, error: "commitment_id required" };
-        deleteCommitment(Number(args.commitment_id));
-        return { ok: true, action: { action: "refresh" } };
-      }
-      case "remove_kr": {
-        if (!args?.kr_id) return { ok: false, error: "kr_id required" };
-        deleteKeyResult(Number(args.kr_id));
-        return { ok: true, action: { action: "refresh" } };
-      }
-      case "rename_goal": {
-        if (!args?.goal_id || !args?.title) return { ok: false, error: "goal_id and title required" };
-        patchGoal(Number(args.goal_id), { title: String(args.title).trim() });
-        return { ok: true, action: { action: "refresh" } };
-      }
-      case "rename_kr": {
-        if (!args?.kr_id || !args?.title) return { ok: false, error: "kr_id and title required" };
-        renameKeyResult(Number(args.kr_id), String(args.title).trim());
-        return { ok: true, action: { action: "refresh" } };
-      }
-      case "set_kr_date": {
-        if (!args?.kr_id) return { ok: false, error: "kr_id required" };
-        const d = typeof args.target_date === "string" ? args.target_date.trim() : "";
-        setKeyResultTargetDate(Number(args.kr_id), d || null);
-        return { ok: true, action: { action: "refresh" } };
-      }
-      case "rename_commitment": {
-        if (!args?.commitment_id || !args?.title) return { ok: false, error: "commitment_id and title required" };
-        patchCommitment(Number(args.commitment_id), { title: String(args.title).trim() });
-        return { ok: true, action: { action: "refresh" } };
-      }
-      case "carry_commitment": {
-        if (!args?.commitment_id) return { ok: false, error: "commitment_id required" };
-        const week = ((args.week as string) || isoWeek()) as IsoWeek;
-        if (!/^\d{4}-W\d{2}$/.test(week)) return { ok: false, error: `invalid week: ${week}` };
-        if (!carryCommitment(Number(args.commitment_id), week)) {
-          return { ok: false, error: "The task could not move. The destination may already contain an occurrence." };
-        }
-        return { ok: true, action: { action: "refresh", week } };
-      }
-      case "set_goal_status": {
-        if (!args?.goal_id || !args?.status) return { ok: false, error: "goal_id and status required" };
-        patchGoal(Number(args.goal_id), { status: args.status as GoalStatus });
-        return { ok: true, action: { action: "refresh" } };
-      }
-      case "load_week": {
-        const week = args?.week as string | undefined;
-        if (!week || !/^\d{4}-W\d{2}$/.test(week)) return { ok: false, error: "invalid week" };
-        return { ok: true, action: { action: "load-week", week } };
-      }
-      // ── Grocery (shared shopping list + pantry). Voice-only mutations for
-      // the grocery-keeper persona. The list is shared between users so we
-      // don't user-scope reads, but we do stamp added_by so attribution
-      // survives. Ids come from the GROCERY STATE block in the system prompt.
-      case "add_grocery": {
-        if (!args?.name) return { ok: false, error: "name required" };
-        const id = createGroceryItem({
-          name: String(args.name).trim(),
-          quantity: typeof args.quantity === "string" && args.quantity.trim() ? args.quantity.trim() : null,
-          category: typeof args.category === "string" && args.category.trim() ? args.category.trim() : null,
-          addedBy: addedBy ?? OWNER_LOGIN,
-        });
-        scheduleGroceryEmojiFill();
-        return { ok: true, action: { action: "refresh" }, id };
-      }
-      case "mark_bought": {
-        if (!args?.id) return { ok: false, error: "id required" };
-        const ok = setGroceryStatus(Number(args.id), "pantry");
-        if (!ok) return { ok: false, error: `no grocery item with id ${args.id}` };
-        return { ok: true, action: { action: "refresh" } };
-      }
-      case "mark_used": {
-        if (!args?.id) return { ok: false, error: "id required" };
-        const ok = setGroceryStatus(Number(args.id), "used");
-        if (!ok) return { ok: false, error: `no grocery item with id ${args.id}` };
-        return { ok: true, action: { action: "refresh" } };
-      }
-      case "remove_grocery": {
-        if (!args?.id) return { ok: false, error: "id required" };
-        const ok = deleteGroceryItem(Number(args.id));
-        if (!ok) return { ok: false, error: `no grocery item with id ${args.id}` };
-        return { ok: true, action: { action: "refresh" } };
-      }
-      default:
-        return { ok: false, error: `unknown tool ${name}` };
-    }
-  } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : String(e) };
-  }
-}
-
-interface RunMentorOnceArgs {
-  userMessage: string;
-  claudeSessionId: string;
-  resumeSession: boolean;
-  user: ManaUser;
-}
-interface RunMentorOnceResult {
-  text: string;
-  opsActions: OpsResult[];
-  tokensIn: number | null;
-  tokensOut: number | null;
-  error: string | null;
-}
-
-// Run the full mentor pipeline once, return assembled text + ops actions fired.
-// Non-streaming variant of handleChat — used by the voice consult endpoint
-// where the realtime model wants one complete answer to read aloud.
-async function runMentorOnce({ userMessage, claudeSessionId, resumeSession, user }: RunMentorOnceArgs): Promise<RunMentorOnceResult> {
-  let assembled = "";
-  let tokensIn: number | null = null;
-  let tokensOut: number | null = null;
-  let errored: string | null = null;
-  const vaultRoot = vaultRootForUser(user);
-  const allowedTools = user.role === "member" ? MEMBER_ALLOWED_TOOLS : undefined;
-  const model = normalizeModelId(getSetting("cockpit.mentor_model"));
-  for await (const ev of streamMentor({ userMessage, claudeSessionId, resumeSession, vaultRoot, allowedTools, model, operator: { name: user.displayName, isOwner: user.role === "owner" } })) {
-    if (ev.type === "text") assembled += ev.text;
-    else if (ev.type === "done") { tokensIn = ev.tokensIn; tokensOut = ev.tokensOut; if (!assembled && ev.result) assembled = ev.result; }
-    else if (ev.type === "error") errored = ev.error;
-  }
-  // Extract every ops marker, execute it, strip from text in one pass.
-  const opsActions: OpsResult[] = [];
-  let cleaned = "";
-  let lastEnd = 0;
-  OPS_MARKER.lastIndex = 0;
-  let m: RegExpExecArray | null;
-  while ((m = OPS_MARKER.exec(assembled)) !== null) {
-    cleaned += assembled.slice(lastEnd, m.index);
-    lastEnd = OPS_MARKER.lastIndex;
-    const body = m[1];
-    if (body === undefined) continue;
-    const result = await runOpsMarker(body, user.role);
-    if (result) opsActions.push(result);
-  }
-  cleaned += assembled.slice(lastEnd);
-  return { text: cleaned.trim(), opsActions, tokensIn, tokensOut, error: errored };
-}
-
-// Voice-mode style note, appended to the user turn on spoken surfaces (the
-// legacy consult endpoint and /api/chat with voice:true). Keeps replies short:
-// every extra sentence costs mentor generation time AND Kokoro synthesis time
-// before the user hears anything.
-const VOICE_STYLE =
-  "[voice mode: this reply will be read aloud by TTS — answer in one to three short conversational sentences, plain prose only, no markdown, no lists]";
-
-// ── voice consult handler ────────────────────────────────────────────────────
-// Realtime model's `consult_mentor` tool call lands here. We run the Claude
-// mentor synchronously, persist the turn into the same thread as text chat,
-// execute any [[ops: ...]] markers, and return cleaned answer + ops events for
-// the browser to (a) feed back to the realtime session as tool result and
-// (b) refresh the right pane locally.
-async function handleVoiceConsult(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
-  let body: Record<string, unknown>;
-  try { body = await readBody(req); }
-  catch (e) { return sendJson(res, 400, { error: e instanceof Error ? e.message : String(e) }); }
-
-  const question = String(body.question || "").trim();
-  if (!question) return sendJson(res, 400, { error: "question is required" });
-  const briefVoiceContext = String(body.brief_voice_context || body.briefVoiceContext || "").trim();
-
-  // Bind to an existing thread or create a fresh voice-flagged one.
-  let threadId: number | bigint | null = body.threadId ? Number(body.threadId) : null;
-  let thread = threadId ? readThread(threadId) : null;
-  if (!thread) {
-    const created = createThread({ kind: "voice" as never });
-    threadId = created.id;
-    thread = readThread(threadId);
-  }
-  if (!thread || threadId == null) return sendJson(res, 500, { error: "thread init failed" });
-  const claudeSessionId = thread.metadata.claudeSessionId || "";
-  const resumeSession = mentorMessageCount(threadId) > 0;
-
-  // Construct the message Claude sees. The voice context (if any) is appended
-  // so Claude has the gist of preceding spoken turns it wouldn't otherwise know.
-  const messageForClaude =
-    (briefVoiceContext ? `${question}\n\n[voice context]\n${briefVoiceContext}` : question) +
-    `\n\n${VOICE_STYLE}`;
-
-  // Persist the user side first so the thread reads as a normal conversation.
-  // tool_calls JSON carries the {mode: voice} marker for later filtering / UI.
-  addMessage({ threadId, role: "user", content: question, toolCalls: { mode: "voice" } });
-
-  if (!thread.title) nameNewChat(Number(threadId), question);
-
-  const { text, opsActions, tokensIn, tokensOut, error } = await runMentorOnce({
-    userMessage: messageForClaude,
-    claudeSessionId,
-    resumeSession,
-    user: userFromRequest(req)
-  });
-
-  if (text) {
-    const msgId = addMessage({
-      threadId, role: "mentor", content: text,
-      toolCalls: { mode: "voice" },
-      tokensIn, tokensOut
-    });
-    logAudit({ threadId, messageId: msgId, tool: "claude_p", params: { sessionId: claudeSessionId, surface: "voice" }, succeeded: !error });
-  }
-
-  return sendJson(res, 200, { threadId, answer: text, opsActions, error });
-}
-
 // ── chat handler (SSE) ───────────────────────────────────────────────────────
 
 // Names an unnamed chat by its topic: a stand-in from his words right away
@@ -2905,7 +2664,7 @@ function nameNewChat(threadId: number, message: string): void {
   if (!standIn) return;
   bumpThread(threadId, standIn);
   const user = currentUser();
-  void suggestTitle(message).then((title) => {
+  void suggestTitle(message, runsAsOwner()).then((title) => {
     if (title && title !== standIn) runAsUser(user, () => retitleThread(threadId, standIn, title));
   });
 }
@@ -2920,11 +2679,6 @@ async function handleChat(req: http.IncomingMessage, res: http.ServerResponse): 
   catch (e) { return sendJson(res, 400, { error: e instanceof Error ? e.message : String(e) }); }
 
   const message = String(body.message || "").trim();
-  // Spoken surface: the voice controller streams through this same endpoint
-  // (voice:true) so TTS can start on the first finished sentence instead of
-  // waiting for the full reply. Tags both rows mode:voice and appends the
-  // voice-style note, mirroring the legacy non-streaming consult endpoint.
-  const voiceMode = body.voice === true;
   // What the user has on screen, reported by the client (active tool + sub-view).
   // Validated loosely since it comes off the wire; capped so a malformed client
   // can't bloat the prompt.
@@ -2944,20 +2698,18 @@ async function handleChat(req: http.IncomingMessage, res: http.ServerResponse): 
       note: typeof note === "string" && /^[^/\\.][^/\\]{0,200}\.md$/i.test(note) ? note : null,
     };
   })();
-  // Attachment shape from client: { path, url, ephemeral? } — typed loosely
-  // since this comes off the wire as unknown JSON.
-  type ChatAttachment = { path: string; url?: string; ephemeral?: boolean };
-  const rawAttachments = Array.isArray(body.attachments) ? body.attachments : [];
-  const attachments: ChatAttachment[] = rawAttachments
-    .filter((a): a is ChatAttachment => !!a && typeof a === "object" && typeof (a as { path?: unknown }).path === "string");
+  const reqUser = userFromRequest(req);
+  const operator = { name: reqUser.displayName, isOwner: reqUser.role === "owner", login: reqUser.login };
+  // Attachment shape from client: { path, url, ephemeral? }. The owner's are the files his client names. Anybody
+  // else's have to be files the cockpit stored itself, or the message is refused (lib/chat-attachments.ts).
+  const attachments = chatAttachments(body.attachments, operator, UPLOAD_DIR);
+  if (!attachments) return sendJson(res, 400, { error: "attachment is not an uploaded file" });
   if (!message && !attachments.length) return sendJson(res, 400, { error: "message or attachment required" });
   // Remember the latest attached image so the circle-keeper can set it as a
   // contact photo via the set-photo op.
   const lastImage = attachments.find((a) => !isSpreadsheetPath(a.path));
   if (lastImage?.path) setCircleLastImage(lastImage.path);
 
-  const reqUser = userFromRequest(req);
-  const operator = { name: reqUser.displayName, isOwner: reqUser.role === "owner" };
   let threadId: number | bigint | null = body.threadId ? Number(body.threadId) : null;
   let thread = threadId ? readThread(threadId) : null;
   // The owner's talk with Mana is one running conversation: a message with no chat of its own goes there. fresh: he asked
@@ -3018,14 +2770,14 @@ async function handleChat(req: http.IncomingMessage, res: http.ServerResponse): 
   let toolCalls: ToolCalls | null = persistedAttachments.length
     ? { attachments: persistedAttachments.map((a): Attachment => ({ url: a.url || "" })) }
     : null;
-  if (voiceMode) toolCalls = { ...(toolCalls ?? {}), mode: "voice" } as ToolCalls;
   const userMsgId = addMessage({
     threadId, role: "user", content: message, isPrivate,
     toolCalls
   });
 
   // Split attachments by how the model consumes them:
-  // - Images/PDFs → an @path reference Claude's Read tool ingests (vision/PDF).
+  // - Images/PDFs → in the owner's chat an @path reference Claude's Read tool ingests (vision/PDF). Anybody else's
+  //   chat can't open a file, so it gets a line that says one is attached.
   // - Spreadsheets → can't be read as binary, so we extract their contents to
   //   text here and inline it; this works for the GPT path too, not just Read.
   const refAttachments = attachments.filter((a) => !isSpreadsheetPath(a.path));
@@ -3040,19 +2792,14 @@ async function handleChat(req: http.IncomingMessage, res: http.ServerResponse): 
     }
   }
   const messageForClaude = [
-    refAttachments.map((a) => `@${a.path}`).join("\n"),
+    attachmentLines(refAttachments, operator),
     sheetText.trim(),
     message,
-    voiceMode ? VOICE_STYLE : "",
   ].filter(Boolean).join("\n\n");
-  // Tool surface per turn:
-  // - Image/PDF attachments → narrow to Read (just to ingest the file) regardless of role.
-  //   Spreadsheets are already inlined as text, so they don't need Read.
-  // - Member without ref attachments → restricted toolset (no Bash/Grep/MultiEdit).
-  // - Owner without ref attachments → undefined → mentor.ts default = full toolset.
-  const allowedTools = refAttachments.length
-    ? "Read"
-    : (reqUser.role === "member" ? MEMBER_ALLOWED_TOOLS : "");
+  // What the owner's chats that aren't lean pre-approve: Read with an image or PDF attached, else nothing. It limits
+  // nothing, since their permissions are skipped. Which tools a chat has is decided by who it is for
+  // (lib/chat-start.ts); a member's chat ignores this.
+  const allowedTools = refAttachments.length ? "Read" : "";
 
   // Still unnamed (new, or only greetings so far): name it by this message's topic.
   if (!thread.title) nameNewChat(Number(threadId), message);
@@ -3096,7 +2843,7 @@ async function handleChat(req: http.IncomingMessage, res: http.ServerResponse): 
   // Insert an empty mentor message row up front so we can update its content
   // as deltas arrive. This way a mid-stream refresh sees the partial reply
   // instead of nothing.
-  const liveMentorId = addMessage({ threadId, role: "mentor", content: "", toolCalls: voiceMode ? { mode: "voice" } : null });
+  const liveMentorId = addMessage({ threadId, role: "mentor", content: "" });
   let lastFlush = 0;
   const flushPartial = (force = false): void => {
     const now = Date.now();
@@ -3161,7 +2908,7 @@ async function handleChat(req: http.IncomingMessage, res: http.ServerResponse): 
   let failed = true; // until the turn ends well
   const { persona, metadata: { lean } } = thread;
   const mentorEffort = companionEffortArg(getSetting("cockpit.mentor_effort"));
-  const runTurn = () => streamMentor({ userMessage: (turn?.carried ?? "") + messageForClaude, claudeSessionId: turn?.sessionId ?? claudeSessionId, resumeSession: turn?.resume ?? resumeSession, allowedTools, vaultRoot, model: mentorModel, effort: mentorEffort, persona, operator, viewContext, priorMessages, signal: turnAbort.signal, lean: lean === true ? { login: reqUser.login } : null });
+  const runTurn = () => streamMentor({ userMessage: (turn?.carried ?? "") + messageForClaude, claudeSessionId: turn?.sessionId ?? claudeSessionId, resumeSession: turn?.resume ?? resumeSession, allowedTools, vaultRoot, model: mentorModel, effort: mentorEffort, persona, operator, viewContext, priorMessages, signal: turnAbort.signal, lean: lean === true });
   // Claude no longer has the session this turn was to go on with, so nothing of it has run: the same turn, on a new one.
   const gone = (ev: MentorEvent): boolean => !assembled && /No conversation found/i.test((ev.type === "error" ? ev.error : ev.type === "done" ? ev.failed : "") ?? "");
   async function* events(): AsyncGenerator<MentorEvent> {
@@ -3540,34 +3287,9 @@ async function route(req: http.IncomingMessage, res: http.ServerResponse): Promi
       }
     }
 
-    // ── Voice (OpenAI Realtime) ────────────────────────────────────────────
-    // Mint a short-lived ephemeral session token the browser uses to open
-    // WebRTC directly to OpenAI Realtime. The mentor system prompt + the
-    // consult_mentor tool are baked in server-side so the client doesn't
-    // need to know them.
-    if (req.method === "POST" && p === "/api/voice/session") {
-      try {
-        const reqUser = userFromRequest(req);
-        // Body is optional — old clients send none and get the default
-        // goals-advisor session. New clients pass { persona } to bind voice
-        // to the active chat thread's persona.
-        const body = await readBody(req).catch(() => ({} as Record<string, unknown>));
-        const personaCheck = resolvePersona(body.persona, reqUser.role);
-        if (!personaCheck.ok) return sendJson(res, personaCheck.status, { error: personaCheck.error });
-        const session = await mintRealtimeSession(vaultRootForUser(reqUser), personaCheck.persona, { name: reqUser.displayName, isOwner: reqUser.role === "owner" });
-        return sendJson(res, 200, session);
-      } catch (e) {
-        // RealtimeMintHttpError carries `.status`; other errors fall through to 500.
-        const status = (e && typeof e === "object" && "status" in e && typeof (e as { status: unknown }).status === "number")
-          ? (e as { status: number }).status
-          : 500;
-        return sendJson(res, status, { error: e instanceof Error ? e.message : String(e) });
-      }
-    }
     // Speech-to-text. The browser POSTs one VAD-segmented utterance as raw WAV
     // (16kHz mono); we relay it to the local whisper.cpp server and return the
-    // transcript. Fully on-box — replaces OpenAI Realtime STT, which the free
-    // ChatGPT-OAuth token can no longer reach (realtime now needs a platform key).
+    // transcript. Fully on-box.
     if (req.method === "POST" && p === "/api/voice/stt") {
       try {
         const audio = await readRawBody(req);
@@ -3593,78 +3315,6 @@ async function route(req: http.IncomingMessage, res: http.ServerResponse): Promi
         return sendJson(res, 500, { error: e instanceof Error ? e.message : String(e) });
       }
     }
-    // Text-to-speech. Relays reply text to the local Kokoro server and streams
-    // back a natural-voice WAV the browser plays. On-box; replaces the robotic
-    // browser speechSynthesis voice.
-    if (req.method === "POST" && p === "/api/voice/tts") {
-      try {
-        const body = await readBody(req);
-        const text = typeof body.text === "string" ? body.text.trim() : "";
-        if (!text) return sendJson(res, 400, { error: "no text" });
-        const pr = await fetch(`${TTS_URL}/`, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ text }),
-        });
-        if (!pr.ok) {
-          const msg = await pr.text().catch(() => "");
-          console.error(`[voice] piper ${pr.status}: ${msg.slice(0, 200)}`);
-          return sendJson(res, 502, { error: `TTS failed: HTTP ${pr.status}` });
-        }
-        const wav = Buffer.from(await pr.arrayBuffer());
-        res.writeHead(200, { "content-type": "audio/wav", "content-length": String(wav.length) });
-        res.end(wav);
-        return;
-      } catch (e) {
-        return sendJson(res, 500, { error: e instanceof Error ? e.message : String(e) });
-      }
-    }
-    // Voice agent tool calls land here. Body: { name, arguments }.
-    if (req.method === "POST" && p === "/api/voice/op") {
-      try {
-        const body = await readBody(req);
-        const name = String(body.name || "");
-        const args = (body.arguments && typeof body.arguments === "object" ? body.arguments : {}) as Record<string, unknown>;
-        const reqUser = userFromRequest(req);
-        const result = dispatchVoiceOp(name, args, reqUser.login);
-        return sendJson(res, 200, result);
-      } catch (e) {
-        return sendJson(res, 400, { ok: false, error: e instanceof Error ? e.message : String(e) });
-      }
-    }
-    // Voice transcript persistence: { threadId, role, content }.
-    // The voice agent transcribes both sides via the realtime audio path;
-    // the browser POSTs the finalized turns here so they land in the same
-    // threads/messages tables as text chat (tagged mode:voice).
-    if (req.method === "POST" && p === "/api/voice/transcript") {
-      try {
-        const body = await readBody(req);
-        let threadId: number | bigint | null = body.threadId ? Number(body.threadId) : null;
-        let thread = threadId ? readThread(threadId) : null;
-        if (!thread) {
-          const created = createThread({ kind: "voice" as never });
-          threadId = created.id;
-          thread = readThread(threadId);
-        }
-        if (!thread || threadId == null) return sendJson(res, 500, { error: "thread init failed" });
-        const role = body.role === "mentor" ? "mentor" : "user";
-        const content = String(body.content || "").trim();
-        if (!content) return sendJson(res, 400, { error: "content required" });
-        addMessage({ threadId, role, content, toolCalls: { mode: "voice" } });
-        if (role === "user" && !thread.title) {
-          const t = content.replace(/\s+/g, " ").slice(0, 60);
-          if (t) bumpThread(threadId, t);
-        }
-        return sendJson(res, 200, { threadId });
-      } catch (e) {
-        return sendJson(res, 400, { error: e instanceof Error ? e.message : String(e) });
-      }
-    }
-    // Legacy: consult endpoint kept until voice.js is verified on direct-ops.
-    if (req.method === "POST" && p === "/api/voice/consult") {
-      return handleVoiceConsult(req, res);
-    }
-
     // Vault root for client display
     if (req.method === "GET" && p === "/api/state") {
       return sendJson(res, 200, { vaultRoot: VAULT_ROOT, today: new Date().toISOString().slice(0, 10) });
@@ -3843,7 +3493,8 @@ async function route(req: http.IncomingMessage, res: http.ServerResponse): Promi
     }
 
     // Save a canvas page from the browser (inline edit → disk). The human edits
-    // text in place; the agent edits the same .html with its Edit tool.
+    // text in place; the owner's chat edits the same .html with its Edit tool.
+    // Anybody else's chat has no file tools (lib/chat-start.ts).
     const canvasSave = req.method === "PUT" &&
       p.match(/^\/api\/canvas\/files\/([a-z0-9][a-z0-9-]*\.html)$/i);
     if (canvasSave) {
@@ -3882,7 +3533,8 @@ async function route(req: http.IncomingMessage, res: http.ServerResponse): Promi
 
     // ── Notes (per-user) ───────────────────────────────────────────────────
     // Markdown notes at <user-vault>/Notes/*.md, edited WYSIWYG in the cockpit's
-    // right pane and with Read/Edit by the agent. Each person gets their own,
+    // right pane and, in the owner's chat, with Read/Edit by the agent (anybody
+    // else's chat has no file tools: lib/chat-start.ts). Each person gets their own,
     // inside their vault subtree. The server owns titles and filenames: the
     // title is the first line of text, the filename is its slug, set on create
     // and again by /retitle when the cockpit leaves a note (never per keystroke,
@@ -4275,7 +3927,9 @@ async function route(req: http.IncomingMessage, res: http.ServerResponse): Promi
       const body = await readBody(req);
       const idx = typeof body.targetIndex === "number" ? body.targetIndex : -1;
       if (idx < 0) return sendJson(res, 400, { ok: false, error: "targetIndex required" });
-      write(() => reorderKeyResult(Number(krReorderM[1]), idx));
+      // goalId: the goal it was dropped on, when that isn't its own.
+      const goalId = typeof body.goalId === "number" && Number.isInteger(body.goalId) && body.goalId > 0 ? body.goalId : null;
+      write(() => reorderKeyResult(Number(krReorderM[1]), idx, goalId));
       return sendJson(res, 200, { ok: true });
     }
 
@@ -4283,7 +3937,7 @@ async function route(req: http.IncomingMessage, res: http.ServerResponse): Promi
     // client saves it like an edit and offers Undo.
     if (req.method === "POST" && p === "/api/tidy-text") {
       const body = await readBody(req);
-      try { return sendJson(res, 200, { text: await tidyText(String(body.text ?? "")) }); }
+      try { return sendJson(res, 200, { text: await tidyText(String(body.text ?? ""), runsAsOwner()) }); }
       catch (e) { return sendJson(res, 400, { error: e instanceof Error ? e.message : String(e) }); }
     }
 
@@ -5061,6 +4715,7 @@ async function route(req: http.IncomingMessage, res: http.ServerResponse): Promi
     // user's live notifications + unread count. Per-kind mute lives in
     // settings under `user:<login>:notif.<kind>.enabled` (default on).
     if (req.method === "GET" && p === "/api/notifications") {
+      void syncCircle(user.login); // his pages ask for this all day, so no message ages out (30 days) unseen
       runProducers();
       const muted = mutedNotificationKinds(user.login);
       return sendJson(res, 200, { notifications: listNotifications(muted).map(presentNotification), unread: countUnreadNotifications(muted) });
@@ -5274,10 +4929,10 @@ async function route(req: http.IncomingMessage, res: http.ServerResponse): Promi
       if (p.startsWith("/api/whatsapp/actions/")) {
         const cardsChanged = () => publishLive(OWNER_LOGIN, { type: "change", scope: "notifications", origin: null });
         return routeWhatsappActions(req, res, url, {
-          home, fromHere: isFromThisMachine(req.socket.remoteAddress), sendJson,
+          home, fromHere: isFromThisMachine(req.socket.remoteAddress), sendJson, publicUrl: OWNER.publicUrl,
           addTask: (title, words) => runAsUser(OWNER_LOGIN, () => {
             const id = Number(createWeeklyCommitment({ week: isoWeek(), title }));
-            fileUnassignedCommitment(id, words);
+            fileUnassignedCommitment(id, words, true); // what a WhatsApp chat said: sealed, even for the owner
             publishLive(OWNER_LOGIN, { type: "change", scope: "week", origin: null });
             return id;
           }),
@@ -6489,14 +6144,19 @@ async function route(req: http.IncomingMessage, res: http.ServerResponse): Promi
     // carries a content-versioned URL instead, and the bytes come from
     // /api/circle/person/:id/photo, which the browser caches for good (the ?v=
     // hash changes whenever the photo does).
-    const photoRef = <T extends { id: number; photo: string | null }>(row: T): T => {
-      if (!row.photo || !row.photo.startsWith("data:")) return row;
-      const v = createHash("sha1").update(row.photo).digest("hex").slice(0, 12);
-      return { ...row, photo: `/api/circle/person/${row.id}/photo?v=${v}` };
+    // His own photo of somebody comes before their WhatsApp one.
+    const photoRef = <T extends { id: number; photo: string | null; wa_photo: string | null; wa_photo_key: string | null }>(row: T) => {
+      const { wa_photo, wa_photo_key, ...rest } = row;
+      const shown = row.photo ?? wa_photo;
+      const from = { photo_own: !!row.photo, photo_whatsapp: !!wa_photo };
+      if (!shown || !shown.startsWith("data:")) return { ...rest, ...from, photo: shown };
+      const v = createHash("sha1").update(shown).digest("hex").slice(0, 12);
+      return { ...rest, ...from, photo: `/api/circle/person/${row.id}/photo?v=${v}` };
     };
     const photoM = p.match(/^\/api\/circle\/person\/(\d+)\/photo$/);
     if (req.method === "GET" && photoM && photoM[1]) {
-      const photo = getPerson(Number(photoM[1]))?.photo ?? null;
+      const who = getPerson(Number(photoM[1]));
+      const photo = who?.photo ?? who?.wa_photo ?? null;
       const m = photo ? /^data:([^;,]+)(;base64)?,(.*)$/s.exec(photo) : null;
       if (!m) return sendJson(res, 404, { error: "no photo" });
       const bytes = m[2] ? Buffer.from(m[3]!, "base64") : Buffer.from(decodeURIComponent(m[3]!), "utf8");
@@ -6506,13 +6166,18 @@ async function route(req: http.IncomingMessage, res: http.ServerResponse): Promi
         "cache-control": "private, max-age=31536000, immutable",
       });
     }
+    // The WhatsApp names somebody can be linked to: only the owner has any.
+    if (req.method === "GET" && p === "/api/circle/whatsapp") {
+      return sendJson(res, 200, { names: user.login === OWNER_LOGIN ? circleSync.names().map(({ name, chats }) => ({ name, chats })) : [] });
+    }
     if (req.method === "GET" && p === "/api/circle") {
+      void syncCircle(user.login);
       const circles = listCircles();
       const people = listPeople(url.searchParams.get("circle"));
-      const openMap = new Map<number, number>();
-      for (const { person, open } of peopleWithOpenActions()) openMap.set(person.id, open);
-      const withOpen = people.map((pr) => photoRef({ ...pr, open_actions: openMap.get(pr.id) ?? 0 }));
-      return sendJson(res, 200, { circles, people: withOpen, pending_count: countPending() });
+      const owed = listOpenActions();
+      const days = contactDays();
+      const withOpen = people.map((pr) => photoRef({ ...pr, open_actions: owed.filter((a) => a.person_id === pr.id).length, contact_days: days.get(pr.id) ?? 0 }));
+      return sendJson(res, 200, { circles, people: withOpen, owed, pending_count: countPending() });
     }
     if (req.method === "POST" && p === "/api/circle/person") {
       const body = await readBody(req, 2 * 1024 * 1024);
@@ -6557,7 +6222,15 @@ async function route(req: http.IncomingMessage, res: http.ServerResponse): Promi
       }
       if ("last_met_at" in body) patch.last_met_at = body.last_met_at == null ? null : Number(body.last_met_at);
       if ("last_talked_at" in body) patch.last_talked_at = body.last_talked_at == null ? null : Number(body.last_talked_at);
+      if ("rhythm_days" in body) {
+        const days = body.rhythm_days == null ? null : Number(body.rhythm_days);
+        if (days !== null && !RHYTHMS.some((r) => r.days === days)) return sendJson(res, 400, { error: "not a rhythm" });
+        patch.rhythm_days = days;
+      }
+      if ("wa_name" in body) patch.wa_name = body.wa_name == null ? null : String(body.wa_name).slice(0, 200);
       if (Object.keys(patch).length) patchPerson(id, patch);
+      // A newly linked person's photo is worth a short wait: the page reads them again right after this.
+      if ("wa_name" in body || "name" in body || "phone" in body) await Promise.race([syncCircle(user.login), new Promise((r) => setTimeout(r, 3000))]);
       return sendJson(res, 200, { ok: true });
     }
     if (req.method === "DELETE" && personM && personM[1]) {
@@ -6850,6 +6523,13 @@ async function route(req: http.IncomingMessage, res: http.ServerResponse): Promi
         if (req.method === "DELETE" && !calEv[3]) return sendJson(res, 200, { cancelled: await cancelEvent(ref) });
         if (req.method === "POST" && calEv[3]) return sendJson(res, 200, { event: await answerInvite(ref, (await readBody(req)).answer) });
       } catch (e) { return sendJson(res, 400, { error: e instanceof Error ? e.message : String(e) }); }
+    }
+    // The owner's mail (lib/mail.ts): read only, and his alone. An agent reads it with the mail tools, which mark it as data;
+    // app_api_call can't reach it (mcp/src/app-tools.js).
+    if (p === "/api/mail" || p.startsWith("/api/mail/")) {
+      res.setHeader("cache-control", "private, no-store");
+      const { status, data } = await answerMail({ owner: user.role === "owner", method: req.method, path: p, body: () => readBody(req, 4 * 1024) });
+      return sendJson(res, status, data);
     }
     if (req.method === "POST" && p === "/api/commitments") {
       const body = await readBody(req);

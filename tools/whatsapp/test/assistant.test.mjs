@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fakeClaude } from "./fake-claude.mjs";
 import { asMessage, assistantReady, ownCandidates, plainWhy, MAX_ANSWER, MAX_BATCH, MAX_TEXT, MAX_WAIT_MS, RETRY_MS, SETTLE_MS } from "../lib/assistant.mjs";
+import { readAttachment } from "../lib/attachments.mjs";
 import { turnKey } from "../lib/cockpit.mjs";
 import { cockpitClient } from "../lib/cockpit.mjs";
 import { manaHome } from "../lib/env.mjs";
@@ -114,6 +115,32 @@ test("what the cockpit gets: his words, the quote apart, and what Mana can't tak
   assert.equal(turnKey("Alex Ireland", "3EB0"), "Alex Ireland#3EB0");
   assert.match(turnKey("Alex\nIreland", "3EB0"), /^chat#[0-9a-f]{64}$/);
   assert.notEqual(turnKey("x".repeat(100), `${"y".repeat(120)}1`), turnKey("x".repeat(100), `${"y".repeat(120)}2`));
+});
+
+test("a photo that's stored here goes with its message, by the key the cockpit asks for it with; nothing else does", () => {
+  const key = (ext) => `${"a1".repeat(32)}.${ext}`;
+  const as = (extra) => asMessage(msg("m", 0, extra));
+  assert.deepEqual(as({ text: "[media]", attachment: { kind: "image", key: key("jpg") } }), { id: "m", at: minute(NOW), text: "[a photo]", picture: { key: key("jpg"), type: "image/jpeg" } });
+  const asked = as({ text: "(reply to: Lunch?) is this the place?", attachment: { kind: "image", key: key("webp") }, forwarded: true });
+  assert.deepEqual([asked.text, asked.quote, asked.picture, asked.forwarded], ["[a photo]\nis this the place?", "Lunch?", { key: key("webp"), type: "image/webp" }, true]);
+  const long = as({ text: "x".repeat(MAX_TEXT + 500), attachment: { kind: "image", key: key("png") } });
+  assert.ok(long.text.length <= MAX_TEXT && long.text.startsWith("[a photo]\nx") && long.text.endsWith("[cut here: the message goes on]"));
+  for (const [extra, text] of [
+    [{ text: "[media]", attachment: { kind: "image" } }, "[a photo, which Mana can't see yet]"], // WhatsApp Web hadn't loaded it
+    [{ text: "[media]", attachment: { kind: "image", key: "../state.json" } }, "[a photo, which Mana can't see yet]"],
+    [{ text: "[media]", attachment: { kind: "image", key: key("pdf") } }, "[a photo, which Mana can't see yet]"],
+    [{ text: "[media]", attachment: { kind: "video", key: key("mp4") } }, "[a video, which Mana can't see yet]"],
+    [{ text: "[media]", attachment: { kind: "audio", key: key("mp3") } }, "[an audio file, which Mana can't hear yet]"],
+    [{ text: "[media]", attachment: { kind: "file", key: key("pdf"), name: "plan.pdf" } }, "[a file named plan.pdf, which Mana can't open yet]"],
+    [{ text: "[voice, transcribed] Call me", voice: { status: "done" }, attachment: { kind: "image", key: key("jpg") } }, "[voice, transcribed] Call me"], // the sender's face beside the note
+    [{ text: "[voice note]", voice: { status: "failed" }, attachment: { kind: "image", key: key("jpg") } }, "[a voice note, which Mana can't hear yet]"],
+  ]) assert.deepEqual([as(extra).text, "picture" in as(extra)], [text, false]);
+  const dir = mkdtempSync(join(tmpdir(), "wa-pictures-"));
+  try {
+    writeFileSync(join(dir, key("jpg")), "bytes");
+    const { picture } = as({ text: "[media]", attachment: { kind: "image", key: key("jpg") } });
+    assert.deepEqual([readAttachment(dir, picture.key).type, String(readAttachment(dir, picture.key).body)], [picture.type, "bytes"]);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 test("nothing was started: asked again with the same key and the same messages, three times, 30 seconds apart", async () => {

@@ -6,7 +6,7 @@
 // Dev mode calls no model: it gets a stand-in that only fixes capitals and
 // spacing, so the flow can be tried without a model.
 
-import { runClaude } from "./ai";
+import { runOneShot } from "./ai";
 import { DEV } from "./dev-mode";
 import { TITLE_MODEL } from "./chat-title";
 
@@ -42,12 +42,13 @@ export function devTidy(text: string): string {
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
 
-/** The fixed text. Throws with a message he can read when the model fails. */
-export async function tidyText(text: string): Promise<string> {
+/** The fixed text. Throws with a message he can read when the model fails. owner: the caller knows the text is the
+ *  owner's own. Anybody else's goes to a sealed call, which has no tool and opens no file (lib/ai/claude.ts). */
+export async function tidyText(text: string, owner: boolean): Promise<string> {
   const original = text.trim();
   if (!original) throw new Error("Nothing to fix.");
   if (DEV) return devTidy(original);
-  const answer = await runClaude(["-p", "--model", TITLE_MODEL, "--max-budget-usd", "0.05", tidyPrompt(original)], 60_000);
+  const answer = await runOneShot(owner, ["-p", "--model", TITLE_MODEL, "--max-budget-usd", "0.05", tidyPrompt(original)], 60_000);
   const fixed = readTidy(answer, original);
   if (!fixed) throw new Error("Couldn't fix the wording this time. Try again.");
   return fixed;

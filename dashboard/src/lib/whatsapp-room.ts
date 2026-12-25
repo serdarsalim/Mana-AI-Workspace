@@ -5,7 +5,8 @@
 // Other people write what this Claude reads, so what keeps a room closed isn't its prompt:
 // - It is started with one built-in tool, WebSearch, and one MCP server, whose connection has the room's tools and no
 //   others (mentor.ts, mcp/src/room-tools.js). The owner's memory, goals, calendar, notes, people and other chats are
-//   never loaded. It runs in an empty folder, takes no @word for a file, and keeps no session.
+//   never loaded. It runs in an empty folder, takes no @word for a file, and keeps no session. A photo from the chat goes
+//   inside its message (whatsapp-pictures.ts), never as a file it could open.
 // - Which chat, sheet and project the tools work on, and who asked, is in a file written here for the turn from what the
 //   watcher sent, and taken away after it. Claude can't name any of them.
 // - What it's told about the project passes shareable(): the State block's in progress and next, item by item, and none
@@ -31,8 +32,9 @@ import { companionEffortArg } from "./models";
 import { OWNER } from "./owner";
 import { manaPaths } from "./paths";
 import { projectDetail, type ProjectApp as App } from "./projects";
-import { cockpitSecret, watcherPort } from "./whatsapp";
+import { cockpitSecret, watcherFile, watcherUrl } from "./whatsapp";
 import type { BriefRequest, BriefTo, RoomDid, RoomMessage, RoomReply, RoomRequest } from "./whatsapp-actions";
+import { withPhotos } from "./whatsapp-pictures";
 import {
   answerFrom, because, claudeModel, createLine, CUT_OFF, failedWhy, fitMessage, isObject, keepGoing, KEEP_MS, keyBook, LINE_MS, listen, PART_DONE, timed, writeWhole,
   type Kept as KeptTurn,
@@ -195,17 +197,19 @@ function by(m: RoomMessage, req: RoomRequest): string {
   return m.sender.replace(/\((?:you|owner)\)/gi, "").trim() || "Someone";
 }
 
-/** The last messages, oldest first, a line each, the owner's own marked (owner) after the name. What a message goes on with is indented, so nothing written in one
+/** The messages Claude reads: the last ones, and those it answers. */
+const messagesIn = (req: RoomRequest): RoomMessage[] => req.thread.filter((m, i) => i >= req.thread.length - THREAD || req.asks.includes(m.id));
+
+/** The last messages, oldest first, a line each, the owner's own marked (owner) after the name, and one Mana drafted for him says so. What a message goes on with is indented, so nothing written in one
  *  passes for the next, or for one that is marked. */
 function threadLines(req: RoomRequest): string {
   const asked = new Map(req.asks.map((id, i) => [id, i + 1]));
-  const list = req.thread.filter((m, i) => i >= req.thread.length - THREAD || asked.has(m.id));
   let day = "";
-  return list.flatMap((m) => {
+  return messagesIn(req).flatMap((m) => {
     const on = m.at > 0 ? DAY.format(m.at).replace(/,/g, "") : "";
     const n = asked.get(m.id);
     const text = inBlock(cutAt(m.text, n ? ASK_CHARS : SAID_CHARS)).replace(/\r?\n|[\u2028\u2029\v\f\r\u0085]/g, "\n    ");
-    const line = `${n ? `>>${n} ` : ""}${m.at > 0 ? `${TIME.format(m.at)} ` : ""}${inBlock(by(m, req)).replace(/[:>]/g, " ").trim()}${m.owner ? " (owner)" : ""}: ${text}`;
+    const line = `${n ? `>>${n} ` : ""}${m.at > 0 ? `${TIME.format(m.at)} ` : ""}${inBlock(by(m, req)).replace(/[:>]/g, " ").trim()}${m.owner ? " (owner)" : ""}${m.drafted ? " (a reply you drafted; he read it and sent it as his own)" : ""}: ${text}`;
     const head = on && on !== day ? [`${on}`] : [];
     day = on || day;
     return [...head, line];
@@ -279,6 +283,7 @@ export interface RoomDeps {
   // Tests stand in for these.
   run?: typeof runPersistentTurn;
   watcher?: string;
+  manaWatcher?: string;
   cockpit?: string;
   dev?: boolean;
   now?: () => number;
@@ -314,7 +319,8 @@ export function createRooms(deps: RoomDeps): (req: RoomRequest) => Promise<RoomR
   const now = deps.now ?? Date.now;
   const run = deps.run ?? runPersistentTurn;
   const limit = deps.turnMs ?? TURN_MS;
-  const watcher = deps.watcher ?? `http://127.0.0.1:${watcherPort(deps.env)}`;
+  const watcher = deps.watcher ?? watcherUrl("owner", deps.env);
+  const manaWatcher = deps.manaWatcher ?? watcherUrl("mana", deps.env);
   const asked = new Map<string, Promise<RoomReply>>(); // by key, from when it arrives until it's answered
   const line = createLine(MOST);
   const { home } = deps;
@@ -388,12 +394,15 @@ export function createRooms(deps: RoomDeps): (req: RoomRequest) => Promise<RoomR
 
     // From here on it has started: whatever happens, this key doesn't run again.
     const looks = req.sheet ? Promise.all([fromWatcher(req, secret, "POST"), fromWatcher(req, secret, "GET")]) : Promise.resolve([null, null]);
-    const message = looks.then(([look, lately]) => noFileMentions(roomPrompt(req, { project, sheets: sheetLines(look?.sheets), changes: changeLines(lately?.changes) }, now())));
+    // Each account's watcher keeps the photos of its own chats.
+    const from = req.account === "mana" ? manaWatcher : watcher;
+    const photos = withPhotos(req.thread, { among: messagesIn(req), asked: (m) => req.asks.includes(m.id), fetch: (key) => watcherFile(from, key, secret) });
+    const message = Promise.all([looks, photos]).then(([[look, lately], { messages }]) => noFileMentions(roomPrompt({ ...req, thread: messages }, { project, sheets: sheetLines(look?.sheets), changes: changeLines(lately?.changes) }, now())));
     const time = timed(limit);
     const ran = await time.first(listen(() => run({
-      claudeSessionId: randomUUID(), resumeSession: false, systemPrompt, signal: time.stop, enrichedUserMessage: message,
+      claudeSessionId: randomUUID(), resumeSession: false, systemPrompt, signal: time.stop, enrichedUserMessage: message, images: photos.then((p) => p.images),
       model: claudeModel(req.model), effort: companionEffortArg(req.effort ?? getSetting("cockpit.mentor_effort")),
-      allowedTools: "", vaultRoot: folder.empty, persona: "house", lean: { isOwner: false, login: "", room: { file } },
+      allowedTools: "", vaultRoot: folder.empty, persona: "house", operator: { isOwner: false }, lean: { room: { file } },
     })));
     time.done();
     const did = doneIn(file);

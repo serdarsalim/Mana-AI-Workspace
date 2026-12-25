@@ -18,9 +18,6 @@ import type {
   GoalSummary,
   NorthStarSummary,
   Attachment,
-  RealtimeSession,
-  VoiceOpName,
-  VoiceOpResult,
   PersonaKey,
   NotificationRow,
   CommitmentOwner,
@@ -200,8 +197,8 @@ export const api = {
       patch<{ ok: true }>(`/api/key-results/${id}`, body, historyGroup),
     move: (id: number, direction: "up" | "down") =>
       post<{ ok: true }>(`/api/key-results/${id}/move`, { direction }),
-    reorder: (id: number, targetIndex: number) =>
-      post<{ ok: true }>(`/api/key-results/${id}/reorder`, { targetIndex }),
+    reorder: (id: number, targetIndex: number, goalId?: number) =>
+      post<{ ok: true }>(`/api/key-results/${id}/reorder`, { targetIndex, ...(goalId ? { goalId } : {}) }),
     remove: (id: number) => del(`/api/key-results/${id}`),
   },
   commitments: {
@@ -266,30 +263,6 @@ export const api = {
       get<{ name: string; content: string; modifiedAt: number }>(
         `/api/canvas/files/${encodeURIComponent(name)}`,
       ),
-  },
-  voice: {
-    // persona binds the voice session to a specific persona's operating doc.
-    // Omitted → server defaults to goals-advisor (legacy behavior).
-    session: (persona?: PersonaKey) =>
-      post<RealtimeSession>("/api/voice/session", persona ? { persona } : undefined),
-    op: (name: VoiceOpName, args: Record<string, unknown>) =>
-      post<VoiceOpResult & { id?: number }>("/api/voice/op", { name, arguments: args }),
-    transcript: (body: { threadId?: number | null; role: "user" | "mentor"; content: string }) =>
-      post<{ threadId: number }>("/api/voice/transcript", body),
-    // Local-pipeline voice: STT (raw WAV → transcript) + a synchronous mentor
-    // turn that returns the full answer to speak.
-    stt: async (audio: Blob): Promise<{ text: string }> => {
-      const res = await fetch("/api/voice/stt", { method: "POST", headers: { "content-type": "audio/wav" }, body: audio });
-      if (!res.ok) throw await parseError(res);
-      return res.json() as Promise<{ text: string }>;
-    },
-    consult: (body: { question: string; threadId?: number | null; brief_voice_context?: string }) =>
-      post<{ threadId: number; answer: string; opsActions: VoiceOpResult[]; error?: string | null }>("/api/voice/consult", body),
-    tts: async (text: string): Promise<Blob> => {
-      const res = await fetch("/api/voice/tts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }) });
-      if (!res.ok) throw await parseError(res);
-      return res.blob();
-    },
   },
   uploads: {
     upload: (dataUrl: string, ephemeral = false, name?: string) =>

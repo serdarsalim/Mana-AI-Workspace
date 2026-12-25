@@ -22,6 +22,9 @@
 //     "calendar": { "work": "alex@acme.example", "personal": "alex@example.com" }
 //                                        the two Google calendars: work is the n8n login's own (primary), personal
 //                                        is shared into it (MANA_CALENDAR_WORK, MANA_CALENDAR_PERSONAL)
+//     "mail": { "work": "alex@acme.example", "personal": "alex@example.com" }
+//                                        the Google account each mailbox has to be signed in to (MANA_MAIL_WORK,
+//                                        MANA_MAIL_PERSONAL): mail from another one is refused (lib/mail.ts); default: not checked
 //     "ai": { "claude": "subscription", "openai": "chatgpt-login" }
 //                                        which AI accounts Mana runs on, and their keys (ai/config.ts has the fields)
 //   }
@@ -57,6 +60,8 @@ export interface Owner {
   blogUrl: string | null;
   /** The owner's Google calendar accounts: work is the calendar proxy's own login, personal is shared into it. */
   calendar: { work: string | null; personal: string | null };
+  /** The Google account each mailbox has to be signed in to, or null when the owner file doesn't say. */
+  mail: { work: string | null; personal: string | null };
   /** Which AI accounts Mana runs on. Its keys are non-enumerable, so serializing the owner leaves them out. */
   ai: AiConfig;
   /** The file it was read from, or null when none was read. */
@@ -69,7 +74,7 @@ export class OwnerConfigError extends Error {}
 
 export const PLACEHOLDER_LOGIN = "owner@localhost";
 const MIN_TOKEN = 24;
-const FIELDS = "login (required), name, firstName, timeZone, household, memoryServer, family, cockpitToken, requireCockpitToken, publicUrl, signInUrl, blogUrl, calendar, ai";
+const FIELDS = "login (required), name, firstName, timeZone, household, memoryServer, family, cockpitToken, requireCockpitToken, publicUrl, signInUrl, blogUrl, calendar, mail, ai";
 
 type Env = Record<string, string | undefined>;
 
@@ -178,14 +183,20 @@ export function resolveOwner(o: ResolveOptions): Owner {
   const signInUrl = url("MANA_SIGN_IN_URL", "signInUrl") || publicUrl;
   const blogUrl = url("MANA_BLOG_URL", "blogUrl");
 
-  const cal = fromFile.calendar && typeof fromFile.calendar === "object" && !Array.isArray(fromFile.calendar) ? fromFile.calendar as Record<string, unknown> : {};
-  const calendarEmail = (envKey: string, key: "work" | "personal"): string | null => {
-    const v = (text(env[envKey]) || text(cal[key])).toLowerCase();
-    if (!v) return null;
-    if (!/^[^\s@]+@[^\s@]+$/.test(v)) throw new OwnerConfigError(`The owner calendar.${key} "${v}" in ${where} isn't an email address.`);
-    return v;
+  // The two Google accounts a block names.
+  const accounts = (block: "calendar" | "mail", envKeys: { work: string; personal: string }): { work: string | null; personal: string | null } => {
+    const raw = fromFile[block];
+    const named = raw && typeof raw === "object" && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
+    const email = (key: "work" | "personal"): string | null => {
+      const v = (text(env[envKeys[key]]) || text(named[key])).toLowerCase();
+      if (!v) return null;
+      if (!/^[^\s@]+@[^\s@]+$/.test(v)) throw new OwnerConfigError(`The owner ${block}.${key} "${v}" in ${where} isn't an email address.`);
+      return v;
+    };
+    return { work: email("work"), personal: email("personal") };
   };
-  const calendar = { work: calendarEmail("MANA_CALENDAR_WORK", "work"), personal: calendarEmail("MANA_CALENDAR_PERSONAL", "personal") };
+  const calendar = accounts("calendar", { work: "MANA_CALENDAR_WORK", personal: "MANA_CALENDAR_PERSONAL" });
+  const mail = accounts("mail", { work: "MANA_MAIL_WORK", personal: "MANA_MAIL_PERSONAL" });
 
   let ai: AiConfig;
   try {
@@ -195,7 +206,7 @@ export function resolveOwner(o: ResolveOptions): Owner {
     throw e;
   }
 
-  return { login, name, firstName, timeZone, household, family, cockpitToken, requireCockpitToken, publicUrl, signInUrl, blogUrl, calendar, ai, file: o.file };
+  return { login, name, firstName, timeZone, household, family, cockpitToken, requireCockpitToken, publicUrl, signInUrl, blogUrl, calendar, mail, ai, file: o.file };
 }
 
 export function ownerModeFor(env: Env = process.env): OwnerMode {

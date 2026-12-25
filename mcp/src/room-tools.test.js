@@ -53,7 +53,8 @@ function roomFile(change = {}, mode = 0o600) {
 }
 async function room(change) {
   const file = roomFile(change);
-  const client = await startMcp({ env: { MANA_VAULT_ROOT: path.join(home, "vault"), MANA_COCKPIT_URL: url, MANA_COCKPIT_TOKEN: "the-owners-token", MANA_MCP_SURFACE: "room", MANA_MCP_ROOM: file, MANA_MCP_STANDBY: "" } });
+  // MANA_MCP_EXTRAS is for the memory connection: set here too, it must bring a room nothing.
+  const client = await startMcp({ env: { MANA_VAULT_ROOT: path.join(home, "vault"), MANA_COCKPIT_URL: url, MANA_COCKPIT_TOKEN: "the-owners-token", MANA_MCP_SURFACE: "room", MANA_MCP_ROOM: file, MANA_MCP_STANDBY: "", MANA_MCP_EXTRAS: "goals,usage,grocery" } });
   clients.push(client);
   await client.init();
   return { client, file, did: () => (existsSync(`${file}.did`) ? readFileSync(`${file}.did`, "utf8").trim().split("\n").map((l) => JSON.parse(l)) : []) };
@@ -75,7 +76,7 @@ test("the owner's tools, notes and prompts can't be reached from a room", async 
   assert.equal(init.result.serverInfo.name, "mana-room");
   assert.deepEqual(init.result.capabilities, { tools: {} });
   assert.equal(init.result.instructions, "");
-  for (const name of ["recall", "start_session", "read_memory", "save_memory", "whatsapp_messages", "send_agent_message", "get_project_context", "goals_get", "calendar_upcoming", "people_list", "app_api_call", "constructor"]) {
+  for (const name of ["recall", "start_session", "read_memory", "save_memory", "whatsapp_messages", "send_agent_message", "get_project_context", "goals_get", "calendar_upcoming", "mail_search", "mail_read", "mail_thread", "people_list", "app_api_call", "constructor"]) {
     const r = await client.call(name, {});
     assert.equal(r.error?.code, -32602, name);
     assert.match(r.error.message, /In this chat there are only: sheet_look/);
@@ -200,7 +201,7 @@ test("tasks: who asked is added by the cockpit, the same one twice has one key, 
   const { client, did } = await room({ sheet: false, project: null });
   await client.json("owner_task", { title: "Call  Dana about the total" });
   await client.json("owner_task", { title: "call Dana about the total" });
-  assert.deepEqual(calls[0].body, { key: calls[1].body.key, title: "Call Dana about the total", from: "Dana" });
+  assert.deepEqual(calls[0].body, { key: calls[1].body.key, title: "Call Dana about the total", from: "Dana", account: "owner", chat: "Quote portal" });
   assert.match(calls[0].body.key, /^room:[0-9a-f]{32}$/);
   for (let i = 1; i < MAX_TASKS; i++) await client.json("owner_task", { title: `Another thing ${i}` });
   assert.match(await said(client, "owner_task", { title: "One too many" }), /the most for one answer/);

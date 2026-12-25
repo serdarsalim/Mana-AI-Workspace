@@ -150,7 +150,8 @@ export class KeyResultRowEl extends TailwindElement {
     if (!Number.isFinite(droppedId) || droppedId === this.kr.id) return;
     e.preventDefault();
     const target = pos === "after" ? this.index + 1 : this.index;
-    await manaStore.getState().reorderKeyResult(droppedId, target);
+    // Dropped from another goal, it moves to this row's goal: the server tells by the goal named.
+    await manaStore.getState().reorderKeyResult(droppedId, target, this.kr.goal_id);
   };
 
   private startEdit() {
@@ -310,6 +311,9 @@ export class KeyResultRowEl extends TailwindElement {
               placeholder="Unnamed key result"
               aria-label="Key result title"
               autofocus
+              data-quote-from="my goals, a key result"
+              data-quote-skip="1"
+              @pointerdown=${(e: Event) => delete (e.currentTarget as HTMLElement).dataset.quoteSkip}
               @keydown=${this.onEditKeydown}
               @blur=${(e: Event) =>
                 this.commitEdit((e.target as HTMLInputElement).value)}

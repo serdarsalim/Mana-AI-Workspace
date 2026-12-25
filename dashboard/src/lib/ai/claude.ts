@@ -13,7 +13,7 @@
 // 2.1.354 or later), so an eval result still means the same thing after a CLI upgrade, and asks for the CLI's JSON
 // envelope, so a failure carries its real cause instead of an empty string.
 import { spawn, execFile, type ChildProcessWithoutNullStreams, type ExecFileOptions, type SpawnOptions, type StdioOptions } from "node:child_process";
-import { accessSync, constants, statSync } from "node:fs";
+import { accessSync, constants, mkdtempSync, readdirSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { DEV, DEV_MODEL_OFF } from "../dev-mode";
@@ -159,6 +159,74 @@ export class ClaudeCliError extends Error {
   override name = "ClaudeCliError";
 }
 
+// ── A one-shot call that carries somebody else's words ──────────────────────
+// A title, a fixed sentence, a fill: a prompt goes in and one answer comes out. Started as the caller wrote it,
+// `claude -p` still has Claude Code's built-in tools, the machine's settings, hooks, plugins, connections and
+// CLAUDE.md files, the folder it starts in, and the file behind every @path in the prompt. When the words in the
+// prompt aren't the owner's own (a member's task, a shared grocery list, what a WhatsApp chat said), the call runs
+// sealed: no tool, no connection, none of the machine's settings, an empty folder, no file for an @path, no session
+// kept. Why: docs/decisions/0077-a-members-chat-has-nothing-of-the-machine.md.
+
+/** The flags of a sealed call. */
+export const SEALED_FLAGS: readonly string[] = ["--tools", "", "--strict-mcp-config", "--setting-sources", "", "--disable-slash-commands", "--no-session-persistence"];
+/** What a sealed call's env gets on top of the caller's: no CLAUDE.md is loaded, no @path attaches a file. */
+export const SEALED_ENV: Readonly<Record<string, string>> = { CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1", CLAUDE_CODE_DISABLE_FILE_MENTIONS: "1" };
+// What a sealed call may still set for itself: the model, a budget, the shape of the answer.
+const SEALED_MAY_SET = new Set(["--model", "--max-budget-usd", "--max-turns", "--effort", "--output-format", "--json-schema", "--system-prompt", "--append-system-prompt"]);
+const SEALED_VALUE = new Map([["--tools", ""], ["--setting-sources", ""]]);
+const SEALED_SWITCH = new Set(["--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence"]);
+
+/** The caller's args as a sealed call's: the sealed flags right after -p, then the model, budget and format it set,
+ *  the prompt last. Throws on anything else, since every other flag hands the call a tool, a folder, a connection,
+ *  a session or a permission. */
+export function sealedArgs(args: string[]): string[] {
+  const kept: string[] = [];
+  const prompt: string[] = [];
+  let print = false;
+  const no = (what: string): never => { throw new ClaudeCliError(`a sealed claude call can't take ${what}`); };
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i]!;
+    if (a === "-p" || a === "--print") { print = true; continue; }
+    if (SEALED_SWITCH.has(a)) continue;
+    if (SEALED_VALUE.has(a)) {
+      if (args[++i] !== SEALED_VALUE.get(a)) no(`${a} with a value of its own`);
+      continue;
+    }
+    if (SEALED_MAY_SET.has(a)) {
+      if (i + 1 >= args.length) no(`${a} without a value`);
+      kept.push(a, args[++i]!);
+      continue;
+    }
+    if (a.startsWith("-")) no(/^--[a-z][a-z-]*$/i.test(a) ? a : "a flag it doesn't know");
+    prompt.push(a);
+  }
+  if (!print) no("a start without -p");
+  if (prompt.length > 1) no("more than one prompt");
+  return ["-p", ...SEALED_FLAGS, ...kept, ...prompt];
+}
+
+let sealedDir: string | null = null;
+/** The empty folder sealed calls start in: one a process, made again when it is gone or no longer empty. */
+export function sealedFolder(): string {
+  const empty = (dir: string) => { try { return readdirSync(dir).length === 0; } catch { return false; } };
+  if (!sealedDir || !empty(sealedDir)) sealedDir = mkdtempSync(path.join(os.tmpdir(), "mana-sealed-"));
+  return sealedDir;
+}
+
+/** How a one-shot call starts. `owner` is true only when the caller knows the words in the prompt are the owner's
+ *  own: then it starts as the caller wrote it. Anything else starts sealed. */
+export function oneShotStart(owner: unknown, args: string[], env: NodeJS.ProcessEnv = process.env): { args: string[]; env: NodeJS.ProcessEnv; cwd?: string } {
+  if (owner === true) return { args, env };
+  return { args: sealedArgs(args), env: { ...env, ...SEALED_ENV }, cwd: sealedFolder() };
+}
+
+/** spawnClaude for a one-shot call, sealed unless `owner` is true (oneShotStart). */
+export function spawnOneShot(owner: unknown, args: string[], o: ClaudeSpawnOptions = {}): ChildProcessWithoutNullStreams {
+  if (owner === true) return spawnClaude(args, o);
+  const start = oneShotStart(owner, args, o.env ?? process.env);
+  return spawnClaude(start.args, { ...o, env: start.env, cwd: start.cwd });
+}
+
 type Envelope = { result?: unknown; is_error?: unknown; subtype?: unknown };
 
 const tail = (s: string, n = 300) => {
@@ -180,14 +248,21 @@ function withDefaults(args: string[]): string[] {
  * ClaudeCliError naming the cause: the CLI's error (not logged in, budget, API error), a timeout, or a
  * crash, with the last 300 characters of stderr. */
 export function runClaude(args: string[], timeoutMs = 8 * 60 * 1000): Promise<string> {
-  const full = withDefaults(args);
+  return runOneShot(true, args, timeoutMs);
+}
+
+/** runClaude for a one-shot call, sealed unless `owner` is true (oneShotStart). */
+export function runOneShot(owner: unknown, args: string[], timeoutMs = 8 * 60 * 1000): Promise<string> {
+  let start: ReturnType<typeof oneShotStart>;
+  try { start = oneShotStart(owner, args, { ...process.env, FORCE_COLOR: "0" }); } catch (e) { return Promise.reject(e); }
+  const full = withDefaults(start.args);
   const route = claudeRoute(full);
   if (route.kind === "off") return Promise.reject(route.error);
   return new Promise((resolve, reject) => {
     let out = "";
     let err = "";
     let timedOut = false;
-    const child = launch(route, full, { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, FORCE_COLOR: "0" } });
+    const child = launch(route, full, { stdio: ["ignore", "pipe", "pipe"], env: start.env, ...(start.cwd ? { cwd: start.cwd } : {}) });
     const timer = setTimeout(() => { timedOut = true; try { child.kill(); } catch {} }, timeoutMs);
     child.stdout.on("data", (b: Buffer) => { out += b.toString(); });
     child.stderr.on("data", (b: Buffer) => { err = (err + b.toString()).slice(-4000); });
@@ -248,10 +323,15 @@ export type Checked<T> = { value: T } | { problem: string };
 /** Runs the CLI, finds the answer's JSON and checks its shape. A missing or
  * malformed answer is asked for once more (models sometimes wrap or cut off
  * JSON); a CLI failure isn't, since the second try would fail the same way. */
-export async function runClaudeJson<T>(args: string[], check: (v: Record<string, unknown>) => Checked<T>, timeoutMs?: number): Promise<T> {
+export function runClaudeJson<T>(args: string[], check: (v: Record<string, unknown>) => Checked<T>, timeoutMs?: number): Promise<T> {
+  return runOneShotJson(true, args, check, timeoutMs);
+}
+
+/** runClaudeJson for a one-shot call, sealed unless `owner` is true (oneShotStart). */
+export async function runOneShotJson<T>(owner: unknown, args: string[], check: (v: Record<string, unknown>) => Checked<T>, timeoutMs?: number): Promise<T> {
   let problem = "";
   for (let attempt = 1; attempt <= 2; attempt++) {
-    const answer = await runClaude(args, timeoutMs);
+    const answer = await runOneShot(owner, args, timeoutMs);
     const json = extractJsonObject(answer);
     if (!json) { problem = `the answer had no JSON in it: "${answer.trim().slice(0, 160)}"`; continue; }
     const r = check(json);

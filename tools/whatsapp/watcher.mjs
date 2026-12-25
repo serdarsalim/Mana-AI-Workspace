@@ -55,7 +55,7 @@
 //   GET  /chats    the cockpit page's list: the watched chats and the send-only ones, a preview each
 //   GET  /messages?chat=&n=&before=      one chat's messages, oldest first, with what Mana did about them
 //                                        and its drafts (lib/chats.mjs)
-//   POST /send     the owner's own message {chat, text}, typed in the cockpit: only with the cockpit's
+//   POST /send     the owner's own message {chat, text, replyTo?}, typed in the cockpit (replyTo: the message it quotes): only with the cockpit's
 //                  x-mana-secret and x-mana-user, and it goes out at once (his Send is the approval)
 //   POST /drafts   queue a message {chat, text, from?, auto?, kind?, replyTo?}: 201, or 403 when the chat
 //                  isn't allowed. With approval (the owner's words approving it in an agent's chat): sent at
@@ -70,6 +70,7 @@
 //                     x-mana-user
 //   POST /resolve     {q, index, name}: opens the result the owner picked and says who it is (jid, phone, type);
 //                     only with the cockpit's x-mana-secret and x-mana-user
+//   POST /suggested   {chat, id}: the owner sent or discarded a reply Mana got ready, so the page drops it (suggestedRoute)
 //   POST /sheet, GET /sheets, POST /sheets/decide   the chats' Google Sheets, on the owner's watcher only and with the
 //                     cockpit's x-mana-secret (sheetsRoute, lib/sheet-door.mjs)
 import { ME, TIME_ZONE } from "./lib/owner.mjs";
@@ -107,8 +108,9 @@ import { draftStore, addDraft, addDirect, addChatApproved, addManaAnswer, addAns
 import { approvalPoller } from "./lib/approvals.mjs";
 import { APPROVE_PAGE, APPROVE_HEADERS } from "./lib/approve-page.mjs";
 import { voiceGate, voiceSwitchedOff, fetchVoiceNotes, nextFetchAt, fixtureVoice, fetchSummary, sweepVoiceFiles, voiceQueue, transcribe, stopWhisper, postBacker, postsBack, summarizer,
-  noteSummary, transcriptOf, voiceTold } from "./lib/voice.mjs";
-import { batchIndex, chatList, chatPage, readTail, voicePreviewText } from "./lib/chats.mjs";
+  noteSummary, summaryOf, transcriptOf, voiceTold } from "./lib/voice.mjs";
+import { transcriptFixer, peopleIn, typedIn, wordPrompt } from "./lib/voice-words.mjs";
+import { batchIndex, chatList, chatPage, raisedKey, raisedLine, readTail, suggestedReplies, voicePreviewText } from "./lib/chats.mjs";
 import { sendToList, waTitle, hasIdentity, cleanJid, cleanPhone, identityMatch, chatType, phoneOf } from "./lib/jid.mjs";
 import { openVerified, openProven, openProblem, prove, readProven, identityKey, UNPROVEN } from "./lib/open.mjs";
 import { sameTitle, titleKey } from "./lib/title.mjs";
@@ -243,9 +245,11 @@ const ownMessage = (msg) => ({
   buttons: (msg.buttons || []).map((row) => row.map((b) => (/\/whatsapp\?/.test(b.url || "") ? { ...b, url: `${b.url}&account=mana` } : b))),
 });
 
+const mine = (msg) => (OWN ? ownMessage(msg) : msg);
+
 // A message to the owner's Telegram (lib/telegram-messages.mjs builds it). Without Telegram settings it goes to the log.
 async function ping(message) {
-  const msg = OWN ? ownMessage(message) : message;
+  const msg = mine(message);
   try {
     const r = await telegramSend({ token: cfg.telegramToken, chatId: cfg.telegramChat, msg }, tgFetch);
     if (r.skipped) log(`telegram: ${r.skipped}; it would have sent:\n${forLog(msg)}`);
@@ -1150,18 +1154,39 @@ function voiceOffNow(g, now) {
   return off;
 }
 
+// What whisper misheard in a transcript put right, and the chat's names kept for its next note (lib/voice-words.mjs):
+// every note, before anything else reads it. A fixture or --once run asks Claude for nothing. The log never gets a word of it.
+const fixer = transcriptFixer({ run: (o) => runTriage({ ...o, cwd: WORK }), claudeBin: cfg.claudeBin, claude: () => claudeOf() });
+const aboutChat = (name) => {
+  const g = groups.find((x) => x.name === name);
+  const entry = g ? settingsOf(g) : null;
+  return entry ? [projectOf(entry), instructionsOf(entry)].filter(Boolean).join(". ") : "";
+};
+async function fixTranscript(m, text) {
+  const msgs = messagesOf(state, m.group);
+  const his = new Set((store?.drafts || []).filter((d) => d.waId && d.status === "sent" && !d.direct).map((d) => d.waId));
+  const typed = typedIn(msgs, { mana: (x) => his.has(x.id) || (OWN ? x.out === true : writtenByMana(x, manaAccount)) });
+  const r = await fixer({ typed, people: peopleIn(msgs, m.group), words: state.words[m.group], about: aboutChat(m.group) }, text);
+  if (r.words.length) state.words[m.group] = r.words;
+  if (r.made.length && m.voice) m.voice.fixes = r.made;
+  log(`voice ${m.group}: ${r.made.length} misheard word(s) put right, ${r.words.length} name(s) kept for this chat${r.costUsd ? `, $${r.costUsd.toFixed(3)}` : ""}`);
+  return r.text;
+}
+
 // One whisper run at a time, started after every read; it runs beside the triage (it needs neither
 // Chrome nor Claude), which waits for the transcripts.
 const voiceJobs = voiceQueue({
   messages: () => state?.messages || [],
   now: () => Date.now(),
-  cfg: { whisperBin: cfg.whisperBin, model: cfg.whisperModel, language: cfg.voiceLanguage, timeoutMs: cfg.voiceTimeoutMs },
+  cfg: { whisperBin: cfg.whisperBin, model: cfg.whisperModel, detectModel: cfg.whisperDetectModel, language: cfg.voiceLanguage, timeoutMs: cfg.voiceTimeoutMs },
   transcribe,
   exists: existsSync,
   remove: (p) => rmSync(p, { force: true }),
   save: persist,
   log,
   stopping: () => stopping,
+  prompt: (m) => wordPrompt(state?.words[m.group]),
+  ...(NO_CHROME || ONCE ? {} : { fixed: fixTranscript }),
   // Now it's text it may be for Mana, or ask the owner something (lib/replies.mjs). The next note doesn't wait for this
   // one's summary, nor for Mana's account to take its transcript.
   transcribed: (m, text) => {
@@ -1231,6 +1256,9 @@ const replyCtx = {
   } }) } : {}),
   // What the watcher sent for someone other than the owner: never taken for his own words, nor answered.
   sentIds: () => new Set((store?.drafts || []).filter((d) => d.status === "sent" && d.waId && !d.direct).map((d) => d.waId)),
+  // The replies Mana drafted for him that he read and sent as his own (a chat's Replies on Suggest): Mana is told which
+  // they are when it answers, so it can say so when someone asks who wrote one.
+  drafted: () => new Set((store?.drafts || []).filter((d) => d.status === "sent" && d.waId && d.from === "mana" && !d.mana && !d.direct && !d.kind && !d.auto).map((d) => d.waId)),
   answerMana: ({ group, text, answers, owner }) => {
     const r = addManaAnswer(store.drafts, { chat: group.name, text, answers, owner }, { groupNames: watching().map((g) => g.name), now: Date.now(), ttlMs: cfg.draftTtlMs, own: OWN });
     if (r.code !== 201) return { error: r.error };
@@ -1447,10 +1475,11 @@ function recordSent(d) {
 
 const telegramToken = () => cfg.approvalBotToken || cfg.telegramToken;
 
-// Tell the owner which chat has a draft to review in ManaMeet. Keep the alert id so it can be updated.
+// Tell the owner which chat has a draft to review in ManaMeet, and on Mana's own account that it waits there: a group
+// both accounts are in has the same name on both. Keep the alert id so it can be updated.
 async function askOwner(d) {
   try {
-    const msg = draftMessage(d);
+    const msg = mine(draftMessage(d));
     const r = await telegramSend({ token: telegramToken(), chatId: cfg.telegramChat, msg }, tgFetch);
     if (r.skipped) { log(`telegram: ${r.skipped}; it would have sent:\n${forLog(msg)}`); return "skipped"; }
     if (!r.ok) { log(`error telegram: draft ${d.id}: ${r.error}`); return `failed: ${r.error}`; }
@@ -1472,7 +1501,7 @@ function tellOutcome(d) {
     if (d.status === "failed" && !d.direct && (d.approval || d.auto || d.mana)) void ping(msg);
     return;
   }
-  telegramEdit({ token: telegramToken(), chatId: cfg.telegramChat, messageId: d.telegram.messageId, msg }, tgFetch)
+  telegramEdit({ token: telegramToken(), chatId: cfg.telegramChat, messageId: d.telegram.messageId, msg: mine(msg) }, tgFetch)
     .then((r) => { if (!r.ok && !r.skipped) log(`error telegram: draft ${d.id}'s message: ${r.error}`); })
     .catch((e) => log(`error telegram: draft ${d.id}'s message: ${e.message}`));
 }
@@ -1498,6 +1527,12 @@ function cockpitDoor(req) {
 // The time of a voice note the watcher keeps in this chat, or null: a reply may quote only such a note.
 function voiceNoteAt(chat, id) {
   const m = state?.messages.find((x) => x.group === chat && x.id === id && x.voice);
+  return m ? Number(m.ts) || Number(m.seenAt) || 0 : null;
+}
+
+// The time of any message the watcher keeps in this chat, or null: what Reply in the cockpit's message menu may quote.
+function messageAt(chat, id) {
+  const m = state?.messages.find((x) => x.group === chat && x.id === id);
   return m ? Number(m.ts) || Number(m.seenAt) || 0 : null;
 }
 
@@ -1528,7 +1563,7 @@ function postBackInput(body) {
   const id = typeof body.replyTo === "string" ? body.replyTo.trim() : "";
   const m = state?.messages.find((x) => x.group === chat && x.id === id && x.voice);
   if (!m) return { error: `that voice note isn't in Mana's copy of "${chat}"` };
-  const text = body.kind === "summary" ? String(m.voice.summary?.text ?? "").trim() : body.kind === "transcript" ? transcriptOf(m) : "";
+  const text = body.kind === "summary" ? summaryOf(m) : body.kind === "transcript" ? transcriptOf(m) : "";
   if (!text) return { error: body.kind === "summary" ? "that voice note has no summary" : body.kind === "transcript" ? "that voice note has no transcript yet" : "kind must be transcript or summary" };
   return { chat, text, kind: body.kind, replyTo: id };
 }
@@ -1664,7 +1699,7 @@ async function sendOwn(req, res) {
   loadGroups();
   const input = postBackInput(body);
   if (input?.error) return send(res, 400, { error: input.error });
-  const r = addDirect(store.drafts, input, { sendTo: sendToNames(), groupNames: groups.map((g) => g.name), login: door.user, note: voiceNoteAt, now: Date.now(), ttlMs: cfg.draftTtlMs });
+  const r = addDirect(store.drafts, input, { sendTo: sendToNames(), groupNames: groups.map((g) => g.name), login: door.user, note: voiceNoteAt, message: messageAt, now: Date.now(), ttlMs: cfg.draftTtlMs });
   if (r.code !== 201) {
     if (r.code === 403) log(`send refused: ${r.error}`);
     return send(res, r.code, { error: r.error });
@@ -2045,7 +2080,7 @@ function chatsRoute(url) {
   if (!name) return { code: 400, body: { error: "chat is missing" } };
   const n = Number(url.searchParams.get("n"));
   const r = chatPage({
-    gate: gateOf, mana, sorts, log: OWN ? null : shownLog(name), looks: state.looks, faces: Object.hasOwn(state.faces, name) ? state.faces[name] : {}, name, groups, sendTo, messages: state.messages, drafts, index: batches, failures: state.failures,
+    gate: gateOf, mana, sorts, log: OWN ? null : shownLog(name), looks: state.looks, suggested: state.suggested, faces: Object.hasOwn(state.faces, name) ? state.faces[name] : {}, name, groups, sendTo, messages: state.messages, drafts, index: batches, failures: state.failures,
     quietMs: cfg.quietMs, voiceWaitMs: cfg.voiceWaitMs, now: Date.now(), n: Number.isInteger(n) ? n : undefined, before: url.searchParams.get("before") || "",
   });
   return r.code === 200 ? { code: 200, body: r.page } : { code: r.code, body: { error: r.error } };
@@ -2121,6 +2156,50 @@ async function placeRoute(req, res, url) {
     atSheets--;
     placing.delete(slot);
   }
+}
+
+// File as issue in a message's menu on the cockpit's page, on the owner's watcher only: he says a message is an issue,
+// whatever Mana made of it. Nothing is filed yet: the message becomes a batch of its own with one issue Mana asks him
+// about, and the page's own card (GET /places, POST /place) takes where it goes.
+//   POST /raise    { chat, id }: the message's id
+function raiseRoute(req, res, body) {
+  if (OWN) return send(res, 404, { error: "issues are filed by the owner's watcher" });
+  const who = cockpitDoor(req);
+  if (!who.secret || !who.user) return send(res, 403, { error: `only ${ME}, signed in to the cockpit, says what is an issue` });
+  const chat = String(body?.chat ?? "").trim();
+  const id = typeof body?.id === "string" ? body.id.trim() : "";
+  loadGroups();
+  if (!groups.some((g) => g.name === chat)) return send(res, 404, { error: "Mana doesn't watch that chat." });
+  const m = id ? state?.messages.find((x) => x.group === chat && x.id === id) : null;
+  if (!m) return send(res, 404, { error: "Mana doesn't have that message any more." });
+  const text = String(m.text ?? "").trim() || String(m.voice?.transcript ?? "").trim() || String(m.links?.[0] ?? "").trim();
+  if (!text) return send(res, 400, { error: "That message has no words to file." });
+  // Raised before: its batch is its own already, asked about or settled. A second line would wipe what became of it.
+  if (batches.get(chat, id)?.key === raisedKey(id)) return send(res, 409, { error: "You raised that one already." });
+  const line = raisedLine({ group: chat, m: { id, sender: m.sender, text }, at: iso(Date.now()) });
+  if (SNAPSHOT) return send(res, 200, { ok: true, dev: true });
+  record("triage", line);
+  log(`triage ${chat}: ${ME} said one message is an issue; asking where it goes`);
+  return send(res, 200, { ok: true });
+}
+
+// A reply Mana got ready for what was reported (lib/looks.mjs), on the owner's watcher only: he sent it, or wants none of
+// it. The page stops showing it, here and on his phone. Nothing goes into a chat, so dev's copy does it too, in its copy.
+//   POST /suggested    { chat, id }: the reply's id, as GET /messages gives it
+function suggestedRoute(req, res, body) {
+  if (OWN) return send(res, 404, { error: "replies are got ready by the owner's watcher" });
+  const who = cockpitDoor(req);
+  if (!who.secret || !who.user) return send(res, 403, { error: `only ${ME}, signed in to the cockpit, says what becomes of a suggested reply` });
+  if (stopping) return send(res, 503, { error: "The watcher is stopping. Try again in a minute." });
+  const chat = String(body?.chat ?? "").trim();
+  const id = typeof body?.id === "string" ? body.id : "";
+  // Done with on another screen: that's what he wanted.
+  if (id && Object.hasOwn(state.suggested, id)) return send(res, 200, { ok: true });
+  if (!suggestedReplies({ name: chat, messages: state.messages, index: batches }).some((s) => s.id === id)) return send(res, 404, { error: "Mana doesn't have that reply any more." });
+  state.suggested[id] = Date.now();
+  persist();
+  log(`suggested reply in ${chat}: ${ME} is done with it`);
+  return send(res, 200, { ok: true });
 }
 
 async function told(res, room, { words, sheet, from }) {
@@ -2226,6 +2305,16 @@ async function handle(req, res) {
   if (route === "POST /access") return accessRoute(req, res);
   if (["POST /sheet", "POST /told", "GET /sheets", "POST /sheets/decide"].includes(route)) return sheetsRoute(req, res, url);
   if (route === "GET /places" || route === "POST /place") return placeRoute(req, res, url);
+  if (route === "POST /raise") {
+    let body;
+    try { body = await readJson(req); } catch (e) { return send(res, e.status || 400, { error: e.message }); }
+    return raiseRoute(req, res, body);
+  }
+  if (route === "POST /suggested") {
+    let body;
+    try { body = await readJson(req); } catch (e) { return send(res, e.status || 400, { error: e.message }); }
+    return suggestedRoute(req, res, body);
+  }
   if (route === "GET /search") return searchRoute(req, res, url);
   if (route === "POST /resolve") return resolveRoute(req, res);
   if (url.pathname === "/drafts" || url.pathname.startsWith("/drafts/")) return draftRoute(req, res, url);
@@ -2234,7 +2323,7 @@ async function handle(req, res) {
     res.writeHead(200, { ...APPROVE_HEADERS, "content-length": page.length, "cache-control": "no-store", "x-content-type-options": "nosniff" });
     return res.end(page);
   }
-  if (["/status", "/qr.png", "/shot.png", "/poll", "/approve", "/chats", "/messages", "/send", "/access", "/search", "/resolve", "/sheet", "/sheets", "/sheets/decide", "/told", "/places", "/place"].includes(url.pathname)) return send(res, 405, { error: "wrong method" });
+  if (["/status", "/qr.png", "/shot.png", "/poll", "/approve", "/chats", "/messages", "/send", "/access", "/search", "/resolve", "/sheet", "/sheets", "/sheets/decide", "/told", "/places", "/place", "/raise", "/suggested"].includes(url.pathname)) return send(res, 405, { error: "wrong method" });
   return send(res, 404, { error: "not found" });
 }
 

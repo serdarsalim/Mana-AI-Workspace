@@ -10,10 +10,10 @@
 //                                                                      → { ok, sent, added, id?, to? }
 //   POST /api/whatsapp/actions/notify  { key, title, body?, chat? }    → { ok, id, added }
 //   POST /api/whatsapp/actions/clear   { key }                         → { ok, cleared }
-//   POST /api/whatsapp/actions/assistant { key, chat, messages: [{ id, at, text, quote?, forwarded? }], model?, effort? }
+//   POST /api/whatsapp/actions/assistant { key, chat, messages: [{ id, at, text, picture?, quote?, forwarded? }], model?, effort? }
 //                                                                      → { ok, answer, costUsd? } or { error, retry }
-//   POST /api/whatsapp/actions/room    { key, account, chat, sender, thread: [{ id, at, sender, text, mine?, owner? }], asks: [ids],
-//                                        sheet, project, instructions, model?, effort? }
+//   POST /api/whatsapp/actions/room    { key, account, chat, sender, thread: [{ id, at, sender, text, picture?, mine?, owner? }],
+//                                        asks: [ids], sheet, project, instructions, model?, effort? }
 //                                                                      → { ok, answer, did, costUsd? } or { error, retry, did? }
 //   POST /api/whatsapp/actions/look    { key, account?, chat, app, issues: [{ n, problem, who, no?, known?: { no, answer },
 //                                        open?: [{ no, answer? }] }], messages: [{ id, at, sender, text }], instructions? }
@@ -23,10 +23,12 @@
 // assistant is the owner's own chat with Mana, no other: what he wrote, answered by the cockpit's chat with his memory
 // and its tools (lib/whatsapp-assistant.ts). room is any other chat: whoever called Mana there gets an answer from a
 // Claude that has that chat's tools and nothing else of the owner's (lib/whatsapp-room.ts). asks are the ids of the
-// messages to answer. look reads the code of the app the issues are about (its id, or its name) and tells the owner, and
-// nobody else, what happens there today: kind is "works", "setting", "small", "work" or "unclear", reply is one he can
-// send, asOf the day of the code; what needs building also goes to the app's inbox (lib/whatsapp-look.ts). It may take ten
-// minutes, longer than Node's fetch waits: asked again with the same key meanwhile, it answers when it's done.
+// messages to answer. In both, picture is the photo a message carries, { key, type }: key names the file in the watcher that
+// asks, and it's fetched from there (lib/whatsapp-pictures.ts). look reads the code of the app the issues are about (its id,
+// or its name) and tells the owner, and nobody else, what happens there today: kind is "works", "setting", "small", "work"
+// or "unclear", reply is one he can send, asOf the day of the code; what needs building also goes to the app's inbox
+// (lib/whatsapp-look.ts). It may take ten minutes, longer than Node's fetch waits: asked again with the same key meanwhile,
+// it answers when it's done.
 //
 // In all three, key names the batch of messages, the same on a retry. An error with retry: true (503)
 // means nothing was started and the batch may come again; any other is final (409, or 400). did is what a room's turn
@@ -47,8 +49,8 @@
 // already sends the watcher.
 //
 // For task, note and brief, key names the issue, "Automation Check#14" (lib/actions.mjs in the watcher). One task per
-// issue, ever: an update never adds a second one, nor brings back one the owner deleted. from puts "(from Dana)" after
-// the task's words. One brief per issue too. One note per issue: the first call writes `full`, a
+// issue, ever: an update never adds a second one, nor brings back one the owner deleted. from names who
+// asked, once, as the link to the chat (nameOnce). One brief per issue too. One note per issue: the first call writes `full`, a
 // later one appends `section` (an update's dated part) unless the note holds it already, so a retry changes nothing.
 // A note that's gone (deleted) is written again from `full`. Which task, note and brief belong to which issue is kept in
 // the watcher's folder, actions.json, written whole and renamed into place; renaming a note in Notes renames it there
@@ -144,6 +146,20 @@ export function taskTitle(title: string, links: Array<{ label: string; url: stri
   return links.length ? `${title} (${links.map((l) => `[${l.label}](${l.url})`).join(", ")})` : title;
 }
 
+/** The task's words with who asked in them once, their name linking to the chat: where the words name them, else as
+ *  "(from Dana)" at the end. from and words are plain (plainTitle). */
+export function nameOnce(words: string, from: string, chatUrl?: string): string {
+  if (!from) return words;
+  const link = (name: string): string => (chatUrl ? `[${name}](${chatUrl})` : name);
+  const first = from.split(" ")[0]!;
+  if (/\p{L}/u.test(first)) {
+    const [full, short] = [from, first].map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    const named = new RegExp(`(?<![\\p{L}\\p{N}])(?:${full}|${short})(?![\\p{L}\\p{N}])`, "iu");
+    if (named.test(words)) return words.replace(named, (name) => link(name));
+  }
+  return `${words} (from ${link(from)})`;
+}
+
 // ── which task, note and brief belong to which issue ────────────────────────────────────────────────────────────────
 
 export interface IssueActions { task?: number; note?: string; brief?: number; at: number }
@@ -225,10 +241,25 @@ export function noteFiles(o: { dir: () => string; name: (dir: string, title: str
   };
 }
 
+// ── a message's photo ────────────────────────────────────────────────────────────────────────────────────────
+
+/** key: the watcher's name for the file, which its GET /attachment gives. */
+export interface Picture { key: string; type: string }
+const PICTURE_TYPES = new Map(Object.entries({ jpg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif", avif: "image/avif" }));
+
+/** The photo a message says it carries: undefined when it says none, null when that isn't one the watcher could have named
+ *  (tools/whatsapp/lib/attachments.mjs): the file's hash with a picture's ending, and the type that goes with it. */
+function pictureOf(v: unknown): Picture | null | undefined {
+  if (v === undefined) return undefined;
+  const key = isObject(v) && typeof v.key === "string" ? v.key : "";
+  const type = PICTURE_TYPES.get(/^[a-f0-9]{64}\.([a-z]+)$/.exec(key)?.[1] ?? "");
+  return type && (v as Record<string, unknown>).type === type ? { key, type } : null;
+}
+
 // ── his chat with Mana ───────────────────────────────────────────────────────────────────────────────────────
 
 /** quote: the message he replied to, "" when none. forwarded: he passed it on, so its text is somebody else's. at: ms. */
-export interface AssistantMessage { id: string; at: number; text: string; quote: string; forwarded?: true }
+export interface AssistantMessage { id: string; at: number; text: string; picture?: Picture; quote: string; forwarded?: true }
 export interface AssistantRequest { key: string; chat: string; messages: AssistantMessage[]; model?: string; effort?: string }
 /** retry: nothing was started, so the same batch may come again. */
 export type AssistantReply = { ok: true; answer: string; costUsd?: number } | { error: string; retry: boolean };
@@ -245,10 +276,11 @@ export function assistantRequest(key: string, body: Record<string, unknown>): As
   if (!Array.isArray(list) || !list.length || list.length > ASSISTANT_MESSAGES) return { error: `messages must be a list of 1 to ${ASSISTANT_MESSAGES}` };
   const messages: AssistantMessage[] = [];
   for (const m of list) {
-    if (!isObject(m) || typeof m.text !== "string" || !Number.isFinite(m.at)) return { error: "each message is { id, at, text, quote?, forwarded? }" };
+    const picture = isObject(m) ? pictureOf(m.picture) : null;
+    if (!isObject(m) || typeof m.text !== "string" || !Number.isFinite(m.at) || picture === null) return { error: "each message is { id, at, text, picture?: { key, type }, quote?, forwarded? }" };
     const quote = messageText(isObject(m.quote) ? m.quote.text : m.quote);
     const text = messageText(m.text);
-    if (text || quote) messages.push({ id: String(m.id ?? ""), at: Number(m.at), text, quote, ...(m.forwarded ? { forwarded: true } : {}) });
+    if (text || quote || picture) messages.push({ id: String(m.id ?? ""), at: Number(m.at), text, ...(picture ? { picture } : {}), quote, ...(m.forwarded ? { forwarded: true } : {}) });
   }
   return { key, chat: given(body.chat), messages, ...(given(body.model) ? { model: given(body.model) } : {}), ...(given(body.effort) ? { effort: given(body.effort) } : {}) };
 }
@@ -258,7 +290,7 @@ export function assistantRequest(key: string, body: Record<string, unknown>): As
 /** Whose WhatsApp the chat is on: his own account, or Mana's. */
 export type Account = "owner" | "mana";
 /** mine: written on the account the chat is on. owner: the owner's own, by the watcher's word and not by a name. at: ms. */
-export interface RoomMessage { id: string; at: number; sender: string; text: string; mine?: true; owner?: true }
+export interface RoomMessage { id: string; at: number; sender: string; text: string; picture?: Picture; mine?: true; owner?: true; /** Mana drafted it and the owner sent it as his own. */ drafted?: true }
 /** asks: the ids of the messages to answer, in the thread's order. sheet: whether the chat has a sheet. instructions: the
  *  owner's, for this chat. */
 export interface RoomRequest {
@@ -283,8 +315,9 @@ export function roomRequest(key: string, body: Record<string, unknown>): RoomReq
   if (!Array.isArray(body.thread) || !body.thread.length || body.thread.length > ROOM_THREAD) return { error: `thread must be a list of 1 to ${ROOM_THREAD}` };
   const thread: RoomMessage[] = [];
   for (const m of body.thread) {
-    if (!isObject(m) || typeof m.text !== "string" || !Number.isFinite(m.at) || !given(m.id) || thread.some((x) => x.id === given(m.id))) return { error: "each message in thread is { id, at, sender, text, mine?, owner? }, with an id of its own" };
-    thread.push({ id: given(m.id), at: Number(m.at), sender: oneLine(m.sender, LABEL_CHARS), text: messageText(m.text), ...(m.mine === true ? { mine: true } : {}), ...(m.owner === true ? { owner: true } : {}) });
+    const picture = isObject(m) ? pictureOf(m.picture) : null;
+    if (!isObject(m) || typeof m.text !== "string" || !Number.isFinite(m.at) || !given(m.id) || thread.some((x) => x.id === given(m.id)) || picture === null) return { error: "each message in thread is { id, at, sender, text, picture?: { key, type }, mine?, owner?, drafted? }, with an id of its own" };
+    thread.push({ id: given(m.id), at: Number(m.at), sender: oneLine(m.sender, LABEL_CHARS), text: messageText(m.text), ...(picture ? { picture } : {}), ...(m.mine === true ? { mine: true } : {}), ...(m.owner === true ? { owner: true } : {}), ...(m.mine === true && m.drafted === true ? { drafted: true } : {}) });
   }
   const asks = Array.isArray(body.asks) ? [...new Set(body.asks.map(given))] : [];
   if (!asks.length || asks.length > ROOM_ASKS || !asks.every((id) => thread.some((m) => m.id === id))) return { error: `asks must be 1 to ${ROOM_ASKS} ids of messages in thread` };
@@ -335,6 +368,8 @@ export interface ActionsDeps {
   /** Adds the task to the owner's week, title as the Week page shows it and words without the links (for the goal
    *  filer); its id. */
   addTask: (title: string, words: string) => number;
+  /** The cockpit's own address, for a task's link to its chat; without it a room's task has none. */
+  publicUrl?: string | null;
   /** Writes a new note in the owner's Notes; its file name. */
   createNote: (title: string, markdown: string) => Promise<string>;
   /** Appends text to a note: "missing" when it's gone, "same" when it holds the text already. */
@@ -466,12 +501,18 @@ export async function routeWhatsappActions(req: http.IncomingMessage, res: http.
     const words = plainTitle(body.title);
     if (!words) return sendJson(res, 400, { error: "title is empty" });
     const from = plainTitle(body.from, LABEL_CHARS);
-    const title = from ? `${words} (from ${from})` : words;
+    // A room names its chat; the triage sends the chat's link itself.
+    const chat = typeof body.chat === "string" ? body.chat.trim() : "";
+    const own = chat && deps.publicUrl ? [{ label: chat, url: `${deps.publicUrl}/${chatHash(chat, body.account === "mana" ? "mana" : "owner")}` }] : [];
+    const all = cleanLinks([...own, ...(Array.isArray(body.links) ? body.links : [])]);
+    const chatUrl = from ? all.find((l) => l.url.includes("/#/app/whatsapp?chat="))?.url : undefined;
+    const title = nameOnce(words, from, chatUrl);
+    const links = all.filter((l) => l.url !== chatUrl);
     const had = readActions(deps.home);
     const known = had[key];
     if (known?.task) return sendJson(res, 200, { ok: true, id: known.task, added: false });
     let id: number;
-    try { id = deps.addTask(taskTitle(title, cleanLinks(body.links)), words); } catch (e) {
+    try { id = deps.addTask(taskTitle(title, links), words); } catch (e) {
       return sendJson(res, 500, { error: `Couldn't add the task: ${(e as Error).message}` });
     }
     // Read again: nothing else writes between, but the note's route may have.

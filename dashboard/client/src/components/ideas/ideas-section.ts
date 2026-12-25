@@ -11,6 +11,7 @@ import {
   CHEVRON_RIGHT_SVG,
 } from "@/components/goals/icons";
 import { pasteAsLink, renderInlineMarkdown } from "@/rich-text";
+import { CHAT_NAMES_EVENT } from "@/lib/chat-names";
 import { FlashSet } from "@/lib/agent-flash";
 import { getCachedIdeas, setCachedIdeas } from "@/lib/ideas-cache";
 import { foldToggle } from "@/components/ui/fold-toggle";
@@ -81,6 +82,7 @@ export class IdeasSection extends TailwindElement {
     // Without this the panel only refreshed on manual reload.
     document.addEventListener("ops-event", this.onOpsEvent as EventListener);
     window.addEventListener(PENDING_DELETE_EVENT, this.onPendingDelete);
+    window.addEventListener(CHAT_NAMES_EVENT, this.onPendingDelete);
     document.addEventListener(FRESH_ROWS_EVENT, this.onFresh);
     this.onFresh();
   }
@@ -88,6 +90,7 @@ export class IdeasSection extends TailwindElement {
   override disconnectedCallback(): void {
     super.disconnectedCallback();
     window.removeEventListener(PENDING_DELETE_EVENT, this.onPendingDelete);
+    window.removeEventListener(CHAT_NAMES_EVENT, this.onPendingDelete);
     document.removeEventListener(FRESH_ROWS_EVENT, this.onFresh);
     document.removeEventListener("mana-ideas-changed", this.onIdeasChanged);
     document.removeEventListener("ops-event", this.onOpsEvent as EventListener);

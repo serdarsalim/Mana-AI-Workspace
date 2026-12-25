@@ -1,8 +1,7 @@
-// A message's menu on the WhatsApp page, as in WhatsApp: the chevron in a bubble's corner opens it under the chevron
-// (above it when there's no room below), and a right-click on the bubble opens it at the pointer. It mounts on <body>,
-// as Goal actions' and the tool grid's menus do, so the chat's scrolling never clips it, and it stays 8px inside the
-// window at any width. Their keys too: the arrows, Home and End move through it, Escape closes it and goes back to the
-// chevron, and Tab, a click outside, a scroll or a resize close it. It looks like the chat list's right-click menu
+// A menu that opens from a button: it mounts on <body>, as Goal actions' and the tool grid's menus do, so nothing that
+// scrolls ever clips it, and it stays 8px inside the window at any width. The arrows, Home and End move through it,
+// Escape closes it and goes back to the button, and Tab, a click outside, a scroll or a resize close it. It opens below
+// the button (above when there's no room), or at the pointer, and looks like the chat list's right-click menu
 // (.mana-chat-menu).
 
 import { html, nothing, render } from "lit";
@@ -12,16 +11,16 @@ export interface MenuEntry { label: string; icon: string; disabled?: boolean; ru
 
 let dismissCurrent: (() => void) | undefined;
 
-/** Opens the menu (closing any other) and returns what closes it. onClose runs once, however it closes. side: the
- *  bubble's, so the menu lines up with the bubble's outer edge and opens toward the middle of the chat. */
-export function openMessageMenu(o: {
+/** Opens the menu (closing any other) and returns what closes it. onClose runs once, however it closes. side: "in" lines
+ *  it up with the button's left edge, "out" with its right. */
+export function openMenu(o: {
   anchor: HTMLElement; label: string; entries: MenuEntry[]; side: "in" | "out";
-  point?: { x: number; y: number }; onClose: () => void;
+  point?: { x: number; y: number }; onClose?: () => void;
 }): () => void {
   dismissCurrent?.();
   const { anchor } = o;
   const panel = document.createElement("div");
-  panel.className = "mana-chat-menu wa-menu";
+  panel.className = "mana-chat-menu mana-menu";
   panel.setAttribute("role", "menu");
   panel.setAttribute("aria-label", o.label);
   panel.style.fontFamily = getComputedStyle(anchor).fontFamily;
@@ -37,12 +36,12 @@ export function openMessageMenu(o: {
     render(nothing, panel);
     panel.remove();
     if (dismissCurrent === dismiss) dismissCurrent = undefined;
-    o.onClose();
+    o.onClose?.();
     if (focus && anchor.isConnected) anchor.focus({ preventScroll: true });
   };
   const dismiss = () => close();
   dismissCurrent = dismiss;
-  // The chevron's own click toggles the menu, so a press on it isn't a click outside.
+  // The button's own click toggles the menu, so a press on it isn't a click outside.
   const outside = (e: Event) => { const path = e.composedPath(); if (!path.includes(panel) && !path.includes(anchor)) close(); };
   const onScroll = (e: Event) => { if (!(e.target instanceof Node) || !panel.contains(e.target)) close(); };
   const items = () => [...panel.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];

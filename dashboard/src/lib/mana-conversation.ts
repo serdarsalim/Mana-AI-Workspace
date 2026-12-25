@@ -20,6 +20,7 @@
 // When Claude no longer has the session, renewSession(turn) gives the same turn a new one.
 import { createHash, randomUUID } from "node:crypto";
 import { createThread, currentUser, db, readThread } from "./db";
+import { noFileMentions } from "./chat-start";
 import { OWNER } from "./owner";
 import type { MessageRole, ToolCalls } from "../types";
 
@@ -144,9 +145,7 @@ const channelOf = (tool: ToolCalls): Channel => (Object.hasOwn(WINDOW, String(to
 /** He keeps a message to the window he wrote it in with <private>…</private>. */
 export const markedPrivate = (text: string): boolean => /<private>[\s\S]*<\/private>/i.test(text);
 
-/** The Claude CLI takes @word at the start of a word for a file to attach. A word joiner in front keeps it a word, and it
- *  reads the same. */
-export const noFileMentions = (text: string): string => text.replace(/(^|[^\p{L}\p{N}_\u2060])@(?=\S)/gu, "$1\u2060@");
+export { noFileMentions };
 
 /** Texts others wrote, kept with his message (tool_calls.quotes, .forwarded). Without straight quotes: those mark where they end. */
 const others = (v: unknown): string[] => (Array.isArray(v) ? v : []).filter((t): t is string => typeof t === "string" && !!t.trim()).map((t) => t.trim().replace(/"/g, "”"));

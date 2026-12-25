@@ -519,7 +519,7 @@ export class WhatsappSection extends TailwindElement {
       </div>` : nothing}</div>`;
     }
     return html`<whatsapp-conversation class="wa-main" .chat=${chat} .config=${this.config(chat.name)} .status=${this.status}
-      .statusError=${this.statusError} .tick=${this.tick} .shown=${v.detail}
+      .statusError=${this.statusError} .tick=${this.tick} .shown=${v.detail} .assistant=${this.assistant}
       @wa-back=${() => this.go(back(this.view))} @wa-settings=${() => this.go(chatSettings(this.view))}></whatsapp-conversation>`;
   }
 

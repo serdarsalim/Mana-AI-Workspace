@@ -416,9 +416,34 @@ test("a room's thread: the last messages and what's asked; with one person the c
   const many = Array.from({ length: 40 }, (_, i) => msg(`m${i}`, (40 - i) * MIN));
   assert.deepEqual([roomThread(many, [many[0]]).length, roomThread(many, [many[0]])[0].id], [31, "m0"]);
   assert.deepEqual(roomThread([msg("a", 0, { out: true, sender: "" })], [], true)[0].sender, "Mana");
+  // A reply Mana drafted and he sent as his own says so, so Mana knows when someone asks who wrote it. Only his own sends.
+  const sent = [msg("d", 2 * MIN, { out: true, text: "One sec" }), msg("e", MIN, { sender: "Maya", text: "ok" })];
+  assert.deepEqual(roomThread(sent, [], false, new Set(), new Set(["d", "e"])).map((m) => m.drafted === true), [true, false]);
+  assert.equal(roomThread(sent, [])[0].drafted, undefined);
   const w = world({ messages: [msg("q", 0, { sender: "Maya", text: "@mana hi" })], room: [{ answer: "" }] });
   assert.deepEqual((await repliesReady([chat({ jid: undefined, phone: "+447700900123", replies: "live" })], w.ctx)).results.map((x) => x.status), ["none"]);
   assert.equal(w.asked[0].sender, G);
+});
+
+test("a room gets the photos in its thread, each with its message, and a stand-in for what Mana can't take in", async () => {
+  const key = `${"0f".repeat(32)}.jpg`;
+  const media = (id, attachment, extra = {}) => msg(id, MIN, { text: "[media]", ...(attachment ? { attachment } : {}), ...extra });
+  const w = world({ messages: [
+    media("photo", { kind: "image", key }), media("caption", { kind: "image", key }, { text: "(reply to: Which one?) this button" }), media("not-loaded", { kind: "image" }), media("video", { kind: "video", key: key.replace("jpg", "mp4") }),
+    media("file", { kind: "file", name: "plan.pdf" }), media("sticker"), media("link", null, { links: ["https://example.com/a"] }),
+    media("voice", { kind: "image", key }, { text: "[voice, transcribed] row nine", voice: { status: "done" } }), media("pending", null, { text: "[voice note, transcribing]", voice: { status: "pending" } }),
+    msg("q", 0, { text: "@mana what does it say?", links: ["https://example.com/b"] }),
+  ], room: [{ answer: "It says Save" }] });
+  await repliesReady([chat({ replies: "live" })], w.ctx);
+  const picture = { key, type: "image/jpeg" };
+  assert.deepEqual(w.asked[0].thread.map((m) => [m.id, m.text, m.picture]), [
+    ["photo", "[a photo]", picture], ["caption", "[a photo]\n(reply to: Which one?) this button", picture],
+    ["not-loaded", "[a photo, which Mana can't see yet]", undefined], ["video", "[a video, which Mana can't see yet]", undefined], ["file", "[a file named plan.pdf, which Mana can't open yet]", undefined],
+    ["sticker", "[an attachment, which Mana can't see yet]", undefined], ["link", "https://example.com/a", undefined],
+    ["voice", "[voice, transcribed] row nine", undefined], ["pending", "[voice note, transcribing]", undefined],
+    ["q", "@mana what does it say?\nhttps://example.com/b", undefined],
+  ]);
+  assert.ok(w.asked[0].thread.every((m) => "picture" in m === !!m.picture), "no empty field where there's no photo");
 });
 
 test("a room knows which messages are the owner's own, and not by a name", async () => {

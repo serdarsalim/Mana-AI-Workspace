@@ -12,7 +12,7 @@
 // Usage: node dist/scripts/circle-harvest.mjs --user <login> [--since 168h]
 // Runs under launchd nightly, just after distill. Same auth as the mentor.
 
-import { spawnClaude } from "../lib/ai/index.js";
+import { spawnOneShot } from "../lib/ai/index.js";
 import { runAsUser, recentMessages, allUserLogins, members, getSetting, setSetting } from "../lib/db.js";
 import { OWNER } from "../lib/owner.js";
 import { manaPaths } from "../lib/paths.js";
@@ -117,9 +117,11 @@ async function harvestOne(login: string, sinceHours: number): Promise<{ ok: bool
     const { display, skip } = knownNames();
     const prompt = buildPrompt(transcript, display);
 
+    // The owner's harvest runs as before. A member's transcript is their own words, so their call is sealed: no
+    // tool, no file, and an empty folder instead of the owner's vault (lib/ai/claude.ts).
     const raw = await new Promise<string>((resolve, reject) => {
       let stdout = ""; let stderr = "";
-      const child = spawnClaude(["-p", "--max-budget-usd", "0.30", prompt], {
+      const child = spawnOneShot(login === OWNER_LOGIN, ["-p", "--max-budget-usd", "0.30", prompt], {
         stdio: ["ignore", "pipe", "pipe"],
         cwd: VAULT_ROOT,
         env: { ...process.env, FORCE_COLOR: "0" },

@@ -89,6 +89,14 @@ test("a message without a time takes the time it was seen; fixture rows can brin
   assert.deepEqual(r.fresh[2].links, []);
 });
 
+test("a suggested reply he's done with is remembered as long as its messages are kept", () => {
+  const s = emptyState();
+  Object.assign(s.suggested, { "k1:Portal::1": NOW, "k2:Portal::2": NOW - 31 * 86_400_000 });
+  prune(s, NOW);
+  assert.deepEqual(loadStateRoundTrip(s).suggested, { "k1:Portal::1": NOW });
+  assert.deepEqual(normalizeState({ version: 1, suggested: { a: "yes", b: 0, c: 5 } }).suggested, { c: 5 });
+});
+
 test("the id list keeps the last 2000 per group", () => {
   const s = emptyState();
   mergeRead(s, G, [row("x0")], NOW);

@@ -15,7 +15,7 @@ import type { WeeklyCommitmentRow, OpsAction } from "@shared/types";
 import { matchingKR } from "@shared/weekly-progress";
 import { goalOfCommit } from "@/lib/commit-goal";
 import { autoFixNewCommit } from "@/lib/row-text-actions";
-import { pasteAsLink } from "@/rich-text";
+import { pasteAsLink, plainText } from "@/rich-text";
 import "./commit-row";
 import "./category-picker";
 import type { PickerSelection } from "./category-picker";
@@ -251,7 +251,7 @@ export class WeeklyCommits extends TailwindElement {
           : repeat(commits, c => c.id, c => this.row(c, allCommits))}
         ${this.mode === "open" && !this.matchingIds
           ? this.flash.ghosts.map((g) => html`<li class="wk-row agent-flash agent-flash-removed flex items-center gap-2 py-1 pl-4 pr-2 -mx-2 border-t-2 border-b-2 border-transparent"
-              data-flash=${this.flash.key(g.id)} title="Removed by the agent. Click to dismiss.">${g.title}</li>`)
+              data-flash=${this.flash.key(g.id)} title="Removed by Mana"><span class="min-w-0 truncate">${plainText(g.title)}</span></li>`)
           : nothing}
         ${this.mode === "open" && !this.matchingIds && !inline ? this.addField() : nothing}
       </ul>

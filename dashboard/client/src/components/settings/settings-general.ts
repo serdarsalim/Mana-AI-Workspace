@@ -1,6 +1,5 @@
 // General settings pane. Name · Profile picture · Chat (model & effort) · WhatsApp (model & effort, owner only) ·
 // Microphone · Shortcuts.
-// Voice mode keeps its stored voice.
 
 import { html, nothing } from "lit";
 import { customElement, query, state } from "lit/decorators.js";

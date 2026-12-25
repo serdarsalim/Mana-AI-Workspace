@@ -6,7 +6,8 @@
 // sheet to go in (issues). What Mana is still looking into (looks, lib/looks.mjs), and the owner's projects as the cockpit
 // last named them (apps). Also the chats the owner paused (paused: since when), the ones resumed whose next read
 // keeps what came in meanwhile as history (rebase: when they were resumed), and since when each chat's reply
-// switches are on (replies, lib/replies.mjs). On Mana's own account also the numbers whose chat the owner confirmed as
+// switches are on (replies, lib/replies.mjs), and the suggested replies the owner sent or discarded (suggested: when,
+// by their id, lib/chats.mjs suggestedReplies). On Mana's own account also the numbers whose chat the owner confirmed as
 // his own (owners, lib/gate.mjs). Plain functions on a plain object, plus the file I/O, so test/state.test.mjs covers it
 // without Chrome.
 import { readFileSync, writeFileSync, renameSync, mkdirSync } from "node:fs";
@@ -31,7 +32,7 @@ export const ANSWER_VERSION = 2;
 export const PAUSED_REASON = "the chat was paused";
 
 export function emptyState() {
-  return { version: 1, messages: [], ids: {}, lastRead: {}, failures: {}, answers: {}, chatIds: {}, renamed: {}, issues: {}, paused: {}, rebase: {}, replies: {}, gate: {}, owners: {}, avatars: {}, faces: {}, looks: {}, apps: null };
+  return { version: 1, messages: [], ids: {}, lastRead: {}, failures: {}, answers: {}, chatIds: {}, renamed: {}, issues: {}, paused: {}, rebase: {}, replies: {}, gate: {}, owners: {}, avatars: {}, faces: {}, words: {}, looks: {}, suggested: {}, apps: null };
 }
 
 const plain = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
@@ -56,10 +57,13 @@ export function normalizeState(s) {
     renamed: strings(s.renamed),
     issues: plain(s.issues),
     looks: Object.fromEntries(Object.entries(plain(s.looks)).filter(([, v]) => v && typeof v === "object" && typeof v.chat === "string")),
+    suggested: times(s.suggested),
     apps: Array.isArray(s.apps?.list) ? { at: Number(s.apps.at) || 0, list: s.apps.list } : null,
     avatars: plain(s.avatars),
     // A chat's senders' photos in WhatsApp: { [chat]: { [sender]: { key?, checkedAt } } } (lib/attachments.mjs).
     faces: Object.fromEntries(Object.entries(plain(s.faces)).map(([k, v]) => [k, plain(v)])),
+    // The names and terms whisper is told before a chat's voice note: { [chat]: [{ word, fixed, at, guess? }] } (lib/voice-words.mjs).
+    words: Object.fromEntries(Object.entries(plain(s.words)).filter(([k, v]) => k && Array.isArray(v)).map(([k, v]) => [k, v.filter((w) => typeof w?.word === "string")])),
     // Mana's own account: what the owner was told of a chat he hasn't let in (lib/gate.mjs).
     gate: Object.fromEntries(Object.entries(plain(s.gate)).filter(([k, v]) => k && v && typeof v === "object" && !Array.isArray(v))),
     // The chats he confirmed as his own, by number: { at (since when), unproven? (reads in a row that couldn't prove it) }.
@@ -81,8 +85,8 @@ export function renameChat(state, from, to) {
   for (const m of state.messages) if (m.group === from) { m.group = to; moved++; }
   if (state.ids[from]) state.ids[to] = [...new Set([...(state.ids[to] || []), ...state.ids[from]])].slice(-KEEP_IDS);
   if (state.lastRead[from] != null) state.lastRead[to] = Math.max(Number(state.lastRead[to]) || 0, Number(state.lastRead[from]) || 0);
-  for (const k of ["failures", "answers", "issues", "paused", "rebase", "replies", "gate", "avatars", "faces"]) if (state[k][from] != null && state[k][to] == null) state[k][to] = state[k][from];
-  for (const k of ["ids", "lastRead", "failures", "answers", "issues", "paused", "rebase", "replies", "gate", "avatars", "faces"]) delete state[k][from];
+  for (const k of ["failures", "answers", "issues", "paused", "rebase", "replies", "gate", "avatars", "faces", "words"]) if (state[k][from] != null && state[k][to] == null) state[k][to] = state[k][from];
+  for (const k of ["ids", "lastRead", "failures", "answers", "issues", "paused", "rebase", "replies", "gate", "avatars", "faces", "words"]) delete state[k][from];
   for (const l of Object.values(state.looks)) if (l.chat === from) l.chat = to;
   for (const [old, now] of Object.entries(state.renamed)) if (now === from) state.renamed[old] = to;
   state.renamed[from] = to;
@@ -279,6 +283,8 @@ export function prune(state, now, keepMs = KEEP_MS) {
   state.messages = state.messages.filter((m) => now - at(m) < keepMs);
   for (const [g, ids] of Object.entries(state.ids)) if (ids.length > KEEP_IDS) state.ids[g] = ids.slice(-KEEP_IDS);
   for (const [g, a] of Object.entries(state.answers)) if (!a || !(now - a.at <= (a.tried ? keepMs : ANSWER_TTL_MS))) delete state.answers[g];
+  // A suggested reply is made after the messages it answers were seen, so they're gone by then and it can't come back.
+  for (const [id, t] of Object.entries(state.suggested)) if (now - t >= keepMs) delete state.suggested[id];
   // An issue goes keepMs after its last update; its chat's count stays, so a number never names two issues.
   for (const book of Object.values(state.issues)) {
     if (book && Array.isArray(book.items)) book.items = book.items.filter((it) => now - (Number(it?.updatedAt) || Number(it?.at) || 0) < keepMs);

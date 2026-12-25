@@ -23,7 +23,7 @@ test("the route list comes from the cockpit's source, without the paths agents n
   assert.ok(keys.has("POST /api/grocery"));
   assert.ok(keys.has("DELETE /api/been-to/cities/{id}"));
   assert.ok(keys.size > 150, `only ${keys.size} routes`);
-  for (const k of keys) assert.doesNotMatch(k, /\/api\/(members|chat|live|voice)(\/|$)/);
+  for (const k of keys) assert.doesNotMatch(k, /\/api\/(members|chat|live|voice|mail)(\/|$)/);
 });
 
 test("a narrow list carries the source, so the model sees which fields a route takes", async () => {
@@ -63,7 +63,7 @@ test("app_api_call holds a delete until confirmed, then runs it", async () => {
 
 test("app_api_call refuses blocked paths and tricks", async () => {
   const { calls, cockpitFetch } = fakeCockpit();
-  for (const path of ["/api/members", "/api/chat", "/api/live/open", "/api/grocery/../members", "/api//members", "/api/members#x", "/api/x/%2e%2e/members", "/api/x/.%2E/voice", "/api/x/%2e%2e"]) {
+  for (const path of ["/api/members", "/api/chat", "/api/live/open", "/api/grocery/../members", "/api//members", "/api/members#x", "/api/x/%2e%2e/members", "/api/x/.%2E/voice", "/api/x/%2e%2e", "/api/mail/search", "/api/mail/read?id=1", "/api/mail", "/api/grocery/../mail/search", "/api/x/%2e%2e/mail/search"]) {
     const r = await callAppTool("app_api_call", { method: "POST", path, confirmed: true }, { cockpitFetch });
     assert.match(r.error, /don't call/, path);
   }

@@ -12,7 +12,7 @@
 // Guard rails: owner only (a member's chat never gets these, and a call that
 // acts as a member is refused); a short list of paths no agent touches (who
 // may sign in, the chat itself, the live feed, voice keys, uploads, the
-// LinkedIn connection, Claude's own sign-in); and deleting, sending or publishing anything needs
+// LinkedIn connection, Claude's own sign-in, his mail); and deleting, sending or publishing anything needs
 // `confirmed: true`, which the description tells the model to set only after
 // his yes in chat.
 
@@ -109,7 +109,8 @@ export const isAppTool = (name) => NAMES.has(name);
 
 // Paths no agent calls: who may sign in, the chat and its live feed (an agent
 // calling its own chat loops), the voice keys, raw uploads, LinkedIn's and Claude's sign-in.
-const BLOCKED = /^\/api\/(members|chat|live|voice|upload|uploads|publisher\/linkedin|claude-login)(\/|\?|$)/;
+// And his mail: the mail_ tools say it's data, and a chat that isn't given them can't get at it from here.
+const BLOCKED = /^\/api\/(members|chat|live|voice|upload|uploads|publisher\/linkedin|claude-login|mail)(\/|\?|$)/;
 // Writes that delete or leave the app need his explicit yes.
 const NEEDS_YES = /(^|\/)(publish\w*|unpublish|send\w*|reply|replies|post-now|approve\w*|delete|remove|block|import|reset|purge|wipe|restore)(\/|\?|$)/i;
 

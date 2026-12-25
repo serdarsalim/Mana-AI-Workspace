@@ -75,6 +75,20 @@ test("addDirect: Send to chat under a voice note quotes the note; a kind needs o
   assert.equal(drafts.length, 1, "only the one that went");
 });
 
+test("addDirect: Reply in a message's menu quotes any message of that chat, and goes as he wrote it when the quote fails", () => {
+  const drafts = [];
+  const note = () => null;
+  const message = (chat, id) => (chat === "Ops Group" && id === "msg-1" ? NOW - 5_000 : null);
+  const me = { ...ALLOW, login: "alex@example.com", note, message };
+  const r = q.addDirect(drafts, { chat: "Ops Group", text: "Bakıyorum", replyTo: "msg-1" }, me);
+  assert.deepEqual([r.code, r.draft.direct, r.draft.kind, r.draft.replyTo, r.draft.replyAt], [201, true, null, "msg-1", NOW - 5_000]);
+  assert.equal(q.replyText(r.draft, "Europe/Istanbul"), "Bakıyorum", "his own words, no \"Re voice note\"");
+  const gone = q.addDirect(drafts, { chat: "Ops Group", text: "x", replyTo: "msg-2" }, me);
+  assert.deepEqual([gone.code, gone.error], [400, "that message isn't in Mana's copy of \"Ops Group\""]);
+  assert.equal(q.addDirect(drafts, { chat: "Ops Group", text: "x", kind: "summary", replyTo: "msg-1" }, me).code, 400, "a summary still needs a voice note");
+  assert.equal(drafts.length, 1);
+});
+
 test("addChatApproved: an agent's message Alex approved in chat starts approved, keeps his words, refuses as any draft", () => {
   const drafts = [];
   const r = q.addChatApproved(drafts, { chat: "Ops Group", text: " Mesaj eski haline çevrildi \n", from: "mcp:acme", approval: "  yes\nsend it ", auto: true, kind: "summary", replyTo: "x" }, ALLOW);
