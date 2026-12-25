@@ -1,7 +1,7 @@
 # The cockpit's client
 
 ## Pages live in windows
-On a computer every page can be open in a window beside others (`src/lib/desktop.ts`, `src/components/desktop/`; why: docs/decisions/0089). On a phone, and with the setting off, the same page has the screen to itself. A page is written once and works in both:
+On a computer every page opens in a window, beside others (`src/lib/desktop.ts`, `src/components/desktop/`; why: docs/decisions/0089, 0096). On a phone or a tablet the same page has the screen to itself. A page is written once and works in both:
 
 - A key or paste listener on `document` or `window` starts with `if (!hearsKeys(this)) return;`. Without it, a key pressed in one window acts in all of them.
 - Taken on every page: ⌘K search, ⌘J the chat, ⌘N a new chat (a new note while Notes has the keys), and ⌃⌥ with ←, →, F or C, which place the window in front (`PLACE_KEYS` in `mana-desktop.ts`).

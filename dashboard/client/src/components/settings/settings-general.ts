@@ -20,7 +20,7 @@ import "./settings-whatsapp-claude";
 import { modelEffortPickers, settingsRow } from "./model-effort";
 import { MODE_KEY, type ThemeMode } from "@/theme";
 import { CAN_CHOOSE_BACKGROUND, changeBackground } from "@/lib/tools-background";
-import { DESKTOP_SETTING, DOCK_GROW, DOCK_GROW_SETTING, canDesktop, desktopOn, dockGrow } from "@/lib/desktop";
+import { DOCK_GROW, DOCK_GROW_SETTING, desktopOn, dockGrow } from "@/lib/desktop";
 import { PICKED_TEXT } from "@/components/ui/picked-text";
 
 // The same three choices as the sidebar's account menu. Here too because the
@@ -348,12 +348,6 @@ export class SettingsGeneral extends TailwindElement {
           "Auto switches between light and dark through the day.",
           this.renderAppearance(),
         )}
-        ${canDesktop() ? this.renderRow(
-          "Desktop",
-          "On a computer, each app opens in its own window, with a Dock on the left.",
-          html`<sc-toggle label="Desktop" .checked=${desktopOn()}
-            @sc-change=${(e: CustomEvent<{ checked: boolean }>) => void manaStore.getState().setSetting(DESKTOP_SETTING, e.detail.checked ? "1" : "0")}></sc-toggle>`,
-        ) : nothing}
         ${desktopOn() ? this.renderRow(
           "Dock magnification",
           "How much an icon grows under the pointer.",

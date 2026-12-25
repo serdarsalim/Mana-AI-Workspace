@@ -198,7 +198,6 @@ a.wa-tag:hover, .wa-tag[tabindex]:hover { background: color-mix(in srgb, var(--v
 .wa-log .vc-bubble { position: relative; }
 .wa-log .vc-row.is-in .vc-bubble { --wa-bubble: var(--vc-in); }
 .wa-log .vc-row.is-out .vc-bubble { --wa-bubble: var(--vc-out); }
-.wa-log .vc-row.wa-draft .vc-bubble { --wa-bubble: var(--vc-field); }
 .wa-menu-btn { position: absolute; top: 2px; right: 2px; display: flex; align-items: center; justify-content: flex-end; width: 34px; height: 24px; padding: 0 3px 0 0; border: 0; border-radius: 0 6px 0 0; background: linear-gradient(to right, transparent, var(--wa-bubble) 45%); color: var(--vc-stamp); cursor: pointer; opacity: 0; }
 .vc-bubble:hover > .wa-menu-btn, .wa-menu-btn:focus-visible, .wa-menu-btn[aria-expanded="true"] { opacity: 1; }
 .wa-menu-btn:hover, .wa-menu-btn[aria-expanded="true"] { color: var(--vc-ink); }
@@ -211,10 +210,16 @@ a.wa-tag:hover, .wa-tag[tabindex]:hover { background: color-mix(in srgb, var(--v
   .wa-does .wa-does-no { padding: 7px 0; }
 }
 
-/* A draft waiting for the owner: an outline instead of the sent green, Skip and Send under it. A message that didn't go
+/* What waits for the owner (a draft, a reply Mana got ready): a card over the composer, never a bubble in the chat. Its
+   label and the x that drops it on top, and the words, which he can change; the composer's send button sends them. A message that didn't go
    out is left out of the chat; were one let in, it shows muted. */
-.wa-log .vc-row.wa-draft .vc-bubble { --vc-stamp: var(--muted); background: var(--vc-field); box-shadow: none; outline: 1.5px dashed color-mix(in srgb, var(--vc-stamp) 60%, transparent); outline-offset: -1.5px; }
-.wa-draft-actions { display: flex; justify-content: flex-end; gap: 6px; margin: 6px 0 8px; }
+.wa-waiting { display: flex; flex-direction: column; gap: 6px; max-height: 40vh; overflow-y: auto; }
+.wa-suggest { padding: 8px 8px 10px 14px; border-radius: 14px; background: var(--surface); color: var(--ink); }
+.wa-suggest header { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; }
+.wa-suggest-label { min-width: 0; padding: 3px 10px; border-radius: 999px; background: var(--hover); font-size: 12px; line-height: 18px; font-weight: 600; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wa-suggest-text { display: block; width: 100%; box-sizing: border-box; min-height: 28px; max-height: 200px; margin: 4px 0 0; padding: 2px 6px 2px 0; border: 0; resize: none; overflow-y: auto; field-sizing: content; background: transparent; font: inherit; font-size: 16px; line-height: 21px; color: var(--ink); }
+.wa-suggest-text:focus { outline: none; }
+.wa-suggest:focus-within { outline: 1px solid var(--accent); outline-offset: -1px; }
 .vc-row.is-muted .vc-bubble { opacity: .6; }
 /* Over the composer while Mana's own account doesn't talk in the chat: what they want, and the owner's choice. */
 .wa-gate { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 12px; padding: 10px 14px; border-radius: 12px; background: var(--surface); color: var(--ink); font-size: 14px; line-height: 20px; }

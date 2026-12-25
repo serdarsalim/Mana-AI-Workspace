@@ -65,7 +65,7 @@ import { openToolSwitcher } from "./components/tools/tool-switcher";
 import { EXTENSION_SCREENS, extensionScreen } from "./lib/screens";
 import { sheetSwipe } from "./lib/sheet-swipe";
 import {
-  BAR_H, CHAT, DOCK_GROW, DOCK_GROW_SETTING, canDesktop, closeApp, desktopChosen, desktopStore, dockGrow, focusApp, frontPage, frontWindow, isOpen, keepAddress, minimizeApp,
+  BAR_H, CHAT, DOCK_GROW, DOCK_GROW_SETTING, canDesktop, closeApp, desktopStore, dockGrow, focusApp, frontPage, frontWindow, isOpen, keepAddress, minimizeApp,
   onComputerChange, openApp, placeApp, showApps, topStrip, windowOf,
 } from "./lib/desktop";
 import { findWin } from "./lib/window-manager";
@@ -355,7 +355,7 @@ export class ManaApp extends TailwindElement {
       this.toolRoute = parseToolRoute(location.hash);
     }
     if (this.toolRoute) state.setRightPaneMode(this.toolRoute.mode);
-    void state.loadSettings().then(() => { this.settingsIn = true; this.applyTheme(); this.requestUpdate(); });
+    void state.loadSettings().then(() => this.applyTheme(), () => undefined).then(() => { this.settingsIn = true; this.requestUpdate(); });
     void state.loadThreads();
     // The placement registry controls which tools are pinned in the sidebar.
     // Every supported pane can also open directly from the Tools launcher.
@@ -1485,8 +1485,7 @@ export class ManaApp extends TailwindElement {
   private get chatHidden(): boolean { return manaStore.getState().settings["cockpit.chat_hidden"] === "1"; }
 
   private wantsDesktop(): boolean {
-    return canDesktop() && !this.deskFailed && !this.standaloneTool
-      && desktopChosen(this.settingsIn ? manaStore.getState().settings : null, this.me ? this.me.env === "dev" : null);
+    return canDesktop() && !this.deskFailed && !this.standaloneTool;
   }
 
   // Before every draw: which layout it is, and that the windows match who this is and what's switched on.
@@ -1495,7 +1494,7 @@ export class ManaApp extends TailwindElement {
     if (want !== this.desktop) { if (want) this.enterDesktop(); else this.leaveDesktop(); }
     if (!this.desktop) return;
     if (this.chatHidden) closeApp(CHAT);
-    else if (!isOpen(CHAT)) {
+    else if (this.settingsIn && !isOpen(CHAT)) { // until they're in, nobody knows whether the chat is switched off
       // Open the first time only if the chat box was.
       openApp(CHAT);
       const win = findWin(desktopStore.getState().desk, CHAT);

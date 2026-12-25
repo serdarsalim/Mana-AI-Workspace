@@ -105,7 +105,7 @@ import { REFRESH_MS, loadSheets, looseLogs, refresh, renameRoom, saveSheets, she
 import { changeLog, sheetDoor, sheetWhy } from "./lib/sheet-door.mjs";
 import { telegramSend, telegramEdit, forLog } from "./lib/telegram.mjs";
 import { draftMessage, gateMessage, outcomeMessage, loggedOutMessage, postBackFailedMessage } from "./lib/telegram-messages.mjs";
-import { draftStore, addDraft, addDirect, addChatApproved, addManaAnswer, addAnswerDraft, decide, expire, interrupted, markSent, markFailed, publicDraft, listPublic, counts as draftCounts, prune as pruneDrafts, secretMatches, keyMatches, cleanLabel, replyText, MAX_LABEL, MAX_LOGIN, MIN_SECRET } from "./lib/drafts.mjs";
+import { draftStore, addDraft, addDirect, addChatApproved, addManaAnswer, addAnswerDraft, decide, expire, answeredByOwner, interrupted, markSent, markFailed, publicDraft, listPublic, counts as draftCounts, prune as pruneDrafts, secretMatches, keyMatches, cleanLabel, replyText, MAX_LABEL, MAX_LOGIN, MIN_SECRET } from "./lib/drafts.mjs";
 import { approvalPoller } from "./lib/approvals.mjs";
 import { APPROVE_PAGE, APPROVE_HEADERS } from "./lib/approve-page.mjs";
 import { voiceGate, voiceSwitchedOff, fetchVoiceNotes, nextFetchAt, fixtureVoice, fetchSummary, sweepVoiceFiles, voiceQueue, transcribe, stopWhisper, postBacker, postsBack, summarizer,
@@ -1396,7 +1396,26 @@ const assistantCtx = {
 };
 const kickAssistant = kicker("assistant", () => assistantReady(assistantCtx));
 
+// A draft answer he no longer needs: he wrote in the chat himself after the message it answers. It leaves the page and
+// his Telegram says so. On his own account, where what goes out without Mana's hand is his.
+const ANSWERED_BY = "auto:answered";
+function dropAnswered() {
+  if (OWN || !store || !state) return;
+  for (const name of new Set(store.drafts.filter((d) => d.status === "pending" && d.answers && !d.mana).map((d) => d.chat))) {
+    const msgs = messagesOf(state, name);
+    const own = new Set(ownersOwn(msgs, replyCtx.sentIds()).map((m) => m.id));
+    for (const d of answeredByOwner(store.drafts, name, msgs, own)) {
+      const r = decide(store.drafts, d.id, "", "reject", ANSWERED_BY, Date.now(), { trusted: true });
+      if (r.code !== 200) continue;
+      saveDraft(r.draft);
+      log(`draft ${d.id} → "${d.chat}": dropped, ${ME} answered himself`);
+      tellOutcome(r.draft);
+    }
+  }
+}
+
 function kickReplies() {
+  try { dropAnswered(); } catch (e) { log(`error drafts: dropping the answered ones: ${e.message}`); }
   if (OWN) {
     void kickGate();
     void kickAssistant();

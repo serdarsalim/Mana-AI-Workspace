@@ -43,6 +43,8 @@ const FAST_FOR_MS = 120_000;
 const LOOK_MS = 30_000;
 const LOOK_FOR_MS = 15 * 60_000;
 const OPEN = new Set(["pending", "approved"]);
+/** What waits for the owner over the composer: a draft or a reply Mana got ready. fixed: the gate decides it, not this card. */
+type Waiting = { id: string; t: number; label: string; text: string; fixed: boolean; draft?: PageDraft; reply?: SuggestedReply };
 
 type Item = { t: number; m: PageMessage; d?: undefined } | { t: number; d: PageDraft; m?: undefined };
 const draftAt = (d: PageDraft): number => d.sentAt || d.decidedAt || d.createdAt || 0;
@@ -424,20 +426,6 @@ export class WhatsappConversation extends TailwindElement {
     this[set] = next;
   }
 
-  /** Use: the reply Mana got ready moves into the composer, for him to read, change and send. What he had typed stays. */
-  private useReply(s: SuggestedReply): void {
-    const el = this.input;
-    if (!el) return this.toast(this.cantSend() || "There's nowhere to write here right now.", "error");
-    el.value = withReply(el.value, s.text);
-    this.using = new Set([...this.using, s.id]);
-    this.chars = el.value.trim().length;
-    this.sendError = "";
-    this.grow();
-    el.focus();
-    el.setSelectionRange(el.value.length, el.value.length);
-    el.scrollTop = el.scrollHeight;
-  }
-
   /** Discard: the suggested reply goes, here and on his other screens. */
   private async discard(s: SuggestedReply): Promise<void> {
     const chat = this.chat;
@@ -727,40 +715,82 @@ export class WhatsappConversation extends TailwindElement {
     return repeatsNote(d, this.page?.messages ?? []) ? posted(d.status === "sent") : html`<span class="vc-text">${d.text}</span>`;
   }
 
-  /** A draft still open: waiting for his yes (Send, Skip), or approved and on its way. */
-  private open(d: PageDraft, start: boolean) {
-    const text = html`<span class="vc-text">${d.text}</span>`;
-    if (d.status === "approved") {
-      return html`<div class="vc-row is-out ${start ? "is-start" : ""}">
-        ${this.bubble(`draft:${d.id}`, "out", messageMenu({ text: d.text }), this.draftText(d), html`${d.dev ? DEV_MARK : nothing}Sending…`)}
-      </div>`;
-    }
-    const busy = this.deciding.has(d.id);
-    // Someone Mana doesn't talk with yet: the choices at the foot decide this one too (renderGate).
-    const suggested = d.id === this.gate()?.draft;
-    const label = suggested ? "Suggested reply" : d.kind ? `${KIND_WORD[d.kind]} of the voice note`
-      : d.answers ? `Draft answer${d.asker ? ` to ${d.asker}` : ""}` : `Draft from ${d.from && d.from !== "cockpit" ? d.from : "Mana"}`;
-    return html`<div class="vc-row is-out wa-draft ${start ? "is-start" : ""}">
-      ${this.bubble(`draft:${d.id}`, "out", messageMenu({ text: d.text }), html`<span class="wa-label">${label}</span>${text}`, clock(d.createdAt))}
-      ${suggested ? nothing : html`<div class="wa-draft-actions">
-        <button type="button" class=${BTN_QUIET} ?disabled=${busy} @click=${() => void this.decide(d, "reject")}>Skip</button>
-        <button type="button" class=${BTN_PRIMARY} ?disabled=${busy} @click=${() => void this.decide(d, "approve")}>Send</button>
-      </div>`}
+  /** A draft approved and on its way: his bubble already, Sending… where the time will be. */
+  private approvedBubble(d: PageDraft, start: boolean) {
+    return html`<div class="vc-row is-out ${start ? "is-start" : ""}">
+      ${this.bubble(`draft:${d.id}`, "out", messageMenu({ text: d.text }), this.draftText(d), html`${d.dev ? DEV_MARK : nothing}Sending…`)}
     </div>`;
   }
 
-  /** A reply Mana got ready with what it found, at the foot on his side. Nothing goes out from here: Use moves it into the
-   *  composer. It waits for days if he lets it, so its time names the day once that isn't today. */
-  private suggested(s: SuggestedReply, start: boolean, several: boolean) {
-    const busy = this.deciding.has(s.id);
-    const day = dayName(s.at);
-    return html`<div class="vc-row is-out wa-draft ${start ? "is-start" : ""}">
-      ${this.bubble(`draft:${s.id}`, "out", messageMenu({ text: s.text }), html`<span class="wa-label">Suggested reply${several && s.project ? `, ${s.project}` : ""}</span><span class="vc-text">${s.text}</span>`, `${day === "Today" ? "" : `${day} `}${clock(s.at)}`)}
-      <div class="wa-draft-actions">
-        <button type="button" class=${BTN_QUIET} ?disabled=${busy} @click=${() => void this.discard(s)}>Discard</button>
-        <button type="button" class=${BTN_PRIMARY} ?disabled=${busy} @click=${() => this.useReply(s)}>Use</button>
-      </div>
-    </div>`;
+  /** What waits for him, oldest first: a draft (his Send sends it) or a reply Mana got ready. Not the ones he moved into the
+   *  composer, nor a draft the gate under it decides. */
+  private waiting(): Waiting[] {
+    const p = this.page;
+    if (!p || p.chat.name !== this.chat?.name) return [];
+    const replies = (p.suggested ?? []).filter((s) => !this.using.has(s.id));
+    const gate = this.gate()?.draft;
+    return [
+      ...p.drafts.filter((d) => d.status === "pending").map((d): Waiting => ({
+        id: d.id, t: d.createdAt, text: d.text, draft: d, fixed: d.id === gate,
+        // Someone Mana doesn't talk with yet: the choices under it decide this one too (renderGate).
+        label: d.id === gate ? "Suggested reply" : d.kind ? `${KIND_WORD[d.kind]} of the voice note`
+          : d.answers ? `Draft answer${d.asker ? ` to ${d.asker}` : ""}` : `Draft from ${d.from && d.from !== "cockpit" ? d.from : "Mana"}`,
+      })),
+      ...replies.map((r): Waiting => {
+        const day = dayName(r.at);
+        return { id: r.id, t: r.at, text: r.text, reply: r, fixed: false,
+          label: `Suggested reply${replies.length > 1 && r.project ? `, ${r.project}` : ""}${day === "Today" ? "" : ` · ${day}`}` };
+      }),
+    ].sort((a, b) => a.t - b.t);
+  }
+
+  private cardInput(id: string): HTMLTextAreaElement | null {
+    return [...this.renderRoot.querySelectorAll<HTMLTextAreaElement>(".wa-suggest-text")].find((el) => el.dataset.id === id) ?? null;
+  }
+
+  /** The card's words go out as they stand in it. A draft he left as it was is approved, so it goes as that draft (a voice
+   *  note's reply still quotes its note); anything he changed, and a reply Mana got ready, goes as his own message, and the
+   *  draft it came from is skipped. */
+  private async sendCard(w: Waiting): Promise<void> {
+    const chat = this.chat;
+    const text = (this.cardInput(w.id)?.value ?? w.text).trim();
+    if (!chat || !text || w.fixed || this.sending || this.deciding.has(w.id)) return;
+    if (w.draft && text === w.draft.text.trim()) return this.decide(w.draft, "approve");
+    this.sending = true;
+    this.sendError = "";
+    const a = await ask<{ ok: boolean; draft: PageDraft }>("POST", "/api/whatsapp/w/send", { chat: chat.name, text });
+    this.sending = false;
+    if (a.demo) return this.toast(DEMO_TOAST);
+    if (!a.ok || !a.data?.draft) { this.sendError = a.error || "Couldn't send. Try again."; return; }
+    this.onItsWay(a.data.draft);
+    if (w.reply) void this.sentSuggested(chat.name, [w.id]);
+    else if (w.draft) void this.decide(w.draft, "reject");
+  }
+
+  /** A card over the composer, out of the chat, which shows only what's in WhatsApp: its label and the x that drops it,
+   *  and its words, which he can change. The composer's send button sends the lowest card while the composer is empty;
+   *  Enter in a card sends that card. */
+  private card(w: Waiting) {
+    const busy = this.deciding.has(w.id) || this.sending;
+    const drop = w.draft ? "Skip" : "Discard";
+    const fit = (e: Event) => { const el = e.target as HTMLTextAreaElement; el.style.height = "auto"; el.style.height = `${Math.min(el.scrollHeight, 200)}px`; };
+    return html`<section class="wa-suggest" aria-label=${w.label}>
+      <header>
+        <span class="wa-suggest-label">${w.label}</span>
+        ${w.fixed ? nothing : html`<button type="button" class="wa-icon" aria-label=${drop} title=${drop} ?disabled=${busy}
+          @click=${() => void (w.draft ? this.decide(w.draft, "reject") : w.reply ? this.discard(w.reply) : undefined)}><sc-icon name="lucide-x"></sc-icon></button>`}
+      </header>
+      <textarea class="wa-suggest-text" rows="1" data-id=${w.id} maxlength=${MAX_TEXT} aria-label=${`${w.label}: change it before it goes`}
+        ?readonly=${w.fixed} .value=${w.text} @input=${fit} @focus=${fit}
+        @keydown=${(e: KeyboardEvent) => {
+          if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !matchMedia("(pointer: coarse)").matches) { e.preventDefault(); void this.sendCard(w); }
+        }}></textarea>
+    </section>`;
+  }
+
+  private renderWaiting() {
+    const cards = this.waiting();
+    return cards.length ? html`<div class="wa-waiting">${cards.map((w) => this.card(w))}</div>` : nothing;
   }
 
   private renderLog() {
@@ -777,11 +807,8 @@ export class WhatsappConversation extends TailwindElement {
       // Drafts that never went out are left out (notSent): the chat shows what's in WhatsApp.
       ...p.drafts.filter((d) => !OPEN.has(d.status) && !notSent(d)).map((d) => ({ t: draftAt(d), d })),
     ].sort((a, b) => a.t - b.t);
-    const replies = (p.suggested ?? []).filter((s) => !this.using.has(s.id));
-    const waiting = [
-      ...p.drafts.filter((d) => OPEN.has(d.status)).map((d) => ({ t: d.createdAt, draw: (start: boolean) => this.open(d, start) })),
-      ...replies.map((s) => ({ t: s.at, draw: (start: boolean) => this.suggested(s, start, replies.length > 1) })),
-    ].sort((a, b) => a.t - b.t);
+    const waiting = p.drafts.filter((d) => d.status === "approved").map((d) => ({ t: d.createdAt, draw: (start: boolean) => this.approvedBubble(d, start) }))
+      .sort((a, b) => a.t - b.t);
     // Names over the bubbles only where more than one person writes.
     const named = p.chat.type === "group" || this.chat?.type === "group" || new Set(p.messages.filter((m) => !m.out && m.sender).map((m) => m.sender)).size > 1;
     const out: unknown[] = [];
@@ -854,7 +881,10 @@ export class WhatsappConversation extends TailwindElement {
     const c = this.chat;
     if (!c) return nothing;
     const why = this.cantSend();
+    // With nothing typed, the send button sends the card nearest to it.
+    const next = this.waiting().filter((w) => !w.fixed).at(-1);
     return html`<div class="wa-foot">
+      ${this.renderWaiting()}
       ${this.renderGate()}
       ${this.sendError ? html`<p class="vc-pill is-error" role="alert">${this.sendError}</p>` : nothing}
       ${this.replyTo && !why ? html`<div class="wa-replying">
@@ -863,14 +893,14 @@ export class WhatsappConversation extends TailwindElement {
         <button type="button" class="wa-icon" aria-label="Cancel reply" @click=${() => { this.replyTo = null; this.input?.focus(); }}><sc-icon name="lucide-x"></sc-icon></button>
       </div>` : nothing}
       ${why ? html`<p class="vc-pill">${why}</p>` : composer({
-        placeholder: "Message", label: `Message ${c.name}`, busy: this.sending, max: MAX_TEXT, chars: this.chars, canSend: this.chars > 0,
+        placeholder: "Message", label: `Message ${c.name}`, busy: this.sending, max: MAX_TEXT, chars: this.chars, canSend: this.chars > 0 || !!next,
         onInput: () => {
           this.grow();
           this.chars = this.input?.value.trim().length ?? 0;
           this.sendError = "";
           if (!this.chars && this.using.size && !this.sending) this.using = new Set();
         },
-        onKey: (e) => this.onKey(e), onSend: () => void this.send(),
+        onKey: (e) => this.onKey(e), onSend: () => void (this.chars > 0 || !next ? this.send() : this.sendCard(next)),
       })}
     </div>`;
   }

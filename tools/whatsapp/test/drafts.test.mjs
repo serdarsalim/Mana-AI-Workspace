@@ -394,3 +394,15 @@ test("a draft answer to a question to Alex waits for him: pending, never auto, s
   const e = q.addAnswerDraft([], { chat: "Ops Group", text: "ok", answers: "m1" }, ALLOW).draft;
   assert.equal(q.decide([e], e.id, "", "approve", "auto:mana", NOW).code, 403, "nothing approves it without the key or Alex's door");
 });
+
+test("answeredByOwner: a waiting answer draft is needless once he wrote in the chat himself after the message it answers", () => {
+  const draft = (id, extra = {}) => ({ id, chat: "Ops Group", status: "pending", answers: "m2", createdAt: NOW, ...extra });
+  const msgs = [{ id: "m1", ts: NOW - 5000, out: true }, { id: "m2", ts: NOW - 3000 }, { id: "m3", ts: NOW + 4000, out: true }];
+  const drafts = [draft("a"), draft("mana", { mana: true }), draft("agent", { answers: undefined }), draft("sent", { status: "sent" }),
+    draft("elsewhere", { chat: "Begüm" }), draft("gone", { answers: "m0" }), draft("later", { answers: "m0", createdAt: NOW + 9000 })];
+  const ids = (own) => q.answeredByOwner(drafts, "Ops Group", msgs, new Set(own)).map((d) => d.id);
+  assert.deepEqual(ids(["m1", "m3"]), ["a", "gone"], "his message after the question, or after the draft when the question is gone");
+  assert.deepEqual(ids(["m1"]), [], "what he wrote before the question answers nothing");
+  assert.deepEqual(ids([]), [], "a message Mana sent for someone isn't his");
+  assert.equal(drafts[0].status, "pending", "nothing is changed here");
+});

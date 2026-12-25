@@ -215,7 +215,7 @@ export function outcomeLine(d, timeZone = TIME_ZONE) {
   switch (d?.status) {
     case "approved": return "Sending…";
     case "sent": return `✓ Sent ${hhmm(d.sentAt || Date.now(), timeZone)}`;
-    case "rejected": return "Skipped";
+    case "rejected": return d.by === "auto:answered" ? "Not needed: you answered yourself" : "Skipped";
     case "expired": return "Not sent: it expired";
     case "failed": return `Not sent: ${plainSendError(d.error)}`;
     default: return "";

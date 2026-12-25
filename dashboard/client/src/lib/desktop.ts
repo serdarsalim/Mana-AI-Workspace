@@ -1,8 +1,8 @@
 // The desktop: on a computer every app opens in a window of its own, over the background, with the Dock on the left and a
-// bar on top. Phones, tablets, the public website and a tool opened on its own (#/t/…) keep one page at a time.
+// bar on top. Phones, tablets and a tool opened on its own (#/t/…) keep one page at a time.
 //
 // This file holds what is open (kept on this device, like the chat box: a laptop and a big screen want different places)
-// and what the rest of the client may ask: is the desktop on, is this page's window in front, can anybody see it.
+// and what the rest of the client may ask: is this the desktop, is this page's window in front, can anybody see it.
 // The geometry is lib/window-manager.ts; the drawing is components/desktop.
 
 import { createStore } from "zustand/vanilla";
@@ -12,8 +12,6 @@ import {
   type Desk, type Opening, type Rect, type Zone,
 } from "./window-manager";
 
-/** "1" or "0"; unset, the desktop is on in the local dev copy and on the public website, and off everywhere else. */
-export const DESKTOP_SETTING = "cockpit.desktop";
 /** How much the Dock's icons grow under the pointer. */
 export const DOCK_GROW_SETTING = "cockpit.dock_grow";
 export const DOCK_GROW = [["off", "Off", 1], ["small", "Small", 1.2], ["medium", "Medium", 1.45], ["large", "Large", 1.75]] as const;
@@ -26,12 +24,11 @@ export const BAR_H = 30;
 export const DOCK_W = 84;
 
 const WINDOWS_KEY = "mana.desktop.windows";
-const ON_KEY = "mana.desktop.on";
 
 const read = (key: string): string | null => { try { return localStorage.getItem(key); } catch { return null; } };
 const write = (key: string, value: string): void => { try { localStorage.setItem(key, value); } catch { /* kept until the page is closed */ } };
 
-// ── Is it on ─────────────────────────────────────────────────────────────────
+// ── Is it the desktop ────────────────────────────────────────────────────────
 
 /** A computer: room for windows and a pointer that can hold a title bar. */
 const computer = typeof matchMedia === "function" ? matchMedia("(min-width: 1024px) and (pointer: fine)") : null;
@@ -39,18 +36,6 @@ export const canDesktop = (): boolean => !!computer?.matches;
 export function onComputerChange(fn: () => void): () => void {
   computer?.addEventListener("change", fn);
   return () => computer?.removeEventListener("change", fn);
-}
-
-/** What was chosen. Before the settings and the sign-in are in (a round trip away) it's what this device had last time,
- *  so the page never opens in one layout and jumps to the other. */
-export function desktopChosen(settings: Record<string, string> | null, dev: boolean | null): boolean {
-  // A visitor's first look is the desktop, not the other layout for a moment and then the desktop.
-  if (import.meta.env.VITE_DEMO) return settings?.[DESKTOP_SETTING] !== "0";
-  if (!settings || dev === null) return read(ON_KEY) === "1";
-  const v = settings[DESKTOP_SETTING];
-  const on = v === "1" || (dev && v !== "0");
-  if ((read(ON_KEY) === "1") !== on) write(ON_KEY, on ? "1" : "0");
-  return on;
 }
 
 /** Whether the page is showing the desktop right now. */

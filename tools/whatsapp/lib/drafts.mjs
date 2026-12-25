@@ -310,6 +310,20 @@ export function decide(drafts, id, key, decision, who, now, { trusted = false } 
   return { code: 200, draft: d };
 }
 
+// The answer drafts (answers, not Mana's own) still waiting in a chat that the owner made needless: he wrote there himself
+// after the message they answer, or after the draft was made when Mana no longer has that message. msgs: the chat's
+// messages in order; ownIds: the ids of those he wrote himself. Nothing changes here: the caller skips them.
+export function answeredByOwner(drafts, chat, msgs, ownIds) {
+  const at = (m) => Number(m.ts) || Number(m.seenAt) || 0;
+  const own = msgs.map((m, i) => ({ m, i })).filter(({ m }) => ownIds.has(m.id));
+  if (!own.length) return [];
+  return drafts.filter((d) => {
+    if (d.status !== "pending" || d.chat !== chat || !d.answers || d.mana) return false;
+    const i = msgs.findIndex((m) => m.id === d.answers);
+    return own.some((o) => (i >= 0 ? o.i > i : at(o.m) > d.createdAt));
+  });
+}
+
 // Pending drafts past expiresAt become expired. Returns the ones that changed.
 export function expire(drafts, now) {
   const changed = [];
