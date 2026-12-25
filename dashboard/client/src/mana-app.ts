@@ -3,14 +3,14 @@ import { keyed } from "lit/directives/keyed.js";
 import { customElement, state } from "lit/decorators.js";
 import { TailwindElement } from "./base/tailwind-element";
 import { ListNavController } from "./lib/list-nav-controller";
-import { manaStore, type RightPaneMode } from "./store/mana-store";
+import { forgetView, manaStore, type RightPaneMode } from "./store/mana-store";
 import { bindStore } from "./store/lit-binding";
-import { internalToolHref, canOpenTool, paneHref, parseToolRoute } from "./lib/tool-routes";
+import { internalToolHref, canOpenTool, pageAddress, paneHref, parseToolRoute } from "./lib/tool-routes";
 import { SITE } from "./lib/site";
 
 /** The public website shows an article at its own path, /notes/<slug>; every pane lives on a # route at the root. */
 const offRoot = (): boolean => !!import.meta.env.VITE_DEMO && location.pathname !== "/";
-const atRoot = (href: string): string => (offRoot() ? `/${href}` : href);
+const atRoot = (href: string): string => (offRoot() && !href.startsWith("/") ? `/${href}` : href);
 import { appIconSrc } from "./lib/app-icons";
 import { setOwnerTimeZone } from "./lib/owner-time";
 import { setAiProviders } from "./lib/ai-providers";
@@ -63,6 +63,14 @@ import { startWarmUp } from "./lib/prefetch";
 
 import { openToolSwitcher } from "./components/tools/tool-switcher";
 import { EXTENSION_SCREENS, extensionScreen } from "./lib/screens";
+import { sheetSwipe } from "./lib/sheet-swipe";
+import {
+  BAR_H, CHAT, DOCK_GROW, DOCK_GROW_SETTING, canDesktop, closeApp, desktopChosen, desktopStore, dockGrow, focusApp, frontPage, frontWindow, isOpen, keepAddress, minimizeApp,
+  onComputerChange, openApp, placeApp, showApps, topStrip, windowOf,
+} from "./lib/desktop";
+import { findWin } from "./lib/window-manager";
+import { openMenu, type MenuEntry } from "./components/ui/open-menu";
+import { CAN_CHOOSE_BACKGROUND, changeBackground } from "./lib/tools-background";
 
 type Theme = "light" | "dark";
 
@@ -123,6 +131,8 @@ const NAV_GROUP: Record<RightPaneMode, string> = {
   ...Object.fromEntries(EXTENSION_SCREENS.map((s) => [s.key, s.group])),
 };
 const APPEARANCE_MODES: ReadonlyArray<[ThemeMode, string, string]> = [["auto", "sunrise", "Auto"], ["light", "sun", "Light"], ["dark", "moon", "Dark"]];
+/** Whose face the public website's top bar shows: nobody's account, so Mana's. */
+const SITE_PERSON = { name: "Mana", src: import.meta.env.BASE_URL + "office-avatars/mana-owl.webp", initials: "" };
 // Private tools that are not part of the public website.
 const DEMO_HIDDEN: ReadonlySet<RightPaneMode> = new Set(["members", "notify", "office"]);
 const TOOL_HUE: Record<RightPaneMode, string> = {
@@ -158,14 +168,14 @@ export class ManaApp extends TailwindElement {
   private accountAnchor: HTMLButtonElement | null = null;
   private accountUp = false;
   private navTooltip: HTMLDivElement | null = null;
-  private navTooltipAnchor: HTMLButtonElement | null = null;
+  private navTooltipAnchor: HTMLElement | null = null;
 
   // Body portal keeps collapsed-rail labels outside the nav's scroll clip.
   // No timer or entrance transition: labels appear on the triggering event.
   private showNavTooltip = (e: Event): void => {
     if (e instanceof PointerEvent && e.pointerType !== "mouse") return;
-    const button = (e.target as Element).closest<HTMLButtonElement>("button");
-    if (!button?.closest(".mana-sidebar.is-collapsed") || this.menuOpen) return;
+    const button = (e.target as Element).closest<HTMLElement>("button, a");
+    if (!button?.closest(".mana-sidebar.is-collapsed, .mana-dock") || this.menuOpen || this.navLive) return;
     const label = button.getAttribute("aria-label");
     if (!label || this.navTooltipAnchor === button) return;
     this.hideNavTooltip();
@@ -178,9 +188,13 @@ export class ManaApp extends TailwindElement {
     this.navTooltip = tip;
     this.navTooltipAnchor = button;
     button.setAttribute("aria-describedby", `${button.getAttribute("aria-describedby") || ""} ${tip.id}`.trim());
-    const anchor = button.getBoundingClientRect();
+    this.placeNavTooltip();
+  };
+  private placeNavTooltip = (): void => {
+    const tip = this.navTooltip, anchor = this.navTooltipAnchor?.getBoundingClientRect();
+    if (!tip || !anchor) return;
     const bounds = tip.getBoundingClientRect();
-    tip.style.left = `${Math.max(8, Math.min(anchor.right + 8, window.innerWidth - bounds.width - 8))}px`;
+    tip.style.left = `${Math.max(8, Math.min(anchor.right + (this.desktop ? 18 : 8), window.innerWidth - bounds.width - 8))}px`;
     tip.style.top = `${Math.max(8, Math.min(anchor.top + (anchor.height - bounds.height) / 2, window.innerHeight - bounds.height - 8))}px`;
   };
   private leaveNavTooltip = (e: FocusEvent | PointerEvent): void => {
@@ -209,6 +223,12 @@ export class ManaApp extends TailwindElement {
     if ((e.metaKey || e.ctrlKey) && (e.key === "k" || e.key === "K")) {
       e.preventDefault();
       this.searchOpen = !this.searchOpen;
+      return;
+    }
+    // ⌘N starts a new chat from any page. Notes takes it for a new note while it has the keys.
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.code === "KeyN" && manaStore.getState().settings["cockpit.chat_hidden"] !== "1") {
+      e.preventDefault();
+      if (!e.repeat) void this.newChat();
       return;
     }
     const open = parseShortcut(manaStore.getState().settings?.[OPEN_SHORTCUT_SETTING]) ?? parseShortcut(DEFAULT_OPEN_SHORTCUT)!;
@@ -293,6 +313,7 @@ export class ManaApp extends TailwindElement {
   private unsubSettings?: () => void;
   private unsubRightPaneMode?: () => void;
   private unsubTools?: () => void;
+  private unsubOneChat?: () => void;
   private unsubNotif?: () => void;
   private unsubMessages?: () => void;
   // A reply that arrived while the chat was tucked away (minimized on desktop,
@@ -303,6 +324,16 @@ export class ManaApp extends TailwindElement {
   // The pane on screen as last told to the API cache (lib/api-cache.ts), and
   // the id of that opening. Bumping paneEpoch re-mounts the pane.
   private openedPane: RightPaneMode | null = null;
+  // The desktop (lib/desktop.ts): on a computer every page and the chat are windows, and the Dock and a top bar take the
+  // place of the sidebar. Its drawing (components/desktop) is only downloaded where it's on.
+  private desktop = false;
+  @state() private deskUi: typeof import("./components/desktop") | null = null;
+  private deskFailed = false;
+  private settingsIn = false;
+  /** The page the address is about: the front window, the chat aside. */
+  private shownPage: string | null = null;
+  private unsubDesk?: () => void;
+  private stopComputer?: () => void;
   private cacheOpenId = 0;
   @state() private paneEpoch = 0;
 
@@ -319,11 +350,12 @@ export class ManaApp extends TailwindElement {
     if (!location.hash && !import.meta.env.VITE_DEMO) {
       // Phones open on the Tools grid.
       const landing = matchMedia("(max-width: 1023px)").matches ? "tools" : state.rightPaneMode;
-      history.replaceState(null, "", paneHref(landing));
+      const front = this.wantsDesktop() ? findWin(desktopStore.getState().desk, frontPage() ?? "") : undefined;
+      history.replaceState(null, "", front?.href ?? paneHref(landing));
       this.toolRoute = parseToolRoute(location.hash);
     }
     if (this.toolRoute) state.setRightPaneMode(this.toolRoute.mode);
-    void state.loadSettings().then(() => this.applyTheme());
+    void state.loadSettings().then(() => { this.settingsIn = true; this.applyTheme(); this.requestUpdate(); });
     void state.loadThreads();
     // The placement registry controls which tools are pinned in the sidebar.
     // Every supported pane can also open directly from the Tools launcher.
@@ -362,6 +394,7 @@ export class ManaApp extends TailwindElement {
     // mobile/desktop switcher labels stay in sync.
     this.unsubRightPaneMode = manaStore.subscribe((next, previous) => {
       if (next.rightPaneMode === previous.rightPaneMode) return;
+      if (this.desktop) { this.onDeskMode(next.rightPaneMode); return; }
       // The public website: an article's title leaves the tab with the article.
       if (SITE && previous.rightPaneMode === "canvas") document.title = SITE.title;
       // The companion also opens panes through the store. Keep those moves
@@ -376,12 +409,14 @@ export class ManaApp extends TailwindElement {
     // Re-render when placement changes (toggle in the launcher) so a tool
     // appears/disappears from the nav immediately.
     this.unsubTools = bindStore(this, manaStore, (s) => s.tools);
+    this.unsubOneChat = bindStore(this, manaStore, (s) => s.oneChat);
     // Re-render when the unread count changes so the rail's notify badge updates.
     this.unsubNotif = bindStore(this, manaStore, (s) => s.notificationsUnread);
     this.unsubMessages = manaStore.subscribe((next, previous) => {
       if (next.messages === previous.messages) return;
       const grew = next.currentThreadId === previous.currentThreadId && previous.messages.length > 0 && next.messages.length > previous.messages.length;
-      const away = window.matchMedia("(min-width: 1024px)").matches ? this.chatMinimized : this.mobileTab !== "chat";
+      const behind = this.desktop && !!this.querySelector(`[data-win="${CHAT}"][data-resting]`);
+      const away = window.matchMedia("(min-width: 1024px)").matches ? this.chatMinimized || behind : this.mobileTab !== "chat";
       if (grew && away && next.messages.at(-1)?.role === "mentor" && next.messages.at(-1)?.tool_calls?.channel !== "whatsapp") this.unreadReply = true;
       this.requestUpdate();
     });
@@ -419,12 +454,19 @@ export class ManaApp extends TailwindElement {
     document.addEventListener("mana-show-app", this.onShowApp);
     document.addEventListener("mana-agent-follow", this.onAgentFollow);
     window.addEventListener("mana-cache-stale", this.onCacheStale);
+    this.unsubDesk = desktopStore.subscribe((now, before) => {
+      if (!this.desktop) return;
+      if (now.desk !== before.desk) this.followDesk();
+      this.requestUpdate();
+    });
+    this.stopComputer = onComputerChange(() => this.requestUpdate());
   }
 
   // The pane painted from the API cache and the server has since answered with
   // something newer: re-mount it on the fresh copy. The cache only says so
   // while nobody has touched the page since the pane opened.
   private onCacheStale = (e: Event): void => {
+    if (this.desktop) return; // each window sees to its own (components/desktop)
     if ((e as CustomEvent<{ openId: number }>).detail?.openId !== this.cacheOpenId || !this.openedPane) return;
     this.cacheOpenId = paneOpening(this.openedPane);
     this.paneEpoch++;
@@ -445,7 +487,9 @@ export class ManaApp extends TailwindElement {
   private onAgentFollow = (e: Event): void => {
     if ((e as CustomEvent<AgentFollowSignal | null>).detail?.stay) return;
     if (this.standaloneTool && this.standaloneTool !== "goals") return;
-    if (manaStore.getState().rightPaneMode !== "goals") this.setRightPaneMode("goals");
+    if (manaStore.getState().rightPaneMode === "goals") return;
+    if (this.desktop) this.openOnDesk("goals", null, true);
+    else this.setRightPaneMode("goals");
   };
 
   override disconnectedCallback(): void {
@@ -454,8 +498,12 @@ export class ManaApp extends TailwindElement {
     this.unsubSettings?.();
     this.unsubRightPaneMode?.();
     this.unsubTools?.();
+    this.unsubOneChat?.();
     this.unsubNotif?.();
     this.unsubMessages?.();
+    this.unsubDesk?.();
+    this.stopComputer?.();
+    if (this.desktop) this.leaveDesktop();
     if (this.notifTimer) clearInterval(this.notifTimer);
     stopLiveSync();
     document.removeEventListener("mana-show-app", this.onShowApp);
@@ -487,10 +535,11 @@ export class ManaApp extends TailwindElement {
   // The chat works the screen (lib/ui-driver): on a phone, show the app, not the chat.
   private onShowApp = (): void => { this.mobileTab = "ops"; };
 
-  private onHashChange = (): void => {
+  private onHashChange = (e: Event): void => {
     this.dismissSwitcher?.();
     // A pane link followed from an article's path (/notes/<slug>#/app/goals): the panes live at the root.
     if (offRoot() && location.hash && !location.hash.startsWith("#/notes/")) history.replaceState(history.state, "", atRoot(location.hash));
+    if (this.desktop && this.onDeskAddress(e)) return;
     this.toolRoute = parseToolRoute(location.hash);
     if (this.toolRoute) {
       const state = manaStore.getState();
@@ -504,6 +553,7 @@ export class ManaApp extends TailwindElement {
   // Space on a focused KR or commit toggles done; goals have no done flag.
   private rowNav = new ListNavController(this, {
     selector: "[data-row-key]",
+    active: () => !this.desktop || frontWindow() === "goals",
     getKey: () => manaStore.getState().focusedRowKey,
     setKey: (k) => manaStore.getState().setFocusedRowKey(k),
     onToggle: (key) => {
@@ -539,11 +589,12 @@ export class ManaApp extends TailwindElement {
     this.applyTheme();
     this.restoreOpsScroll();
     if (this.menuOpen) this.paintAccountMenu();
-    if (!this.railCollapsed || !this.navTooltipAnchor?.isConnected) this.hideNavTooltip();
+    if (!(this.railCollapsed || this.desktop) || !this.navTooltipAnchor?.isConnected) this.hideNavTooltip();
   }
 
   // ── Desktop chat box ─────────────────────────────────────────────────────
   private get chatMinimized(): boolean {
+    if (this.desktop) return findWin(desktopStore.getState().desk, CHAT)?.min !== false;
     return this.chatBox.mode === "min";
   }
   private loadBox(): ChatBox {
@@ -562,17 +613,24 @@ export class ManaApp extends TailwindElement {
   }
   // Seeing the chat, however it was opened, reads the reply.
   protected override willUpdate(): void {
+    this.settleDesktop();
     const wide = window.matchMedia("(min-width: 1024px)").matches;
     if (this.unreadReply && (wide ? !this.chatMinimized : this.mobileTab === "chat")) this.unreadReply = false;
   }
   private setChatMode(mode: ChatBoxMode): void {
     if (mode !== "min") this.unreadReply = false;
+    if (this.desktop) {
+      if (mode === "min") this.querySelector("mana-desktop")?.minimize(CHAT);
+      else { focusApp(CHAT); void this.focusComposer(); }
+      return;
+    }
     this.chatBox = { ...this.chatBox, mode };
     this.saveBox();
     if (mode !== "min") void this.focusComposer();
   }
   private async focusComposer(): Promise<void> {
     await this.updateComplete;
+    await this.querySelector("mana-desktop")?.updateComplete;
     this.querySelector<HTMLTextAreaElement>(".mana-chat-card chat-composer textarea, .wa-assistant:not([hidden]) chat-composer textarea")?.focus();
   }
   private onWindowResize = (): void => { this.requestUpdate(); };
@@ -580,12 +638,16 @@ export class ManaApp extends TailwindElement {
     this.chatBox = toggleList(fitBox(this.chatBox, window.innerWidth, window.innerHeight), window.innerWidth, window.innerHeight);
     if (!this.chatBox.list) this.chatQuery = "";
     this.saveBox();
+    // The window makes room for the column on its left, and gives it back.
+    const win = this.desktop ? findWin(desktopStore.getState().desk, CHAT) : undefined;
+    if (win && !win.zone) placeApp(CHAT, { ...win.rect, x: win.rect.x + (this.chatBox.list ? -260 : 260), w: win.rect.w + (this.chatBox.list ? 260 : -260) });
   };
   // The Open Mana shortcut (⌘J unless changed in Settings): open the chat with
   // the cursor in the message box, or tuck it away.
   // On a phone-width window it flips between the chat and the tool instead.
   private toggleChat(): void {
     if (manaStore.getState().settings["cockpit.chat_hidden"] === "1") return;
+    if (this.desktop) { this.setChatMode(frontWindow() === CHAT ? "min" : "open"); return; }
     if (this.querySelector("whatsapp-loader")?.assistant) {
       void this.revealChat().then(() => this.focusComposer());
       return;
@@ -687,6 +749,7 @@ export class ManaApp extends TailwindElement {
   // tile). Its history entry remembers that you came from inside Mana, so Done
   // and Esc step back to that app; opened from a link, Done goes to Tools or Goals.
   private onSettingsClose = (): void => {
+    if (this.desktop) { this.querySelector("mana-desktop")?.close("settings"); return; }
     if (manaStore.getState().rightPaneMode !== "settings") return;
     if ((history.state as { settingsFrom?: string } | null)?.settingsFrom) { history.back(); return; }
     this.setRightPaneMode(this.toolRoute?.fromTools ? "tools" : "goals");
@@ -700,6 +763,7 @@ export class ManaApp extends TailwindElement {
     this.closeAccount();
     this.dismissSwitcher?.();
     this.mobileTab = "ops";
+    if (this.desktop) { showApps(false); openApp("settings"); return; }
     const from = manaStore.getState().rightPaneMode;
     if (from === "settings") return;
     const href = fromTools ? "#/tools/settings" : paneHref("settings");
@@ -865,7 +929,7 @@ export class ManaApp extends TailwindElement {
         return html`<publisher-section class="flex flex-col flex-1 min-h-0"
 ></publisher-section>`;
       case "whatsapp":
-        return html`<whatsapp-loader class="flex flex-col flex-1 min-h-0" .assistant=${inlineAssistant}></whatsapp-loader>`;
+        return html`<whatsapp-loader class="flex flex-col flex-1 min-h-0" .assistant=${inlineAssistant} .aside=${this.desktop && !this.chatHidden}></whatsapp-loader>`;
       case "tools":
         return html`<tools-launcher class="flex flex-col flex-1 min-h-0"></tools-launcher>`;
       case "notify":
@@ -885,6 +949,10 @@ export class ManaApp extends TailwindElement {
     await this.revealChat();
     await manaStore.getState().selectThread(id);
   };
+  private async newChat(): Promise<void> {
+    await this.revealChat();
+    document.dispatchEvent(new CustomEvent("mana-new-chat"));
+  }
   private onRevealChat = (): void => { void this.revealChat(); };
   private async revealChat(): Promise<void> {
     const meet = this.querySelector("whatsapp-loader");
@@ -896,6 +964,7 @@ export class ManaApp extends TailwindElement {
     }
     this.mobileTab = "chat";
     await this.updateComplete;
+    if (this.desktop) { focusApp(CHAT); await this.querySelector("mana-desktop")?.updateComplete; return; }
     if (this.chatMinimized) this.setChatMode("open");
     await this.updateComplete;
   }
@@ -963,10 +1032,14 @@ export class ManaApp extends TailwindElement {
     }
     const r = this.accountAnchor.getBoundingClientRect();
     const width = Math.min(224, window.innerWidth - 16);
+    // The public website has no account: its menu is the appearance switch.
     render(html`
-      <button type="button" role="menuitem" class="mana-account-settings" @click=${() => this.openSettings()}>
+      ${import.meta.env.VITE_DEMO ? nothing : html`<button type="button" role="menuitem" class="mana-account-settings" @click=${() => this.openSettings()}>
         <sc-icon name="lucide-settings"></sc-icon>Settings
-      </button>
+      </button>`}
+      ${this.desktop && CAN_CHOOSE_BACKGROUND ? html`<button type="button" role="menuitem" class="mana-account-settings" @click=${() => { this.closeAccount(); changeBackground(); }}>
+        <sc-icon name="lucide-image"></sc-icon>Change background
+      </button>` : nothing}
       <div class="mana-appearance-label">Appearance</div>
       ${this.renderAppearance()}`, this.accountPortal);
     this.accountPortal.setAttribute("role", "menu");
@@ -987,6 +1060,16 @@ export class ManaApp extends TailwindElement {
     </div>`;
   }
 
+  /** Whose Mana this is: name, picture, and initials for when there's none. */
+  private account(): { name: string; src: string; initials: string } {
+    const { settings } = manaStore.getState(), { me } = this;
+    const src = (me ? settings[`user:${me.login}:profile_pic_url`] : "") || (me?.role === "owner" ? settings["cockpit.profile_pic_url"] : "") || me?.profilePic || "";
+    // The saved name wins, like the picture above, so a rename in Settings shows
+    // at once instead of after a reload (me is fetched once at load).
+    const name = (me ? settings[`user:${me.login}:display_name`]?.trim() : "") || me?.displayName || "";
+    return { name, src, initials: name.trim().split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase() || "?" };
+  }
+
   private renderAccount(up = false, expanded = false) {
     // The public workspace has no account: show only the appearance switch.
     // Wide sidebar gets all three choices; narrow spots get one button that steps through them.
@@ -998,15 +1081,10 @@ export class ManaApp extends TailwindElement {
       return html`<button type="button" class="mana-appearance-cycle" aria-label=${`Appearance: ${label}. Switch to ${next[2]}`} title=${`Appearance: ${label}`}
         @click=${() => this.setThemeMode(next[0])}><sc-icon name="lucide-${icon}"></sc-icon></button>`;
     }
-    const settings = manaStore.getState().settings;
-    const me = this.me;
-    const src = (me ? settings[`user:${me.login}:profile_pic_url`] : "") || (me?.role === "owner" ? settings["cockpit.profile_pic_url"] : "") || me?.profilePic;
-    // The saved name wins, like the picture above, so a rename in Settings shows
-    // at once instead of after a reload (me is fetched once at load).
-    const name = (me ? settings[`user:${me.login}:display_name`]?.trim() : "") || me?.displayName || "";
+    const { me } = this;
+    const { name, src, initials } = this.account();
     // Name only, never the email: he screenshots this card.
     const accountTitle = name || "Account";
-    const initials = name.trim().split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase() || "?";
     return html`<button type="button" class="mana-account ${expanded ? "mana-account-expanded" : ""}"
       aria-label="Account menu" title=${accountTitle} aria-haspopup="menu" aria-expanded=${this.menuOpen}
       @click=${(e: Event) => this.toggleAccount(e, up)}>
@@ -1082,6 +1160,7 @@ export class ManaApp extends TailwindElement {
   }
 
   private setRightPaneMode(mode: RightPaneMode): void {
+    if (this.desktop) { this.openOnDesk(mode); return; }
     const href = paneHref(mode);
     // Something inside this pane is open at an address of its own (a project, a client, somebody opened from one).
     const inside = parseToolRoute(location.hash)?.mode === mode && location.hash.includes("?");
@@ -1118,6 +1197,8 @@ export class ManaApp extends TailwindElement {
       onClose: () => { this.toolSwitcherOpen = false; this.dismissSwitcher = undefined; },
     });
   };
+
+  private chatSwipe = sheetSwipe(() => { this.mobileTab = "ops"; });
 
   // Phone bottom bar, like a phone app's tab bar: Tools is home, Chat opens the
   // chat sheet over the open app. Replaces the phone's side menu, which only
@@ -1166,10 +1247,11 @@ export class ManaApp extends TailwindElement {
   // Apply the saved order to a list of modes. Saved keys hold their position;
   // any new mode (not yet in navOrder) keeps its default spot at the end.
   private orderModes<T extends { key: RightPaneMode }>(modes: ReadonlyArray<T>): T[] {
+    // The Dock is one row in any order he likes; the sidebar keeps its groups apart.
     const idx = new Map(this.navOrder.map((k, i) => [k, i]));
     const groups = ["personal", "studio", "workspace"];
     return [...modes].sort((a, b) => {
-      const groupOrder = groups.indexOf(NAV_GROUP[a.key] ?? "") - groups.indexOf(NAV_GROUP[b.key] ?? "");
+      const groupOrder = this.desktop ? 0 : groups.indexOf(NAV_GROUP[a.key] ?? "") - groups.indexOf(NAV_GROUP[b.key] ?? "");
       if (groupOrder) return groupOrder;
       const ai = idx.get(a.key), bi = idx.get(b.key);
       if (ai !== undefined && bi !== undefined) return ai - bi;
@@ -1201,6 +1283,10 @@ export class ManaApp extends TailwindElement {
     this.onNavDragMove(e);
   };
 
+  private sameGroup(a: string, b: string): boolean {
+    return this.desktop || NAV_GROUP[a as RightPaneMode] === NAV_GROUP[b as RightPaneMode];
+  }
+
   // Lift the item and let it ride under the pointer; the others slide aside as
   // it passes, within its own group. Saved on release.
   private startNavDrag(e: PointerEvent): void {
@@ -1210,11 +1296,12 @@ export class ManaApp extends TailwindElement {
     this.navPress = null;
     const itemEl = this.renderRoot.querySelector<HTMLElement>(`[data-nav-item="${press.key}"]`);
     if (!itemEl) return;
+    this.deskUi?.settleDock();
     const items = () => [...this.renderRoot.querySelectorAll<HTMLElement>("[data-nav-item]")];
     this.navStopDrag = startLiveDrag({
       start: press.start, key: press.key, order: [...this.orderedNavKeys], itemEl, items,
       keyOf: (el) => el.dataset.navItem,
-      canSwap: (a, b) => NAV_GROUP[a as RightPaneMode] === NAV_GROUP[b as RightPaneMode],
+      canSwap: (a, b) => this.sameGroup(a, b),
       // Dropped on the Tools page: unpinned, as when dragging an app off the Dock.
       elsewhere: this.canUnpin(press.key) ? (x, y) => { const on = overToolsGrid(x, y); markToolsDropTarget(on); return on; } : undefined,
       onDropElsewhere: () => void this.placeTool(press.key, "standalone"),
@@ -1282,7 +1369,9 @@ export class ManaApp extends TailwindElement {
     this.saveNavOrder(order);
   }
 
-  private saveNavOrder(order: string[]): void {
+  private saveNavOrder(shown: string[]): void {
+    // The Dock doesn't show everything the sidebar does: what it leaves out keeps its place in the order.
+    const order = this.desktop ? [...shown, ...this.navOrder.filter((k) => !shown.includes(k))] : shown;
     this.navOrder = order;
     localStorage.setItem("cockpit.nav_order", JSON.stringify(order));   // first-paint cache
     void fetch("/api/nav-order", {
@@ -1329,7 +1418,7 @@ export class ManaApp extends TailwindElement {
   // them apart), before the first row whose middle is below the pointer.
   private pinSlot(key: string, y: number): { over: string | null; pos: "before" | "after" } {
     const rows = [...this.renderRoot.querySelectorAll<HTMLElement>("[data-nav-item]")]
-      .filter((el) => el.dataset.navItem !== key && NAV_GROUP[el.dataset.navItem as RightPaneMode] === NAV_GROUP[key as RightPaneMode]);
+      .filter((el) => el.dataset.navItem !== key && this.sameGroup(el.dataset.navItem!, key));
     const below = rows.find((el) => { const r = el.getBoundingClientRect(); return y < r.top + r.height / 2; });
     if (below) return { over: below.dataset.navItem!, pos: "before" };
     const last = rows.at(-1);
@@ -1391,12 +1480,265 @@ export class ManaApp extends TailwindElement {
     this.mobileTab = direct ? "ops" : "chat";
   }
 
+  // ── The desktop ──────────────────────────────────────────────────────────────
+
+  private get chatHidden(): boolean { return manaStore.getState().settings["cockpit.chat_hidden"] === "1"; }
+
+  private wantsDesktop(): boolean {
+    return canDesktop() && !this.deskFailed && !this.standaloneTool
+      && desktopChosen(this.settingsIn ? manaStore.getState().settings : null, this.me ? this.me.env === "dev" : null);
+  }
+
+  // Before every draw: which layout it is, and that the windows match who this is and what's switched on.
+  private settleDesktop(): void {
+    const want = this.wantsDesktop();
+    if (want !== this.desktop) { if (want) this.enterDesktop(); else this.leaveDesktop(); }
+    if (!this.desktop) return;
+    if (this.chatHidden) closeApp(CHAT);
+    else if (!isOpen(CHAT)) {
+      // Open the first time only if the chat box was.
+      openApp(CHAT);
+      const win = findWin(desktopStore.getState().desk, CHAT);
+      if (win && this.chatBox.list && win.rect.w < 640) placeApp(CHAT, { ...win.rect, x: win.rect.x - 260, w: win.rect.w + 260 });
+      if (this.chatBox.mode === "min") minimizeApp(CHAT);
+    }
+    // A page that's gone, or was open here for somebody else.
+    if (this.me && manaStore.getState().tools.length) {
+      for (const { id } of desktopStore.getState().desk.wins) if (id !== CHAT && !this.canOpenPane(id as RightPaneMode)) closeApp(id);
+    }
+  }
+
+  private enterDesktop(): void {
+    this.desktop = true;
+    const root = document.documentElement, strip = topStrip();
+    root.toggleAttribute("data-desktop", true);
+    root.style.setProperty("--desk-strip", `${strip}px`);
+    root.style.setProperty("--desk-top", `${strip + BAR_H}px`);
+    if (!this.deskUi) import("./components/desktop").then((ui) => { this.deskUi = ui; }, () => { this.deskFailed = true; this.requestUpdate(); });
+    this.shownPage = null;
+    const address = pageAddress(), route = parseToolRoute(address);
+    // Back where he was, the chat stays on top if it was; a link to another page (a shared article) shows that page.
+    if (route && route.mode !== "tools") this.openOnDesk(route.mode, address, frontPage() === windowOf(route.mode));
+    this.followDesk(true);
+  }
+
+  private leaveDesktop(): void {
+    this.desktop = false;
+    keepAddress(this.shownPage);
+    document.documentElement.toggleAttribute("data-desktop", false);
+    showApps(false);
+    this.toolRoute = parseToolRoute(location.hash);
+  }
+
+  /** Opens an app's window, or brings it forward as he left it. `behindChat` is for a page he didn't click himself (Mana
+   *  opens it while he's writing to it, or it was open before a reload): that one doesn't cover the chat. */
+  private openOnDesk(mode: RightPaneMode, href: string | null = null, behindChat = false): void {
+    if (mode === "tools") { showApps(true); return; }
+    showApps(false);
+    const chatting = behindChat && frontWindow() === CHAT;
+    openApp(windowOf(mode), href);
+    if (chatting) focusApp(CHAT);
+  }
+
+  private hrefOf(page: string | null): string {
+    return page ? findWin(desktopStore.getState().desk, page)?.href ?? paneHref(page as RightPaneMode) : paneHref("tools");
+  }
+
+  // The windows changed. The address, Back and the rest of Mana go by the page in front, so when that is another one the
+  // address becomes that page's, as he left it.
+  private followDesk(replace = false): void {
+    const { wins } = desktopStore.getState().desk;
+    for (const id of this.deskIds) if (!wins.some((w) => w.id === id)) forgetView(id);
+    this.deskIds = wins.map((w) => w.id);
+    const page = frontPage(), left = this.shownPage;
+    if (page === left && !replace) return;
+    this.shownPage = page;
+    keepAddress(left);
+    // The public website: an article's title leaves the tab with the article.
+    if (SITE && left === "canvas") document.title = SITE.title;
+    const href = this.hrefOf(page);
+    if (pageAddress() !== href) {
+      // Going back to a window he closed would open it again.
+      const gone = replace || (left !== null && !isOpen(left));
+      history[gone ? "replaceState" : "pushState"](page ? null : { bare: true }, "", atRoot(href));
+    }
+    this.toolRoute = parseToolRoute(href);
+    const mode = this.toolRoute?.mode ?? "tools";
+    if (manaStore.getState().rightPaneMode !== mode) manaStore.getState().setRightPaneMode(mode);
+  }
+  private deskIds: string[] = [];
+
+  /** The address changed by a link, or Back. Says whether the desktop took it. */
+  private onDeskAddress(e: Event): boolean {
+    // The public website hears both; a new # route tells of itself in the hashchange that follows.
+    if (e.type === "popstate" && location.hash) return true;
+    const { oldURL } = e as HashChangeEvent;
+    if (oldURL) keepAddress(this.shownPage, pageAddress(new URL(oldURL)));
+    const address = pageAddress(), route = parseToolRoute(address);
+    if (route?.standalone) return false;
+    if (!route) return true; // a heading inside a page
+    if (route.mode === "tools") {
+      // The Tools page is the app list here, over whatever is open.
+      if (!(history.state as { bare?: boolean } | null)?.bare) showApps(true);
+      const page = frontPage();
+      history.replaceState(page ? null : { bare: true }, "", atRoot(this.hrefOf(page)));
+    } else {
+      this.openOnDesk(route.mode, address);
+      this.toolRoute = route;
+    }
+    return true;
+  }
+
+  /** Something asked the store for a page (the companion, a notification, an agent's change). */
+  private onDeskMode(mode: RightPaneMode): void {
+    this.requestUpdate();
+    if (windowOf(mode) === (frontPage() ?? "tools")) return;
+    // After the store has told everybody else.
+    queueMicrotask(() => {
+      if (!this.desktop) return;
+      this.openOnDesk(mode, null, true);
+      const now = parseToolRoute(this.hrefOf(frontPage()))?.mode ?? "tools";
+      if (manaStore.getState().rightPaneMode !== now) manaStore.getState().setRightPaneMode(now);
+    });
+  }
+
+  private onDockClick = (id: string): void => {
+    if (this.justNavDragged) return;
+    showApps(false);
+    if (frontWindow() !== id) { openApp(id); return; }
+    // Already in front: back to its first page, as in the sidebar.
+    if (!location.hash.includes("?")) return;
+    history.pushState(null, "", paneHref(id as RightPaneMode));
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  };
+
+  private onDockMenu = (e: MouseEvent, id: string): void => {
+    e.preventDefault();
+    e.stopPropagation();
+    this.hideNavTooltip();
+    const tool = manaStore.getState().tools.find((t) => t.name === id), pinned = tool?.placement !== "standalone";
+    const entries: MenuEntry[] = [
+      ...(tool ? [{ label: pinned ? "Remove from Dock" : "Keep in Dock", icon: pinned ? "lucide-pin-off" : "lucide-pin", run: () => void this.placeTool(id, pinned ? "standalone" : "cockpit") }] : []),
+      ...(isOpen(id) ? [{ label: "Close", icon: "lucide-x", run: () => this.querySelector("mana-desktop")?.close(id) }] : []),
+    ];
+    const anchor = e.currentTarget as HTMLElement, r = anchor.getBoundingClientRect();
+    if (entries.length) openMenu({ anchor, label: this.deskLabel(id), side: "in", entries, point: { x: r.right + 14, y: r.top } });
+  };
+
+  /** The Dock's own menu: how much its icons grow. */
+  private onDockOwnMenu = (e: MouseEvent): void => {
+    e.preventDefault();
+    this.hideNavTooltip();
+    this.deskUi?.settleDock();
+    const { settings, setSetting } = manaStore.getState(), now = dockGrow(settings)[0], dock = e.currentTarget as HTMLElement;
+    openMenu({
+      anchor: dock.querySelector<HTMLElement>(".mana-dock-rule")!, label: "Dock magnification", title: "Magnification", side: "in", point: { x: dock.getBoundingClientRect().right + 10, y: e.clientY },
+      entries: DOCK_GROW.map(([key, label]) => ({ label, icon: "lucide-check", checked: key === now, run: () => void setSetting(DOCK_GROW_SETTING, key) })),
+    });
+  };
+
+  private deskLabel = (id: string): string =>
+    id === CHAT ? "Mana" : id === "settings" ? "Settings" : RIGHT_PANE_MODES.find((m) => m.key === id)?.label ?? id;
+
+  private deskPage = (id: string) => {
+    if (id === CHAT) {
+      return html`<div class="mana-chat-surface flex flex-1 flex-col min-h-0" @dragover=${this.onChatDragOver} @drop=${this.onChatDrop}>
+        ${this.renderChatBody(this.chatBox.list, false)}</div>`;
+    }
+    if (!this.canOpenPane(id as RightPaneMode)) return null; // nobody knows who this is yet
+    const capped = id === "finance" || id === "members" ? "max-w-5xl mx-auto" : "";
+    return html`<div class="mana-page ${id === "goals" ? "is-scroller is-goals" : ""}">${capped
+      ? html`<div class="w-full ${capped} flex flex-col flex-1 min-h-0">${this.renderRightPaneContent(id as RightPaneMode)}</div>`
+      : this.renderRightPaneContent(id as RightPaneMode)}</div>`;
+  };
+  private deskBar = (id: string) => (id === CHAT ? html`<chat-title-bar class="min-w-0 flex flex-1" box></chat-title-bar>` : null);
+
+  private renderDesktop(modes: ReadonlyArray<PaneModeRow>, isOwner: boolean) {
+    const ui = this.deskUi, state = manaStore.getState(), { desk, apps } = desktopStore.getState();
+    // The app list is the Dock's last icon and the bell is in the top bar.
+    const pinned = modes.filter((m) => m.key !== "tools" && m.key !== "notify");
+    this.orderedNavKeys = pinned.map((m) => m.key);
+    const others = desk.wins.filter((w) => w.id !== CHAT && w.id !== "notify" && !pinned.some((m) => m.key === w.id))
+      .map((w) => ({ key: w.id, label: this.deskLabel(w.id), icon: w.id === "settings" ? "settings" : RIGHT_PANE_MODES.find((m) => m.key === w.id)?.icon ?? "layout-grid" }));
+    const front = frontWindow(), page = frontPage(desk) as RightPaneMode | null;
+    this.openedPane = page;
+    const openKey = shortcutLabel(state.settings[OPEN_SHORTCUT_SETTING] ?? DEFAULT_OPEN_SHORTCUT);
+    return html`
+      <div class="mana-shell is-desktop h-[100dvh] overflow-hidden text-ink font-sans" @notif-navigate=${this.onNotifNavigate}
+        @thread-open=${this.onThreadOpen} @search-close=${() => { this.searchOpen = false; }}
+        @mana-open-app=${(e: CustomEvent<{ app: string }>) => openApp(windowOf(e.detail.app))}>
+        ${this.searchOpen ? html`<thread-search .tools=${RIGHT_PANE_MODES}></thread-search>` : nothing}
+        ${ui ? html`
+          <mana-desktop .page=${this.deskPage} .label=${this.deskLabel} .bar=${this.deskBar}
+            .viewer=${[this.me?.login, this.me?.role, state.tools.length, this.chatBox.list, this.chatQuery, this.chatHidden].join("|")}></mana-desktop>
+          <mana-menubar .app=${front ? this.deskLabel(front) : ""} .person=${import.meta.env.VITE_DEMO ? SITE_PERSON : this.account()} .bell=${!import.meta.env.VITE_DEMO} .dev=${this.me?.env === "dev"}
+            .unread=${state.notificationsUnread} .menuOpen=${this.menuOpen} .notesOpen=${front === "notify"} .searchKeys=${"⌘K"}
+            .onMenu=${(e: Event) => this.toggleAccount(e, false)} .onSearch=${() => { this.searchOpen = true; }}
+            .onNotifications=${() => { if (front === "notify") this.querySelector("mana-desktop")?.close("notify"); else this.openOnDesk("notify"); }}></mana-menubar>
+          ${ui.dock({
+            apps: pinned, others, isOpen, listOpen: apps, live: this.navLive, pinning: !!this.pinHover,
+            links: state.tools.filter((t) => t.type === "link" && t.placement === "cockpit").map((t) => ({ key: t.name, label: t.label || t.name, icon: t.icon || "layout-grid", href: t.target })),
+            chat: this.chatHidden ? null : { open: !this.chatMinimized, unread: this.unreadReply, label: `Mana (${openKey})` },
+            dropClass: (key) => (this.pinHover?.over === key ? `is-drop-${this.pinHover.pos}` : ""),
+            onChat: () => { showApps(false); this.setChatMode("open"); }, onList: () => showApps(!apps),
+            onPress: (e, key) => this.onNavPointerDown(e, key, "y"), onClick: this.onDockClick, onMenu: this.onDockMenu, onDockMenu: this.onDockOwnMenu,
+            grow: dockGrow(state.settings)[2],
+            showTip: this.showNavTooltip, leaveTip: this.leaveNavTooltip, hideTip: this.hideNavTooltip, moveTip: this.placeNavTooltip,
+          })}
+          ${apps ? html`<mana-app-list></mana-app-list>` : nothing}` : nothing}
+        ${isOwner ? html`<mana-companion .owner=${true} avatar=${import.meta.env.BASE_URL + "office-avatars/mana.svg"}
+          style=${page && extensionScreen(page)?.hideCompanion ? "display: none" : ""}></mana-companion>` : nothing}
+      </div>`;
+  }
+
+  /** The chat itself, with its list on the left when that's open: in the chat box, and in its window on the desktop. */
+  private renderChatBody(list: boolean | undefined, moved: boolean) {
+    return html`
+      <div class="flex flex-1 min-h-0">
+        ${list ? html`<aside class="mana-chat-list hidden lg:flex" aria-label="Chats">
+          <div class="mana-chat-list-search">
+            <label>
+              <sc-icon name="lucide-search"></sc-icon>
+              <input type="text" placeholder="Search chats" aria-label="Search chats" .value=${this.chatQuery}
+                @input=${(e: Event) => { this.chatQuery = (e.target as HTMLInputElement).value; }}
+                @keydown=${(e: KeyboardEvent) => { if (e.key === "Escape" && this.chatQuery) { e.stopPropagation(); this.chatQuery = ""; } }} />
+            </label>
+            <button type="button" class="mana-chat-winbtn" aria-label="Hide chats" title="Hide chats" @click=${this.toggleChatList}>
+              <sc-icon name="lucide-x"></sc-icon>
+            </button>
+          </div>
+          <sidebar-threads class="mana-chat-list-body" .query=${this.chatQuery}></sidebar-threads>
+        </aside>` : nothing}
+        <div class="relative flex flex-1 min-w-0 min-h-0 flex-col">
+          <!-- Bottom left, on the model row's line: the chat list, a new chat, and reset once the box was moved or resized. -->
+          <div class="mana-chat-foot hidden lg:flex">
+            <button type="button" class="mana-chat-footbtn" aria-label=${list ? "Hide chats" : "Show chats"} aria-pressed=${list ? "true" : "false"}
+              title=${list ? "Hide chats" : "All chats"} @click=${this.toggleChatList}>
+              <sc-icon name="lucide-panel-left"></sc-icon>
+            </button>
+            ${manaStore.getState().oneChat ? html`<button type="button" class="mana-chat-footbtn" aria-label="New chat" title="New chat (⌘N)"
+              @click=${() => void this.newChat()}>
+              <sc-icon name="lucide-square-pen"></sc-icon>
+            </button>` : nothing}
+            ${moved
+              ? html`<button type="button" class="mana-chat-footbtn" aria-label="Reset the chat's position" title="Reset position"
+                  @click=${() => { this.chatBox = resetBox(this.chatBox, window.innerWidth, window.innerHeight); this.saveBox(); }}>
+                  <sc-icon name="lucide-undo-2"></sc-icon>
+                </button>`
+              : nothing}
+          </div>
+          <chat-pane class="flex-1 min-h-0 my-3 lg:my-0 lg:px-3"></chat-pane>
+          <chat-composer class="shrink-0 lg:px-3 lg:pb-2.5 lg:pt-2" tools @chat-tools=${() => { this.mobileTab = "ops"; }}></chat-composer>
+        </div>
+      </div>`;
+  }
+
   override render() {
     // Demo "tools only" mode: the visitor hid the chat panel (there's no model
     // to talk to in the LLM-free demo), so the ops pane takes the whole shell.
     // Persisted as a setting so the Settings toggle flips it live — this
     // component already re-renders when the settings slice changes.
-    const chatHidden = manaStore.getState().settings["cockpit.chat_hidden"] === "1";
+    const { chatHidden } = this;
     const box = fitBox(this.chatBox, window.innerWidth, window.innerHeight);
     const openKey = shortcutLabel(manaStore.getState().settings?.[OPEN_SHORTCUT_SETTING] ?? DEFAULT_OPEN_SHORTCUT);
     const isOwner = this.me?.role === "owner";
@@ -1415,6 +1757,7 @@ export class ManaApp extends TailwindElement {
     const availableModes = this.orderModes(
       RIGHT_PANE_MODES.filter((m) => (!m.ownerOnly || isOwner) && !isStandalone(m.key) && !(import.meta.env.VITE_DEMO && DEMO_HIDDEN.has(m.key))),
     );
+    if (this.desktop) return this.renderDesktop(availableModes, isOwner);
     this.orderedNavKeys = availableModes.map((m) => m.key);
     const storedMode = manaStore.getState().rightPaneMode;
     // Placement controls sidebar visibility, not whether a pane can open here.
@@ -1485,9 +1828,11 @@ export class ManaApp extends TailwindElement {
             aria-label="Chat with Mana"
             @dragover=${this.onChatDragOver}
             @drop=${this.onChatDrop}
+            @touchstart=${{ handleEvent: this.chatSwipe.start, passive: true }} @touchmove=${{ handleEvent: this.chatSwipe.move, passive: true }}
+            @touchend=${this.chatSwipe.end} @touchcancel=${this.chatSwipe.end}
           >
             <div class="mana-chat-surface mana-card flex flex-1 flex-col min-h-0 overflow-hidden px-3 sm:px-4 pb-3 sm:pb-4 lg:p-0">
-              <!-- Phone sheet header: the chat's name and a close button. -->
+              <!-- Phone sheet header: the chat's name and a close button. Swiping it down closes the chat too. -->
               <div class="mana-chat-sheetbar lg:hidden">
                 <chat-title-bar class="min-w-0 flex flex-1" box></chat-title-bar>
                 <button type="button" class="mana-chat-winbtn" aria-label="Close chat" @click=${() => { this.mobileTab = "ops"; }}>
@@ -1512,39 +1857,7 @@ export class ManaApp extends TailwindElement {
                   <sc-icon name="lucide-minus"></sc-icon>
                 </button>
               </div>
-              <div class="flex flex-1 min-h-0">
-                ${box.list ? html`<aside class="mana-chat-list hidden lg:flex" aria-label="Chats">
-                  <div class="mana-chat-list-search">
-                    <label>
-                      <sc-icon name="lucide-search"></sc-icon>
-                      <input type="text" placeholder="Search chats" aria-label="Search chats" .value=${this.chatQuery}
-                        @input=${(e: Event) => { this.chatQuery = (e.target as HTMLInputElement).value; }}
-                        @keydown=${(e: KeyboardEvent) => { if (e.key === "Escape" && this.chatQuery) { e.stopPropagation(); this.chatQuery = ""; } }} />
-                    </label>
-                    <button type="button" class="mana-chat-winbtn" aria-label="Hide chats" title="Hide chats" @click=${this.toggleChatList}>
-                      <sc-icon name="lucide-x"></sc-icon>
-                    </button>
-                  </div>
-                  <sidebar-threads class="mana-chat-list-body" .query=${this.chatQuery}></sidebar-threads>
-                </aside>` : nothing}
-                <div class="relative flex flex-1 min-w-0 min-h-0 flex-col">
-                  <!-- Bottom left, on the model row's line: the chat list, and reset once the box was moved or resized. -->
-                  <div class="mana-chat-foot hidden lg:flex">
-                    <button type="button" class="mana-chat-footbtn" aria-label=${box.list ? "Hide chats" : "Show chats"} aria-pressed=${box.list ? "true" : "false"}
-                      title=${box.list ? "Hide chats" : "All chats"} @click=${this.toggleChatList}>
-                      <sc-icon name="lucide-panel-left"></sc-icon>
-                    </button>
-                    ${this.chatBox.mode === "open" && isMoved(this.chatBox, window.innerWidth, window.innerHeight)
-                      ? html`<button type="button" class="mana-chat-footbtn" aria-label="Reset the chat's position" title="Reset position"
-                          @click=${() => { this.chatBox = resetBox(this.chatBox, window.innerWidth, window.innerHeight); this.saveBox(); }}>
-                          <sc-icon name="lucide-undo-2"></sc-icon>
-                        </button>`
-                      : nothing}
-                  </div>
-                  <chat-pane class="flex-1 min-h-0 my-3 lg:my-0 lg:px-3"></chat-pane>
-                  <chat-composer class="shrink-0 lg:px-3 lg:pb-2.5 lg:pt-2"></chat-composer>
-                </div>
-              </div>
+              ${this.renderChatBody(box.list, this.chatBox.mode === "open" && isMoved(this.chatBox, window.innerWidth, window.innerHeight))}
             </div>
             ${this.chatBox.mode === "open"
               ? (["n", "s", "e", "w", "ne", "nw", "se", "sw"] as const).map((edge) => html`<div class="mana-chat-rz is-${edge}" aria-hidden="true"

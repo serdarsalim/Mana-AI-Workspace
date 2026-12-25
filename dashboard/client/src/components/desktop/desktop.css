@@ -1,0 +1,237 @@
+/* The desktop (lib/desktop.ts). Glass only on what floats over the windows: the Dock, the top bar, the app list and
+   their menus. Windows are solid, so moving one never blurs anything again but the strip it passes under. */
+:root {
+  --glass: rgb(250 250 252 / .62); --glass-ink: #1b1c1f; --glass-soft: rgb(0 0 0 / .08);
+  --glass-edge: inset 0 0 0 .5px rgb(255 255 255 / .55), 0 0 0 .5px rgb(0 0 0 / .14);
+  --glass-blur: blur(26px) saturate(180%);
+  --dock-glass: rgb(255 255 255 / .2); --dock-lit: rgb(255 255 255 / .42); --dock-glow: rgb(255 255 255 / .28); --dock-rim: rgb(255 255 255 / .95); --dock-bright: 1.08; --dock-tile: rgb(255 255 255 / .6);
+}
+html[data-theme="dark"] {
+  --glass: rgb(34 35 40 / .58); --glass-ink: #f1f2f4; --glass-soft: rgb(255 255 255 / .13);
+  --glass-edge: inset 0 0 0 .5px rgb(255 255 255 / .2), 0 0 0 .5px rgb(0 0 0 / .5);
+  --dock-glass: rgb(22 24 30 / .3); --dock-lit: rgb(255 255 255 / .1); --dock-glow: rgb(255 255 255 / .06); --dock-rim: rgb(255 255 255 / .5); --dock-bright: .92; --dock-tile: rgb(255 255 255 / .16);
+}
+.mana-shell.is-desktop { position: relative; background: #2b2a4a; }
+mana-desktop { display: contents; }
+
+/* ── The picture ── */
+.mana-desk { position: absolute; inset: 0; z-index: 0; overflow: clip; isolation: isolate; }
+
+/* ── Windows ── */
+.mana-wins { position: absolute; inset: 0; z-index: 10; overflow: clip; isolation: isolate; pointer-events: none; }
+.mana-wins.is-aside { visibility: hidden; }
+/* A page that takes the whole screen (a full-screen book, a picture) goes over the Dock and the bar too. */
+.mana-wins:has(.mana-win.is-front [data-covers-screen]) { z-index: 50; }
+.mana-win {
+  position: absolute; display: flex; flex-direction: column; pointer-events: auto; border-radius: 16px;
+  background: var(--surface); will-change: opacity;
+  box-shadow: 0 0 0 .5px rgb(0 0 0 / .22), 0 8px 20px rgb(0 0 0 / .22);
+}
+/* Finder's own shadow, measured on a screenshot: deep and close below, half as dark at the sides. */
+.mana-win.is-front { box-shadow: 0 0 0 .5px rgb(0 0 0 / .26), 0 0 3px rgb(0 0 0 / .1), 0 18px 40px rgb(0 0 0 / .4); }
+html[data-theme="dark"] .mana-win { box-shadow: 0 0 0 .5px rgb(0 0 0 / .8), 0 8px 20px rgb(0 0 0 / .4); }
+html[data-theme="dark"] .mana-win.is-front { box-shadow: 0 0 0 .5px rgb(0 0 0 / .9), 0 0 3px rgb(0 0 0 / .3), 0 18px 40px rgb(0 0 0 / .6); }
+/* The light catching a dark window's edge. */
+html[data-theme="dark"] .mana-win::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .13); pointer-events: none; }
+html[data-theme="dark"] .mana-win.is-front::after { box-shadow: inset 0 0 0 1px rgb(255 255 255 / .2); }
+.mana-win.is-new { animation: mana-win-in 150ms cubic-bezier(.2, .8, .2, 1); }
+@keyframes mana-win-in { from { opacity: 0; transform: scale(.965); } }
+/* In the Dock, or wholly behind another window: it keeps its place and its page, and draws nothing. While a window is
+   being moved the ones behind it are back, since it may uncover them. */
+.mana-win[data-resting="min"] { visibility: hidden; pointer-events: none; }
+.mana-win[data-resting] .mana-win-body { content-visibility: hidden; }
+mana-desktop[data-moving] .mana-win[data-resting="covered"] .mana-win-body { content-visibility: visible; }
+mana-desktop[data-moving] .mana-win-body { pointer-events: none; }
+
+.mana-win-bar {
+  position: relative; display: flex; align-items: center; flex: none; height: 48px; padding: 0 12px; border-radius: 16px 16px 0 0;
+  background: var(--surface); user-select: none; -webkit-user-select: none; cursor: default;
+}
+/* The chat's bar: its name in the middle, as in Messages, its own button on the right. */
+.mana-win-bar.is-tall { height: 48px; }
+.mana-win-bar .mana-chat-titlebar { position: static; justify-content: flex-end; }
+.mana-win-bar .mana-chat-avatar { display: none; }
+.mana-win-bar .mana-chat-who { position: absolute; left: 50%; translate: -50% 0; max-width: calc(100% - 232px); margin: 0; padding: 4px 10px; align-items: center; }
+.mana-win-bar .mana-chat-who:not(.is-main) .mana-chat-who-name, .mana-win-bar .mana-chat-who.is-main .mana-chat-who-sub { display: none; }
+.mana-win-bar :is(.mana-chat-who-name, .mana-chat-who-sub) { font-size: 13px; font-weight: 600; line-height: 20px; color: var(--ink); }
+.mana-win-bar .mana-chat-menu.is-anchored { left: 50%; translate: -50% 0; }
+.mana-win:not(.is-front) .mana-win-bar :is(.mana-chat-who-name, .mana-chat-who-sub) { color: var(--muted); }
+.mana-win-body {
+  position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: clip; border-radius: 0 0 16px 16px;
+}
+/* A page's window has no title bar row: the page reaches the top edge and the three buttons sit over its corner. Nothing
+   may start under them: the row at a page's top left gets the class `by-lights` (it starts beside them) and a column that
+   begins with a list gets `below-lights`. `--lead` is the row's own left padding, `--cap` its widest when it's centered. */
+.mana-win.is-bare .mana-win-bar { position: absolute; z-index: 2; top: 0; left: 0; height: 52px; background: none; }
+/* The page keeps its own layers to itself, so nothing in it covers the buttons, unless it covers the screen. */
+.mana-win.is-bare .mana-win-body { border-radius: 16px; isolation: isolate; }
+.mana-win.is-bare:has([data-covers-screen]) .mana-win-bar { visibility: hidden; }
+@property --win-w { syntax: "<length>"; inherits: true; initial-value: 0px; }
+.mana-win-body[data-pane] > * { --win-w: 100cqi; }
+.mana-win.is-bare .by-lights { padding-left: max(var(--lead, 0px), var(--lights, 84px) - max(0px, (var(--win-w) - var(--cap, var(--win-w))) / 2)); }
+.mana-win.is-bare .below-lights { padding-top: 52px; }
+/* What scrolls up behind the buttons fades out there instead of showing between them. */
+.mana-win.is-bare .mana-win-bar::before {
+  content: ""; position: absolute; inset: 0 -14px 10px 0; border-radius: 16px 0 0; pointer-events: none;
+  background: color-mix(in srgb, var(--win-ground, var(--surface)) 78%, transparent); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  -webkit-mask: linear-gradient(to right, #000 78%, transparent), linear-gradient(#000 78%, transparent); -webkit-mask-composite: source-in;
+  mask: linear-gradient(to right, #000 78%, transparent), linear-gradient(#000 78%, transparent); mask-composite: intersect;
+}
+.mana-win:is([data-win="newsroom"], [data-win="lapbook"]) .mana-win-bar::before { content: none; }
+.mana-win:has(client-detail[alone], project-detail[alone]) { --win-ground: var(--bg); }
+mana-desktop[data-moving] { user-select: none; -webkit-user-select: none; }
+/* A page's sm:, md:, lg: ask how wide this is (styles/main.css). The chat isn't a page: its own rules ask the screen. */
+.mana-win-body[data-pane] { container: win / inline-size; }
+.mana-win.mana-chat-card { background: var(--surface); }
+.mana-win.mana-chat-card .mana-chat-surface { border-radius: 0; }
+
+/* Close, minimize, fill. Coloured on the window in front, grey on the others until the pointer is near them. */
+.mana-win-lights { position: relative; z-index: 1; display: flex; flex: none; margin: 0 -4px; }
+.mana-win-lights button { display: grid; place-items: center; width: 21px; height: 28px; cursor: default; }
+.mana-win-lights i { display: block; width: 13px; height: 13px; border-radius: 50%; background: var(--light) center / 9px no-repeat; box-shadow: inset 0 0 0 .5px rgb(0 0 0 / .16); }
+.mana-win-lights .is-close { --light: #ff5f57; --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9' stroke='%23000' stroke-opacity='.6' stroke-width='1.3' stroke-linecap='round'%3E%3Cpath d='M2 2l5 5M7 2L2 7'/%3E%3C/svg%3E"); }
+.mana-win-lights .is-min { --light: #febc2e; --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9' stroke='%23000' stroke-opacity='.6' stroke-width='1.3' stroke-linecap='round'%3E%3Cpath d='M1.5 4.5h6'/%3E%3C/svg%3E"); }
+.mana-win-lights .is-fill { --light: #28c840; --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9' fill='%23000' fill-opacity='.6'%3E%3Cpath d='M2 2h3.6L2 5.6zM7 7H3.4L7 3.4z'/%3E%3C/svg%3E"); }
+.mana-win:not(.is-front) .mana-win-lights:not(:hover) i { background-color: color-mix(in srgb, var(--ink) 20%, var(--surface)); }
+.mana-win-lights:is(:hover, :focus-within) i { background-image: var(--mark); }
+.mana-win-lights button:active i { filter: brightness(.82); }
+.mana-win-lights button:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; border-radius: 8px; }
+
+/* Held by any edge or corner, mostly from the outside, so a page keeps its scrollbar. */
+.mana-win-edge { position: absolute; z-index: 2; touch-action: none; }
+.mana-win-edge.is-n, .mana-win-edge.is-s { left: 14px; right: 14px; height: 8px; cursor: ns-resize; }
+.mana-win-edge.is-e, .mana-win-edge.is-w { top: 14px; bottom: 14px; width: 8px; cursor: ew-resize; }
+.mana-win-edge.is-n { top: -5px; } .mana-win-edge.is-s { bottom: -6px; } .mana-win-edge.is-e { right: -6px; } .mana-win-edge.is-w { left: -6px; }
+.mana-win-edge:is(.is-ne, .is-nw, .is-se, .is-sw) { width: 18px; height: 18px; }
+.mana-win-edge.is-ne { top: -6px; right: -6px; cursor: nesw-resize; } .mana-win-edge.is-sw { bottom: -6px; left: -6px; cursor: nesw-resize; }
+.mana-win-edge.is-nw { top: -6px; left: -6px; cursor: nwse-resize; } .mana-win-edge.is-se { bottom: -6px; right: -6px; cursor: nwse-resize; }
+
+.mana-snap { position: absolute; border-radius: 16px; opacity: 0; background: rgb(255 255 255 / .24); box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / .6), 0 0 0 .5px rgb(0 0 0 / .2); transition: opacity 120ms ease, left 140ms ease, top 140ms ease, width 140ms ease, height 140ms ease; }
+.mana-snap.is-on { opacity: 1; }
+
+/* A page inside a window: the window is its card, so the page's own frame goes. */
+.mana-page { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
+.mana-page.is-scroller { overflow-y: auto; }
+/* The title bar already says which app this is, and its red button is the way out. */
+.mana-win .page-name { display: none; }
+.mana-win projects-list > header > div { display: flex; flex-direction: row-reverse; align-items: center; justify-content: space-between; gap: 12px; }
+.mana-win .publisher-ground { padding: 0; background: var(--surface); }
+.mana-win .publisher-tool-surface { max-width: none; border: 0; border-radius: 0; box-shadow: none; }
+.mana-win.is-bare .mana-page.is-goals { padding-top: 26px; }
+.mana-page.is-goals > div { max-width: 80rem; margin: 0 auto; }
+
+/* ── The Dock ── */
+.mana-dock {
+  /* Room above and below for the icons that grow under the pointer (dock-magnify.ts). */
+  --tile: clamp(26px, calc((100dvh - var(--desk-top) - 116px) / var(--dock-count) - 8px), 48px);
+  position: fixed; z-index: 30; left: 8px; top: calc(50dvh + var(--desk-top) / 2); translate: 0 calc(-50% + var(--shift, 0px));
+  display: flex; flex-direction: column; align-items: flex-start; width: calc(var(--tile) + 16px); padding: 6px 8px; border-radius: calc(var(--tile) * .23 + 12px);
+  background: linear-gradient(100deg, var(--dock-lit), var(--dock-glass) 42%, var(--dock-glass) 70%, var(--dock-lit));
+  box-shadow: inset 0 0 14px var(--dock-glow), 0 0 0 .5px rgb(0 0 0 / .16), 0 2px 6px rgb(0 0 0 / .1), 0 12px 36px rgb(0 0 0 / .24);
+  -webkit-backdrop-filter: blur(14px) saturate(190%) brightness(var(--dock-bright)); backdrop-filter: blur(14px) saturate(190%) brightness(var(--dock-bright));
+}
+/* The light running along the glass's rim, brightest where it turns. */
+.mana-dock::before {
+  content: ""; position: absolute; inset: 0; padding: 1px; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(155deg, var(--dock-rim), rgb(255 255 255 / .12) 22%, rgb(255 255 255 / .06) 74%, var(--dock-rim));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+.mana-dock.is-pin-target { box-shadow: 0 0 0 2px var(--accent), 0 8px 30px rgb(0 0 0 / .18); }
+.mana-dock-item { position: relative; display: block; flex: none; --size: calc(var(--tile) * var(--m, 1)); padding: 4px 0; cursor: default; -webkit-user-drag: none; }
+.mana-dock-item:active .mana-tile { filter: brightness(.8); }
+.mana-dock-item:focus-visible { outline: none; }
+.mana-dock-item:focus-visible .mana-tile { outline: 2.5px solid var(--accent); outline-offset: 2px; }
+.mana-dock-item.is-gap > * { visibility: hidden; }
+.mana-dock-item:is(.is-drop-before, .is-drop-after)::after { content: ""; position: absolute; left: 2px; right: 2px; height: 3px; border-radius: 2px; background: var(--accent); }
+.mana-dock-item.is-drop-before::after { top: -1px; } .mana-dock-item.is-drop-after::after { bottom: -1px; }
+.mana-dock-dot { position: absolute; left: -6px; top: 50%; width: 4px; height: 4px; margin-top: -2px; border-radius: 50%; background: var(--glass-ink); box-shadow: 0 0 0 1px var(--dock-tile); }
+.mana-dock-badge { position: absolute; right: -3px; top: 1px; width: 12px; height: 12px; border-radius: 50%; background: #ff3b30; box-shadow: 0 1px 3px rgb(0 0 0 / .3); }
+.mana-dock-rule { flex: none; width: calc(var(--tile) * .7); height: 1px; margin: 4px calc(var(--tile) * .15); background: var(--glass-ink); opacity: .18; }
+.mana-dock-lifted { position: fixed; z-index: 80; display: grid; place-items: center; pointer-events: none; --tile: 48px; }
+.mana-dock-lifted .mana-tile { box-shadow: 0 10px 24px rgb(0 0 0 / .35); }
+/* The name beside an icon, at once and without moving anything, as on the Mac's Dock. */
+html[data-desktop] .mana-nav-tooltip { padding: 4px 10px; border-radius: 9px; background: var(--popover); color: var(--ink); font-size: 13px; box-shadow: 0 0 0 .5px rgb(0 0 0 / .2), 0 4px 14px rgb(0 0 0 / .22); }
+
+.mana-tile {
+  --app-colour: var(--nsc-blue);
+  position: relative; display: grid; place-items: center; flex: none; width: var(--size, var(--tile)); height: var(--size, var(--tile)); border-radius: 23%; color: #fff;
+  background: linear-gradient(155deg, color-mix(in srgb, var(--app-colour) 68%, white), var(--app-colour) 57%, color-mix(in srgb, var(--app-colour) 83%, black));
+  box-shadow: inset 0 1px 1px rgb(255 255 255 / .4), 0 1px 3px rgb(0 0 0 / .22);
+}
+.mana-tile.is-art { background: linear-gradient(#fff 30%, #eef0f4); box-shadow: inset 0 1px 1px #fff, 0 0 0 .5px rgb(0 0 0 / .1), 0 1px 3px rgb(0 0 0 / .2); }
+.mana-tile img { width: 80%; height: 80%; object-fit: contain; pointer-events: none; }
+.mana-tile.is-owl img { width: 88%; height: 88%; }
+.mana-tile sc-icon { width: 54%; height: 54%; --sc-icon-stroke-width: 1.7; }
+.mana-tile.is-list { background: var(--dock-tile); color: var(--glass-ink); box-shadow: none; }
+.mana-tile[data-colour="red"] { --app-colour: var(--nsc-red); } .mana-tile[data-colour="orange"] { --app-colour: var(--nsc-orange); }
+.mana-tile[data-colour="indigo"] { --app-colour: var(--nsc-indigo); } .mana-tile[data-colour="green"] { --app-colour: var(--nsc-green); }
+.mana-tile[data-colour="pink"] { --app-colour: var(--nsc-pink); } .mana-tile[data-colour="violet"] { --app-colour: var(--nsc-violet); }
+.mana-tile[data-colour="slate"] { --app-colour: var(--nsc-slate); } .mana-tile[data-colour="teal"] { --app-colour: var(--nsc-teal); }
+
+/* ── The top bar ── */
+mana-menubar { position: fixed; z-index: 30; left: 0; right: 0; top: var(--desk-strip, 0px); }
+.mana-menubar {
+  display: flex; align-items: center; height: 30px; padding: 0 8px; color: var(--glass-ink); font-size: 13px; font-weight: 500; line-height: 22px; white-space: nowrap;
+  background: var(--glass); box-shadow: 0 .5px 0 rgb(0 0 0 / .12); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); user-select: none; -webkit-user-select: none;
+}
+.mana-menubar-item { display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border-radius: 7px; cursor: default; font-variant-numeric: tabular-nums; }
+.mana-menubar-item:hover, .mana-menubar-item.is-on, .mana-menubar-item[aria-expanded="true"] { background: var(--glass-soft); }
+.mana-menubar-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+.mana-menubar-item sc-icon { width: 15px; height: 15px; --sc-icon-stroke-width: 2.1; }
+.mana-menubar .mana-avatar { width: 20px; height: 20px; font-size: 9px; }
+.mana-menubar-app { padding: 0 8px 0 4px; font-weight: 700; }
+.mana-menubar .mana-dev-pill { margin: 0; }
+.mana-menubar-gap { flex: 1; }
+.mana-menubar-count { font-size: 12px; font-weight: 600; }
+.mana-times { gap: 12px; }
+.mana-times .is-city { font-weight: 400; } .mana-times b { font-weight: 600; }
+quran-now-playing.is-bar .qnp { height: 24px; margin: 0 4px 0 0; padding: 0 2px 0 8px; border: 0; border-radius: 7px; background: var(--glass-soft); }
+quran-now-playing.is-bar .qnp-label { max-width: 220px; font-size: 12px; color: inherit; }
+quran-now-playing.is-bar .qnp-button { width: 24px; height: 22px; color: inherit; }
+quran-now-playing.is-bar .qnp-button sc-icon { width: 13px; height: 13px; }
+
+.mana-calendar {
+  position: absolute; right: 8px; top: 38px; width: 292px; padding: 14px; border-radius: 16px; color: var(--ink); font-size: 13px;
+  background: var(--popover); box-shadow: var(--popover-shadow); animation: mana-fade-in 120ms ease-out;
+}
+.mana-calendar button { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 8px; color: var(--muted); cursor: pointer; }
+.mana-calendar button:hover { background: var(--hover); color: var(--ink); }
+.mana-calendar button sc-icon { width: 15px; height: 15px; }
+.mana-calendar-head { display: flex; align-items: center; padding-left: 8px; } .mana-calendar-head strong { flex: 1; font-size: 14px; font-weight: 600; }
+.mana-calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); margin-top: 6px; font-variant-numeric: tabular-nums; }
+.mana-calendar-grid span { display: grid; place-items: center; height: 32px; } .mana-calendar-grid .is-name { font-size: 11px; color: var(--muted); }
+.mana-calendar-grid .is-out { color: var(--muted); opacity: .55; }
+.mana-calendar-grid .is-today { width: 28px; height: 28px; margin: 2px auto; border-radius: 50%; background: var(--accent); color: #fff; font-weight: 600; }
+.mana-cities:not(:empty) { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); } .mana-cities.is-found { margin-top: 2px; padding-top: 0; border-top: 0; }
+.mana-cities li { display: flex; align-items: center; gap: 8px; min-height: 32px; padding-left: 8px; }
+.mana-cities li > span:first-child, .mana-cities .is-pick > span:first-child { flex: 1; text-align: left; }
+.mana-cities .is-day { color: var(--muted); font-size: 12px; } .mana-cities .is-time { font-weight: 600; font-variant-numeric: tabular-nums; }
+.mana-cities .is-pick { display: flex; align-items: center; width: 100%; height: 32px; margin-left: -8px; padding: 0 8px; color: var(--ink); }
+.mana-cities-add { display: flex; align-items: center; gap: 8px; height: 34px; margin-top: 6px; padding: 0 8px; border-radius: 9px; background: var(--hover); color: var(--muted); }
+.mana-cities-add:focus-within { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.mana-cities-add sc-icon { width: 14px; height: 14px; } .mana-cities-add input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--ink); font-size: 13px; }
+.mana-cities-none { padding: 8px; color: var(--muted); }
+
+/* ── The app list ── */
+.mana-apps {
+  position: fixed; z-index: 40; left: 50%; top: calc(50dvh + var(--desk-top) / 2 - min(300px, 38dvh)); translate: -50% 0;
+  display: flex; flex-direction: column; width: min(860px, 100vw - 200px); max-height: min(600px, 76dvh); border-radius: 26px; color: var(--glass-ink);
+  background: var(--glass); box-shadow: var(--glass-edge), 0 24px 70px rgb(0 0 0 / .36); -webkit-backdrop-filter: blur(36px) saturate(180%); backdrop-filter: blur(36px) saturate(180%);
+  animation: mana-apps-in 140ms cubic-bezier(.2, .8, .2, 1);
+}
+@keyframes mana-apps-in { from { opacity: 0; scale: .97; } }
+.mana-apps-search { display: flex; align-items: center; gap: 10px; flex: none; height: 56px; padding: 0 22px; border-bottom: 1px solid var(--glass-soft); }
+.mana-apps-search sc-icon { width: 20px; height: 20px; opacity: .65; }
+.mana-apps-search input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; color: inherit; font-size: 19px; -webkit-appearance: none; appearance: none; }
+.mana-apps-search input::placeholder { color: inherit; opacity: .5; } .mana-apps-search input::-webkit-search-cancel-button { display: none; }
+.mana-apps-grid { --tile: 60px; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; padding: 16px 18px 20px; overflow-y: auto; scrollbar-width: thin; }
+.mana-apps-item { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; padding: 12px 4px 10px; border-radius: 14px; font-size: 13px; line-height: 16px; text-align: center; color: inherit; cursor: default; user-select: none; -webkit-user-select: none; -webkit-user-drag: none; }
+.mana-apps-item > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mana-apps-item:hover, .mana-apps-item.is-at { background: var(--glass-soft); }
+.mana-apps-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.mana-apps-item.is-gap .mana-tile { visibility: hidden; }
+.mana-apps-none { grid-column: 1 / -1; padding: 40px; text-align: center; opacity: .7; }
+
+@media (prefers-reduced-motion: reduce) { .mana-win.is-new, .mana-apps, .mana-calendar { animation: none; } .mana-snap { transition: none; } }
+@media (prefers-reduced-transparency: reduce) { :root { --glass: var(--popover); --glass-blur: none; --dock-glass: var(--popover); --dock-lit: var(--popover); } }

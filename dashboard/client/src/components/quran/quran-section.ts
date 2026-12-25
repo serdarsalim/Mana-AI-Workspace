@@ -15,6 +15,7 @@ import { Recorder } from "../companion/recorder";
 import { encodeMuLawWav, silenceNote } from "../companion/dictation";
 import { ScIcon } from "../ui/sc-icon";
 import { openBookmarkHistory } from "./bookmark-history";
+import { hearsKeys, watchFront } from "@/lib/desktop";
 
 ScIcon.register("qr-bookmark", `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M5 5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16l-7-4-7 4z"/></svg>`);
 
@@ -339,6 +340,8 @@ export class QuranSection extends TailwindElement {
   override connectedCallback(): void {
     super.connectedCallback();
     document.addEventListener("keydown", this.onPageKey);
+    // The microphone goes off when he leaves the reader for another window, as it does when he leaves the page.
+    this.stopFront = watchFront(this, (front) => { if (!front && this.listen !== "off") this.stopListening(); });
     void arabicFontReady().then(() => { this.fontReady = true; });
     void this.load();
     // Back from another tool while the recitation plays: pick it up.
@@ -360,6 +363,7 @@ export class QuranSection extends TailwindElement {
     this.bookmarkToast = null;
     this.observer?.disconnect();
     this.resizeObserver?.disconnect();
+    this.stopFront?.();
     this.stopListening();
     clearTimeout(this.noteToastTimer);
     this.noteToast = "";
@@ -541,7 +545,7 @@ export class QuranSection extends TailwindElement {
     move: { handleEvent: (e: TouchEvent) => this.onSwipeMove(e), passive: true },
   };
   private onPageKey = (e: KeyboardEvent): void => {
-    if (this.view !== "page" || this.showList && !this.isWide() || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (this.view !== "page" || this.showList && !this.isWide() || e.metaKey || e.ctrlKey || e.altKey || !hearsKeys(this)) return;
     const t = e.target as HTMLElement;
     if (t.closest("input, textarea, select, [contenteditable]")) return;
     // As in an Arabic book: left is the next page.
@@ -1499,6 +1503,7 @@ export class QuranSection extends TailwindElement {
     }
     if (this.recorder === recorder) this.stopListening();
   }
+  private stopFront?: () => void;
   private stopListening(): void {
     clearTimeout(this.listenTimer);
     void this.recorder?.cancel();

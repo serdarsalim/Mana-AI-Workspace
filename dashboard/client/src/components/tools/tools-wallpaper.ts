@@ -14,16 +14,18 @@ import "./tools-wallpaper.css";
 interface Files {
   large: string;
   small: string;
-  /** The large one again, for screens with more dots than it has. */
+  /** The large one again, for windows with more dots than it has. */
   dense?: string;
   /** Nobody has darkened it for the white app names yet. The server has done that for the pictures in Mana's uploads. */
   bright?: boolean;
+  /** Which part stays in view when the window has another shape. */
+  at?: string;
 }
 
 // The photos on screen last, one for each theme, as elements that outlive the page: coming back to Tools shows the
 // photo at once instead of loading it again.
 const kept = new Map<string, HTMLElement>();
-function photo({ large, small, dense, bright }: Files): HTMLElement {
+function photo({ large, small, dense, bright, at }: Files): HTMLElement {
   const have = kept.get(large);
   if (have) return have;
   const box = document.createElement("div"), picture = document.createElement("picture"), phone = document.createElement("source"), img = document.createElement("img");
@@ -46,7 +48,8 @@ function photo({ large, small, dense, bright }: Files): HTMLElement {
   img.addEventListener("error", () => setTimeout(() => { if (kept.get(large) === box) kept.delete(large); }, 10_000));
   picture.append(phone, img);
   box.append(picture);
-  if (dense) img.srcset = `${large} 1x, ${dense} 2x`;
+  if (at) img.style.objectPosition = at;
+  if (dense) { img.sizes = "100vw"; img.srcset = `${large} 1920w, ${dense} 2560w`; }
   img.src = large;
   kept.set(large, box);
   if (kept.size > 2) kept.delete(kept.keys().next().value!);
@@ -68,16 +71,20 @@ function shade(img: HTMLImageElement): string {
   return `linear-gradient(${stops.join(", ")})`;
 }
 
+const SIDE = { left: 25, right: 75 };
+// Whole on a computer, so it's cut once, by the window, and around what the photo is of.
 const filesOf = (p: GalleryPhoto): Files => ({
-  large: photoUrl(p, 1920, 1200), small: photoUrl(p, 1080, 1800), dense: p.detailed ? undefined : photoUrl(p, 2560, 1600), bright: true,
+  large: photoUrl(p, 1920), small: photoUrl(p, 1080, 1800), dense: photoUrl(p, 2560), bright: true, at: `${p.upright ? SIDE[p.upright] : 50}% ${p.y ?? 50}%`,
 });
 
 @customElement("tools-wallpaper")
 export class ToolsWallpaper extends TailwindElement {
   @property({ attribute: false }) background: Background | null = null;
+  /** On the desktop nothing is written on it, so it's as sharp as the photo. The blur is there to read app names over. */
+  @property({ type: Boolean }) sharp = false;
 
   override willUpdate(): void {
-    const bg = this.background, blur = bg?.kind === "photo" || bg?.kind === "picture" ? bg.blur : 0;
+    const bg = this.background, blur = !this.sharp && (bg?.kind === "photo" || bg?.kind === "picture") ? bg.blur : 0;
     this.style.backgroundColor = bg?.kind === "color" ? bg.shown : bg?.kind === "photo" ? bg.photo.color : (bg?.kind === "picture" && bg.picture?.color) || "";
     this.style.setProperty("--blur", String(blur));
     this.toggleAttribute("blurred", blur > 0);

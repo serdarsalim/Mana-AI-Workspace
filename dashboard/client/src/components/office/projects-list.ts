@@ -1,39 +1,45 @@
-// The Projects page's list (cockpit pane "office"): each project with where it
-// stands, read from the State block agents keep at the top of its note
-// (/api/projects, server lib/projects.ts). Sort by last update or by blocker
-// count. One row per project
-// (name, goal on one line, blocked count, age) in a column capped for wide
-// screens; projects with no block yet and ideas, paused, shipped and archived
-// apps fold away below. Tap a project for its whole block.
-// Replaced the office floor of app avatars (2026-11-22): that read the inbox
-// dispatcher's activity, and the dispatcher has been paused since June.
+// The Projects list (cockpit pane "office"): every project with where it stands, read from the State block agents keep at
+// the top of its note (/api/projects, server lib/projects.ts). What's blocked comes first, then what moved this week,
+// then the rest, then the clients; projects with no block yet fold away at the bottom, and archived ones only a search
+// finds (list-model.ts). It has two looks, and office-section.ts picks: beside the open page it's a column of one-line
+// rows, and on its own (a phone, a narrow window) each row also has the project's goal and age.
+//
+// Keys: ↓ and ↑ go through the rows, from the search field too, and beside the page they open as they go. Enter in the
+// search opens the first row, Escape empties it.
 
 import { html, nothing } from "lit";
-import { customElement, state } from "lit/decorators.js";
+import { customElement, property, state } from "lit/decorators.js";
+import { repeat } from "lit/directives/repeat.js";
 import { TailwindElement } from "@/base/tailwind-element";
+import { hearsKeys } from "@/lib/desktop";
 import { StoreController } from "@/store/lit-binding";
-import type { ProjectSummary, ProjectsResponse } from "@shared/lib/projects-types";
-import { clientsOf } from "./client-model";
+import type { Client, ProjectSummary, ProjectsResponse } from "@shared/lib/projects-types";
 import { clientLink } from "./client-parts";
 import { clientsStore } from "./clients-store";
-import { staleBlock } from "./project-age";
-import { projectLogo, projectRow, statusTag } from "./project-row";
+import { findClients, findProjects, groupProjects } from "./list-model";
+import { itemClass, projectItem, projectRow } from "./project-row";
 
-const OTHER_ORDER = ["idea", "paused", "shipped", "archived"];
-type ProjectSort = "updated" | "blockers";
+/** Held down, an arrow key passes rows faster than they can open: only the one it stops on does. */
+const OPEN_AFTER_MS = 120;
 
-const iconSearch = html`<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>`;
+/** What's open beside the list, as `selected` names it. */
+export const clientKey = (id: number): string => `client:${id}`;
 
 @customElement("projects-list")
 export class ProjectsList extends TailwindElement {
+  /** The open page stands beside it. */
+  @property({ type: Boolean }) beside = false;
+  /** What's open: a project's key, or clientKey(). */
+  @property() selected: string | null = null;
   @state() private data: ProjectsResponse | null = null;
   @state() private failed = false;
-  @state() private otherOpen = false;
-  @state() private noBlockOpen = false;
+  @state() private quietOpen = false;
   @state() private search = "";
-  @state() private searchOpen = false;
-  @state() private sort: ProjectSort = "updated";
   private loadVersion = 0;
+  private opening?: ReturnType<typeof setTimeout>;
+  private greeted = false; // the cursor was put in the search once
+  private shown: string | null = null; // the open row that was last brought into view
+  private unfoldedFor: string | null = null; // the open project the folded group was last looked through for
 
   constructor() {
     super();
@@ -43,6 +49,11 @@ export class ProjectsList extends TailwindElement {
   override connectedCallback(): void {
     super.connectedCallback();
     void this.reload();
+  }
+
+  override disconnectedCallback(): void {
+    clearTimeout(this.opening);
+    super.disconnectedCallback();
   }
 
   /** Older than this many days, a block is out of date (the MCP's rule, sent by the server). */
@@ -64,7 +75,7 @@ export class ProjectsList extends TailwindElement {
       if (version !== this.loadVersion) return;
       this.failed = !this.data;
     }
-    // A client's page shows their projects from here (office-section.ts). Null: they couldn't be read.
+    // The open page and a client's page show projects from here (office-section.ts). Null: they couldn't be read.
     this.dispatchEvent(new CustomEvent<ProjectSummary[] | null>("projects-read", { detail: this.data?.projects ?? null }));
   }
 
@@ -72,73 +83,118 @@ export class ProjectsList extends TailwindElement {
     this.dispatchEvent(new CustomEvent<ProjectSummary>("open-project", { detail: p, bubbles: true, composed: true }));
   }
 
-  private fits(p: ProjectSummary): boolean {
-    const q = this.search.trim().toLowerCase();
-    if (!q) return true;
-    const clients = clientsOf(clientsStore.getState().clients, p.id).map((c) => c.name);
-    return [p.name, p.purpose, p.state?.goal, ...clients].some((s) => (s ?? "").toLowerCase().includes(q));
+  /** The clients are in the list too, so the first look waits for both. */
+  private get ready(): boolean {
+    const { loaded, failed } = clientsStore.getState();
+    return !!this.data && (loaded || failed);
   }
 
-  private groups() {
-    const staleDays = this.data?.staleDays ?? 14;
-    const all = (this.data?.projects ?? []).filter((p) => this.fits(p));
-    const blockers = (p: ProjectSummary) => p.state?.blockers.length ?? 0;
-    const withBlock = all
-      .filter((p) => p.state && p.status !== "archived")
-      .sort((a, b) => {
-        const byBlockers = this.sort === "blockers" ? blockers(b) - blockers(a) : 0;
-        const byDate = (b.state?.updated ?? "").localeCompare(a.state?.updated ?? "");
-        return byBlockers || byDate || b.unread - a.unread || a.name.localeCompare(b.name);
-      });
-    const noBlock = all
-      .filter((p) => !p.state && p.status === "active")
-      .sort((a, b) => b.unread - a.unread || a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
-    const other = all
-      .filter((p) => !withBlock.includes(p) && !noBlock.includes(p))
-      .sort((a, b) => OTHER_ORDER.indexOf(a.status ?? "") - OTHER_ORDER.indexOf(b.status ?? "") || a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
-    const blocked = withBlock.filter((p) => blockers(p) > 0).length;
-    const stale = withBlock.filter((p) => !blockers(p) && staleBlock(p.state?.updated ?? null, staleDays)).length;
-    return { withBlock, noBlock, other, staleDays, blocked, stale };
+  // ── Keys ─────────────────────────────────────────────────────────────────
+
+  private get input(): HTMLInputElement | null { return this.querySelector("#projects-search"); }
+  private rows(): HTMLElement[] { return [...this.querySelectorAll<HTMLElement>("li[data-row-key] > :is(a, button)")]; }
+
+  private onKey(e: KeyboardEvent): void {
+    if ((e.key !== "ArrowDown" && e.key !== "ArrowUp") || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const rows = this.rows();
+    const focused = rows.indexOf(document.activeElement as HTMLElement);
+    const from = focused >= 0 ? focused : rows.findIndex((r) => r.getAttribute("aria-current") === "true");
+    const to = from + (e.key === "ArrowDown" ? 1 : -1);
+    if (to < 0) { this.input?.focus(); return; }
+    const next = rows[to];
+    if (!next) return;
+    next.focus({ preventScroll: true });
+    next.scrollIntoView({ block: "nearest" });
+    clearTimeout(this.opening);
+    if (this.beside) this.opening = setTimeout(() => { if (next.isConnected) next.click(); }, OPEN_AFTER_MS);
   }
 
-  private unreadPill(p: ProjectSummary) {
-    if (!p.unread) return nothing;
-    return html`<span class="shrink-0 px-1.5 py-0.5 rounded-full bg-accent/10 text-accent text-[11px] font-medium tabular-nums"
-      title="${p.unread} unread handoff${p.unread === 1 ? "" : "s"}: its next agent session picks ${p.unread === 1 ? "it" : "them"} up">${p.unread} unread</span>`;
+  private onSearchKey(e: KeyboardEvent): void {
+    if (e.key === "Enter" && !e.isComposing) { clearTimeout(this.opening); this.rows()[0]?.click(); }
+    else if (e.key === "Escape" && this.search) { e.stopPropagation(); this.search = ""; }
   }
 
-  private renderCard(p: ProjectSummary, staleDays: number) {
-    return projectRow(p, staleDays, () => this.open(p), { under: p.state?.goal, beside: this.unreadPill(p) });
+  // A project from the folded group that opens unfolds it, once: he can fold it again.
+  protected override willUpdate(): void {
+    if (!this.data || this.selected === this.unfoldedFor) return;
+    this.unfoldedFor = this.selected;
+    if (groupProjects(this.data.projects).quiet.some((p) => p.key === this.selected)) this.quietOpen = true;
   }
 
-  private renderRow(p: ProjectSummary, showStatus = false) {
-    return html`
-      <li data-row-key=${p.id != null ? `office:${p.id}` : p.key}>
-        <button type="button" class="w-full flex items-center gap-2.5 px-2 py-2 rounded-lg text-left hover:bg-hover" @click=${() => this.open(p)}>
-          ${projectLogo(p, "w-7 h-7")}
-          <span class="flex-1 min-w-0">
-            <span class="flex items-center gap-1.5">
-              <span class="text-sm text-ink truncate">${p.name}</span>
-              ${showStatus ? statusTag(p) : nothing}
-            </span>
-            ${p.purpose ? html`<span class="block text-[11px] text-muted truncate">${p.purpose}</span>` : nothing}
-          </span>
-          ${this.unreadPill(p)}
-        </button>
-      </li>`;
+  protected override updated(): void {
+    if (!this.ready) return;
+    // On a computer Projects opens ready to type in, unless he's typing somewhere else.
+    if (!this.greeted) {
+      this.greeted = true;
+      const at = document.activeElement as HTMLElement | null;
+      const typing = !!at && (at.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName));
+      if (this.beside && !typing && hearsKeys(this)) this.input?.focus({ preventScroll: true });
+    }
+    if (this.beside && this.selected !== this.shown) {
+      this.shown = this.selected;
+      this.querySelector('[aria-current="true"]')?.scrollIntoView({ block: "nearest" });
+    }
   }
 
-  /** Who the projects are for, each a link to their page. A search narrows them like the projects under them. */
-  private renderClients() {
-    const q = this.search.trim().toLowerCase();
-    const clients = clientsStore.getState().clients.filter((c) => c.name.toLowerCase().includes(q));
+  // ── What it shows ────────────────────────────────────────────────────────
+
+  /** One group's rows. On their own they stand in a card, beside the page they don't. */
+  private renderRows(rows: unknown) {
+    return this.beside ? html`<ul>${rows}</ul>`
+      : html`<ul class="rounded-xl border border-line bg-surface divide-y divide-line overflow-hidden">${rows}</ul>`;
+  }
+
+  private renderProjects(projects: readonly ProjectSummary[]) {
+    return this.renderRows(repeat(projects, (p) => p.key, (p) => (this.beside
+      ? projectItem(p, p.key === this.selected, () => this.open(p))
+      : projectRow(p, this.staleDays, () => this.open(p), { under: p.state?.goal ?? p.purpose }))));
+  }
+
+  private renderClients(clients: readonly Client[]) {
     if (!clients.length) return nothing;
+    return this.renderGroup("Clients", this.renderRows(repeat(clients, (c) => c.id, (c) => {
+      const on = clientKey(c.id) === this.selected;
+      const count = c.app_ids.length;
+      return html`<li data-row-key=${clientKey(c.id)}>${clientLink(c, this.beside ? itemClass(on)
+        : "w-full flex items-center gap-3 px-3 py-2.5 text-sm font-medium text-ink hover:bg-hover transition-colors duration-[120ms]", html`
+        <span class="${this.beside ? "w-5 h-5" : "w-7 h-7"} rounded-full grid place-items-center bg-ink/10 text-xs font-semibold shrink-0" aria-hidden="true">${c.name.charAt(0).toUpperCase()}</span>
+        <span class="flex-1 min-w-0 truncate">${c.name}</span>
+        <span class="shrink-0 text-xs font-normal text-muted tabular-nums">${count}<span class=${this.beside ? "sr-only" : ""}> ${count === 1 ? "project" : "projects"}</span></span>`, on)}</li>`;
+    })));
+  }
+
+  private renderGroup(title: string, content: unknown) {
+    return html`<section><h3 class="px-2 pt-4 pb-1.5 text-xs font-medium text-muted">${title}</h3>${content}</section>`;
+  }
+
+  private renderList() {
+    const all = this.data?.projects ?? [];
+    const { clients } = clientsStore.getState();
+    if (this.search.trim()) {
+      const projects = findProjects(all, clients, this.search);
+      const named = findClients(clients, this.search);
+      if (!projects.length && !named.length) return html`<p class="px-2 py-4 text-sm text-muted wrap-anywhere">Nothing matches “${this.search.trim()}”.</p>`;
+      return html`${projects.length ? this.renderGroup("Projects", this.renderProjects(projects)) : nothing}${this.renderClients(named)}`;
+    }
+    const g = groupProjects(all);
+    const group = (title: string, projects: readonly ProjectSummary[]) => (projects.length ? this.renderGroup(title, this.renderProjects(projects)) : nothing);
     return html`
-      <nav aria-label="Clients" class="mt-3 flex flex-wrap items-baseline gap-x-4 gap-y-1 px-4 text-sm">
-        <span class="text-xs text-muted">Clients</span>
-        ${clients.map((c) => clientLink(c, "min-w-0 max-w-full truncate text-link hover:underline underline-offset-2",
-          html`${c.name}<span class="text-muted tabular-nums"> · ${c.app_ids.length}</span>`))}
-      </nav>`;
+      ${group("Needs attention", g.attention)}
+      ${group("This week", g.week)}
+      ${group("Earlier", g.earlier)}
+      ${this.renderClients(clients)}
+      ${g.quiet.length ? html`
+        <section>
+          <h3 class="pt-3"><button type="button" class="flex h-8 w-full items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-muted hover:text-ink"
+            aria-expanded=${this.quietOpen} @click=${() => (this.quietOpen = !this.quietOpen)}>
+            No update yet · ${g.quiet.length}
+            <span class="transition-transform duration-[120ms] ${this.quietOpen ? "rotate-90" : ""}" aria-hidden="true">›</span>
+          </button></h3>
+          ${this.quietOpen ? this.renderProjects(g.quiet) : nothing}
+        </section>` : nothing}
+      ${this.renderDispatcher()}`;
   }
 
   private renderDispatcher() {
@@ -150,11 +206,11 @@ export class ProjectsList extends TailwindElement {
       ? `Handoff dispatcher paused${when ? ` since ${when}` : ""}.`
       : recent ? "Handoff dispatcher is on: it starts agents for unread handoffs every 5 minutes." : `Handoff dispatcher hasn't run${when ? ` since ${when}` : ""}.`;
     return html`
-      <p class="px-4 pt-2 pb-5 text-[11px] text-muted">
+      <p class="px-2 pt-4 pb-3 text-[11px] text-muted">
         ${text}
         ${d.paused
-          ? html`<button type="button" class="ml-1 underline underline-offset-2 hover:text-ink" @click=${() => void this.setPaused(false)}>Resume</button>`
-          : recent ? html`<button type="button" class="ml-1 underline underline-offset-2 hover:text-ink" @click=${() => void this.setPaused(true)}>Pause</button>` : nothing}
+          ? html`<button type="button" class="underline underline-offset-2 hover:text-ink" @click=${() => void this.setPaused(false)}>Resume</button>`
+          : recent ? html`<button type="button" class="underline underline-offset-2 hover:text-ink" @click=${() => void this.setPaused(true)}>Pause</button>` : nothing}
       </p>`;
   }
 
@@ -167,89 +223,37 @@ export class ProjectsList extends TailwindElement {
     await this.reload();
   }
 
-  private openSearch(): void {
-    this.searchOpen = true;
-    void this.updateComplete.then(() => this.renderRoot.querySelector<HTMLInputElement>("#projects-search")?.focus());
-  }
-
-  private renderHeader(g: ReturnType<ProjectsList["groups"]>) {
-    const parts: string[] = [];
-    if (g.blocked) parts.push(`${g.blocked} ${g.blocked === 1 ? "project" : "projects"} with blockers`);
-    if (g.stale) parts.push(`${g.stale} status ${g.stale === 1 ? "update needs" : "updates need"} review`);
+  private renderHeader() {
     return html`
-      <header class="px-4 pt-3 pb-2 border-b border-line shrink-0">
-        <div class="max-w-3xl">
-        <div class="flex flex-wrap items-center gap-2 min-h-7">
-          <h2 class="text-base font-semibold text-ink">Projects</h2>
-          <span class="flex-1"></span>
-          <select aria-label="Sort projects" class="rounded-full border border-line bg-surface px-2.5 py-1 text-xs text-ink hover:bg-hover"
-            .value=${this.sort} @change=${(e: Event) => (this.sort = (e.currentTarget as HTMLSelectElement).value as ProjectSort)}>
-            <option value="updated">Last updated</option>
-            <option value="blockers">Most blockers</option>
-          </select>
-          ${this.searchOpen
-            ? html`<span class="inline-flex items-center gap-1 rounded-md border border-line bg-surface px-1.5 py-0.5 text-muted">
-                ${iconSearch}
-                <input id="projects-search" type="text" placeholder="Search projects" .value=${this.search}
-                  class="w-36 bg-transparent text-xs text-ink outline-none placeholder:text-muted"
-                  @input=${(e: Event) => { this.search = (e.target as HTMLInputElement).value; }}
-                  @keydown=${(e: KeyboardEvent) => { if (e.key === "Escape") { this.search = ""; this.searchOpen = false; } }} />
-                <button type="button" title="Clear" class="hover:text-ink" @click=${() => { this.search = ""; this.searchOpen = false; }}>✕</button>
-              </span>`
-            : html`<button type="button" title="Search" class="p-1.5 rounded-md text-muted hover:text-ink hover:bg-hover" @click=${() => this.openSearch()}>${iconSearch}</button>`}
-        </div>
-        ${!this.search && parts.length ? html`<p class="text-xs text-muted">${parts.join(" · ")}</p>` : nothing}
-        </div>
+      <header class="by-lights [--lead:12px] flex shrink-0 items-center gap-3 px-3 pt-3 pb-1">
+        <h2 class="page-name pl-1 text-base font-semibold text-ink">Projects</h2>
+        <label class="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-full bg-hover px-3 text-muted ring-1 ring-inset ring-line transition-colors duration-[120ms] focus-within:bg-surface focus-within:ring-accent">
+          <sc-icon name="lucide-search" class="shrink-0" aria-hidden="true"></sc-icon>
+          <input id="projects-search" type="text" placeholder="Search" aria-label="Search projects and clients" autocomplete="off" spellcheck="false"
+            class="min-w-0 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-muted"
+            .value=${this.search}
+            @input=${(e: Event) => { this.search = (e.target as HTMLInputElement).value; }}
+            @keydown=${(e: KeyboardEvent) => this.onSearchKey(e)} />
+          ${this.search ? html`<button type="button" aria-label="Clear search" class="grid shrink-0 place-items-center hover:text-ink"
+            @click=${() => { this.search = ""; this.input?.focus(); }}><sc-icon name="lucide-x" aria-hidden="true"></sc-icon></button>` : nothing}
+        </label>
       </header>`;
   }
 
   override render() {
-    // The clients stand above the list, so the first look waits for both.
-    const { loaded, failed } = clientsStore.getState();
-    if (!this.data || !(loaded || failed)) {
-      return html`<div class="flex-1 grid place-items-center text-xs text-muted">
+    if (!this.ready) {
+      return html`<div class="flex-1 grid place-items-center px-4 text-center text-xs text-muted">
         ${this.failed
           ? html`<span>Couldn't load projects. <button type="button" class="underline hover:text-ink" @click=${() => void this.reload()}>Try again</button></span>`
           : "Loading…"}
       </div>`;
     }
-    const g = this.groups();
-    const otherOpen = this.otherOpen || !!this.search.trim();
-    const noBlockOpen = this.noBlockOpen || !!this.search.trim();
-    const nothingFound = this.search.trim() && !g.withBlock.length && !g.noBlock.length && !g.other.length;
     return html`
-      ${this.renderHeader(g)}
-      <div class="flex-1 min-h-0 overflow-y-auto">
-        <div class="max-w-3xl @container">
-        ${nothingFound ? html`<p class="px-4 py-8 text-xs text-muted">No project matches "${this.search.trim()}".</p>` : nothing}
-        ${this.renderClients()}
-        ${g.withBlock.length
-          ? html`<ul class="mt-3 mx-3 rounded-xl border border-line bg-surface divide-y divide-line overflow-hidden">${g.withBlock.map((p) => this.renderCard(p, g.staleDays))}</ul>`
-          : nothing}
-        ${g.noBlock.length
-          ? html`<section class="px-2 pt-4">
-              <button type="button" class="w-full flex items-center gap-1.5 px-2 py-1 text-xs text-muted hover:text-ink"
-                aria-expanded=${noBlockOpen} @click=${() => (this.noBlockOpen = !this.noBlockOpen)}>
-                <span class="transition-transform ${noBlockOpen ? "rotate-90" : ""}">›</span>
-                More active projects
-              </button>
-              ${noBlockOpen
-                ? html`<ul class="grid grid-cols-1 @xl:grid-cols-2 gap-x-2">${g.noBlock.map((p) => this.renderRow(p))}</ul>`
-                : nothing}
-            </section>`
-          : nothing}
-        ${g.other.length
-          ? html`<section class="px-2 pt-4">
-              <button type="button" class="w-full flex items-center gap-1.5 px-2 py-1 text-xs text-muted hover:text-ink"
-                @click=${() => (this.otherOpen = !this.otherOpen)}>
-                <span class="transition-transform ${otherOpen ? "rotate-90" : ""}">›</span>
-                Ideas, paused, shipped and archived · ${g.other.length}
-              </button>
-              ${otherOpen ? html`<ul class="grid grid-cols-1 @xl:grid-cols-2 gap-x-2">${g.other.map((p) => this.renderRow(p, true))}</ul>` : nothing}
-            </section>`
-          : nothing}
-        ${this.renderDispatcher()}
-        </div>
+      <div class="flex min-h-0 flex-1 flex-col" @keydown=${(e: KeyboardEvent) => this.onKey(e)}>
+        ${this.renderHeader()}
+        <nav aria-label="Projects" class="@container min-h-0 flex-1 overflow-y-auto ${this.beside ? "px-2" : "px-3"} pb-2 [scrollbar-gutter:stable]">
+          ${this.renderList()}
+        </nav>
       </div>`;
   }
 }

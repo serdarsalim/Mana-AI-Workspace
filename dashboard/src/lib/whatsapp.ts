@@ -224,7 +224,8 @@ const ALIASES: Record<string, { method: "GET" | "POST"; path: string; query?: bo
 };
 export const PROXY_TIMEOUT_MS = 5_000;
 // On every answer about the watcher. The client's api-cache takes a bare 502-504 for Mana itself being unreachable
-// (Cloudflare, Tailscale) and goes offline, refusing writes; with this header it knows Mana answered.
+// (Cloudflare, Tailscale) and goes offline, refusing writes; with this header it knows Mana answered. The server's
+// sendJson puts "mana" there on every other 502-504 it sends: something behind Mana is down (the website, n8n).
 export const UPSTREAM_HEADER = "x-mana-upstream";
 // A status asks Chrome for the page's state and a picture takes a screenshot: a few seconds on a busy page. A poll
 // opens every chat before it answers; Cloudflare gives up at 100 s. A search types into WhatsApp's search box and

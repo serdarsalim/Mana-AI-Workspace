@@ -33,7 +33,8 @@ import "./whatsapp-place";
 import "@/components/ui/sc-tooltip";
 import { openMenu, type MenuEntry } from "@/components/ui/open-menu";
 import { BTN_PRIMARY, BTN_QUIET, BTN_SECONDARY, chatAvatar, linkify, messageAttachment, senderAvatar } from "./whatsapp-ui";
-import { filedLines, messageMenu, notSent, repeatsNote, voiceView, withReply, type FiledIn, type FiledIssue, type FiledWhat, type MenuItem } from "./whatsapp-view";
+import { filedLines, messageMenu, noteInChat, notSent, repeatsNote, voiceView, withReply, type FiledIn, type FiledIssue, type FiledWhat, type MenuItem } from "./whatsapp-view";
+import { onFrontPage } from "@/lib/desktop";
 
 const PAGE_N = 60;
 const MAX_N = 200;
@@ -269,7 +270,7 @@ export class WhatsappConversation extends TailwindElement {
   private seen(): void {
     const chat = this.chat;
     const last = this.page?.messages.at(-1);
-    if (!chat || !last || document.visibilityState !== "visible" || !visible(this)) return;
+    if (!chat || !last || document.visibilityState !== "visible" || !visible(this) || !onFrontPage(this)) return;
     markSeen(chat.name, last.ts);
     this.emit("wa-seen", { name: chat.name });
   }
@@ -649,9 +650,16 @@ export class WhatsappConversation extends TailwindElement {
     }
   }
 
+  /** Whether a note offers its transcript for the chat: where only he reads them ("Only me") and he can send, until it's in
+   *  the chat. Where everyone reads them, they go there on their own. */
+  private offersSend(m: PageMessage): boolean {
+    return !!this.config && currentAccount() === "owner" && (this.config.voice ?? "me") === "me" && !this.cantSend()
+      && !!this.page && !noteInChat(m, this.page);
+  }
+
   /** A voice note in its bubble (voiceView): its summary, its head saying so, with Transcript under it; or its
    *  transcript cut to two lines with Show more. The button names what it opens (aria-controls) and says whether it's
-   *  open (aria-expanded). While it's transcribed, or when it couldn't be, its head says so (why on hover). */
+   *  open (aria-expanded). Beside it, Send transcript to chat where only he reads them (offersSend). While it's transcribed, or when it couldn't be, its head says so (why on hover). */
   private voice(m: PageMessage, v: PageVoice) {
     const open = this.expanded.has(m.id);
     const view = voiceView(v, open);
@@ -663,8 +671,13 @@ export class WhatsappConversation extends TailwindElement {
     const id = transcriptId(m.id);
     const text = html`<span id=${id} class="wa-voice-text ${view.shows === "cut" ? "is-cut" : ""}" ?hidden=${view.shows === "folded"}>${view.transcript}</span>`;
     const toggle = html`<button type="button" class="wa-voice-toggle" aria-expanded=${open} aria-controls=${id} @click=${() => this.toggle("expanded", m.id)}>${view.toggle}</button>`;
+    const busy = this.posting.has(`${m.id}:transcript`);
+    const send = this.offersSend(m)
+      ? html`<button type="button" class="wa-voice-toggle" ?disabled=${busy} @click=${() => void this.postBack(m, "transcript")}><sc-icon name="lucide-send" aria-hidden="true"></sc-icon>${busy ? "Sending…" : "Send transcript to chat"}</button>`
+      : nothing;
+    const row = html`<span class="wa-voice-row">${toggle}${send}</span>`;
     // The summary's button sits above the transcript it opens; Show more sits under the lines it continues.
-    return view.summary ? html`${head}${summary}${toggle}${text}` : html`${head}${text}${toggle}`;
+    return view.summary ? html`${head}${summary}${row}${text}` : html`${head}${text}${row}`;
   }
 
   // No whitespace between a bubble's parts: the bubble keeps its text's line breaks (white-space: pre-wrap).

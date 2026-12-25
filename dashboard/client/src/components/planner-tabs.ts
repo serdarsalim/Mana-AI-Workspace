@@ -30,6 +30,7 @@ import "./goals/goals-section";
 import "./goals/goal-glance";
 import { unsafeHTML } from "lit/directives/unsafe-html.js";
 import { PLUS_SVG } from "./goals/icons";
+import { hearsKeys } from "@/lib/desktop";
 
 type TabKey = "week" | "ideas" | "goals";
 const GROUP_WEEK_KEY = "mana.week.groupByGoal";
@@ -143,8 +144,10 @@ export class PlannerTabs extends TailwindElement {
     if (pending) void this.follow(pending);
     // Outcomes of list moves (lib/planner-moves.ts), wherever they were dropped.
     document.addEventListener("mana-planner-note", this.onPlannerNote);
-    document.addEventListener("keydown", onPlannerHistoryKey);
+    document.addEventListener("keydown", this.onHistoryKey);
   }
+
+  private onHistoryKey = (e: KeyboardEvent): void => { if (hearsKeys(this)) onPlannerHistoryKey(e); };
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
@@ -161,7 +164,7 @@ export class PlannerTabs extends TailwindElement {
     document.removeEventListener("dragend", this.onDocDragEnd);
     document.removeEventListener("mana-agent-follow", this.onAgentFollow);
     document.removeEventListener("mana-planner-note", this.onPlannerNote);
-    document.removeEventListener("keydown", onPlannerHistoryKey);
+    document.removeEventListener("keydown", this.onHistoryKey);
     if (this.noteTimer) clearTimeout(this.noteTimer);
   }
 

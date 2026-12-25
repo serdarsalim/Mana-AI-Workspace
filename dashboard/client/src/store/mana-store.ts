@@ -10,8 +10,10 @@
 //   - simplicity beats consistency bugs on a single-user app
 //   - all mutations are cheap (local SQLite)
 
+import { forgetCopies } from "@/lib/api-cache";
 import { logUsage } from "../lib/usage-log";
 import { extensionScreen } from "../lib/screens";
+import { desktopOn } from "../lib/desktop";
 import { createStore } from "zustand/vanilla";
 import { api } from "../api/client";
 import type { ToolInfo, ToolPlacement } from "../api/client";
@@ -36,6 +38,11 @@ export type GoalWithKRs = GoalRow & { keyResults: KeyResultRow[]; archived?: boo
 // grow. Persisted per-device via localStorage so the laptop and the phone
 // can show different modes if you want.
 let lastOpenedPane: RightPaneMode | null = null;
+
+// What each page last said is on its screen, for the pages open behind the front one (the desktop).
+const contexts = new Map<string, ViewContext>();
+/** Its window closed: the next one says for itself. */
+export const forgetView = (pane: string): void => { contexts.delete(pane); };
 
 // Core's screens, plus any key an extension adds (lib/screens.ts).
 export type RightPaneMode = "been-to" | "quran" | "books" | "lapbook" | "goals" | "canvas" | "grocery" | "office" | "finance" | "circle" | "learn" | "members" | "publisher" | "inbox" | "tools" | "notify" | "settings" | "whatsapp" | (string & {});
@@ -107,6 +114,9 @@ export const PERSONA_LABELS: Record<PersonaKey, string> = {
   companion: "Mana",
 };
 
+/** Which chat is open, as one number: its id, or for a new one that has no id yet a number of its own, below zero. */
+export const chatKey = (state: Pick<ManaState, "currentThreadId" | "freshCount">): number => state.currentThreadId ?? -state.freshCount;
+
 export const mainThread = (state: Pick<ManaState, "threads">): ThreadRow | undefined => state.threads.find((t) => t.main === 1);
 
 /** How many messages a chat opens with, and how many more each time he asks for earlier ones. */
@@ -136,7 +146,8 @@ export interface ManaState {
   threads: ThreadRow[];
   currentThreadId: number | null;
   messages: MessageRow[];
-  loadThreads: () => Promise<void>;
+  /** The chat list. changed: a turn just made or renamed one, so the copy won't do. */
+  loadThreads: (opts?: { changed?: boolean }) => Promise<void>;
   /** First load of the chat list, shared by the sidebar and the mobile picker. */
   initThreads: () => Promise<void>;
   pinThread: (id: number, pinned: boolean) => Promise<void>;
@@ -150,6 +161,8 @@ export interface ManaState {
   oneChat: boolean;
   /** The empty chat on screen becomes one of its own, not the running conversation. */
   freshChat: boolean;
+  /** Goes up with each new chat, so the next one is told from the one before while neither has an id. */
+  freshCount: number;
   /** The open chat has earlier messages than the ones loaded. */
   moreMessages: boolean;
   loadEarlier: () => Promise<void>;
@@ -257,12 +270,14 @@ export const manaStore = createStore<ManaState>((set, get) => ({
   threads: [],
   currentThreadId: null,
   messages: [],
-  async loadThreads() {
+  async loadThreads(opts) {
+    if (opts?.changed) forgetCopies("/api/threads");
     const { threads, one } = await api.threads.list();
     set({ threads, oneChat: one === true });
   },
   oneChat: false,
   freshChat: false,
+  freshCount: 0,
   initThreads() {
     // Load once, then open the running conversation (oneChat), or for a family
     // member the most recent open house thread, so the chat persists across reloads.
@@ -312,12 +327,13 @@ export const manaStore = createStore<ManaState>((set, get) => ({
     // No chat in particular is the running conversation, which his first message starts when there's none yet.
     const id = wanted ?? (opts?.fresh || !get().oneChat ? null : mainThread(get())?.id ?? null);
     const freshChat = id == null && opts?.fresh === true;
+    const freshCount = get().freshCount + (freshChat ? 1 : 0);
     if (opts?.keep && id != null) {
       const { messages, more } = await api.messages.page(id, MESSAGES_PAGE);
       set({ currentThreadId: id, freshChat, ...joined(get(), id, messages, more === true) });
       return;
     }
-    set({ currentThreadId: id, freshChat, messages: [], moreMessages: false });
+    set({ currentThreadId: id, freshChat, freshCount, messages: [], moreMessages: false });
     if (id != null) await get().loadMessages(id);
   },
   async createThread(opts) {
@@ -348,7 +364,7 @@ export const manaStore = createStore<ManaState>((set, get) => ({
       if (get().currentThreadId === main.id) await get().loadMessages(main.id);
       return;
     }
-    await get().loadThreads(); // its first message made it
+    await get().loadThreads({ changed: true }); // its first message made it
     if (get().currentThreadId == null && !get().freshChat) await get().selectThread(null);
   },
 
@@ -596,7 +612,8 @@ export const manaStore = createStore<ManaState>((set, get) => ({
     // active pane, and leave currentThreadId untouched. That's the whole point
     // of the one-thread model: flip from Shopping to Goals mid-chat and the
     // agent follows you, shifting voice, without a blank slate.
-    set({ rightPaneMode: mode, viewContext: { tool: mode, summary: MODE_LABEL[mode] ?? extensionScreen(mode)?.label ?? mode } });
+    // On the desktop a page stays open behind the others, and says what's on it once: it's still true when it's back in front.
+    set({ rightPaneMode: mode, viewContext: (desktopOn() && contexts.get(mode)) || { tool: mode, summary: MODE_LABEL[mode] ?? extensionScreen(mode)?.label ?? mode } });
     // Usage log: which apps he opens, and how often (once per switch).
     if (mode !== lastOpenedPane) { lastOpenedPane = mode; logUsage({ app: "mana", action: "opened", item: mode }); }
   },
@@ -611,7 +628,9 @@ export const manaStore = createStore<ManaState>((set, get) => ({
   viewContext: { tool: loadRightPaneMode(), summary: MODE_LABEL[loadRightPaneMode()] ?? extensionScreen(loadRightPaneMode())?.label ?? "" },
   setViewContext(v) {
     // Only the open tool says what's on screen: one he just left can still report as it closes (Notes lives in the canvas pane).
-    if (v && (v.tool === "notes" ? "canvas" : v.tool) !== get().rightPaneMode) return;
+    const pane = v && (v.tool === "notes" ? "canvas" : v.tool);
+    if (v && pane) contexts.set(pane, v);
+    if (v && pane !== get().rightPaneMode) return;
     set({ viewContext: v });
   },
 }));

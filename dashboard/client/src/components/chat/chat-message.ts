@@ -94,16 +94,6 @@ export class ChatMessage extends TailwindElement {
     }
   }
 
-  /** A suggested reply (a markdown link to "#ask", used by the website's
-   *  scripted Mana): send its label as the next message. */
-  private sendSuggestion(target: EventTarget | null): boolean {
-    const link = target instanceof Element ? target.closest<HTMLAnchorElement>('a[href="#ask"]') : null;
-    const text = link?.textContent?.trim();
-    if (!text) return false;
-    document.dispatchEvent(new CustomEvent("mana-chat-ask", { detail: { text } }));
-    return true;
-  }
-
   private openPublisherReference(target: EventTarget | null): boolean {
     const ref = target instanceof Element ? target.closest<HTMLElement>(".chat-draft-ref") : null;
     const text = ref?.dataset.publisherReference;
@@ -174,7 +164,7 @@ export class ChatMessage extends TailwindElement {
     if (this.chatRole === "mentor") {
       return html`
         <div class="text-ink text-base leading-[1.65] max-w-full min-w-0 break-words"
-          @click=${(e: MouseEvent) => { if (this.sendSuggestion(e.target) || this.openPublisherReference(e.target)) e.preventDefault(); }}
+          @click=${(e: MouseEvent) => { if (this.openPublisherReference(e.target)) e.preventDefault(); }}
           @keydown=${(e: KeyboardEvent) => {
             if ((e.key === "Enter" || e.key === " ") && this.openPublisherReference(e.target)) e.preventDefault();
           }}>

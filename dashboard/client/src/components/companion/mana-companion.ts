@@ -44,6 +44,7 @@ import { customElement, property, query, state } from "lit/decorators.js";
 import { styleMap } from "lit/directives/style-map.js";
 import { TailwindElement } from "@/base/tailwind-element";
 import { manaStore, type RightPaneMode } from "@/store/mana-store";
+import { desktopOn, isSeen } from "@/lib/desktop";
 import { ensureStyles } from "./companion-styles";
 import { postJson, streamTurn, UNREACHABLE, type ActionNote, type ConfirmNote, type DraftNote, type NoteChoices, type NoteHit, type OwlMood, type OwlMove, type RowRef, type ScreenTouch, type ViewState } from "./companion-stream";
 import { openOwlMenu } from "./owl-menu";
@@ -492,6 +493,8 @@ export class ManaCompanion extends TailwindElement {
       const r = el.getBoundingClientRect();
       if (r.width > 0 && r.height > 0 && isInput(r) && r.bottom > 0 && r.top < window.innerHeight) out.push(r);
     }
+    // On the desktop, the Dock and the top bar too.
+    for (const el of document.querySelectorAll(".mana-dock, .mana-menubar")) out.push(el.getBoundingClientRect());
     this.obstacleCache = { at: now, rects: out };
     return out;
   }
@@ -550,7 +553,8 @@ export class ManaCompanion extends TailwindElement {
   /** He switched panes: it flies to its perch there. A subject it sits on stays pinned; letting go of
    * it returns the owl to this pane's perch. */
   private onStore = (s: { rightPaneMode: string }): void => {
-    if (s.rightPaneMode === this.pane) return;
+    // On the desktop the page in front changes with every click on a window: it keeps one perch there.
+    if (s.rightPaneMode === this.pane || desktopOn()) return;
     this.pane = s.rightPaneMode as typeof this.pane;
     const spot = spotFor(this.spots, this.pane);
     if (this.sitting) { this.returnSpot = spot; return; }
@@ -1397,7 +1401,7 @@ export class ManaCompanion extends TailwindElement {
     if (!ref || this.pointing || this.dragging || reducedMotion()) return;
     // The planner re-renders from the live event; give the row a moment to appear.
     const el = await waitForRow(rowKey(ref), 1500);
-    if (!el || this.pointing || this.dragging || !onScreen(el, this.viewport())) return;
+    if (!el || this.pointing || this.dragging || !onScreen(el, this.viewport()) || !isSeen(el)) return;
     this.endCome(false);
     this.visiting = el;
     if (this.visitTimer) clearTimeout(this.visitTimer);

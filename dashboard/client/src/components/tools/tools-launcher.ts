@@ -5,7 +5,6 @@
 // This pane is itself a pinned mode ("tools"), not a registry tool — so it
 // never appears in its own grid and can't be moved.
 
-import { EXTENSION_SCREENS } from "@/lib/screens";
 import { html, nothing } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { TailwindElement } from "@/base/tailwind-element";
@@ -18,6 +17,7 @@ import { GRID_COLUMNS, PAGE_SIZE, layoutSpots, moveToPage, pageCount, parseSpots
 import { openToolContextMenu } from "./tool-context-menu";
 import { internalToolHref } from "@/lib/tool-routes";
 import { appIconSrc } from "@/lib/app-icons";
+import { SETTINGS_TILE, SPOTS_KEY, everyApp, searchApps, tileColour } from "@/lib/app-list";
 import { overSidebar, sendPin, PIN_DROP, PIN_HOVER } from "@/lib/sidebar-pin";
 import { backgroundStore, CAN_CHOOSE_BACKGROUND, changeBackground, pageTheme, refreshBackground, toolsBackground } from "@/lib/tools-background";
 import "./tools-wallpaper";
@@ -25,14 +25,6 @@ import "./tools-launcher.css";
 
 /** The Settings tile: opens Settings in the app card (mana-app listens for OPEN_SETTINGS). */
 export const OPEN_SETTINGS = "mana-open-settings";
-const SETTINGS_TILE: ToolInfo = { name: "settings", label: "Settings", icon: "settings", type: "link", placement: "standalone", target: "#/tools/settings", scope: "all", order: 10_000 };
-
-/** Where each app sits on the Tools page (see lib/tool-grid). */
-const SPOTS_KEY = "cockpit.tools_grid";
-
-
-/** Lower case without accents, so "ozet" finds "Özet". */
-const fold = (s: string): string => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
 @customElement("tools-launcher")
 export class ToolsLauncher extends TailwindElement {
@@ -65,13 +57,7 @@ export class ToolsLauncher extends TailwindElement {
   private stopDrag?: () => void;
   private clickBlockedUntil = 0;
 
-  private visibleTools(): ToolInfo[] {
-    const tools = manaStore.getState().tools.filter(t => this.placeable(t));
-    // Settings isn't a registry tool (it's a page over the whole shell), but it
-    // sits in the grid like an app. Only once the registry has loaded, so the
-    // grid doesn't open with Settings alone.
-    return tools.length ? [...tools, SETTINGS_TILE] : tools;
-  }
+  private visibleTools(): ToolInfo[] { return everyApp(); }
 
   private spots(): Spots {
     const saved = this.pending ?? parseSpots(manaStore.getState().settings[SPOTS_KEY]);
@@ -232,14 +218,7 @@ export class ToolsLauncher extends TailwindElement {
 
   /** Apps whose name matches the search, names that start with it first. */
   private searchHits(): ToolInfo[] {
-    const q = fold(this.query.trim());
-    if (!q) return [];
-    const scored = this.visibleTools().map(t => {
-      const label = fold(t.label || t.name);
-      const at = label.startsWith(q) ? 0 : label.split(/[\s-]+/).some(w => w.startsWith(q)) ? 1 : label.includes(q) || fold(t.name).includes(q) ? 2 : -1;
-      return { t, at };
-    }).filter(x => x.at >= 0);
-    return scored.sort((a, b) => a.at - b.at).map(x => x.t);
+    return searchApps(this.visibleTools(), this.query);
   }
 
   private searchEl(): HTMLInputElement | null {
@@ -287,13 +266,6 @@ export class ToolsLauncher extends TailwindElement {
     this.cancelPress?.();
     this.stopDrag?.();
     this.dismissMenu?.();
-  }
-
-  // Show a tile for any non-view tool (link/embed/agent — pure data, no pane)
-  // or a view tool that actually has a cockpit pane. Excludes panel-less view
-  // tools like the inbox agent-bus that have nothing to place.
-  private placeable(t: ToolInfo): boolean {
-    return t.type !== "view" || !!t.panel;
   }
 
   private async toggle(t: ToolInfo): Promise<void> {
@@ -469,14 +441,9 @@ export class ToolsLauncher extends TailwindElement {
     const href = internalToolHref(t);
     const label = t.label || t.name;
     const art = appIconSrc(t.name);
-    const colour: Record<string, string> = {
-      settings: "slate", notify: "red", goals: "orange", circle: "indigo", finance: "green",
-      "been-to": "teal", quran: "green", grocery: "blue", members: "pink", learn: "violet", office: "slate", publisher: "teal",
-      ...Object.fromEntries(EXTENSION_SCREENS.filter((s) => s.tile).map((s) => [s.key, s.tile!])),
-    };
     const icon = art
       ? html`<span class="mana-launcher-icon is-art" @pointerdown=${(e: PointerEvent) => this.onIconPress(e, t.name)}><img src=${art} alt="" draggable="false" /></span>`
-      : html`<span class="mana-launcher-icon" data-colour=${colour[t.name] || "blue"} @pointerdown=${(e: PointerEvent) => this.onIconPress(e, t.name)}><sc-icon name="lucide-${t.icon || "layout-grid"}"></sc-icon></span>`;
+      : html`<span class="mana-launcher-icon" data-colour=${tileColour(t.name)} @pointerdown=${(e: PointerEvent) => this.onIconPress(e, t.name)}><sc-icon name="lucide-${t.icon || "layout-grid"}"></sc-icon></span>`;
     const name = html`<span class="mana-launcher-label">${label}
       ${href ? nothing : html`<sc-icon name="lucide-external-link" class="w-3 h-3 align-middle"></sc-icon>`}</span>`;
     if (lifted) return html`<span class="mana-launcher-app">${icon}${name}</span>`;

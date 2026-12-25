@@ -28,6 +28,8 @@ export class ClientDetailView extends ClientParts {
   /** Every project, from the list: undefined until it's in, null when it couldn't be read. */
   @property({ attribute: false }) projects?: ProjectSummary[] | null;
   @property({ type: Number }) staleDays = 14;
+  /** The list isn't beside it, so the page has a way back to it. */
+  @property({ type: Boolean, reflect: true }) alone = false;
   private picker: Picker | null = null;
 
   constructor() {
@@ -132,11 +134,14 @@ export class ClientDetailView extends ClientParts {
     const blocked = (own ?? []).reduce((n, p) => n + blockedCount(p), 0);
     return html`
       <header class="rounded-2xl bg-surface px-5 py-5 ring-1 ring-inset ring-line @lg:px-6">
-        <div class="-mx-1">
+        <div class="flex items-start gap-3">
+        <div class="-mx-1 min-w-0 flex-1">
           <h1 class="text-xl font-semibold text-ink">${this.edit.text("name", c.name, { display: "text-xl font-semibold text-ink", label: "Name" }, (v) => { if (v) this.saveClient({ name: v }); })}</h1>
           <p class="min-h-5 px-1 text-sm text-muted">${own?.length ? html`${own.length} ${own.length === 1 ? "project" : "projects"}${blocked
             ? html` · <span class="font-medium text-red-500">${blocked} blocked</span>` : nothing}` : nothing}</p>
           <div class="mt-3 max-w-[65ch]">${this.edit.text("about", c.about, { display: "text-base leading-relaxed text-ink-2", label: "What they do", placeholder: "What they do", truncate: false }, (v) => this.saveClient({ about: v || null }))}</div>
+        </div>
+        <button type="button" class="${ICON} -mr-2" aria-label="More" title="More" aria-haspopup="menu" @click=${(e: Event) => this.pageMenu(e)}>${more}</button>
         </div>
       </header>`;
   }
@@ -187,11 +192,8 @@ export class ClientDetailView extends ClientParts {
     const c = this.client as Client | undefined; // not in yet, when the page is opened by its address
     return html`
       <div class="h-full min-h-0 overflow-y-auto bg-bg @container [scrollbar-gutter:stable]">
-        <div class="max-w-[50rem] space-y-5 px-4 pt-3 pb-10 @lg:px-7">
-          <nav aria-label="Client navigation" class="flex items-center justify-between gap-3">
-            ${wayBack("Projects", () => this.send("close-client"))}
-            ${c ? html`<button type="button" class=${ICON} aria-label="More" title="More" aria-haspopup="menu" @click=${(e: Event) => this.pageMenu(e)}>${more}</button>` : nothing}
-          </nav>
+        <div class="mx-auto w-full max-w-[50rem] space-y-5 px-4 ${this.alone ? "pt-3" : "pt-5"} pb-10 @lg:px-7">
+          ${this.alone ? html`<nav aria-label="Client navigation" class="by-lights">${wayBack("Projects", () => this.send("close-client"))}</nav>` : nothing}
           ${c ? this.renderCards(c) : html`<p class="px-2 text-sm text-muted">${clientsStore.getState().failed ? this.failed("this client") : "Loading…"}</p>`}
         </div>
       </div>`;

@@ -237,3 +237,9 @@ lapbook-section .lb-find-grid p { grid-column: 1 / -1; margin: 24px 0; text-alig
 /* Dark: each page keeps a hint of its colour on near-black, so bedtime reading doesn't light up the room. */
 [data-theme="dark"] lapbook-section .lb-pg { background: color-mix(in srgb, var(--lb-bg) 16%, var(--bg)); color: var(--ink); }
 [data-theme="dark"] lapbook-section .lb-tile { background: color-mix(in srgb, var(--lb-bg) 22%, var(--surface)); color: var(--ink); }
+
+/* In a window: the country starts beside the window's three buttons, and in a narrow one the bar goes below them. */
+.mana-win.is-bare lapbook-section .lb-root:not(.is-over) .lb-find-bar { padding-left: 84px; }
+@container lapbook (max-width: 700px) {
+  .mana-win.is-bare lapbook-section .lb-root:not(.is-over) :is(.lb-top, .lb-find-bar) { padding-left: 12px; padding-top: 50px; }
+}

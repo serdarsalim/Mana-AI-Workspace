@@ -34,6 +34,13 @@ whatsapp-section {
 .wa-accounts { padding: 10px 12px 0; }
 .wa-top { display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 8px 12px; box-sizing: border-box; }
 .wa-top-actions { display: flex; align-items: center; gap: 2px; flex: none; margin-inline-start: auto; }
+/* In its own window the list starts at the top edge, as in WhatsApp's Mac app: the window's buttons on the left, Add and
+   Settings on the right, the search under them. */
+.mana-win.is-bare .wa-side { position: relative; padding-top: 50px; }
+.mana-win.is-bare .wa-top-actions { position: absolute; top: 10px; right: 12px; }
+.mana-win.is-bare .wa-top { min-height: 0; padding: 2px 12px 8px; }
+.mana-win.is-bare .wa-accounts { padding: 2px 12px 8px; }
+.mana-win.is-bare :is(.wa-head, .wa-pane-head) { user-select: none; -webkit-user-select: none; }
 .wa-side-status:not(:empty) { display: flex; min-width: 0; padding: 0 12px 6px; }
 .wa-state { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-size: 13px; line-height: 18px; color: var(--muted); white-space: nowrap; }
 .wa-cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -68,7 +75,6 @@ whatsapp-section {
 .wa-watcher-icon { margin-right: 6px; color: var(--muted); }
 .wa-project { flex: none; max-width: 40%; padding: 0 7px; border-radius: 999px; background: var(--hover); color: var(--ink-2); font-size: 11.5px; line-height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vci-thread.is-open .wa-project { background: var(--surface); }
-.wa-badge { flex: none; min-width: 20px; height: 20px; padding: 0 6px; box-sizing: border-box; border-radius: 999px; background: var(--warn); color: var(--surface); font-size: 12px; line-height: 20px; text-align: center; }
 .wa-flag { color: var(--nsc-red); }
 .wa-add sc-icon { width: 21px; height: 21px; --sc-icon-stroke-width: 3; }
 .wa-add:disabled { opacity: .5; cursor: default; background: none; }
@@ -135,10 +141,13 @@ a.wa-attachment-label { color: var(--ink); text-decoration: underline; }
    with the bubble's ink) so it reads on the white and the green bubble in both modes; it's 24px tall, for a thumb. */
 .wa-voice-summary, .wa-voice-text { display: block; margin-top: 2px; }
 .wa-voice-text.is-cut { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
-.wa-voice-text[hidden], .wa-voice-text.is-cut:not([data-more]) + .wa-voice-toggle { display: none; }
-.wa-voice-toggle + .wa-voice-text { margin-top: 4px; padding-top: 6px; border-top: 1px solid color-mix(in srgb, var(--vc-stamp) 30%, transparent); }
-.wa-voice-toggle { display: inline-block; padding: 3px 0; border: 0; background: none; font: inherit; font-size: 13px; line-height: 18px; font-weight: 500; color: color-mix(in srgb, var(--accent) 80%, var(--vc-ink)); cursor: pointer; }
-.wa-voice-toggle:hover { text-decoration: underline; text-underline-offset: 2px; }
+.wa-voice-text[hidden], .wa-voice-text.is-cut:not([data-more]) + .wa-voice-row > [aria-controls] { display: none; }
+.wa-voice-row { display: flex; flex-wrap: wrap; column-gap: 18px; }
+.wa-voice-row + .wa-voice-text { margin-top: 4px; padding-top: 6px; border-top: 1px solid color-mix(in srgb, var(--vc-stamp) 30%, transparent); }
+.wa-voice-toggle { display: inline-flex; align-items: center; gap: 5px; padding: 3px 0; border: 0; background: none; font: inherit; font-size: 13px; line-height: 18px; font-weight: 500; color: color-mix(in srgb, var(--accent) 80%, var(--vc-ink)); cursor: pointer; }
+.wa-voice-toggle sc-icon { width: 13px; height: 13px; }
+.wa-voice-toggle:disabled { opacity: .6; cursor: default; }
+.wa-voice-toggle:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 2px; }
 .wa-voice-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
 .wa-label { display: block; margin-bottom: 2px; font-size: 12px; line-height: 16px; color: var(--vc-stamp); }
 .wa-dev { display: inline-block; padding: 0 5px; border-radius: 4px; background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--vc-ink); font-size: 10.5px; line-height: 15px; }
@@ -338,4 +347,9 @@ img.wa-avatar { object-fit: cover; }
   .wa-dash-card strong { font-size: 24px; }
   .wa-dash-card .wa-dash-label { line-height: 1.15; }
   .wa-dash-table th, .wa-dash-table td { padding-inline: 8px; }
+}
+
+/* A narrow window shows one pane at a time: its header starts beside the window's three buttons. */
+@container (max-width: 720px) {
+  .mana-win.is-bare .wa.is-detail :is(.wa-head, .wa-pane-head) { padding-left: 84px; }
 }

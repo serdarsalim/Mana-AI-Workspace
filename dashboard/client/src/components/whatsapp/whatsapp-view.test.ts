@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  Typing, back, backToChat, chatSelected, chatSettings, filedLines, messageMenu, messagesShown, notSent, openAdd, openSettings, pickChat, placeOf,
+  Typing, back, backToChat, chatSelected, chatSettings, filedLines, messageMenu, noteInChat, messagesShown, notSent, openAdd, openSettings, pickChat, placeOf,
   pickWatcher, rebase, removed, renamed, repeatsNote, repliesLine, sharedNames, startView, toggleSettings, voiceLine, voiceView, watcherSelected, withReply, type View,
 } from "./whatsapp-view";
 
@@ -225,6 +225,20 @@ test("a transcript on its way into the chat doesn't repeat the note above it", (
   assert.equal(repeatsNote({ replyTo: "v1" }, notes), false, "his own answer to the note");
 });
 
+test("a voice note's transcript is in the chat once it's sent, or on its way there", () => {
+  const note = { id: "v1", ts: 100, voice: { transcript: "Thursday works, *see you* at two." } };
+  const draft = { kind: "transcript", replyTo: "v1", status: "approved" };
+  const said = { ts: 160, text: "Thursday works, see you at two.", posted: true };
+  assert.equal(noteInChat(note, { messages: [], drafts: [] }), false);
+  for (const status of ["pending", "approved", "sent"]) assert.equal(noteInChat(note, { messages: [], drafts: [{ ...draft, status }] }), true, status);
+  for (const status of ["failed", "refused", "expired", "rejected"]) assert.equal(noteInChat(note, { messages: [], drafts: [{ ...draft, status }] }), false, `${status}: he can send it again`);
+  assert.equal(noteInChat(note, { messages: [], drafts: [{ ...draft, replyTo: "v2" }, { ...draft, kind: "summary" }] }), false, "another note's, or its summary");
+  assert.equal(noteInChat(note, { messages: [said], drafts: [] }), true, "read back from the chat");
+  assert.equal(noteInChat(note, { messages: [{ ...said, posted: undefined }], drafts: [] }), false, "somebody's own words");
+  assert.equal(noteInChat(note, { messages: [{ ...said, ts: 40 }], drafts: [] }), false, "an earlier note that said the same");
+  assert.equal(noteInChat({ id: "v3", ts: 100, voice: {} }, { messages: [said], drafts: [] }), false, "a note without a transcript");
+});
+
 test("a message that never went out is left out of the chat: failed, refused, expired or skipped", () => {
   // A test chat, 2026-12-09: each Send transcript to chat that failed stood in the chat as a grey bubble.
   for (const status of ["failed", "refused", "expired", "rejected"]) assert.equal(notSent({ status }), true, status);
@@ -282,7 +296,7 @@ test("Replies says what the picked one does, and whose account answers", () => {
 });
 
 test("Voice notes as text says who reads it, and whose account posts it", () => {
-  for (const mana of [true, false]) assert.equal(voiceLine("me", mana), "You read them here. Nothing goes into the chat.");
+  for (const mana of [true, false]) assert.equal(voiceLine("me", mana), "You read them here. Nothing goes into the chat until you send it.");
   assert.equal(voiceLine("everyone", false), "The text also goes into the chat, as a reply to the voice note.");
   assert.equal(voiceLine("everyone", true), "Mana posts the text in the chat, from its own account, as a reply to the voice note.");
 });

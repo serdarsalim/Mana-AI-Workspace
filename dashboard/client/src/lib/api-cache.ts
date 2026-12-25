@@ -12,6 +12,9 @@
 // - A served copy is always revalidated. If the server's answer differs, a
 //   `mana-cache-stale` event asks the shell to re-mount the pane, unless the
 //   user has touched the page since it opened.
+// - On the desktop (lib/desktop.ts) several panes are open side by side, each
+//   in a window: every one has its own opening, and a click or a key counts
+//   for the window it landed in.
 // - A write to /api/<segment> drops what that segment's pane has cached.
 // - Stored copies belong to one login. They aren't served until /api/me
 //   belong to the last person /api/me confirmed on this browser, and are
@@ -101,6 +104,8 @@ export interface KeyValueStore {
 }
 
 export interface Entry { body: string; type: string; at: number }
+/** One pane's opening: the short time its reads may come from the copy. */
+interface OpeningWindow { id: number; openedAt: number; firstReadAt: number | null; closed: boolean }
 interface Limits { maxBody: number; maxTotal: number; windowMs: number; armMs: number }
 
 const encode = (e: Entry) => `${e.at}\n${e.type}\n${e.body}`;
@@ -119,10 +124,8 @@ export class ApiCacheCore {
   private session = new Set<string>(); // fetched by this page, so this person's
   private storedLogin: string | null = null;
   private confirmed: string | null = null;
-  private pane: string | null = null;
-  private openedAt = 0;
-  private firstReadAt: number | null = null;
-  private closed = true;
+  /** By pane, "" while no pane is known (the shell's first paint). The last one opened is last. */
+  private openings = new Map<string, OpeningWindow>();
   private limits: Limits;
   openId = 0;
 
@@ -149,27 +152,35 @@ export class ApiCacheCore {
 
   get size(): number { return this.total; }
 
-  // A pane is opening: for a moment its reads may come from the cache.
-  openPane(pane: string | null): number {
-    this.pane = pane ? PANE_ALIAS[pane] ?? pane : null;
-    this.openedAt = this.now();
-    this.firstReadAt = null;
-    this.closed = false;
-    return ++this.openId;
+  // A pane is opening: for a moment its reads may come from the cache. It takes the place of whatever was open, or on the
+  // desktop opens alongside it.
+  openPane(pane: string | null, alongside = false): number {
+    const name = pane ? PANE_ALIAS[pane] ?? pane : "";
+    if (alongside) this.openings.delete(name); else this.openings.clear();
+    this.openings.set(name, { id: ++this.openId, openedAt: this.now(), firstReadAt: null, closed: false });
+    return this.openId;
   }
-  closeWindow(): void { this.closed = true; }
+  /** The person touched the page (or, with several open, this one). */
+  closeWindow(pane?: string): void {
+    for (const [name, o] of this.openings) if (pane === undefined || name === (PANE_ALIAS[pane] ?? pane)) o.closed = true;
+  }
+  /** The opening a read belongs to: its pane's own, or for a shared read the last one opened. */
+  private openingOf(key: string): OpeningWindow | undefined {
+    const owner = ownerOf(key);
+    // Shared reads may be served before any pane is known (the shell's first paint).
+    return owner === "*" ? [...this.openings.values()].at(-1) : owner == null ? undefined : this.openings.get(owner);
+  }
+  openIdOf(key: string): number { return this.openingOf(key)?.id ?? this.openId; }
   // Asked once per GET, so the pane's first read starts the clock.
   mayServe(key: string): boolean {
-    const owner = ownerOf(key);
-    if (owner == null || this.closed) return false;
-    // Shared reads may be served before any pane is known (the shell's first paint).
-    if (owner !== "*" && (this.pane == null || owner !== this.pane)) return false;
+    const o = this.openingOf(key);
+    if (!o || o.closed) return false;
     const now = this.now();
-    if (this.firstReadAt == null) {
-      if (now - this.openedAt > this.limits.armMs) return false;
-      this.firstReadAt = now;
+    if (o.firstReadAt == null) {
+      if (now - o.openedAt > this.limits.armMs) return false;
+      o.firstReadAt = now;
     }
-    return now - this.firstReadAt < this.limits.windowMs;
+    return now - o.firstReadAt < this.limits.windowMs;
   }
 
   get(key: string): Entry | null {
@@ -225,7 +236,8 @@ export class ApiCacheCore {
       const s = segmentOf(key);
       return s === seg || s === ALSO_SHOWN.get(seg) || (owner != null && owner !== "*" && SEGMENT_OWNER.get(s) === owner);
     });
-    if (owner != null && owner === this.pane) this.closed = true;
+    const o = owner != null && owner !== "*" ? this.openings.get(owner) : undefined;
+    if (o) o.closed = true;
   }
 
   // /api/me answered with `login`. True when it isn't who stored the copies,
@@ -292,7 +304,8 @@ let original: typeof fetch = (...args) => fetch(...args);
 let generation = 0; // bumped by every write; a read that spans one isn't stored
 let busy = 0;
 let lastSettled = 0;
-let interacted = false;
+// The openings still on screen, and whether the person has touched each since: only an untouched one is mounted again.
+const onScreen = new Map<number, { pane: string | null; touched: boolean }>();
 let identityKnown: (ok: boolean) => void = () => undefined;
 let identity: Promise<boolean> = Promise.resolve(false);
 const inflight = new Map<string, Promise<Fetched | null>>();
@@ -380,6 +393,11 @@ export const UPSTREAM_HEADER = "x-mana-upstream";
 export function reachableBy(status: number, headers: Pick<Headers, "has">): boolean {
   return status < 502 || status > 504 || headers.has(UPSTREAM_HEADER);
 }
+/** Could this answer be a restart, worth asking again (restart-retry)? A 502-504 Mana sent itself won't change by asking:
+ * the page says what's wrong at once. The WhatsApp watcher restarts with a deploy, so its own is asked again. */
+export function mayBeRestart(status: number, headers: Pick<Headers, "get">): boolean {
+  return status >= 502 && status <= 504 && headers.get(UPSTREAM_HEADER) !== "mana";
+}
 
 // Every /api request goes through here, so every answer (or failure) updates reachability.
 function watched(raw: typeof fetch): typeof fetch {
@@ -419,6 +437,12 @@ function refusedWrite(): Response {
   });
 }
 
+/** What's behind this path changed without a write of its own (a chat turn made a chat): the next read asks the server. */
+export function forgetCopies(path: string): void {
+  core?.invalidate(path);
+  generation++;
+}
+
 export async function installApiCache(): Promise<void> {
   if (core) return;
   let store: KeyValueStore | null = await openMirror("mana.api");
@@ -440,12 +464,14 @@ export async function installApiCache(): Promise<void> {
   void background("/api/me", "/api/me").finally(() => identityKnown(false));
 }
 
-// The shell calls this whenever the visible pane changes. Returns the id the
-// matching `mana-cache-stale` event will carry.
-export function paneOpening(pane: string | null): number {
+// The shell calls this whenever the visible pane changes, or on the desktop when a window mounts its page (alongside:
+// the others stay open). Returns the id the matching `mana-cache-stale` event will carry.
+export function paneOpening(pane: string | null, alongside = false): number {
   if (!core) return 0;
-  interacted = false;
-  return core.openPane(pane);
+  for (const [id, o] of onScreen) if (!alongside || o.pane === pane) onScreen.delete(id);
+  const id = core.openPane(pane, alongside);
+  onScreen.set(id, { pane, touched: false });
+  return id;
 }
 
 // Resolves once no /api request has been waiting for `quietMs`.
@@ -468,9 +494,16 @@ export async function warmApi(path: string): Promise<string | null> {
   return got?.status === 200 ? got.body : null;
 }
 
-function onInteract(): void {
-  interacted = true;
-  core?.closeWindow();
+// A click, a key or a scroll. With one pane it means that pane. On the desktop it means the window it landed in; a key
+// pressed with nothing focused goes to the page in front, and the Dock, the bars and the chat are nobody's page.
+function onInteract(e: Event): void {
+  let pane: string | undefined;
+  if (document.documentElement.hasAttribute("data-desktop")) {
+    const at = e.target instanceof Element && e.target !== document.body ? e.target.closest("[data-pane]") : e.type === "keydown" ? document.querySelector("[data-pane][data-front]") : null;
+    pane = at?.getAttribute("data-pane") ?? "";
+  }
+  for (const o of onScreen.values()) if (pane === undefined || o.pane === pane) o.touched = true;
+  core?.closeWindow(pane);
 }
 
 function track<T>(p: Promise<T>): Promise<T> {
@@ -494,7 +527,7 @@ async function cachedFetch(input: RequestInfo | URL, init?: RequestInit): Promis
   // Offline, every cached read is served from the copy, not only a pane's opening reads.
   const entry = c.mayServe(key) || offline ? c.get(key) : null;
   if (!entry) return foreground(key, input, init);
-  const openId = c.openId;
+  const openId = c.openIdOf(key);
   if (c.trusted(key) && !meConfirmed) servedBeforeMe = true;
   if (c.trusted(key) && Date.now() - entry.at < FRESH_MS) return respond(entry.body, entry.type);
   const fresh = background(key, key, init);
@@ -631,7 +664,7 @@ function watch(openId: number, fresh: Promise<Fetched | null>, served: string): 
     it.timer = setTimeout(() => {
       if (it.pending > 0) return;
       watches.delete(openId);
-      if (openId === core?.openId && !interacted) window.dispatchEvent(new CustomEvent("mana-cache-stale", { detail: { openId } }));
+      if (onScreen.get(openId)?.touched === false) window.dispatchEvent(new CustomEvent("mana-cache-stale", { detail: { openId } }));
     }, 150);
   });
 }

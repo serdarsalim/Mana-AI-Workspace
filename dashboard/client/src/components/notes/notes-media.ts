@@ -13,6 +13,7 @@ import { customElement, property, state } from "lit/decorators.js";
 import { TailwindElement } from "@/base/tailwind-element";
 import { compressImageBlob } from "@/lib/compress-image";
 import { openPicture } from "@/lib/picture-viewer";
+import { hearsKeys } from "@/lib/desktop";
 
 export type MediaCredit = { source: "pexels"; name: string; url: string; page: string };
 export type MediaItem = { id: string; name: string; url: string; thumb: string; width: number; height: number; bytes: number; usedAt: number; source?: "generated"; credit?: MediaCredit };
@@ -117,13 +118,13 @@ export class NotesMediaLibrary extends TailwindElement {
 
   private onPaste = (e: ClipboardEvent): void => {
     const files = pastedImages(e.clipboardData);
-    if (!files.length) return;
+    if (!files.length || !hearsKeys(this)) return;
     e.preventDefault();
     this.addFiles(files);
   };
 
   private onKey = (e: KeyboardEvent): void => {
-    if (e.key !== "Escape") return;
+    if (e.key !== "Escape" || !hearsKeys(this)) return;
     if (this.confirm) this.confirm = null;
     else if (this.renaming) this.renaming = null;
     else this.close();

@@ -6,6 +6,7 @@
 import { createStore } from "zustand/vanilla";
 import { ApiError } from "@/api/client";
 import { manaStore } from "@/store/mana-store";
+import { desktopOn } from "@/lib/desktop";
 import { paneHref } from "@/lib/tool-routes";
 import {
   BACKGROUND_KEYS, BACKGROUND_PICTURES_KEY, BLUR_KEYS, backgroundOf, type Background, type BackgroundTheme,
@@ -44,7 +45,7 @@ export const pageTheme = (): BackgroundTheme => (document.documentElement.datase
 /** Opens the picker, over the Tools screen: every choice shows behind it. The screen itself puts it up. */
 export function changeBackground(): void {
   backgroundStore.setState({ choosing: pageTheme(), error: "" });
-  location.hash = paneHref("tools");
+  if (!desktopOn()) location.hash = paneHref("tools"); // on the desktop it's already behind the windows
 }
 
 /** The background to show for a theme. Null while nobody knows it yet: a first visit, before the settings are in. */

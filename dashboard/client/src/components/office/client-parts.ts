@@ -22,16 +22,17 @@ const plainClick = (run: (e: MouseEvent) => void) => (e: MouseEvent): void => {
 };
 
 /** A client's name as a link to their page. Inside Projects it opens in place of what's open, and the browser's history
- *  stays as it was. */
-export const clientLink = (c: Pick<Client, "id" | "name">, cls: string, content: unknown = c.name) => html`
-  <a href=${clientHref(c.id)} class=${cls} title=${c.name}
+ *  stays as it was. `current`: that page is open. */
+export const clientLink = (c: Pick<Client, "id" | "name">, cls: string, content: unknown = c.name, current = false) => html`
+  <a href=${clientHref(c.id)} class=${cls} aria-current=${current ? "true" : nothing}
     @click=${plainClick((e) => e.currentTarget!.dispatchEvent(new CustomEvent("open-client", { detail: c.id, bubbles: true, composed: true })))}>${content}</a>`;
 
-/** Under a project's goal: who it's for, where they are and what they pay. */
-export const clientLine = (c: Client) => clientLink(c, "group/client line-clamp-2 text-sm leading-relaxed text-ink-2", html`
+/** Under a project's goal: who it's for, where they are and what they pay. `brief`: their card is right beside it, so
+ *  only who. */
+export const clientLine = (c: Client, brief = false) => clientLink(c, "group/client line-clamp-2 text-sm leading-relaxed text-ink-2", html`
   <span class="text-muted">Client:</span> <span class="font-medium text-link group-hover/client:underline underline-offset-2">${c.name}</span>
-  ${c.address ? html`<span> · </span><span class="inline-block max-w-[45%] truncate align-bottom" title=${c.address}>${c.address}</span>` : nothing}
-  ${c.deal ? html`<span> · </span>${c.deal}` : nothing}`);
+  ${c.address && !brief ? html`<span> · </span><span class="inline-block max-w-[45%] truncate align-bottom" title=${c.address}>${c.address}</span>` : nothing}
+  ${c.deal && !brief ? html`<span> · </span>${c.deal}` : nothing}`);
 
 export abstract class ClientParts extends TailwindElement {
   @property({ attribute: false }) client!: Client;

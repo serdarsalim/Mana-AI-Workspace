@@ -7,6 +7,7 @@ import { customElement, query, state } from "lit/decorators.js";
 import { TailwindElement } from "@/base/tailwind-element";
 import { StoreController } from "@/store/lit-binding";
 import { manaStore } from "@/store/mana-store";
+import { deskArea, desktopOn } from "@/lib/desktop";
 import { backgroundStore, chooseBackground, chooseBlur, pageTheme, previewOf, toolsBackground } from "@/lib/tools-background";
 import {
   BACKGROUND_KEYS, GALLERY, photoUrl, photoValue, type Background, type BackgroundTheme, type GalleryPhoto,
@@ -78,9 +79,9 @@ export class ToolsBackgroundPicker extends TailwindElement {
 
   /** In the top right corner of the Tools screen. The phone's sheet has its own place. */
   private place = (): void => {
-    const screen = document.querySelector("tools-launcher")?.getBoundingClientRect();
+    const screen = document.querySelector("tools-launcher, .mana-desk")?.getBoundingClientRect();
     if (!screen) return;
-    this.card.style.setProperty("--tools-bg-top", `${screen.top + 12}px`);
+    this.card.style.setProperty("--tools-bg-top", `${screen.top + (desktopOn() ? deskArea().y : 0) + 12}px`);
     this.card.style.setProperty("--tools-bg-right", `${window.innerWidth - screen.right + 12}px`);
   };
 
@@ -119,12 +120,12 @@ export class ToolsBackgroundPicker extends TailwindElement {
                   aria-checked=${now?.value === value} @click=${() => chooseBackground(theme, value)}><sc-icon name="lucide-check" aria-hidden="true"></sc-icon></button>`)}
             </div>
           </div>
-          <label class="tools-bg-blur">
+          ${desktopOn() ? nothing /* always sharp there */ : html`<label class="tools-bg-blur">
             <span>Blur</span>
             <input type="range" min="0" max="100" step="5" .value=${String(blur ?? 0)} ?disabled=${blur === null}
               @input=${(e: Event) => chooseBlur(theme, (e.target as HTMLInputElement).value, true)}
               @change=${(e: Event) => chooseBlur(theme, (e.target as HTMLInputElement).value, false)} />
-          </label>
+          </label>`}
         </div>
         ${error ? html`<p role="alert" class="tools-bg-error">${error}</p>` : nothing}
       </dialog>

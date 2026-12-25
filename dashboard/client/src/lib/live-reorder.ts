@@ -89,7 +89,8 @@ export function startLiveDrag(o: LiveDragOptions): () => void {
     for (const el of o.items()) {
       const over = o.keyOf(el);
       if (!over) continue;
-      if (over === o.key) continue;
+      // Still sliding to its place: it would swap back under a pointer that hasn't moved on.
+      if (over === o.key || el.getAnimations().length) continue;
       const r = el.getBoundingClientRect();
       if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) continue;
       if (o.canSwap && !o.canSwap(o.key, over)) break;

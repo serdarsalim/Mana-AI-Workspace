@@ -4,6 +4,9 @@ import { canOpenTool, clientHref, internalToolHref, paneHref, parseToolRoute, pe
 
 test("Tools routes preserve parent context across direct entry and refresh", () => {
   assert.deepEqual(parseToolRoute("#/tools"), { mode: "tools", fromTools: false, standalone: false });
+  // A window on the public website remembers an article by its path.
+  assert.equal(parseToolRoute("/notes/money-is-the-tool")?.mode, "canvas");
+  assert.equal(requestedNote("/notes/money-is-the-tool"), "money-is-the-tool.md");
   assert.deepEqual(parseToolRoute("#/tools/circle"), { mode: "circle", fromTools: true, standalone: false });
   assert.deepEqual(parseToolRoute(paneHref("goals")), { mode: "goals", fromTools: false, standalone: false });
   assert.equal(paneHref("tools"), "#/tools");

@@ -1,10 +1,11 @@
-// One project on the Projects page: its whole State block first (goal,
-// blockers, next steps, decisions and what was ruled out, each marked verified
-// with its proof or not), who it's for (a line under the goal and, for one
-// client, <client-card>), then the handoffs to and from it, then its catalog
-// entry (status, purpose, stack, repo, logo) and the docs captured from its
-// repo. The block comes from /api/projects/detail (server lib/projects.ts);
-// the catalog from /api/office, which the office-keeper agent edits too.
+// One project on the Projects page, in two parts. The work, from its State
+// block: goal, blockers, what's in progress, next steps. The facts: who it's
+// for (<client-card>, when that's one client), its backups, what was decided
+// and ruled out, the handoffs to and from it and its catalog entry. The facts
+// stand to the right of the work where there's room, else under it; a document
+// opened from the header takes the right side while it's read. The block comes
+// from /api/projects/detail (server lib/projects.ts); the catalog from
+// /api/office, which the office-keeper agent edits too.
 
 import { html, nothing } from "lit";
 import { customElement, property, state, query } from "lit/decorators.js";
@@ -57,7 +58,9 @@ const DECISION_DATE = new Intl.DateTimeFormat(undefined, {
   day: "numeric", month: "short", year: "numeric", timeZone: "UTC",
 });
 const DOC_DATE = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
-const READER_WIDTH_THRESHOLD = 1216;
+/** The page's own width that fits the facts beside the work, and a document beside it. */
+const SPLIT_MIN = 880;
+const READER_MIN = 1000;
 
 const BACKUP_TIME = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
 const BACKUP_DAY = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short" });
@@ -104,10 +107,16 @@ function docDate(date?: string): string | null {
   return Number.isFinite(value.valueOf()) ? DOC_DATE.format(value) : null;
 }
 
+// What was read last, so going back and forth between projects shows them at once. Each open reads them again.
+const seen = new Map<string, ProjectDetail>();
+let catalog: OfficeApp[] = [];
+
 @customElement("project-detail")
 export class ProjectDetailView extends TailwindElement {
   @property({ attribute: false }) project!: ProjectSummary;
   @property({ type: Number }) staleDays = 14;
+  /** The list isn't beside it, so the page has a way back to it. */
+  @property({ type: Boolean, reflect: true }) alone = false;
 
   @state() private detail: ProjectDetail | null = null;
   @state() private failed = false;
@@ -116,10 +125,12 @@ export class ProjectDetailView extends TailwindElement {
   @state() private docsLoaded = false;
   @state() private docsFailed = false;
   @state() private openDoc: string | null = null;
-  @state() private wideReader = false;
+  @state() private split = false;
+  @state() private roomy = false;
   @state() private openHandoff: number | null = null;
   @state() private allHandoffs = false;
   private edit = new EditInPlace(this);
+  private unreadAtFirst = false; // handoffs waited when it was opened: they stay unfolded once they're read
   private loadVersion = 0;
   private loadingDocs = false;
   private resizeObserver?: ResizeObserver;
@@ -139,16 +150,26 @@ export class ProjectDetailView extends TailwindElement {
 
   override connectedCallback(): void {
     super.connectedCallback();
+    this.detail = seen.get(this.project.key) ?? null;
+    this.app = catalog.find((a) => a.id === this.project.id) ?? null;
+    this.unreadAtFirst = this.project.unread > 0;
     void this.load();
-    void this.updateComplete.then(() => {
-      if (!this.isConnected) return;
-      this.resizeObserver = new ResizeObserver(([entry]) => {
-        if (!entry) return;
-        this.wideReader = entry.contentRect.width >= READER_WIDTH_THRESHOLD;
-      });
-      this.resizeObserver.observe(this);
-    });
+    this.fit();
+    this.resizeObserver = new ResizeObserver(() => this.fit());
+    this.resizeObserver.observe(this);
   }
+
+  /** Measured before the first paint too, so the page doesn't open in one layout and jump to the other. */
+  private fit(): void {
+    const { clientWidth, clientHeight } = this;
+    if (!clientWidth) return; // a minimized window
+    this.split = clientWidth >= SPLIT_MIN;
+    this.roomy = clientWidth >= READER_MIN;
+    this.style.setProperty("--page-h", `${clientHeight}px`);
+  }
+
+  /** A document is open to the right of the work. */
+  private get reading(): boolean { return this.roomy && !!this.openDoc; }
 
   override disconnectedCallback(): void {
     this.resizeObserver?.disconnect();
@@ -168,6 +189,7 @@ export class ProjectDetailView extends TailwindElement {
       const detail = (await r.json()) as ProjectDetail;
       if (version !== this.loadVersion || this.project.key !== key) return;
       this.detail = detail;
+      seen.set(key, detail);
       this.failed = false;
     } catch {
       if (version === this.loadVersion && this.project.key === key && !this.detail) this.failed = true;
@@ -180,7 +202,8 @@ export class ProjectDetailView extends TailwindElement {
     try {
       const r = await fetch("/api/office?lean=1");
       if (!r.ok) return;
-      const app = ((await r.json()) as { apps: OfficeApp[] }).apps.find((a) => a.id === id) ?? null;
+      catalog = ((await r.json()) as { apps: OfficeApp[] }).apps;
+      const app = catalog.find((a) => a.id === id) ?? null;
       if (this.project.id !== id) return;
       // Keep the bodies already fetched when editing catalog fields.
       this.app = app && this.docsLoaded && this.app ? { ...app, docs: this.app.docs } : app;
@@ -211,6 +234,7 @@ export class ProjectDetailView extends TailwindElement {
   private async patch(body: Record<string, unknown>): Promise<void> {
     if (!this.app) return;
     await fetch(`/api/office/${this.app.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    this.dispatchEvent(new CustomEvent("project-saved", { bubbles: true, composed: true })); // the list shows its name, logo and status
     await this.loadApp();
   }
 
@@ -282,7 +306,7 @@ export class ProjectDetailView extends TailwindElement {
       </section>`;
   }
 
-  private renderDisclosure(label: string, content: unknown, open = true) {
+  private renderDisclosure(label: string, content: unknown, open = false) {
     return html`
       <details ?open=${open} class="group/disclosure rounded-xl bg-surface ring-1 ring-inset ring-line">
         <summary class="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-4 text-sm font-semibold text-ink hover:bg-hover [&::-webkit-details-marker]:hidden">
@@ -296,8 +320,8 @@ export class ProjectDetailView extends TailwindElement {
   private renderDecisions() {
     const s = this.detail?.state;
     if (!s || (!s.decided.length && !s.ruled_out.length)) return nothing;
-    return this.renderDisclosure("Decision history", html`
-      <div class="space-y-4 border-t border-line px-4 py-4">
+    return this.renderDisclosure(`Decisions · ${s.decided.length + s.ruled_out.length}`, html`
+      <div class="space-y-3 border-t border-line pt-4 pb-1">
         ${s.decided.length ? html`<section>
           <h3 class="px-4 text-xs font-semibold text-ink">Decided</h3>
           <ul class="divide-y divide-line/70">${s.decided.map((i) => this.renderItem(i, "decision"))}</ul>
@@ -309,25 +333,41 @@ export class ProjectDetailView extends TailwindElement {
       </div>`);
   }
 
-  private renderState() {
+  private renderWork() {
     if (!this.detail) {
       return html`<p class="px-4 py-4 text-sm text-muted">${this.failed
         ? html`Couldn't load this project. <button type="button" class="underline hover:text-ink" @click=${() => void this.load(true)}>Try again</button>`
         : "Loading…"}</p>`;
     }
     const s = this.detail.state;
-    const backups = this.detail.backups ?? [];
-    const clients = this.clients;
-    const attention = [...backups.filter((b) => b.status !== "ok" && b.status !== "skipped").map(backupAttention), ...(s?.blockers ?? [])];
+    const late = (this.detail.backups ?? []).filter((b) => b.status !== "ok" && b.status !== "skipped");
+    const attention = [...late.map(backupAttention), ...(s?.blockers ?? [])];
     return html`
-      <div class="space-y-4">
-        ${attention.length ? this.renderSection("Needs attention", attention, "blocker") : nothing}
-        ${s ? html`
-          ${s.in_progress?.length ? this.renderSection("In progress", s.in_progress, "in-progress") : nothing}
-          ${this.renderSection("Planned next", s.next, "next", "Nothing planned yet.")}`
-          : html`<p class="rounded-xl bg-surface px-4 py-4 text-sm text-muted ring-1 ring-inset ring-line">No project update yet.</p>`}
-        ${clients.length === 1 ? html`<client-card class="block" .client=${clients[0]} .page=${this.app?.name ?? this.project.name}></client-card>` : nothing}
-        ${this.renderBackups(backups)}
+      ${attention.length ? this.renderSection("Needs attention", attention, "blocker") : nothing}
+      ${s ? html`
+        ${s.in_progress?.length ? this.renderSection("In progress", s.in_progress, "in-progress") : nothing}
+        ${this.renderSection("Planned next", s.next, "next", "Nothing planned yet.")}`
+        : html`<p class="rounded-xl bg-surface px-4 py-4 text-sm text-muted ring-1 ring-inset ring-line">No project update yet.</p>`}`;
+  }
+
+  // Together, once the page's own read is in: one after another they'd push each other down.
+  private renderFacts() {
+    const app = this.app;
+    const s = this.detail?.state;
+    const note = this.detail?.note ?? null;
+    if (!this.detail && !this.failed) return nothing;
+    const clients = this.clients;
+    return html`
+      ${clients.length === 1 ? html`<client-card class="block" .client=${clients[0]} .page=${app?.name ?? this.project.name}></client-card>` : nothing}
+      ${this.detail ? this.renderBackups(this.detail.backups ?? []) : nothing}
+      <div class="space-y-2">
+        ${this.renderDecisions()}
+        ${this.renderHandoffs()}
+        ${app || note ? this.renderDisclosure("Project details", html`
+          <div class="space-y-4 border-t border-line px-4 py-4">
+            ${this.renderCatalog(app, note)}
+            ${s?.by ? html`<p class="text-xs text-muted">Updated by ${s.by}${s.where && s.where !== this.project.name ? ` in ${s.where}` : ""}</p>` : nothing}
+          </div>`) : nothing}
       </div>`;
   }
 
@@ -424,7 +464,7 @@ export class ProjectDetailView extends TailwindElement {
         ${d.messages.length > shown.length
           ? html`<button type="button" class="px-3 py-2 text-xs text-link underline underline-offset-2" @click=${() => (this.allHandoffs = true)}>Show ${d.messages.length - shown.length} more</button>`
           : d.more ? html`<p class="px-3 py-2 text-xs text-muted">${d.more} older not shown.</p>` : nothing}
-      </div>`);
+      </div>`, this.unreadAtFirst);
   }
 
   // ── Catalog entry (secondary) ────────────────────────────────────────────
@@ -462,7 +502,7 @@ export class ProjectDetailView extends TailwindElement {
   private openDocument(file: string): void {
     this.openDoc = file;
     void this.loadDocs();
-    void this.updateComplete.then(() => this.querySelector<HTMLElement>("#project-doc-heading")?.focus({ preventScroll: this.wideReader }));
+    void this.updateComplete.then(() => this.querySelector<HTMLElement>("#project-doc-heading")?.focus({ preventScroll: this.reading }));
   }
 
   private closeDocument(): void {
@@ -485,7 +525,7 @@ export class ProjectDetailView extends TailwindElement {
               </button>
             </li>`)}
         </ul>
-        ${this.wideReader ? nothing : this.renderDocumentReader()}
+        ${this.reading ? nothing : this.renderDocumentReader()}
       </div>`;
   }
 
@@ -514,9 +554,9 @@ export class ProjectDetailView extends TailwindElement {
                 <button type="button" class="text-link underline" @click=${() => void this.loadDocs()}>Try again</button></p>`
             : html`<p class="text-sm text-muted">${this.docsLoaded ? "No content available." : "Loading…"}</p>`}
         </div>`)}`;
-    return this.wideReader
+    return this.reading
       ? html`<aside aria-labelledby="project-doc-heading"
-          class="sticky top-4 mt-[4.25rem] mr-7 flex max-h-[calc(100dvh-8rem)] min-w-0 max-w-[50rem] flex-col overflow-hidden rounded-2xl bg-surface ring-1 ring-inset ring-line">${reader}</aside>`
+          class="sticky top-5 col-start-2 row-span-2 row-start-1 flex max-h-[calc(var(--page-h)-2.5rem)] min-w-0 flex-col overflow-hidden rounded-2xl bg-surface ring-1 ring-inset ring-line">${reader}</aside>`
       : html`<section aria-labelledby="project-doc-heading"
           class="mt-3 flex max-h-[70dvh] min-w-0 flex-col overflow-hidden rounded-xl ring-1 ring-inset ring-line">${reader}</section>`;
   }
@@ -537,68 +577,65 @@ export class ProjectDetailView extends TailwindElement {
               ${metaRow("Local path", this.editableText("path", app.path, { display: "text-xs font-mono text-ink", placeholder: "Add path", truncate: false }))}
             </dl>` : nothing}
           ${note ? html`<p class="text-xs text-muted">Source <span class="font-mono wrap-break-word">${note}</span></p>` : nothing}
-        </div>`, false)}`;
+        </div>`)}`;
+  }
+
+  private renderHeader() {
+    const app = this.app;
+    const s = this.detail ? this.detail.state : this.project.state; // the list's copy, until the page's own is in
+    const stale = s && staleBlock(s.updated, this.staleDays);
+    const about = s?.goal ?? app?.purpose ?? this.project.purpose; // no State yet: what it's for
+    return html`
+      <header class="rounded-2xl bg-surface px-5 py-5 ring-1 ring-inset ring-line @lg:px-6">
+        <div class="flex flex-wrap items-center gap-3">
+          <div class="flex min-w-0 flex-[1_0_12rem] items-center gap-3">
+            ${app
+              ? html`<div class="relative group/logo shrink-0 size-10">
+                  <button type="button" class="block w-full h-full" title="Replace logo" @click=${() => this.logoInput?.click()}>
+                    ${this.renderLogo("size-10")}
+                    <span aria-hidden="true" class="absolute inset-0 grid place-items-center rounded-md bg-black/55 text-white text-sm opacity-0 group-hover/logo:opacity-100 group-focus-within/logo:opacity-100 transition-opacity">↻</span>
+                  </button>
+                  ${app.icon
+                    ? html`<button type="button" title="Remove logo" @click=${() => void this.patch({ icon: null })}
+                        class="absolute -top-1.5 -right-1.5 size-4 grid place-items-center rounded-full bg-bg ring-1 ring-line text-[10px] leading-none text-muted hover:text-nsc-red opacity-0 group-hover/logo:opacity-100 focus-visible:opacity-100">×</button>`
+                    : nothing}
+                  <input id="logo-file" type="file" accept="image/*" class="hidden" @change=${(e: Event) => void this.onLogoFile(e)} />
+                </div>`
+              : this.renderLogo("size-10")}
+            <h1 class="min-w-0 flex-1 truncate text-xl font-semibold text-ink">
+              ${app ? this.editableText("name", app.name, { display: "text-xl font-semibold text-ink" }) : html`<span class="px-1">${this.project.name}</span>`}
+            </h1>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            ${app ? this.statusControl(app) : nothing}
+            ${s ? html`
+              <span class="rounded-full border border-line px-2.5 py-1 text-xs ${stale ? "text-warn" : "text-muted"}"
+                title=${s.updated ?? ""}>Updated ${blockAge(s.updated)}${stale ? " · needs review" : ""}</span>` : nothing}
+            ${app?.docs?.length ? html`
+              <button id="project-docs-button" type="button" aria-controls="project-documents" aria-expanded=${this.docsOpen}
+                class="rounded-full border border-line bg-surface px-2.5 py-1 text-xs font-medium text-ink hover:bg-hover aria-expanded:bg-hover"
+                @click=${() => this.toggleDocuments()}>Documents</button>` : nothing}
+          </div>
+        </div>
+        ${about ? html`<p class="mt-4 max-w-[65ch] text-base leading-relaxed text-ink-2">${about}</p>` : nothing}
+        ${this.clients.length ? html`<div class="mt-3 space-y-1">${this.clients.map((c) => clientLine(c, this.split && !this.reading && this.clients.length === 1))}</div>` : nothing}
+        ${this.renderDocuments(app?.docs ?? [])}
+      </header>`;
   }
 
   override render() {
-    const app = this.app;
-    const s = this.detail?.state;
-    const note = this.detail?.note ?? null;
-    const stale = s && staleBlock(s.updated, this.staleDays);
+    const layout = this.reading ? "max-w-[100rem] grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] grid-rows-[auto_1fr]"
+      : this.split ? "max-w-[76rem] grid-cols-[minmax(0,1fr)_20rem]" : "max-w-[50rem] grid-cols-1";
     return html`
       <div class="h-full min-h-0 overflow-y-auto bg-bg @container [scrollbar-gutter:stable]">
-        <div class="grid items-start ${this.wideReader ? "grid-cols-[50rem_minmax(0,1fr)]" : "grid-cols-1"}">
-          <div class="max-w-[50rem] space-y-5 px-4 pt-3 pb-10 @lg:px-7">
-            <nav aria-label="Project navigation">${wayBack("Projects", () => this.close())}</nav>
-            <header class="rounded-2xl bg-surface px-5 py-5 ring-1 ring-inset ring-line @lg:px-6">
-              <div class="flex flex-wrap items-center gap-3">
-                <div class="flex min-w-0 flex-[1_0_12rem] items-center gap-3">
-                  ${app
-                    ? html`<div class="relative group/logo shrink-0 size-10">
-                        <button type="button" class="block w-full h-full" title="Replace logo" @click=${() => this.logoInput?.click()}>
-                          ${this.renderLogo("size-10")}
-                          <span aria-hidden="true" class="absolute inset-0 grid place-items-center rounded-md bg-black/55 text-white text-sm opacity-0 group-hover/logo:opacity-100 group-focus-within/logo:opacity-100 transition-opacity">↻</span>
-                        </button>
-                        ${app.icon
-                          ? html`<button type="button" title="Remove logo" @click=${() => void this.patch({ icon: null })}
-                              class="absolute -top-1.5 -right-1.5 size-4 grid place-items-center rounded-full bg-bg ring-1 ring-line text-[10px] leading-none text-muted hover:text-nsc-red opacity-0 group-hover/logo:opacity-100 focus-visible:opacity-100">×</button>`
-                          : nothing}
-                        <input id="logo-file" type="file" accept="image/*" class="hidden" @change=${(e: Event) => void this.onLogoFile(e)} />
-                      </div>`
-                    : this.renderLogo("size-10")}
-                  <h1 class="min-w-0 flex-1 truncate text-xl font-semibold text-ink">
-                    ${app ? this.editableText("name", app.name, { display: "text-xl font-semibold text-ink" }) : this.project.name}
-                  </h1>
-                </div>
-                <div class="flex flex-wrap items-center gap-2">
-                  ${app ? this.statusControl(app) : nothing}
-                  ${s ? html`
-                    <span class="rounded-full border border-line px-2.5 py-1 text-xs ${stale ? "text-warn" : "text-muted"}"
-                      title=${s.updated ?? ""}>Updated ${blockAge(s.updated)}${stale ? " · needs review" : ""}</span>` : nothing}
-                  ${app?.docs?.length ? html`
-                    <button id="project-docs-button" type="button" aria-controls="project-documents" aria-expanded=${this.docsOpen}
-                      class="rounded-full border border-line bg-surface px-2.5 py-1 text-xs font-medium text-ink hover:bg-hover aria-expanded:bg-hover"
-                      @click=${() => this.toggleDocuments()}>Documents</button>` : nothing}
-                </div>
-              </div>
-              ${s?.goal ? html`<p class="mt-4 max-w-[65ch] text-base leading-relaxed text-ink-2">${s.goal}</p>` : nothing}
-              ${this.clients.length ? html`<div class="mt-3 space-y-1">${this.clients.map(clientLine)}</div>` : nothing}
-              ${this.renderDocuments(app?.docs ?? [])}
-            </header>
-            <div class="space-y-5">
-              ${this.renderState()}
-              <div class="space-y-2">
-                ${this.renderDecisions()}
-                ${this.renderHandoffs()}
-                ${app || note ? this.renderDisclosure("Project details", html`
-                  <div class="space-y-4 border-t border-line px-4 py-4">
-                    ${this.renderCatalog(app, note)}
-                    ${s?.by ? html`<p class="text-xs text-muted">Updated by ${s.by}${s.where && s.where !== this.project.name ? ` in ${s.where}` : ""}</p>` : nothing}
-                  </div>`) : nothing}
-              </div>
-            </div>
+        <div class="mx-auto grid w-full items-start gap-4 px-4 ${this.alone ? "pt-3" : "pt-5"} pb-10 @lg:px-7 ${layout}">
+          <div class="@container min-w-0 space-y-4">
+            ${this.alone ? html`<nav aria-label="Project navigation" class="by-lights">${wayBack("Projects", () => this.close())}</nav>` : nothing}
+            ${this.renderHeader()}
+            ${this.renderWork()}
           </div>
-          ${this.wideReader ? this.renderDocumentReader() : nothing}
+          <div class="@container min-w-0 space-y-4">${this.renderFacts()}</div>
+          ${this.reading ? this.renderDocumentReader() : nothing}
         </div>
       </div>`;
   }

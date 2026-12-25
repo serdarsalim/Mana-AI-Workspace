@@ -16,11 +16,14 @@ function over(el: Element | null, x: number, y: number): boolean {
   return r.width > 0 && r.height > 0 && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
 }
 
-/** The desktop sidebar (hidden on phones, where it has no size). */
-export const overSidebar = (x: number, y: number): boolean => over(document.querySelector(".mana-sidebar"), x, y);
+/** The desktop sidebar (hidden on phones, where it has no size), or the Dock. */
+export const overSidebar = (x: number, y: number): boolean => over(document.querySelector(".mana-sidebar, .mana-dock"), x, y);
 
-/** The open Tools page. */
-export const overToolsGrid = (x: number, y: number): boolean => over(document.querySelector("tools-launcher .mana-launcher-scroll"), x, y);
+/** Where a sidebar item is let go to unpin it: the open Tools page. An icon only has to leave the Dock, as on a Mac. */
+export function overToolsGrid(x: number, y: number): boolean {
+  const dock = document.querySelector(".mana-dock");
+  return dock ? x > dock.getBoundingClientRect().right + 60 : over(document.querySelector("tools-launcher .mana-launcher-scroll"), x, y);
+}
 
 /** Light the Tools page up while a sidebar item is over it. */
 export function markToolsDropTarget(on: boolean): void {

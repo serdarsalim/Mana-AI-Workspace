@@ -152,7 +152,7 @@ import { setWeekZone } from "./lib/publisher-week";
 import { APP_DATA, LEGACY_APP_DATA, appDataPath, isCodePath, isReadOnlyCode, manaPaths } from "./lib/paths";
 import { moveAppData } from "./lib/app-data";
 import { createTokenGate, TOKEN_HEADER, tokenMatches } from "./lib/cockpit-token";
-import { cockpitSecret, manaRequest, routeWhatsapp, watcherFile, watcherHome, watcherPort, watcherUrl } from "./lib/whatsapp";
+import { UPSTREAM_HEADER, cockpitSecret, manaRequest, routeWhatsapp, watcherFile, watcherHome, watcherPort, watcherUrl } from "./lib/whatsapp";
 import { createCircleSync } from "./lib/circle-sync";
 import { RHYTHMS } from "./lib/circle-model";
 import { routeWhatsappDashboard } from "./lib/whatsapp-dashboard";
@@ -2010,6 +2010,7 @@ function compressBuf(buf: Buffer, enc: ContentEncoding): Buffer {
 function sendJson(res: http.ServerResponse, code: number, obj: unknown): void {
   const body = Buffer.from(JSON.stringify(obj));
   const headers: http.OutgoingHttpHeaders = { "content-type": "application/json; charset=utf-8" };
+  if (code >= 502 && code <= 504 && !res.hasHeader(UPSTREAM_HEADER)) headers[UPSTREAM_HEADER] = "mana";
   if (code === 200 && res.req?.method === "GET" && !res.hasHeader("cache-control")) {
     const etag = `W/"${createHash("sha1").update(body).digest("base64url").slice(0, 22)}"`;
     headers.etag = etag;
@@ -6493,10 +6494,9 @@ async function route(req: http.IncomingMessage, res: http.ServerResponse): Promi
       // Body: { "<key>": value }. cockpit.theme is "light", "dark" or "auto".
       // The background of the Tools screen (the wallpaper behind the apps) is one value for each theme,
       // cockpit.tools_background.light and cockpit.tools_background.dark: "default", "stars" (faint gold stars on white, or
-      // on near-black for dark), one of Mana's own photos (nature: "photo:ridges", "photo:sunset-hills",
-      // "photo:green-hills", "photo:dunes", "photo:sea", "photo:blue-hour", "photo:milky-way", "photo:snow-peak",
-      // "photo:desert-night"; mosques: "photo:hagia-sophia", "photo:suleymaniye", "photo:medina", "photo:putra",
-      // "photo:sheikh-zayed", "photo:dome-of-the-rock", "photo:minarets", "photo:blue-tiles", "photo:camlica"), a colour
+      // on near-black for dark), one of Mana's own photos (nature: "photo:turquoise-lake", "photo:pink-alps", "photo:dunes",
+      // "photo:volcano", "photo:iceland", "photo:aurora"; mosques: "photo:above-the-fog", "photo:suleymaniye",
+      // "photo:mecca", "photo:medina", "photo:al-aqsa", "photo:ortakoy"), a colour
       // like "#3f5873" (the app names on it are white) or a picture in Mana's uploads, "/api/uploads/<id>.webp".
       // cockpit.tools_background.light_blur and .dark_blur soften a photo: 0 (sharp) to 100. GET /api/media lists the image
       // library; POST /api/media/pexels {id} adds a stock photo to it (GET /api/media/pexels?q= finds one) and

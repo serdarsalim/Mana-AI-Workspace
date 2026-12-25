@@ -564,3 +564,11 @@ quran-section .qr-seek::-moz-range-thumb {
     margin-left: max(0px, calc(100cqw - var(--qr-side) - var(--qr-pw) - 38px));
   }
 }
+
+/* In a window: beside the window's three buttons (components/desktop/desktop.css). */
+.mana-win.is-bare quran-section :is(.qr-search-row, .qr-reader-head) { padding-left: 84px; }
+@container quran-root (width < 760px) { .mana-win.is-bare quran-section .qr-search-row { order: 0; } }
+@container quran-root (min-width: 760px) {
+  .mana-win.is-bare quran-section .qr-body:not([data-list="hidden"]) .qr-reader-head { padding-left: 12px; }
+  .mana-win.is-bare quran-section .qr-body[data-list="hidden"] .qr-reader-title { margin-left: max(0px, calc(var(--qr-gap) - 110px)); }
+}

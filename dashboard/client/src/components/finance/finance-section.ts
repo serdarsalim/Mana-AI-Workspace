@@ -1928,7 +1928,7 @@ export class FinanceSection extends TailwindElement {
       </sc-dialog>` : nothing}
       <div class="fin-shell ${this.demoMode ? "finance-demo" : ""}">
         <header class="fin-toolbar">
-          <div class="fin-toolbar-inner">
+          <div class="fin-toolbar-inner by-lights [--lead:16px] [--cap:64rem]">
             <nav class="fin-tabs" aria-label="Finance views">
               ${tabBtn("budget", "Budget")} ${tabBtn("recurring", "Recurring")}
               ${tabBtn("networth", "Net worth")} ${tabBtn("year", "Year")}

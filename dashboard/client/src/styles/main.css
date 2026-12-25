@@ -12,6 +12,46 @@
    own, so their classes would be missing. The default extensions folder; MANA_EXTENSIONS_DIR elsewhere isn't seen. */
 @source "../../../../extensions";
 
+/* sm:, md:, lg:, xl: and their max- forms ask how wide the page's window is when the page is in one (the desktop,
+   components/desktop: `win` is a window's body, [data-pane]), and how wide the screen is everywhere else. A handwritten
+   @media (max-width) still means the screen: pages with one don't get a window that narrow (lib/desktop.ts). */
+@custom-variant sm {
+  @media (width >= 40rem) {
+    &:where(:not([data-pane] *)) { @slot; }
+    @container win (width >= 40rem) { @slot; }
+  }
+}
+@custom-variant md {
+  @media (width >= 48rem) {
+    &:where(:not([data-pane] *)) { @slot; }
+    @container win (width >= 48rem) { @slot; }
+  }
+}
+@custom-variant lg {
+  @media (width >= 64rem) {
+    &:where(:not([data-pane] *)) { @slot; }
+    @container win (width >= 64rem) { @slot; }
+  }
+}
+@custom-variant xl {
+  @media (width >= 80rem) {
+    &:where(:not([data-pane] *)) { @slot; }
+    @container win (width >= 80rem) { @slot; }
+  }
+}
+@custom-variant max-sm {
+  @media (width < 40rem) { &:where(:not([data-pane] *)) { @slot; } }
+  @container win (width < 40rem) { @slot; }
+}
+@custom-variant max-md {
+  @media (width < 48rem) { &:where(:not([data-pane] *)) { @slot; } }
+  @container win (width < 48rem) { @slot; }
+}
+@custom-variant max-lg {
+  @media (width < 64rem) { &:where(:not([data-pane] *)) { @slot; } }
+  @container win (width < 64rem) { @slot; }
+}
+
 /* Tailwind v4 CSS-first theme: expose design tokens as utility classes.
    e.g. bg-surface, text-ink, border-line, bg-accent-soft, text-nsc-blue. */
 @theme {
@@ -191,14 +231,8 @@ body {
 .chat-md li > input[type="checkbox"] { margin-right: 0.45em; accent-color: var(--accent); }
 .chat-md a { color: var(--link); text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: 1px; }
 .chat-md a:hover { text-decoration-thickness: 2px; }
-/* Suggested replies from the website's scripted Mana ("[label](#ask)"). */
-.chat-md p:has(> a[href="#ask"]) { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-.chat-md a[href="#ask"] {
-  display: inline-flex; align-items: center; padding: 0.3rem 0.8rem; border: 1px solid var(--line);
-  border-radius: 999px; background: var(--surface); color: var(--ink); text-decoration: none;
-  font-size: 0.875rem; line-height: 1.4; cursor: pointer;
-}
-.chat-md a[href="#ask"]:hover { background: var(--hover); text-decoration: none; }
+/* Buttons the website's Mana used to offer, still in chats a visitor's browser saved. */
+.chat-md p:has(> a[href="#ask"]) { display: none; }
 .chat-md code {
   font-family: var(--font-mono);
   font-size: 0.875em;
@@ -546,6 +580,7 @@ publisher-editor textarea::selection {
 .mana-appearance { display: flex; margin: 0 12px; padding: 3px; border-radius: 8px; background: var(--hover); }
 .mana-appearance button { display: flex; flex: 1; align-items: center; justify-content: center; flex-direction: column; gap: 4px; padding: 6px 0; border: 0; border-radius: 6px; color: var(--muted); font-size: 11px; cursor: pointer; }
 .mana-appearance.is-inline { width: 240px; max-width: 52vw; margin: 0; }
+.mana-appearance.is-words button { font-size: 12.5px; }
 .mana-appearance.is-inline sc-icon { width: 16px; height: 16px; }
 .mana-appearance.is-sidebar { margin: 0; }
 .mana-appearance-cycle { display: grid; place-items: center; width: 32px; height: 32px; margin-inline: auto; border: 0; border-radius: 8px; color: var(--muted); cursor: pointer; }
@@ -583,6 +618,8 @@ sidebar-threads { display: block; padding: 0 8px 12px; }
 .mana-chat-menu button:hover, .mana-chat-menu button:focus-visible { background: color-mix(in srgb, var(--ink) 6%, transparent); outline: none; }
 .mana-chat-menu button.is-danger { color: #dc2626; }
 .mana-chat-menu sc-icon { width: 14px; height: 14px; opacity: .75; }
+.mana-chat-menu [aria-checked="false"] sc-icon { visibility: hidden; }
+.mana-menu-title { margin: 0; padding: 5px 10px 3px; color: var(--muted); font-size: 12px; }
 .mana-chat-menu hr { margin: 4px 6px; border: 0; border-top: 1px solid var(--line); }
 /* A menu opened from a button (ui/open-menu.ts), on <body>: over the page's own layers, rows a thumb can hit. */
 .mana-menu { z-index: 1000; max-height: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain; }
@@ -765,14 +802,14 @@ sidebar-threads { display: block; padding: 0 8px 12px; }
     flex: 1 1 0; max-width: min(80rem, calc(100% - 24px)); margin: 12px auto; padding: 0;
     background: var(--surface); border: 1px solid var(--card-border); border-radius: 8px; box-shadow: var(--card-shadow);
   }
-  #ops-scroll.is-goals .goals-workspace { border: 0; border-radius: 0; box-shadow: none; background: transparent; }
+  .is-goals .goals-workspace { border: 0; border-radius: 0; box-shadow: none; background: transparent; }
   /* The vav (و), drawn faint in the card's bottom-left corner. A background on
      the scroller stays put while the list scrolls over it. */
-  #ops-scroll.is-goals {
+  .is-goals {
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='24 56 672 640'%3E%3Cpath fill='%231b1d21' fill-opacity='0.055' fill-rule='evenodd' d='M82 245C55 290 38 380 32 460C26 560 70 650 170 668C290 690 430 610 560 500C640 430 690 360 690 260C690 150 610 62 520 62C450 62 405 120 405 170C405 225 440 260 500 268C560 275 610 270 650 305C560 400 430 510 310 562C220 600 120 600 85 530C62 485 60 400 70 330C74 300 84 262 82 245ZM458 160C480 135 540 120 575 172C540 172 490 175 458 160Z'/%3E%3C/svg%3E");
     background-repeat: no-repeat; background-position: left 40px bottom 32px; background-size: 168px auto;
   }
-  [data-theme="dark"] #ops-scroll.is-goals { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='24 56 672 640'%3E%3Cpath fill='%23ffffff' fill-opacity='0.05' fill-rule='evenodd' d='M82 245C55 290 38 380 32 460C26 560 70 650 170 668C290 690 430 610 560 500C640 430 690 360 690 260C690 150 610 62 520 62C450 62 405 120 405 170C405 225 440 260 500 268C560 275 610 270 650 305C560 400 430 510 310 562C220 600 120 600 85 530C62 485 60 400 70 330C74 300 84 262 82 245ZM458 160C480 135 540 120 575 172C540 172 490 175 458 160Z'/%3E%3C/svg%3E"); }
+  [data-theme="dark"] .is-goals { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='24 56 672 640'%3E%3Cpath fill='%23ffffff' fill-opacity='0.05' fill-rule='evenodd' d='M82 245C55 290 38 380 32 460C26 560 70 650 170 668C290 690 430 610 560 500C640 430 690 360 690 260C690 150 610 62 520 62C450 62 405 120 405 170C405 225 440 260 500 268C560 275 610 270 650 305C560 400 430 510 310 562C220 600 120 600 85 530C62 485 60 400 70 330C74 300 84 262 82 245ZM458 160C480 135 540 120 575 172C540 172 490 175 458 160Z'/%3E%3C/svg%3E"); }
 }
 .publisher-tool-surface { background: var(--surface); }
 .goals-workspace > goals-metrics { display: block; }
@@ -1267,7 +1304,7 @@ button.mana-chat-who:hover, button.mana-chat-who[aria-expanded="true"] { backgro
 
 /* Phone chat: a sheet over the open app, like a website's chat widget on a
    phone. The app stays behind it; tap outside or ✕ to close. */
-.mana-chat-sheetbar { display: none; }
+.mana-chat-sheetbar, .mana-chat-tools { display: none; }
 @media (max-width: 1023px) {
   .mana-chat-card.is-sheet {
     position: fixed; z-index: 60; left: 0; right: 0; bottom: 0; top: calc(env(safe-area-inset-top) + 40px);
@@ -1280,7 +1317,13 @@ button.mana-chat-who:hover, button.mana-chat-who[aria-expanded="true"] { backgro
     box-shadow: 0 -8px 32px rgb(0 0 0 / .18);
     padding-bottom: calc(12px + env(safe-area-inset-bottom));
   }
-  .mana-chat-sheetbar { display: flex; align-items: center; gap: 4px; min-height: 60px; margin: 0 -4px; border-bottom: 1px solid var(--line); }
+  .mana-chat-sheetbar { position: relative; display: flex; align-items: center; gap: 4px; min-height: 60px; margin: 0 -4px; border-bottom: 1px solid var(--line); touch-action: none; }
+  /* The little bar that says it can be pulled down. */
+  .mana-chat-sheetbar::before { content: ""; position: absolute; top: 5px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: color-mix(in srgb, var(--ink) 18%, transparent); }
+  .mana-chat-card.is-sheet chat-pane .overflow-y-auto { overscroll-behavior-y: none; }
+  /* Tools, at the bottom left where the tab bar has it: the way on from the chat without closing it first. */
+  .mana-chat-tools { display: flex; align-items: center; gap: 6px; height: 44px; margin: -4px auto -12px -4px; padding-inline: 8px; font-size: 13px; font-weight: 500; color: var(--muted); -webkit-tap-highlight-color: transparent; }
+  .mana-chat-tools sc-icon { width: 20px; height: 20px; }
   .mana-chat-sheetbar .mana-chat-winbtn { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 10px; color: var(--muted); }
   .mana-chat-backdrop { position: fixed; inset: 0; z-index: 55; background: rgb(0 0 0 / .32); animation: mana-fade-in 200ms ease; }
 }

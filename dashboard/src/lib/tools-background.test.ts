@@ -37,8 +37,13 @@ assert.equal(new Set(photos.map((p) => p.pexels)).size, photos.length);
 for (const p of photos) {
   assert.equal(parseBackground(photoValue(p)), photoValue(p), "every one can be saved");
   assert.match(p.color, /^#[0-9a-f]{6}$/);
+  assert.ok((p.y ?? 50) >= 0 && (p.y ?? 50) <= 100);
 }
-assert.equal(photoUrl(photos[0]!, 1920, 1200), "https://images.pexels.com/photos/16735431/pexels-photo-16735431.jpeg?auto=compress&cs=tinysrgb&w=1920&h=1200&fit=crop");
+assert.equal(photoUrl(photos[0]!, 1920, 1200), "https://images.pexels.com/photos/6272241/pexels-photo-6272241.jpeg?auto=compress&cs=tinysrgb&w=1920&h=1200&fit=crop");
+assert.match(photoUrl(photos[0]!, 1920), /&w=1920$/, "whole: the window cuts it, once");
+const sided = photos.find((p) => p.upright)!;
+assert.match(photoUrl(sided, 1080, 1800), /&crop=left$/, "an upright screen gets the side the photo is of");
+assert.doesNotMatch(photoUrl(sided, 1920, 1200), /crop=left/);
 
 // ── The page reads the copies' addresses only when they are uploads ──
 const good = { large: upload(), small: upload(), color: "#102030" };
@@ -57,8 +62,8 @@ assert.deepEqual(backgroundOf({ [LIGHT]: "#3f5873" }, "dark"), { kind: "default"
 assert.deepEqual(backgroundOf({ [DARK]: value, [BACKGROUND_PICTURES_KEY]: JSON.stringify({ [value]: good }) }, "dark"), { kind: "picture", value, picture: good, blur: 0 });
 assert.deepEqual(backgroundOf({ [DARK]: value }, "dark"), { kind: "picture", value, picture: null, blur: 0 });
 assert.deepEqual(backgroundOf({ [LIGHT]: "stars" }, "light"), { kind: "stars", value: "stars", theme: "light" });
-assert.deepEqual(backgroundOf({ [LIGHT]: "photo:ridges", [LIGHT_BLUR]: "40" }, "light"), { kind: "photo", value: "photo:ridges", photo: photos[0], blur: 40 });
-assert.deepEqual(backgroundOf({ [LIGHT]: "photo:ridges", [LIGHT_BLUR]: "lots" }, "light"), { kind: "photo", value: "photo:ridges", photo: photos[0], blur: 0 });
+assert.deepEqual(backgroundOf({ [LIGHT]: "photo:turquoise-lake", [LIGHT_BLUR]: "40" }, "light"), { kind: "photo", value: "photo:turquoise-lake", photo: photos[0], blur: 40 });
+assert.deepEqual(backgroundOf({ [LIGHT]: "photo:turquoise-lake", [LIGHT_BLUR]: "lots" }, "light"), { kind: "photo", value: "photo:turquoise-lake", photo: photos[0], blur: 0 });
 assert.deepEqual(backgroundOf({ [LIGHT]: "photo:gone" }, "light"), { kind: "default", value: "default" }, "a photo that left the list");
 
 // ── White names on it ──

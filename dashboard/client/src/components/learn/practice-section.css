@@ -3,6 +3,7 @@ learn-section .lp-scroll { flex: 1; overflow: auto; scrollbar-gutter: stable; mi
 /* Learn sits in the shared white tool card (as wide as Goals); the content
    uses the Goals card's padding instead of a grey box of its own. */
 learn-section .lp-card { padding: 30px 28px 28px; }
+learn-section .lp-home { grid-template-columns: minmax(0, 1fr); } /* a long title in the list doesn't widen the page */
 learn-section :is(.lp-home, .lp-work) {
   padding-top: 10px;
   display: grid; align-content: start; gap: 20px; color: var(--ink); overflow-wrap: anywhere;
@@ -72,3 +73,6 @@ learn-section .lp-status { color: var(--muted); }
 @media (max-width: 370px) {
   learn-section .lp-modes sc-icon { display: none; }
 }
+
+/* In a window: below the window's three buttons. */
+.mana-win.is-bare learn-section .lp-card { padding-top: 48px; }

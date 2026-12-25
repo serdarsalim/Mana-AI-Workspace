@@ -34,9 +34,15 @@ function sitePath(): string {
   return import.meta.env.VITE_DEMO && typeof location !== "undefined" ? location.pathname : "/";
 }
 const noHash = (hash: string) => hash === "" || hash === "#";
+/** The address a page is on: its # route, or on the public website the path when there's none ("/" is About, an article
+ *  is /notes/<slug>). What reads a # route below reads this too. */
+export function pageAddress(at: Pick<Location, "hash" | "pathname"> = location): string {
+  return import.meta.env.VITE_DEMO && noHash(at.hash) ? at.pathname : at.hash;
+}
 
 /** A note's own address: #/notes/<slug>, or on the public website /notes/<slug>. A published article. Returns its file name. */
 export function requestedNote(hash: string, path = sitePath()): string | null {
+  if (hash.startsWith("/")) return requestedNote("", hash);
   const m = hash.match(/^#\/notes\/([^/]+)$/) ?? (noHash(hash) ? path.match(NOTES_PATH) : null);
   if (!m?.[1]) return null;
   try { const slug = decodeURIComponent(m[1]!); return /^[\w.-]+$/.test(slug) ? `${slug}.md` : null; } catch { return null; }
@@ -83,6 +89,7 @@ export const clientHref = (id: number): string => `#/app/office?client=${id}`;
 export const personHref = (id: number): string => `#/app/circle?person=${id}`;
 
 export function parseToolRoute(hash: string, path = sitePath()): ToolRoute | null {
+  if (hash.startsWith("/")) return parseToolRoute("", hash);
   if (requestedNote(hash, path) || (noHash(hash) && NOTES_PATH.test(path))) return { mode: "canvas", fromTools: false, standalone: false };
   // The public website is the demo: its bare address is About, so the
   // homepage keeps a clean URL instead of jumping to #/app/about.

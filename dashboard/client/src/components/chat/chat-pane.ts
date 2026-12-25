@@ -7,7 +7,7 @@
 import { html } from "lit";
 import { customElement, state, query } from "lit/decorators.js";
 import { TailwindElement } from "@/base/tailwind-element";
-import { manaStore, activePersona, PERSONA_LABELS } from "@/store/mana-store";
+import { chatKey, manaStore, activePersona, PERSONA_LABELS } from "@/store/mana-store";
 import { bindStore } from "@/store/lit-binding";
 import { SITE } from "@/lib/site";
 import { ownerTimeZone } from "@/lib/owner-time";
@@ -80,7 +80,7 @@ export class ChatPane extends TailwindElement {
   private readonly resized = new ResizeObserver(() => { if (this.atEnd && this.keepFromEnd == null) this.scrollToBottom(); });
   /** How far from the end he was when he asked for earlier messages, to keep his place. */
   private keepFromEnd: number | null = null;
-  private prevThreadId: number | null = null;
+  private prevChat = 0;
   private liveMentorId: string | null = null;
   // Snapshot of the persisted messages taken when a live turn starts. While a
   // live overlay is showing, we render this frozen list instead of the live
@@ -167,7 +167,7 @@ export class ChatPane extends TailwindElement {
     // Bind both slices so the "Talking to:" header stays accurate.
     this.unsubThreads = bindStore(this, manaStore, (s) => s.threads);
     this.unsubMode = bindStore(this, manaStore, (s) => s.rightPaneMode);
-    this.prevThreadId = manaStore.getState().currentThreadId;
+    this.prevChat = chatKey(manaStore.getState());
 
     // Clear the live overlay whenever the persisted messages slice changes
     // (the post-send refetch replaces our optimistic bubbles).
@@ -180,8 +180,8 @@ export class ChatPane extends TailwindElement {
           this.frozenMessages = null;
         }
       }
-      if (s.currentThreadId !== this.prevThreadId) {
-        this.prevThreadId = s.currentThreadId;
+      if (chatKey(s) !== this.prevChat) {
+        this.prevChat = chatKey(s);
         this.atEnd = true;
         this.live = [];
         this.pending = [];

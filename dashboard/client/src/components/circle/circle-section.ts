@@ -22,6 +22,8 @@ import type { PersonClient } from "@shared/lib/projects-types";
 import { followsOnly, lastContact, overdueBy, RHYTHMS, rhythmLabel, rhythmOf } from "@shared/lib/circle-model";
 import { ago, Ago, dayText, initials, nameColor, offered, roleLine, ymd } from "./circle-format";
 import { PICKED_TEXT } from "@/components/ui/picked-text";
+import { hearsKeys, pageHash } from "@/lib/desktop";
+import { onScreenName, sayOnScreen } from "@/store/on-screen";
 
 interface Circle { id: number; name: string; sort_order: number }
 interface Person {
@@ -102,7 +104,7 @@ export class CircleSection extends TailwindElement {
     // The person who was open before a reload is read alongside the list, not after it: the server is far away.
     let last: string | null = null, intent: string | null = null;
     try { last = localStorage.getItem("circle.open"); intent = localStorage.getItem("circle.intent"); } catch { /* private window */ }
-    const asked = requestedId(location.hash, "person");
+    const asked = requestedId(pageHash(this), "person");
     const first = asked ?? (last ? Number(last) : null);
     void (first == null ? this.refresh() : this.show(first, asked == null ? null : cameFrom())).then(() => {
       if (first != null) this.leaveIfGone(first);
@@ -131,6 +133,8 @@ export class CircleSection extends TailwindElement {
   }
   // What opens for editing gets the cursor.
   protected override updated(): void {
+    const person = this.view === "person" && this.detail?.id === this.selectedId ? this.detail : null;
+    sayOnScreen("circle", person ? `Circles: ${onScreenName(person.name)}'s page` : `Circles: the list${this.tab ? ` of ${onScreenName(this.tab)}` : ""}`);
     if (this.focused === this.editing) return;
     this.focused = this.editing;
     const field = this.editing ? this.querySelector<HTMLInputElement | HTMLTextAreaElement>("[data-focus]") : null;
@@ -349,7 +353,7 @@ export class CircleSection extends TailwindElement {
     const groups = used.map((n) => ({ name: n, people: this.people.filter((p) => this.circlesOf(p)[0] === n) })).filter((g) => g.people.length);
     const adding = this.editing === "new-person";
     return html`
-      <header class="${WIDTH} px-4 lg:px-7 pt-2 shrink-0 flex items-center justify-between gap-x-3">
+      <header class="${WIDTH} by-lights [--lead:16px] [--cap:35rem] lg:[--lead:28px] lg:[--cap:var(--win-w)] px-4 lg:px-7 pt-2 shrink-0 flex items-center justify-between gap-x-3">
         <div class="flex items-center gap-4 sm:gap-5 min-w-0 overflow-x-auto no-scrollbar max-sm:pr-6 max-sm:[mask-image:linear-gradient(to_right,#000_calc(100%_-_28px),transparent)]" role="tablist" aria-label="Circles">
           ${tabs.map((t) => html`<button type="button" role="tab" aria-selected=${tab === t.key}
             class="shrink-0 px-0.5 py-3 border-b-2 text-sm transition-colors ${tab === t.key ? "text-ink font-semibold border-ink" : "text-muted border-transparent hover:text-ink"}"
@@ -375,7 +379,7 @@ export class CircleSection extends TailwindElement {
 
   // ── One person ──
   private crumb(here: string, right: unknown = nothing) {
-    return html`<header class="${WIDTH} px-4 lg:px-7 pt-2 shrink-0 flex items-center justify-between gap-x-3">
+    return html`<header class="${WIDTH} by-lights [--lead:16px] [--cap:35rem] lg:[--lead:28px] lg:[--cap:var(--win-w)] px-4 lg:px-7 pt-2 shrink-0 flex items-center justify-between gap-x-3">
       <nav class="flex items-center gap-1.5 min-w-0 py-3 border-b-2 border-transparent text-sm" aria-label="Breadcrumb">
         ${this.from ? html`<div class="flex min-w-0 -my-2 -ml-2">${wayBack(this.from.label, () => this.back())}</div>` : html`
           <button type="button" class="shrink-0 text-muted hover:text-ink rounded" @click=${() => this.back()}>Circles</button>
@@ -415,7 +419,7 @@ export class CircleSection extends TailwindElement {
   // ⌘V anywhere on a person's page, except in a field: there it's just text.
   private onPaste = (ev: Event): void => {
     const e = ev as ClipboardEvent;
-    if (this.view !== "person" || this.selectedId == null || !e.clipboardData) return;
+    if (this.view !== "person" || this.selectedId == null || !e.clipboardData || !hearsKeys(this)) return;
     if (document.activeElement?.closest("input, textarea, [contenteditable]")) return;
     const file = [...e.clipboardData.items].find((i) => i.type.startsWith("image/"))?.getAsFile();
     const text = e.clipboardData.getData("text").trim();

@@ -7,7 +7,8 @@
 import { html, nothing, render } from "lit";
 import "@/components/ui/sc-icon";
 
-export interface MenuEntry { label: string; icon: string; disabled?: boolean; run: () => void }
+/** `checked` makes it one of a set of choices: the icon shows on the chosen one alone. */
+export interface MenuEntry { label: string; icon: string; disabled?: boolean; checked?: boolean; run: () => void }
 
 let dismissCurrent: (() => void) | undefined;
 
@@ -15,6 +16,8 @@ let dismissCurrent: (() => void) | undefined;
  *  it up with the button's left edge, "out" with its right. */
 export function openMenu(o: {
   anchor: HTMLElement; label: string; entries: MenuEntry[]; side: "in" | "out";
+  /** A line above the entries saying what they choose. */
+  title?: string;
   point?: { x: number; y: number }; onClose?: () => void;
 }): () => void {
   dismissCurrent?.();
@@ -55,7 +58,8 @@ export function openMenu(o: {
     const next = e.key === "Home" ? 0 : e.key === "End" ? list.length - 1 : (at + (e.key === "ArrowUp" ? -1 : 1) + list.length) % list.length;
     list[next]?.focus();
   };
-  render(html`${o.entries.map((x) => html`<button type="button" role="menuitem" ?disabled=${x.disabled}
+  render(html`${o.title ? html`<p class="mana-menu-title">${o.title}</p>` : nothing}${o.entries.map((x) => html`<button type="button" ?disabled=${x.disabled}
+    role=${x.checked === undefined ? "menuitem" : "menuitemradio"} aria-checked=${x.checked === undefined ? nothing : String(x.checked)}
     @click=${() => { close(true); x.run(); }}><sc-icon name=${x.icon} aria-hidden="true"></sc-icon>${x.label}</button>`)}`, panel);
   const r = anchor.getBoundingClientRect();
   const b = panel.getBoundingClientRect();

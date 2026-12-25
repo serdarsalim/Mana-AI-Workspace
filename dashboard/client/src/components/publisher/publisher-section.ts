@@ -1734,7 +1734,7 @@ export class PublisherSection extends TailwindElement {
   private renderNavRail() {
     const btn = "relative w-9 h-9 grid place-items-center rounded-lg";
     return html`
-      <aside class="shrink-0 w-12 h-full flex flex-col items-center gap-1 pt-3 pb-2 bg-surface border-r border-line/60 overflow-y-auto">
+      <aside class="below-lights shrink-0 w-12 h-full flex flex-col items-center gap-1 pt-3 pb-2 bg-surface border-r border-line/60 overflow-y-auto">
         <button type="button" class="${btn} text-muted hover:text-ink hover:bg-hover" aria-label="Show sidebar" title="Show sidebar"
           @click=${() => this.toggleNav()}>${icon("layout-sidebar")}</button>
         ${this.pipelineItems().map((it) => html`<button type="button" class="${btn} ${it.active ? "bg-accent-soft text-ink" : "text-muted hover:text-ink hover:bg-hover"}"
@@ -1906,7 +1906,7 @@ export class PublisherSection extends TailwindElement {
     const topic = this.verticals.find((v) => v.id === (d?.vertical_id ?? this.activeVerticalId)) ?? this.verticals[0];
     const others = this.drafts.filter((x) => x.id !== d?.id);
     const defaultAt = topic ? nextFreeSlot(topic, others, nowSec(), this.takenTimes(d?.id)) : null;
-    return html`<publisher-editor class="flex flex-col flex-1 min-h-0"
+    return html`<publisher-editor class="${this.wide && !this.navHidden ? "" : "below-lights"} flex flex-col flex-1 min-h-0"
       .draft=${d} .topics=${this.verticals} .defaultTopicId=${this.activeVerticalId ?? this.verticals[0]?.id ?? null} .defaultScheduleAt=${defaultAt}
       .backLabel=${STAGES.find((s) => s.key === this.stage)!.label}
       .linkedinConnected=${!!this.linkedin?.connected} .webhookConfigured=${this.webhookConfigured} .twoCol=${this.twoCol} .authorName=${this.linkedin?.name ?? null}
@@ -1948,7 +1948,7 @@ export class PublisherSection extends TailwindElement {
       @click=${run}>${icon("chevron-left")} <span class="truncate">${label}</span></button>`;
     const btn = "shrink-0 w-8 h-8 grid place-items-center rounded-lg text-muted hover:text-ink hover:bg-hover";
     return html`
-      <header class="px-3 pt-3 shrink-0"><div class="${width} ${this.view === "post" ? "mx-auto" : ""} w-full flex items-center gap-2 px-1 py-1">
+      <header class="${this.wide && !this.navHidden ? "" : "by-lights [--lead:12px]"} px-3 pt-3 shrink-0" style=${this.wide ? "--lights: 40px" : nothing}><div class="${width} ${this.view === "post" ? "mx-auto" : ""} w-full flex items-center gap-2 px-1 py-1">
         ${editingTopic
             ? back(this.wizardFrom === "topics" ? "Topics" : this.verticals.find((t) => t.id === this.wizardEditId)?.name ?? "Back", () => void this.closeEditForm())
           : this.view === "post"
@@ -1982,7 +1982,7 @@ export class PublisherSection extends TailwindElement {
     const showNav = this.wide ? !this.navHidden : this.navOpen;
     const showMain = this.wide || !this.navOpen;
     return html`
-      <div class="relative h-full min-h-0 bg-bg p-3 lg:pl-6 overflow-hidden">
+      <div class="publisher-ground relative h-full min-h-0 bg-bg p-3 lg:pl-6 overflow-hidden">
       <div class="publisher-tool-surface flex h-full min-h-0 w-full max-w-[80rem] ${this.chatOpen ? "mr-auto" : "mx-auto"} overflow-hidden rounded-lg border border-card-border shadow-[var(--card-shadow)]">
         ${this.wide && this.navHidden ? this.renderNavRail() : nothing}
         <aside class="${showNav ? "flex" : "hidden"} relative flex-col h-full min-h-0 overflow-hidden bg-surface ${this.wide ? "shrink-0 border-r border-line/60" : "flex-1 min-w-0"}"

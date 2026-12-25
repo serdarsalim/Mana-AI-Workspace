@@ -242,7 +242,7 @@ On the Pro, under its usual load, a 3:15 Turkish note takes about 140 seconds, a
 
 **Who reads it.** "Voice notes as text" in a chat's settings is Only me (`voice` is `me`) or Everyone in the chat (`everyone`).
 
-**In ManaMeet.** The summary shows above the folded transcript. A note without a summary shows its first two lines, with Show more when needed. A transcript posted into the chat says "Transcript sent to the chat" there, since the note above it has the text. The note's menu offers Send summary to chat, Send transcript to chat, and Copy transcript when the text is available. A manual send uses `POST /send` with `kind` and `replyTo`, and quotes the original note.
+**In ManaMeet.** The summary shows above the folded transcript. A note without a summary shows its first two lines, with Show more when needed. A transcript posted into the chat says "Transcript sent to the chat" there, since the note above it has the text. The note's menu offers Send summary to chat, Send transcript to chat, and Copy transcript when the text is available. In a chat set to Only me, Send transcript to chat is also a button under the note, until the transcript is in the chat. A manual send uses `POST /send` with `kind` and `replyTo`, and quotes the original note.
 
 **Summary.** Claude writes one to three lines, a quarter of the note's words, for a note over 30 seconds with at least 80 words, once, for the page (`voice.summary` in `state.json`). A note of unknown length goes by its words. A summary longer than half its transcript isn't kept, and the page and the chat list show none that breaks these rules (`summaryOf`). Claude gets no tools and may spend up to $0.15 on it.
 

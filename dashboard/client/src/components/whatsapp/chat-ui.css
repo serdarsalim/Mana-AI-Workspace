@@ -55,7 +55,7 @@
 .vci-name { flex: 1; min-width: 0; font-weight: 500; font-size: 15px; line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vci-when { flex: none; font-size: 12px; color: var(--muted); }
 .vci-preview { flex: 1; min-width: 0; font-size: 14px; line-height: 20px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.vci-unread { flex: none; min-width: 20px; height: 20px; padding: 0 6px; box-sizing: border-box; border-radius: 999px; background: var(--ink); color: var(--surface); font-size: 12px; line-height: 20px; text-align: center; }
+.vci-unread { flex: none; min-width: 20px; height: 20px; padding: 0 6px; box-sizing: border-box; border-radius: 999px; background: var(--unread); color: var(--unread-ink); font-size: 12px; line-height: 20px; text-align: center; }
 .vci-tag { font-size: 12px; font-weight: 400; color: var(--nsc-red); }
 .vci-pick { display: grid; place-items: center; color: var(--muted); font-size: 14px; }
 .vci-convo { display: flex; flex-direction: column; gap: 8px; min-height: 0; padding: 10px 14px 14px; background: var(--vc-paper); }

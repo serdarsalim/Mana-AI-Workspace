@@ -19,6 +19,7 @@ import { TailwindElement } from "@/base/tailwind-element";
 import type { LapBook } from "@shared/types";
 import { cardForKey, findCards, mixCards } from "./lapbook-find";
 import "./lapbook.css";
+import { hearsKeys, watchFront } from "@/lib/desktop";
 
 const BOOK_KEY = "lapbook.book";
 const SAY_KEY = "lapbook.say";
@@ -133,7 +134,10 @@ export class LapbookSection extends TailwindElement {
     document.addEventListener("fullscreenchange", this.onFullscreen);
     document.addEventListener("pointerdown", this.onPress, true);
     window.addEventListener("blur", this.onBlur);
+    // Behind another window the book stops turning by itself and talking.
+    this.stopFront = watchFront(this, (front) => { if (!front && this.auto) { this.stopAuto(); this.hush(); } });
   }
+  private stopFront?: () => void;
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
@@ -141,6 +145,7 @@ export class LapbookSection extends TailwindElement {
     document.removeEventListener("fullscreenchange", this.onFullscreen);
     document.removeEventListener("pointerdown", this.onPress, true);
     window.removeEventListener("blur", this.onBlur);
+    this.stopFront?.();
     this.picking = false;
     clearTimeout(this.turnTimer);
     this.stopAuto();
@@ -415,7 +420,7 @@ export class LapbookSection extends TailwindElement {
   // a held key counts once. Keys typed into a field are left alone.
   private onKey = (e: KeyboardEvent): void => {
     const book = this.book;
-    if (!book || !this.scroller) return;
+    if (!book || !this.scroller || !hearsKeys(this)) return;
     if (this.picking) { this.menuKey(e); return; }
     if (this.finding) {
       if (e.key === "Escape") { e.preventDefault(); void this.closeFind(); }
@@ -649,7 +654,7 @@ export class LapbookSection extends TailwindElement {
     if (!book?.cards.length) return html`<div class="flex-1 grid place-items-center text-sm text-muted">No picture books yet.</div>`;
     const n = book.cards.length, cur = Math.min(this.cur, n - 1), whole = this.full || this.fullOver;
     return html`
-      <div class="lb-root ${this.fullOver ? "is-over" : ""}">
+      <div class="lb-root ${this.fullOver ? "is-over" : ""}" ?data-covers-screen=${this.fullOver}>
         ${keyed(`${book.id}:${this.mix}`, html`<div class="lb-book" role="region" aria-label=${book.name} @click=${this.onTap}
           @pointerdown=${this.onHoldStart} @pointerup=${this.onHoldEnd} @pointercancel=${this.onHoldEnd} @pointerleave=${this.onHoldEnd} @scroll=${this.onHoldEnd}>
           ${book.cards.map((c, i) => html`<section class="lb-pg" data-i=${i} style=${`--lb-bg: ${c.bg};${c.fg ? ` --lb-fg: ${c.fg};` : ""}`}>
@@ -657,7 +662,7 @@ export class LapbookSection extends TailwindElement {
             <div class="lb-word" lang=${book.lang}><b>${c.w}</b></div>
           </section>`)}
         </div>`)}
-        <div class="lb-top">
+        <div class="lb-top ${this.fullOver ? "" : "by-lights [--lead:12px]"}">
           <span class="lb-group">
             ${this.finding ? nothing : this.renderPick(book)}
           </span>

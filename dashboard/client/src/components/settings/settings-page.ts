@@ -12,6 +12,7 @@ import "./settings-general";
 import "./settings-notifications";
 import "./settings-memory";
 import "./settings.css";
+import { hearsKeys } from "@/lib/desktop";
 
 // Only what the owner changes. The Workshop's agent instructions aren't a tab:
 // the owner asks Mana in chat and it edits them (companion-docs).
@@ -45,7 +46,7 @@ export class SettingsPage extends TailwindElement {
   }
 
   private handleKeydown = (e: KeyboardEvent): void => {
-    if (e.key !== "Escape" || e.defaultPrevented) return;
+    if (e.key !== "Escape" || e.defaultPrevented || !hearsKeys(this)) return;
     // An open dialog, menu, the search or the chat takes its own Esc.
     if (document.querySelector("sc-dialog[open], dialog[open], .mana-account-menu, thread-search, [role=menu]")) return;
     const path = e.composedPath();
@@ -80,14 +81,14 @@ export class SettingsPage extends TailwindElement {
     return html`
       <div class="set-shell">
         <header class="set-toolbar">
-          <div class="set-toolbar-inner">
-            <h1 class="set-title">Settings</h1>
+          <div class="set-toolbar-inner by-lights [--lead:20px] [--cap:52rem]">
+            <h1 class="page-name set-title">Settings</h1>
             <nav class="set-tabs" aria-label="Settings sections">
               ${NAV.map((n) => html`<button type="button" class="set-tab" aria-pressed=${this.active === n.id}
                 @click=${() => this.select(n.id)}>${n.label}</button>`)}
             </nav>
             <!-- A labelled button reads as the way out; a bare × in the corner was easy to miss. -->
-            <button type="button" class="set-done" title="Back to where you were (Esc)" @click=${() => this.requestClose()}>
+            <button type="button" class="page-name set-done" title="Back to where you were (Esc)" @click=${() => this.requestClose()}>
               Done<kbd>Esc</kbd>
             </button>
           </div>

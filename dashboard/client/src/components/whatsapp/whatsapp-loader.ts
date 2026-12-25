@@ -6,6 +6,8 @@ import { TailwindElement } from "@/base/tailwind-element";
 @customElement("whatsapp-loader")
 export class WhatsappLoader extends TailwindElement {
   @property({ type: Boolean }) assistant = false;
+  /** On the desktop his chat with Mana has a window of its own: the Mana row brings that forward. */
+  @property({ type: Boolean }) aside = false;
   @state() private ready = false;
   @state() private failed = false;
   override connectedCallback(): void { super.connectedCallback(); void this.load(); }
@@ -27,7 +29,7 @@ export class WhatsappLoader extends TailwindElement {
         ? html`<button class="rounded-lg p-3 hover:bg-hover" @click=${() => void this.load()}>Couldn't load ManaMeet. Retry</button>`
         : html`<span>Loading…</span>`}</div>`;
     }
-    return html`<whatsapp-section class="flex flex-col flex-1 min-h-0" .assistant=${this.assistant}></whatsapp-section>`;
+    return html`<whatsapp-section class="flex flex-col flex-1 min-h-0" .assistant=${this.assistant} .aside=${this.aside}></whatsapp-section>`;
   }
 }
 

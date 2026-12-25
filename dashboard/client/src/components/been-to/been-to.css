@@ -147,3 +147,11 @@ been-to-section .bt-sidebar-divider { display: none; }
 @container (max-height: 550px) {
   been-to-section .bt-map { min-height: 145px; flex-basis: 35%; }
 }
+
+/* In a window: beside the window's three buttons, and on a wide one over the list only, so the map reaches the top. */
+.mana-win.is-bare been-to-section .bt-toolbar { min-height: 52px; padding: 6px 12px 6px 84px; justify-content: flex-end; }
+@container (min-width: 760px) {
+  .mana-win.is-bare been-to-section .bt-toolbar { position: absolute; z-index: 1; top: 0; left: 0; width: clamp(240px, var(--bt-sidebar-width, 300px), calc(100cqw - 288px)); }
+  .mana-win.is-bare been-to-section .bt-message { padding-left: calc(clamp(240px, var(--bt-sidebar-width, 300px), calc(100cqw - 288px)) + 16px); }
+  .mana-win.is-bare been-to-section .bt-panel { padding-top: 48px; }
+}

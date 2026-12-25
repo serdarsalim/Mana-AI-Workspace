@@ -38,33 +38,29 @@ export interface GalleryPhoto {
   pexels: number;
   /** Its average colour, there before the photo has loaded. */
   color: string;
-  /** Full of fine detail, so it's too heavy at 2560px. */
-  detailed?: true;
+  /** What a wide window keeps of its height, in percent: 0 its top, 100 its bottom, the middle when it isn't said. */
+  y?: number;
+  /** The side an upright screen shows, when the middle would cut off what the photo is of. */
+  upright?: "left" | "right";
 }
 
 /** Brightest first. */
 export const GALLERY: ReadonlyArray<{ name: string; photos: readonly GalleryPhoto[] }> = [
   { name: "Nature", photos: [
-    { id: "ridges", name: "Ridges", pexels: 16735431, color: "#8b969c" },
-    { id: "sunset-hills", name: "Sunset hills", pexels: 15506949, color: "#94939d" },
-    { id: "green-hills", name: "Green hills", pexels: 33718274, color: "#688771" },
-    { id: "dunes", name: "Dunes", pexels: 5604853, color: "#a3826c" },
-    { id: "sea", name: "Sea", pexels: 27651134, color: "#0d7e98" },
-    { id: "blue-hour", name: "Blue hour", pexels: 376368, color: "#1e435c" },
-    { id: "milky-way", name: "Milky Way", pexels: 9202295, color: "#39485e" },
-    { id: "snow-peak", name: "Snow peak", pexels: 18957645, color: "#1e2a35" },
-    { id: "desert-night", name: "Desert night", pexels: 17877136, color: "#071e31" },
+    { id: "turquoise-lake", name: "Turquoise lake", pexels: 6272241, color: "#607172", y: 40 },
+    { id: "pink-alps", name: "Pink Alps", pexels: 17119618, color: "#8d6683" },
+    { id: "dunes", name: "Red dunes", pexels: 40368963, color: "#734750", y: 0 },
+    { id: "volcano", name: "Volcano", pexels: 11617688, color: "#33252b", y: 80 },
+    { id: "iceland", name: "Iceland", pexels: 7907811, color: "#1c3037" },
+    { id: "aurora", name: "Aurora", pexels: 9636388, color: "#08354d" },
   ] },
   { name: "Mosques", photos: [
-    { id: "hagia-sophia", name: "Hagia Sophia", pexels: 7539810, color: "#9c9d99" },
-    { id: "suleymaniye", name: "Süleymaniye", pexels: 17567121, color: "#a09594" },
-    { id: "medina", name: "Medina", pexels: 34246953, color: "#8e7882" },
-    { id: "putra", name: "Putra", pexels: 122253, color: "#666b7e" },
-    { id: "sheikh-zayed", name: "Sheikh Zayed", pexels: 8238178, color: "#84676f" },
-    { id: "dome-of-the-rock", name: "Dome of the Rock", pexels: 1659294, color: "#3b5370" },
-    { id: "minarets", name: "Minarets", pexels: 10732972, color: "#523e47" },
-    { id: "blue-tiles", name: "Blue tiles", pexels: 8936602, color: "#164768", detailed: true },
-    { id: "camlica", name: "Çamlıca", pexels: 20816769, color: "#0f1415" },
+    { id: "above-the-fog", name: "Above the fog", pexels: 36470915, color: "#929eb0" },
+    { id: "suleymaniye", name: "Süleymaniye", pexels: 34461178, color: "#956546", y: 30 },
+    { id: "mecca", name: "Mecca", pexels: 31339194, color: "#656b6f", y: 62 },
+    { id: "medina", name: "Medina", pexels: 4321694, color: "#5a656d" },
+    { id: "al-aqsa", name: "Al-Aqsa", pexels: 11696756, color: "#555557", y: 30 },
+    { id: "ortakoy", name: "Ortaköy", pexels: 7195783, color: "#5b2f28", y: 0, upright: "left" },
   ] },
 ];
 
@@ -74,8 +70,10 @@ const photoOf = (value: string): GalleryPhoto | undefined =>
   value.startsWith(PHOTO) ? GALLERY.flatMap((group) => group.photos).find((photo) => photoValue(photo) === value) : undefined;
 
 /** The photo cut to a size, straight from Pexels. */
-export const photoUrl = ({ pexels }: GalleryPhoto, width: number, height: number): string =>
-  `https://images.pexels.com/photos/${pexels}/pexels-photo-${pexels}.jpeg?auto=compress&cs=tinysrgb&w=${width}&h=${height}&fit=crop`;
+export const photoUrl = ({ pexels, upright }: GalleryPhoto, width: number, height?: number): string => {
+  const cut = height ? `&h=${height}&fit=crop${upright && height > width ? `&crop=${upright}` : ""}` : "";
+  return `https://images.pexels.com/photos/${pexels}/pexels-photo-${pexels}.jpeg?auto=compress&cs=tinysrgb&w=${width}${cut}`;
+};
 
 // ── What can be saved ────────────────────────────────────────────────────────
 

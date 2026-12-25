@@ -39,6 +39,8 @@ export interface ListNavOptions {
   onEnter?: (key: string) => void;
   /** Optional: limit DOM lookup to a subtree. Default = document. */
   scope?: () => ParentNode | null;
+  /** Optional: whether the list may act on keys now. Default = always. */
+  active?: () => boolean;
   /** Attribute holding the row key. Default = "data-row-key". */
   keyAttr?: string;
 }
@@ -66,6 +68,8 @@ export class ListNavController implements ReactiveController {
     if (k !== "ArrowDown" && k !== "ArrowUp" && k !== " " && k !== "Enter") return;
     const t = e.target as HTMLElement | null;
     if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+
+    if (this.opts.active && !this.opts.active()) return;
 
     const attr = this.opts.keyAttr ?? "data-row-key";
     const scope = (this.opts.scope?.() ?? document) as ParentNode;

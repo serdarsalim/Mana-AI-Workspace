@@ -17,6 +17,7 @@ import { keyed } from "lit/directives/keyed.js";
 import { TailwindElement } from "@/base/tailwind-element";
 import type { ChatPane } from "@/components/chat/chat-pane";
 import { SITE } from "@/lib/site";
+import { onScreenName, sayOnScreen } from "@/store/on-screen";
 import "@/components/ui/sc-icon";
 import "./chat-ui.css";
 import "./whatsapp.css";
@@ -86,6 +87,8 @@ function sessionSet(key: string, value: string): void {
 @customElement("whatsapp-section")
 export class WhatsappSection extends TailwindElement {
   @property({ type: Boolean }) assistant = false;
+  /** Mana's chat is in a window beside this page, so the list has no Mana row; it brings that window forward instead. */
+  @property({ type: Boolean }) aside = false;
   @state() private assistantOpen = false;
   /** Whose WhatsApp is shown, the owner's or Mana's own; the switch shows once Mana's is set up (accounts). */
   @state() private account: Account = "owner";
@@ -281,6 +284,15 @@ export class WhatsappSection extends TailwindElement {
     return this.file?.groups.find((g) => g.name === name) ?? null;
   }
 
+  /** What Mana is told is open, so "this chat" means this one. */
+  protected override updated(): void {
+    const { mode, chat } = this.view;
+    const open = !this.assistantOpen && mode !== "add" && chat && chat !== PUBLIC_OWNER_CHAT ? this.config(chat) ?? { name: chat, project: "" } : null;
+    sayOnScreen("whatsapp", open
+      ? `ManaMeet: the ${this.account === "mana" ? "chat on Mana's own WhatsApp" : "WhatsApp chat"} with ${onScreenName(open.name)}${open.project ? `, project ${onScreenName(open.project)}` : ""}${mode === "settings" ? " (its settings)" : ""}`
+      : "ManaMeet: his WhatsApp chats, none open");
+  }
+
   private go(next: View): void {
     this.assistantOpen = false;
     this.view = next;
@@ -288,6 +300,7 @@ export class WhatsappSection extends TailwindElement {
   }
 
   async openAssistant(): Promise<void> {
+    if (this.aside) { document.dispatchEvent(new CustomEvent("mana-reveal-chat")); return; }
     if (!this.assistant || this.assistantOpen) return;
     this.view = backToChat(this.view);
     this.assistantOpen = true;
@@ -359,8 +372,8 @@ export class WhatsappSection extends TailwindElement {
   }
 
   /** A chat's row. In Settings it opens the chat's settings, so it shows only who the chat is: its name, and under it
-   *  Paused when the owner paused it, and its project when it has one. Otherwise its last message, time, unread count and
-   *  drafts waiting too. */
+   *  Paused when the owner paused it, and its project when it has one. Otherwise its last message, time, and one
+   *  count of new messages and drafts waiting. */
   private row(c: ListChat) {
     const v = this.view;
     const selected = !this.assistantOpen && chatSelected(v, c.name);
@@ -374,6 +387,8 @@ export class WhatsappSection extends TailwindElement {
       </button></li>`;
     }
     const unread = c.kind === "watched" && !messagesShown(v, c.name) ? unreadOf(c) : 0;
+    // One number for all that waits for him, whoever it's from; pointing at it says what.
+    const attention = [unread ? `${unread} new` : "", c.pending ? `${c.pending} waiting to send` : ""].filter(Boolean).join(", ");
     const title = waTitle({ name: c.name, title: this.config(c.name)?.title ?? c.title });
     const problem = c.kind === "watched" ? readProblem(this.status?.groups?.[c.name]?.result, title) || (c.failing ? "Filing fails" : "") : "";
     const when = c.last ? listTime(c.last.ts) : "";
@@ -381,13 +396,11 @@ export class WhatsappSection extends TailwindElement {
       ${chatAvatar(c.name, c.avatar, c)}<span class="wa-thread-copy"><span class="vci-thread-top">
         <span class="vci-name" title=${c.name}>${c.name}</span>
         ${c.gate?.access === "held" || c.gate?.access === "ignored" ? html`<span class="wa-project">${c.gate.access === "held" ? "Suggest" : "Off"}</span>` : nothing}
-        ${c.project ? html`<span class="wa-project" title=${c.project}>${c.project}</span>` : nothing}
         ${when ? html`<span class="vci-when">${when}</span>` : nothing}
       </span>
       <span class="vci-thread-bottom">
         ${problem ? html`<span class="vci-preview wa-flag" title=${problem}>${problem}</span>` : html`<span class="vci-preview">${this.preview(c)}</span>`}
-        ${unread ? html`<span class="vci-unread" aria-label="${unread} unread">${unread}</span>` : nothing}
-        ${c.pending ? html`<span class="wa-badge" title="${c.pending} waiting to send" aria-label="${c.pending} waiting to send">${c.pending}</span>` : nothing}
+        ${unread + c.pending ? html`<span class="vci-unread" title=${attention} aria-label=${attention}>${unread + c.pending}</span>` : nothing}
       </span></span>
     </button></li>`;
   }
@@ -519,7 +532,7 @@ export class WhatsappSection extends TailwindElement {
       </div>` : nothing}</div>`;
     }
     return html`<whatsapp-conversation class="wa-main" .chat=${chat} .config=${this.config(chat.name)} .status=${this.status}
-      .statusError=${this.statusError} .tick=${this.tick} .shown=${v.detail} .assistant=${this.assistant}
+      .statusError=${this.statusError} .tick=${this.tick} .shown=${v.detail} .assistant=${this.assistant || this.aside}
       @wa-back=${() => this.go(back(this.view))} @wa-settings=${() => this.go(chatSettings(this.view))}></whatsapp-conversation>`;
   }
 

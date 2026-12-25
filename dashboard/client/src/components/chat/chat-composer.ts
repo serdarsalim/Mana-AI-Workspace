@@ -18,8 +18,9 @@
 
 import { html, nothing } from "lit";
 import { customElement, property, state, query } from "lit/decorators.js";
+import "@/components/ui/sc-icon";
 import { TailwindElement } from "@/base/tailwind-element";
-import { mainThread, manaStore, activePersona, PERSONA_LABELS, type ViewContext } from "@/store/mana-store";
+import { chatKey, mainThread, manaStore, activePersona, PERSONA_LABELS, type ViewContext } from "@/store/mana-store";
 import { bindStore } from "@/store/lit-binding";
 import { api } from "@/api/client";
 import { streamChat } from "@/api/sse";
@@ -46,6 +47,9 @@ function setChatTopic(threadId: number, topic: string): void {
   for (const id of ids.slice(0, Math.max(0, ids.length - 300))) delete all[id];
   try { localStorage.setItem(CHAT_TOPICS_KEY, JSON.stringify(all)); } catch { /* full or blocked: fine */ }
 }
+
+/** The chat a message was written in, which may not be the one open by the time it's sent. */
+interface AskedIn { key: number; id: number | null; fresh: boolean }
 
 const SLASH_HELP = [
   "**Slash commands**",
@@ -125,6 +129,8 @@ export class ChatComposer extends TailwindElement {
   @state() private attachments: TrayAttachment[] = [];
   @state() private sending = false;
   @state() private showUsage = false;
+  /** On a phone, the way to the apps stands at the left of the model's row, where the tab bar has it. */
+  @property({ type: Boolean }) tools = false;
   @state() private usage: TurnUsage[] = [];
   @state() private turnsCompleted = 0;
   // The model a turn runs on: the saved one, or the server's pick when that one's provider is off.
@@ -153,21 +159,28 @@ export class ChatComposer extends TailwindElement {
   private unsubCurrent?: () => void;
   private unsubComposer?: () => void;
   private unsubProviders?: () => void;
-  private prevThreadId: number | null = null;
+  private prevChat = 0;
+  /** The turn being answered: which chat asked, and that chat's id once it has one. */
+  private turn: { chat: number; id: number | null } | null = null;
 
   override connectedCallback(): void {
     super.connectedCallback();
     // Reset tray when the active thread changes (switching threads should
     // not carry over half-finished uploads).
     this.unsubCurrent = bindStore(this, manaStore, (s) => s.currentThreadId);
-    this.prevThreadId = manaStore.getState().currentThreadId;
+    this.prevChat = chatKey(manaStore.getState());
     this.unsubComposer = manaStore.subscribe((s) => {
-      if (s.currentThreadId !== this.prevThreadId) {
-        this.prevThreadId = s.currentThreadId;
-        this.attachments = [];
-        this.usage = [];
-        this.turnsCompleted = 0;
-        this.showUsage = false;
+      const chat = chatKey(s);
+      if (chat !== this.prevChat) {
+        // A new chat that got its id is still the same chat.
+        const same = this.turn?.chat === this.prevChat && this.turn.id === chat;
+        this.prevChat = chat;
+        if (!same) {
+          this.attachments = [];
+          this.usage = [];
+          this.turnsCompleted = 0;
+          this.showUsage = false;
+        }
       }
       // Keep the composer pill + dropdown in sync when the model changes from
       // anywhere (the /model command, Settings, or this modal).
@@ -179,8 +192,8 @@ export class ChatComposer extends TailwindElement {
       this.model = runningChatModel(manaStore.getState().settings["cockpit.mentor_model"]);
     });
     document.addEventListener("chat-attach", this.onChatAttach as EventListener);
-    document.addEventListener("keydown", this.onGlobalKeyDown);
     document.addEventListener("mana-new-chat", this.startNewChat);
+    document.addEventListener("mana-main-chat", this.backToMain);
     // Capture phase, so it runs before the owl's own ⌘D listener and can claim the key.
     document.addEventListener("keydown", this.onDictateKey, true);
     document.addEventListener("selectionchange", this.onSelection);
@@ -188,7 +201,6 @@ export class ChatComposer extends TailwindElement {
     document.addEventListener("copy", this.onCopy, true);
     document.addEventListener("mana-frame-selection", this.onFrameSelection);
     document.addEventListener("mana-chat-quote", this.onQuoteRequest);
-    document.addEventListener("mana-chat-ask", this.onAsk);
   }
 
   override disconnectedCallback(): void {
@@ -197,8 +209,8 @@ export class ChatComposer extends TailwindElement {
     this.unsubComposer?.();
     this.unsubProviders?.();
     document.removeEventListener("chat-attach", this.onChatAttach as EventListener);
-    document.removeEventListener("keydown", this.onGlobalKeyDown);
     document.removeEventListener("mana-new-chat", this.startNewChat);
+    document.removeEventListener("mana-main-chat", this.backToMain);
     document.removeEventListener("keydown", this.onDictateKey, true);
     if (this.takeTimer) clearTimeout(this.takeTimer);
     void this.recorder.cancel();
@@ -207,20 +219,11 @@ export class ChatComposer extends TailwindElement {
     document.removeEventListener("copy", this.onCopy, true);
     document.removeEventListener("mana-frame-selection", this.onFrameSelection);
     document.removeEventListener("mana-chat-quote", this.onQuoteRequest);
-    document.removeEventListener("mana-chat-ask", this.onAsk);
   }
 
   /** A tool hands over a passage to ask about (the Quran reader's Ask Mana).
    * It rides along like a selection in a note: shown above the input, sent
    * as a quoted block with his next message, × drops it. */
-  /** A suggested-reply button in a chat message: send its label as typed. */
-  private onAsk = (e: Event): void => {
-    const text = (e as CustomEvent<{ text?: string }>).detail?.text?.trim();
-    if (!text) return;
-    this.text = text;
-    void this.send();
-  };
-
   // Ask Mana picks the chat itself (2026-12-03: asking about a task
   // landed in whatever unrelated chat was open). It continues the open chat
   // only when that chat was started from the same thing (same task, same
@@ -368,18 +371,16 @@ export class ChatComposer extends TailwindElement {
     else CSS.highlights.delete("chat-quote");
   }
 
-  // Cmd/Ctrl+N goes to the running conversation from anywhere in the app, or
-  // starts a fresh thread for who has none. Focus the composer so you can type right away. The browser may grab
-  // Cmd+N for a new window in some shells, but inside the cockpit web/app it
-  // lands here. Cmd+K opens chat search (the shell handles it).
-  private onGlobalKeyDown = (e: KeyboardEvent): void => {
-    if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && (e.key === "n" || e.key === "N")) {
-      e.preventDefault();
-      this.startNewChat();
-    }
-  };
-  // The title bar's button asks for the same thing.
+  /** ⌘N, /new and the new-chat buttons: a separate chat, beside his running conversation with Mana. */
   private startNewChat = (): void => {
+    const s = manaStore.getState();
+    const chat = chatKey(s);
+    // One he opened and hasn't written in yet is still the new one.
+    const empty = s.freshChat && this.turn?.chat !== chat && !this.queue.some((q) => q.chat.key === chat);
+    if (!empty) void s.selectThread(null, { fresh: true });
+    void this.updateComplete.then(() => this.textarea?.focus());
+  };
+  private backToMain = (): void => {
     void manaStore.getState().selectThread(null);
     void this.updateComplete.then(() => this.textarea?.focus());
   };
@@ -624,11 +625,9 @@ export class ChatComposer extends TailwindElement {
         emit(SLASH_HELP);
         return true;
       case "clear":
-      case "new": {
-        await manaStore.getState().selectThread(null, { fresh: true });
-        emit("New thread.");
+      case "new":
+        this.startNewChat();
         return true;
-      }
       case "stop":
       case "cancel": {
         const was = this.sending;
@@ -711,6 +710,7 @@ export class ChatComposer extends TailwindElement {
     attachments: SendAttachment[];
     bubbleAttachments: Array<{ url: string }>;
     view: ViewContext | undefined;
+    chat: AskedIn;
   }> = [];
 
   /** Force-stop the in-flight turn: drop any queued messages, abort the local
@@ -719,7 +719,7 @@ export class ChatComposer extends TailwindElement {
     this.queue = [];
     this.dispatchEvent(new CustomEvent("queue-clear", { bubbles: true, composed: true }));
     this.abortController?.abort();
-    const tid = manaStore.getState().currentThreadId;
+    const tid = this.turn ? this.turn.id : manaStore.getState().currentThreadId;
     if (tid != null) {
       try {
         await fetch("/api/chat/stop", {
@@ -787,9 +787,11 @@ export class ChatComposer extends TailwindElement {
     // preview bubble and fire it when the current turn finishes. Showing it
     // instantly is the whole point — otherwise the user thinks nothing
     // happened, hits Enter again, and we double-send.
+    const now = manaStore.getState();
+    const chat: AskedIn = { key: chatKey(now), id: now.currentThreadId, fresh: now.freshChat };
     if (this.sending) {
       const qid = uid();
-      this.queue.push({ id: qid, text, attachments: payloadAttachments, bubbleAttachments, view });
+      this.queue.push({ id: qid, text, attachments: payloadAttachments, bubbleAttachments, view, chat });
       this.dispatchEvent(
         new CustomEvent("queue-add", {
           detail: { id: qid, text, attachments: bubbleAttachments },
@@ -802,7 +804,7 @@ export class ChatComposer extends TailwindElement {
 
     this.sending = true;
     try {
-      await this.runTurn(text, payloadAttachments, bubbleAttachments, view);
+      await this.runTurn(text, payloadAttachments, bubbleAttachments, view, chat);
       // Drain anything the user queued while we were streaming. Each queued
       // item already has a preview bubble; graduate it into a live turn.
       while (this.queue.length > 0) {
@@ -815,7 +817,7 @@ export class ChatComposer extends TailwindElement {
             composed: true,
           }),
         );
-        await this.runTurn(next.text, next.attachments, next.bubbleAttachments, next.view);
+        await this.runTurn(next.text, next.attachments, next.bubbleAttachments, next.view, next.chat);
       }
     } finally {
       this.sending = false;
@@ -831,21 +833,26 @@ export class ChatComposer extends TailwindElement {
     payloadAttachments: SendAttachment[],
     bubbleAttachments: Array<{ url: string }>,
     view: ViewContext | undefined,
+    chat: AskedIn,
   ): Promise<void> {
     const store = manaStore.getState();
-    const threadId = store.currentThreadId;
+    const threadId = chat.id;
+    this.turn = { chat: chat.key, id: threadId };
 
     // Live mentor bubble: dispatch `user-send` so <chat-pane> appends the
     // optimistic user row + a streaming mentor row, handing back an append
     // handle so we can push text deltas into it.
     const liveDetail: { append?: (chunk: string) => void; finalize?: () => void } = {};
-    this.dispatchEvent(
-      new CustomEvent("user-send", {
-        detail: { text, attachments: bubbleAttachments, liveDetail },
-        bubbles: true,
-        composed: true,
-      }),
-    );
+    // A message that waited, in a chat he has since left, is answered there without showing here.
+    if (chatKey(store) === chat.key) {
+      this.dispatchEvent(
+        new CustomEvent("user-send", {
+          detail: { text, attachments: bubbleAttachments, liveDetail },
+          bubbles: true,
+          composed: true,
+        }),
+      );
+    }
 
     let gotText = false;
     try {
@@ -860,7 +867,7 @@ export class ChatComposer extends TailwindElement {
         message: text,
         attachments: payloadAttachments,
         persona,
-        fresh: threadId == null && store.freshChat,
+        fresh: threadId == null && chat.fresh,
         view,
         signal: this.abortController.signal,
       })) {
@@ -869,9 +876,9 @@ export class ChatComposer extends TailwindElement {
             assignedThreadId = ev.threadId;
             if (threadId == null && this.pendingTopic) { setChatTopic(ev.threadId, this.pendingTopic); this.pendingTopic = null; }
             // A brand-new chat gets its id now and is selected after the
-            // stream. Adopt it so that selection isn't read as "switched
-            // threads" and doesn't wipe this chat's first turn.
-            if (threadId == null && this.prevThreadId == null) this.prevThreadId = ev.threadId;
+            // stream. What he already asked there next follows it.
+            this.turn = { chat: chat.key, id: ev.threadId };
+            for (const q of this.queue) if (q.chat.key === chat.key) q.chat = { key: ev.threadId, id: ev.threadId, fresh: false };
             break;
           case "text":
             gotText = true;
@@ -887,8 +894,8 @@ export class ChatComposer extends TailwindElement {
           case "done": {
             // Only count it if the user is still on this chat; otherwise the
             // number would land in whatever thread they switched to.
-            const cur = manaStore.getState().currentThreadId;
-            if (cur !== threadId && cur !== assignedThreadId) break;
+            const cur = chatKey(manaStore.getState());
+            if (cur !== chat.key && cur !== assignedThreadId) break;
             this.turnsCompleted += 1;
             this.usage = [...this.usage, {
               turn: this.turnsCompleted,
@@ -908,15 +915,14 @@ export class ChatComposer extends TailwindElement {
       liveDetail.finalize?.();
       // Refresh thread list + messages so the persisted server state replaces
       // our optimistic bubbles. selectThread also pulls messages.
-      await manaStore.getState().loadThreads();
+      await manaStore.getState().loadThreads({ changed: true });
       // Only snap the view to the streamed thread if the user hasn't navigated
       // away mid-stream. Otherwise a slow reply yanks them back from whatever
       // tab/thread they switched to — the "I switched to Grocery but I'm still
       // talking to the Goals agent" bug. The reply is persisted; they'll see it
-      // when they return to that thread. (threadId === null means a brand-new
-      // thread that hasn't bound a view yet, so binding it is correct.)
-      const nowCurrent = manaStore.getState().currentThreadId;
-      const userStillHere = nowCurrent === threadId || nowCurrent === assignedThreadId;
+      // when they return to that thread.
+      const nowCurrent = chatKey(manaStore.getState());
+      const userStillHere = nowCurrent === chat.key || nowCurrent === assignedThreadId;
       if (assignedThreadId != null && userStillHere) {
         // keep: swap in the saved messages in one step; clearing first made
         // the finished reply blink out and back in.
@@ -934,6 +940,7 @@ export class ChatComposer extends TailwindElement {
       liveDetail.finalize?.();
     } finally {
       this.abortController = undefined;
+      this.turn = null;
     }
   }
 
@@ -1174,10 +1181,13 @@ export class ChatComposer extends TailwindElement {
         <!-- model+context pill, outside the input border, bottom-right.
              relative so the usage panel anchors directly above it. Hidden on
              mobile while typing — the keyboard already eats the screen and
-             this line just adds noise. Always visible on desktop (lg+). -->
+             this line just adds noise. Always visible on desktop (lg+), and in
+             the phone's chat, where it holds the way to the apps. -->
         <div
-          class="relative ${this.inputFocused ? "hidden lg:flex" : "flex"} items-center justify-end px-1"
+          class="relative ${this.inputFocused && !this.tools ? "hidden lg:flex" : "flex"} items-center justify-end px-1"
         >
+          ${this.tools ? html`<a href="#/tools" class="mana-chat-tools" @click=${() => this.dispatchEvent(new CustomEvent("chat-tools", { bubbles: true }))}>
+            <sc-icon name="lucide-layout-grid"></sc-icon>Tools</a>` : nothing}
           ${this.renderUsageModal()}
           ${this.renderUsagePill()}
         </div>

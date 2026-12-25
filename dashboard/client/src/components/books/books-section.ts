@@ -22,6 +22,7 @@ import "./books.css";
 import "foliate-js/view.js";
 import { Overlayer } from "foliate-js/overlayer.js";
 import { closeMatches, words as wordsOf, type Word } from "./fuzzy-find";
+import { desktopOn, focusApp, hearsKeys } from "@/lib/desktop";
 
 ScIcon.register("bk-bookmark", `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M5 5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16l-7-4-7 4z"/></svg>`);
 
@@ -452,7 +453,7 @@ export class BooksSection extends TailwindElement {
 
   // ── Keys, clicks and the page's own frame ───────────────────────────────
   private onKey = (e: KeyboardEvent): void => {
-    if (!this.view || !this.open || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (!this.view || !this.open || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || !hearsKeys(this)) return;
     if (e.key === "Escape" && this.info) { this.info = null; return; }
     if (e.key === "Escape" && (this.menu || this.look || this.touchPick)) { this.menu = null; this.look = false; this.touchPick = null; return; }
     // Escape folds the drawers away, notes first, unless he is typing in one.
@@ -478,7 +479,8 @@ export class BooksSection extends TailwindElement {
     doc.addEventListener("keydown", this.onKey);
     // A selected passage shows in the chat as a quote, as it does in a note: the frame tells the page nothing by itself.
     doc.addEventListener("selectionchange", () => document.dispatchEvent(new CustomEvent("mana-frame-selection", { detail: { from: this.quoteFrom() } })));
-    doc.addEventListener("pointerdown", () => { this.menu = null; this.look = false; this.closeDrawers(); });
+    // A click in the book lands in its frame, so the window around it isn't told it was clicked.
+    doc.addEventListener("pointerdown", () => { if (desktopOn()) focusApp("books"); this.menu = null; this.look = false; this.closeDrawers(); });
     doc.addEventListener("contextmenu", (ev: MouseEvent) => this.onPageMenu(ev, doc));
     // Touch has no right-click: a selection there shows a small bar instead.
     if (COARSE) {
@@ -1043,7 +1045,7 @@ export class BooksSection extends TailwindElement {
   override render() {
     const book = this.open;
     return html`<div class="bk-root">
-      ${book ? nothing : html`<div class="bk-toolbar"><h2 class="bk-title">Books</h2></div>`}
+      ${book ? nothing : html`<div class="page-name bk-toolbar"><h2 class="bk-title">Books</h2></div>`}
       ${this.error ? html`<div class="bk-message" role="alert"><span>${this.error}</span>
         <button aria-label="Dismiss" @click=${() => { this.error = ""; }}><sc-icon name="lucide-x"></sc-icon></button></div>` : nothing}
       ${!this.overview && !this.error ? html`<div class="bk-empty" role="status">Opening Books…</div>`

@@ -5,9 +5,10 @@
 // safe to send twice (GET, HEAD, PUT) are retried through the restart window;
 // a POST, PATCH or DELETE is never resent, since the first one may have landed.
 
+import { mayBeRestart } from "./api-cache";
 import { mainScript } from "./version-check";
+import { desktopOn, desktopStore } from "@/lib/desktop";
 
-const RETRY_STATUS = new Set([502, 503, 504]);
 const SAFE_METHODS = new Set(["GET", "HEAD", "PUT"]);
 const DELAYS_MS = [500, 1000, 2000, 3000, 4000, 5000]; // ~15s, longer than a restart
 
@@ -29,7 +30,7 @@ export function installRestartRetry(): void {
       const last = attempt >= DELAYS_MS.length;
       try {
         const res = await original(input, init);
-        if (last || !RETRY_STATUS.has(res.status)) return res;
+        if (last || !mayBeRestart(res.status, res.headers)) return res;
       } catch (e) {
         // A TypeError is a dropped connection; an abort is the caller's choice.
         if (last || !(e instanceof TypeError) || init?.signal?.aborted) throw e;
@@ -63,6 +64,8 @@ export function installStaleChunkReload(): void {
       } catch { return; /* offline: nothing newer to reload onto */ }
       if (running && latest === running) return;   // same build: the line dropped a download
       try { sessionStorage.setItem("stale-chunk-reload", String(Date.now())); } catch { /* ignore */ }
+      // With other windows open a reload would take whatever he's typing in them, so he's told and picks the moment.
+      if (desktopOn() && desktopStore.getState().desk.wins.length > 1) { window.dispatchEvent(new CustomEvent("mana-new-version")); return; }
       location.reload();
     })();
   });

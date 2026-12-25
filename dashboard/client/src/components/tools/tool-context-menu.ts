@@ -6,6 +6,8 @@ export function openToolContextMenu(options: {
   label: string; anchor: HTMLElement; onClose: () => void;
   /** Pin the app to the sidebar, or take it off. The screen's own menu has no app to pin. */
   pinned?: boolean; onToggle?: () => Promise<void>;
+  /** On the desktop the sidebar is a Dock, and the menu says so. */
+  dock?: boolean;
   onArrange?: () => void; position?: { x: number; y: number };
   /** "Move to screen 2" or "Move to a new screen" for an app, "Change background" for the screen. */
   actions?: { label: string; run: () => void }[];
@@ -54,7 +56,7 @@ export function openToolContextMenu(options: {
     if (busy) return;
     busy = true; error = ""; paint();
     try { await options.onToggle?.(); close(true); }
-    catch { if (!closed) { busy = false; error = "Could not update the sidebar. Please try again."; paint(); focusItem(); } }
+    catch { if (!closed) { busy = false; error = `Could not update the ${options.dock ? "Dock" : "sidebar"}. Please try again.`; paint(); focusItem(); } }
   };
   const position = () => {
     const r = anchor.getBoundingClientRect(), bounds = panel.getBoundingClientRect();
@@ -74,7 +76,7 @@ export function openToolContextMenu(options: {
       ${(options.actions ?? []).map(a => html`<button type="button" role="menuitem" class="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-hover focus-visible:bg-hover outline-none"
         @click=${() => { a.run(); close(true); }}>${a.label}</button>`)}
       ${options.onToggle ? html`<button type="button" role="menuitem" class="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-hover focus-visible:bg-hover outline-none"
-        ?disabled=${busy} @click=${() => void save()}>${options.pinned ? "Remove from sidebar" : "Pin to sidebar"}</button>` : nothing}
+        ?disabled=${busy} @click=${() => void save()}>${options.dock ? (options.pinned ? "Remove from Dock" : "Keep in Dock") : options.pinned ? "Remove from sidebar" : "Pin to sidebar"}</button>` : nothing}
       ${error ? html`<p role="alert" class="px-3 pt-2 text-sm text-red-600">${error}</p>` : nothing}
     `, panel);
     position();

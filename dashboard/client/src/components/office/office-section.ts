@@ -1,30 +1,35 @@
-// The Projects pane (right-pane mode "office", owner only): every project with
-// where it stands, from the State block agents keep at the top of its note.
-// <projects-list> is the page; tapping a project opens <project-detail> with
-// its whole block, its handoffs and its catalog entry, and a client's name
-// opens <client-detail>, their own page. The list stays mounted behind both so
-// going back keeps its scroll. Live changes refresh the visible view, and the
-// list catches up when the page closes.
+// The Projects pane (right-pane mode "office", owner only): every project with where it stands, from the State block
+// agents keep at the top of its note. <projects-list> is the list; a project opens <project-detail> with its whole block,
+// its handoffs and its catalog entry, and a client opens <client-detail>, their own page.
 //
-// The address says what's open, #/app/office?project=<id> or ?client=<id>: a
-// reload lands on it, Circles links to a client, and a profile opened from here
-// leads back to the page it was opened from.
+// With room for both, the list is a column on the left and something is always open beside it: what the address names,
+// else what was open last. In a narrow window and on a phone it's one at a time, the list first, and a page has a way
+// back to it. The list stays mounted either way, so it keeps its scroll and its search.
 //
-// Redone 2026-11-22 ("build it from the projects' State blocks"). It
-// was a floor of app avatars lit by the inbox dispatcher, paused since June.
+// The address says what's open, #/app/office?project=<id> or ?client=<id>: a reload lands on it, Circles links to a
+// client, and a profile opened from here leads back to the page it was opened from.
 
 import { html, nothing } from "lit";
 import { customElement, state, query } from "lit/decorators.js";
+import { keyed } from "lit/directives/keyed.js";
 import { TailwindElement } from "@/base/tailwind-element";
 import { parseToolRoute, requestedId } from "@/lib/tool-routes";
 import { StoreController } from "@/store/lit-binding";
 import type { Client, ProjectSummary } from "@shared/lib/projects-types";
 import { clientsStore, loadClients } from "./clients-store";
+import { firstProject } from "./list-model";
+import { clientKey, type ProjectsList } from "./projects-list";
 import "./projects-list";
 import "./project-detail";
 import "./client-detail";
-import type { ProjectsList } from "./projects-list";
 import type { ProjectDetailView } from "./project-detail";
+import { pageHash } from "@/lib/desktop";
+import { onScreenName, sayOnScreen } from "@/store/on-screen";
+
+/** The least room for the list's column (16rem) and a page beside it. */
+const BESIDE_MIN = 720;
+/** What was open last, on this device: a project's key or clientKey(). */
+const LAST_KEY = "mana.projects.last";
 
 /** The address is this pane's own (Projects answers to the inbox route too). */
 const here = (): boolean => ["office", "inbox"].includes(parseToolRoute(location.hash)?.mode ?? "");
@@ -34,9 +39,11 @@ export class OfficeSection extends TailwindElement {
   @state() private open: ProjectSummary | null = null;
   @state() private clientId: number | null = null;
   @state() private projects?: ProjectSummary[] | null; // the list's; null when it couldn't read them
+  @state() private beside = false;
   private asked: number | null = null; // the project the address names, until the list has it
   private rereading = false; // the list is being read again from the server, for a project the saved copy doesn't have
   private finding = false; // the client the address names is still being looked for
+  private resize?: ResizeObserver;
   @query("projects-list") private list!: ProjectsList;
   @query("project-detail") private detail!: ProjectDetailView | null;
 
@@ -49,23 +56,37 @@ export class OfficeSection extends TailwindElement {
     super.connectedCallback();
     document.addEventListener("projects-live", this.onProjectsLive);
     window.addEventListener("hashchange", this.onHash);
-    this.onHash();
+    this.fit(this.clientWidth);
+    this.resize = new ResizeObserver(() => this.fit(this.clientWidth));
+    this.resize.observe(this);
+    this.read(pageHash(this));
     if (!this.finding) void loadClients();
   }
 
   override disconnectedCallback(): void {
+    this.resize?.disconnect();
     document.removeEventListener("projects-live", this.onProjectsLive);
     window.removeEventListener("hashchange", this.onHash);
     super.disconnectedCallback();
+  }
+
+  /** A minimized window has no width: it keeps the look it had. */
+  private fit(width: number): void {
+    if (width) this.beside = width >= BESIDE_MIN;
   }
 
   private get client(): Client | undefined {
     return clientsStore.getState().clients.find((c) => c.id === this.clientId);
   }
 
+  protected override updated(): void {
+    sayOnScreen("office", this.open ? `Projects: the ${onScreenName(this.open.name)} project`
+      : this.client ? `Projects: the client ${onScreenName(this.client.name)}` : "Projects: the list");
+  }
+
   // The project the address asked for, once the list is in. The list a pane opens on can be the copy saved before the
   // project was added (lib/api-cache.ts), so the server is asked once before giving up on it. A client who was just
-  // removed, or an address that names nothing any more, gives the list.
+  // removed, or an address that names nothing any more, gives the list, or what was open before it beside the list.
   protected override willUpdate(): void {
     if (this.asked != null && this.projects) {
       const found = this.projects.find((p) => p.id === this.asked) ?? null;
@@ -73,6 +94,21 @@ export class OfficeSection extends TailwindElement {
       else { this.rereading = true; this.projects = undefined; void this.list.reload(true); }
     }
     if (this.clientId != null && !this.client && !this.finding && clientsStore.getState().loaded) this.show(null, null);
+    if (this.beside && !this.open && this.clientId == null && this.asked == null) this.openLast();
+  }
+
+  private openLast(): void {
+    const { clients, loaded, failed } = clientsStore.getState();
+    if (!this.projects || !(loaded || failed)) return;
+    let last: string | null = null;
+    try { last = localStorage.getItem(LAST_KEY); } catch { /* storage blocked */ }
+    const client = clients.find((c) => clientKey(c.id) === last);
+    const project = client ? null : this.projects.find((p) => p.key === last) ?? firstProject(this.projects);
+    if (client || project) this.show(project, client?.id ?? null);
+  }
+
+  private get selected(): string | null {
+    return this.open?.key ?? (this.clientId != null ? clientKey(this.clientId) : null);
   }
 
   /** Opens a project or a client, or with neither the list, and has the address say so. */
@@ -81,6 +117,7 @@ export class OfficeSection extends TailwindElement {
     this.clientId = client;
     this.asked = null;
     this.rereading = false;
+    if (this.selected) try { localStorage.setItem(LAST_KEY, this.selected); } catch { /* storage blocked */ }
     if (!here()) return;
     const page = location.hash.replace(/\?.*$/, "");
     const hash = project?.id != null ? `${page}?project=${project.id}` : client != null ? `${page}?client=${client}` : page;
@@ -89,22 +126,28 @@ export class OfficeSection extends TailwindElement {
 
   // Opens what the address says. The clients at hand can be from before this one was added, so the server is asked
   // before giving up on it.
-  private onHash = (): void => {
-    if (!here()) return;
+  private onHash = (): void => { if (here()) this.read(location.hash); };
+  private read(hash: string): void {
     const leaving = this.open != null || this.clientId != null;
     this.open = null;
-    this.asked = requestedId(location.hash, "project");
+    this.asked = requestedId(hash, "project");
     this.rereading = false;
-    this.clientId = requestedId(location.hash, "client");
+    this.clientId = requestedId(hash, "client");
     this.requestUpdate();
     if (this.clientId == null) { if (leaving && this.asked == null) this.reload(); return; }
     this.finding = true;
     void loadClients().then(() => (this.client ? undefined : loadClients(true))).then(() => { this.finding = false; this.requestUpdate(); });
-  };
+  }
+
+  /** The list was read: the open project's row can say something newer than what it was opened with. */
+  private onRead(projects: ProjectSummary[] | null): void {
+    this.projects = projects;
+    this.open = projects?.find((p) => p.key === this.open?.key) ?? this.open;
+  }
 
   private onProjectsLive = (): void => {
     if (this.detail) void this.detail.reloadState(true);
-    else void this.list?.reload(true);
+    if (this.beside || !this.detail) void this.list?.reload(true);
   };
 
   private reload(): void {
@@ -121,18 +164,24 @@ export class OfficeSection extends TailwindElement {
     const onProject = (e: CustomEvent<ProjectSummary>) => this.show(e.detail, null);
     const onClient = (e: CustomEvent<number>) => this.show(null, e.detail);
     const staleDays = this.list?.staleDays ?? 14;
+    const { beside, open, clientId } = this;
+    const page = open != null || clientId != null;
     return html`
-      <projects-list class="${this.open || this.clientId != null ? "hidden" : "flex"} flex-col h-full"
-        @projects-read=${(e: CustomEvent<ProjectSummary[] | null>) => (this.projects = e.detail)}
-        @open-project=${onProject} @open-client=${onClient}></projects-list>
-      ${this.open
-        ? html`<project-detail class="flex flex-col h-full" .project=${this.open} .staleDays=${staleDays}
-            @open-client=${onClient} @close-project=${() => this.onClose()}></project-detail>`
-        : nothing}
-      ${this.clientId != null
-        ? html`<client-detail class="flex flex-col h-full" .client=${this.client} .projects=${this.projects} .staleDays=${staleDays}
-            @open-project=${onProject} @close-client=${() => this.onClose()} @reload=${() => this.reload()}></client-detail>`
-        : nothing}
+      <div class="flex min-h-0 flex-1">
+        <projects-list class="${beside ? "flex w-64 shrink-0 border-r border-line" : page ? "hidden" : "flex min-w-0 flex-1"} h-full flex-col bg-surface"
+          .beside=${beside} .selected=${this.selected}
+          @projects-read=${(e: CustomEvent<ProjectSummary[] | null>) => this.onRead(e.detail)}
+          @open-project=${onProject} @open-client=${onClient}></projects-list>
+        ${open
+          ? keyed(open.key, html`<project-detail class="flex h-full min-w-0 flex-1 flex-col" .project=${open} .staleDays=${staleDays} .alone=${!beside}
+              @open-client=${onClient} @close-project=${() => this.onClose()} @project-saved=${() => void this.list.reload(true)}></project-detail>`)
+          : nothing}
+        ${clientId != null
+          ? keyed(clientId, html`<client-detail class="flex h-full min-w-0 flex-1 flex-col" .client=${this.client} .projects=${this.projects} .staleDays=${staleDays} .alone=${!beside}
+              @open-project=${onProject} @close-client=${() => this.onClose()} @reload=${() => this.reload()}></client-detail>`)
+          : nothing}
+        ${beside && !page ? html`<div class="flex-1 bg-bg"></div>` : nothing}
+      </div>
     `;
   }
 }

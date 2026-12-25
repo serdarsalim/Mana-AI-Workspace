@@ -27,7 +27,7 @@ books-section .bk-lang span { font-size: 12px; font-weight: 600; letter-spacing:
 books-section .bk-count { position: absolute; top: 3px; right: 1px; min-width: 15px; height: 15px; padding: 0 3px; border-radius: 8px; font-size: 10px; line-height: 15px; font-weight: 600; text-align: center; background: var(--accent); color: var(--surface); }
 
 /* ── The shelf ─────────────────────────────────────────────────────────── */
-books-section .bk-shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(150px, calc((100% - 4 * 24px) / 5)), 1fr)); gap: 28px 24px; padding: 12px 24px 32px; overflow-y: auto; align-content: start; }
+books-section .bk-shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 28px 24px; padding: 12px 24px 32px; overflow-y: auto; align-content: start; }
 books-section .bk-book { display: flex; flex-direction: column; gap: 4px; padding: 0; text-align: left; background: none; border: 0; color: inherit; min-width: 0; }
 books-section .bk-cover {
   position: relative; aspect-ratio: 2 / 3; border-radius: 3px 6px 6px 3px; padding: 18% 12% 12%;
@@ -219,4 +219,14 @@ books-section .bk-info-close { position: absolute; top: 12px; right: 12px; }
 @container books-root (max-width: 520px) {
   books-section .bk-info { flex-direction: column; align-items: center; text-align: center; }
   books-section .bk-info-link { align-self: center; }
+}
+
+/* In a window: below or beside the window's three buttons (components/desktop/desktop.css). */
+.mana-win.is-bare books-section .bk-shelf { padding-top: 56px; }
+.mana-win.is-bare books-section :is(.bk-message, .bk-reader-head, .bk-list-head, .bk-phone-notes .bk-notes-head) { padding-left: 84px; }
+@container books-root (min-width: 760px) {
+  .mana-win.is-bare books-section .bk-list-head { padding-left: 12px; }
+  .mana-win.is-bare books-section .bk-reader-head { padding-left: max(84px, var(--bk-sheet-left, 12px)); }
+  .mana-win.is-bare books-section .bk-reader-head:has(> .bk-list-open) { padding-left: max(124px, var(--bk-sheet-left, 12px)); }
+  .mana-win.is-bare books-section .bk-reader-head > .bk-list-open { left: 84px; }
 }

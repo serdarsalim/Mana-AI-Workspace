@@ -7,6 +7,8 @@ tools-wallpaper { position: absolute; inset: 0; z-index: -1; overflow: hidden; p
 }
 .tools-wallpaper-photo img { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: cover; }
 .tools-wallpaper-photo::after { content: ""; position: absolute; inset: 0; background: var(--shade, none); }
+/* On the desktop nothing is written on it, so it keeps its own light. */
+tools-wallpaper[sharp] .tools-wallpaper-photo::after { content: none; }
 .tools-wallpaper-small { object-fit: cover; filter: blur(8px); transform: scale(1.03); }
 tools-wallpaper[blurred] :is(.tools-wallpaper-photo, .tools-wallpaper-small) { filter: blur(calc(var(--blur) * .02vmax)); }
 .tools-wallpaper-photo { opacity: 0; transition: opacity .3s ease; }

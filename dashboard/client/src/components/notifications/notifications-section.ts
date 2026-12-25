@@ -17,6 +17,7 @@ import { manaStore } from "@/store/mana-store";
 import { StoreController } from "@/store/lit-binding";
 import "@/components/ui/sc-dialog";
 import type { NotificationRow, NotificationAction } from "@shared/types";
+import { onFrontPage, watchFront } from "@/lib/desktop";
 
 const DAY = 86400;
 const HANDED_MS = 5000;
@@ -96,11 +97,14 @@ export class NotificationsSection extends TailwindElement {
     this.loaded = manaStore.getState().notifications.length > 0;
     void manaStore.getState().loadNotifications().finally(() => { this.loaded = true; });
     document.addEventListener("visibilitychange", this.onVisible);
+    this.stopFront = watchFront(this, (front) => { if (front) this.markSeenSoon(); });
   }
+  private stopFront?: () => void;
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
     document.removeEventListener("visibilitychange", this.onVisible);
+    this.stopFront?.();
     if (this.seenTimer) clearTimeout(this.seenTimer);
   }
 
@@ -114,11 +118,11 @@ export class NotificationsSection extends TailwindElement {
 
   // He's looking at the page: everything on it is seen, which clears the dot.
   private markSeenSoon(): void {
-    if (this.seenTimer || document.visibilityState !== "visible") return;
+    if (this.seenTimer || document.visibilityState !== "visible" || !onFrontPage(this)) return;
     if (manaStore.getState().notificationsUnread === 0) return;
     this.seenTimer = setTimeout(() => {
       this.seenTimer = undefined;
-      if (this.isConnected && document.visibilityState === "visible") void manaStore.getState().markAllNotificationsRead();
+      if (this.isConnected && document.visibilityState === "visible" && onFrontPage(this)) void manaStore.getState().markAllNotificationsRead();
     }, 800);
   }
 
@@ -161,9 +165,9 @@ export class NotificationsSection extends TailwindElement {
       .sort((a, b) => b.created_at - a.created_at || b.id - a.id);
     return html`
       <div class="flex flex-col flex-1 min-h-0 overflow-y-auto [scrollbar-gutter:stable]">
-        <div class="flex items-center justify-between gap-3 px-4 pt-3 pb-2">
+        <div class="by-lights [--lead:16px] flex items-center justify-between gap-3 px-4 pt-3 pb-2">
           <div class="flex items-center gap-2">
-            <h2 class="text-base font-semibold text-ink">Notifications</h2>
+            <h2 class="page-name text-base font-semibold text-ink">Notifications</h2>
             <button
               type="button"
               class="text-muted hover:text-ink text-sm leading-none"

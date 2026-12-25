@@ -428,7 +428,7 @@ export class BeenToSection extends TailwindElement {
   }
   override render() {
     const selected = this.selected ? byCode.get(this.selected) : undefined;
-    return html`<div class="bt-root" style=${`--bt-sidebar-width: ${this.sidebarWidth}px`} @inline-input=${() => { this.saved = false; }}><div class="bt-toolbar"><h2 class="bt-title">Countries been</h2>
+    return html`<div class="bt-root" style=${`--bt-sidebar-width: ${this.sidebarWidth}px`} @inline-input=${() => { this.saved = false; }}><div class="bt-toolbar"><h2 class="page-name bt-title">Countries been</h2>
       <span class="bt-save-state" role="status">${this.pending ? "Saving…" : this.error ? "Not saved" : this.hasDrafts() ? "Unsaved" : this.saved ? "Saved" : ""}</span>
       <label class="bt-icon-button bt-import" aria-label="Import Culturia entries" title="Import Culturia entries"><sc-icon name="lucide-upload"></sc-icon><input type="file" accept=".json,application/json" aria-label="Import Culturia JSON export" @change=${this.importFile} ?disabled=${this.pending > 0}></label></div>
       ${this.error ? html`<div class="bt-message bt-error" role="alert"><span>${this.error}</span><button @click=${this.retry}>Retry</button></div>` : nothing}

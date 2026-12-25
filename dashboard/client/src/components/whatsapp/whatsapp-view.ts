@@ -171,7 +171,7 @@ export function repliesLine(replies: "off" | "suggest" | "live", where: "owner" 
 /** What Voice notes as text does, in the line under the control. byMana: Mana is in the chat with its own account and not
  *  told to ignore it, and then the text goes out from there. */
 export function voiceLine(voice: "me" | "everyone", byMana: boolean): string {
-  if (voice === "me") return "You read them here. Nothing goes into the chat.";
+  if (voice === "me") return "You read them here. Nothing goes into the chat until you send it.";
   return byMana ? "Mana posts the text in the chat, from its own account, as a reply to the voice note." : "The text also goes into the chat, as a reply to the voice note.";
 }
 
@@ -214,6 +214,18 @@ export function voiceView(v: { transcript?: string; summary?: string }, open: bo
  *  the note shows the text, so the draft only says what it is (as a message with posted does). */
 export function repeatsNote(d: { kind?: string; replyTo?: string }, messages: readonly { id: string; voice?: { transcript?: string } }[]): boolean {
   return d.kind === "transcript" && messages.some((m) => m.id === d.replyTo && !!m.voice?.transcript);
+}
+
+const bare = (s: string | undefined): string => (s ?? "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+
+/** Whether a voice note's transcript is in the chat, or on its way there: a draft of it that wasn't stopped, or a message
+ *  after the note that says the same (posted; WhatsApp changes spacing and signs, so the letters are compared). */
+export function noteInChat(note: { id: string; ts: number; voice?: { transcript?: string } }, page: {
+  messages: readonly { ts: number; text: string; posted?: boolean }[]; drafts: readonly { kind?: string; replyTo?: string; status: string }[];
+}): boolean {
+  if (page.drafts.some((d) => d.kind === "transcript" && d.replyTo === note.id && !notSent(d))) return true;
+  const start = bare(note.voice?.transcript).slice(0, 80);
+  return !!start && page.messages.some((m) => m.posted === true && m.ts >= note.ts && bare(m.text).startsWith(start));
 }
 
 // ── what a batch became ──────────────────────────────────────────────────────────────────────────────────────────

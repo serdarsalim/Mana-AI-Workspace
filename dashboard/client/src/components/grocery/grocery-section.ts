@@ -712,7 +712,7 @@ export class GrocerySection extends TailwindElement {
 
     return html`
       <div class="flex flex-col h-full min-h-0">
-        <header class="w-full max-w-[35rem] lg:max-w-none mx-auto px-4 lg:px-7 pt-2 shrink-0 flex flex-wrap items-center justify-between gap-x-3">
+        <header class="by-lights [--lead:16px] [--cap:35rem] lg:[--lead:28px] lg:[--cap:var(--win-w)] w-full max-w-[35rem] lg:max-w-none mx-auto px-4 lg:px-7 pt-2 shrink-0 flex flex-wrap items-center justify-between gap-x-3">
           <div class="flex items-center gap-5" role="tablist" aria-label="Shopping lists">
             ${(["grocery", "buy"] as const).map((l) => html`<button
               type="button"

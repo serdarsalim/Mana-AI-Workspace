@@ -45,6 +45,8 @@
   --accent-auto: #166b58;
   --accent-story: #315f96;
   --warn: #a86523;
+  --unread: #15874a;
+  --unread-ink: #ffffff;
 
   /* Floating menus and pickers: separated by a real drop shadow. */
   --popover: #ffffff;
@@ -95,6 +97,8 @@
     --accent-auto: #56b59a;
     --accent-story: #82aee6;
     --warn: #d79857;
+    --unread: #21c063;
+    --unread-ink: #0a0a0a;
     --popover: #26292e;
     --popover-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5), 0 4px 12px rgba(0, 0, 0, 0.35), 0 16px 40px -8px rgba(0, 0, 0, 0.6);
     --chat-bg: #1b1d21;
@@ -123,6 +127,8 @@
   --accent-auto: #56b59a;
   --accent-story: #82aee6;
   --warn: #d79857;
+  --unread: #21c063;
+  --unread-ink: #0a0a0a;
   --popover: #26292e;
   --popover-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5), 0 4px 12px rgba(0, 0, 0, 0.35), 0 16px 40px -8px rgba(0, 0, 0, 0.6);
   --chat-bg: #1b1d21;

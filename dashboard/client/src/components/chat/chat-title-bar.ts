@@ -88,13 +88,14 @@ export class ChatTitleBar extends TailwindElement {
     return html`<sc-icon class="mana-chat-title-tool" name="lucide-${tool.icon}" title=${tool.label} aria-label=${`In ${tool.label}`}></sc-icon>`;
   }
 
-  /** On the running conversation there's nothing to start; from another chat the button goes back to it. */
+  /** From another chat, the way back to the running conversation. A new chat starts from the button below the box; who
+   *  has no running conversation starts one here. */
   private newChatButton() {
     const { oneChat, currentThreadId, freshChat } = manaStore.getState();
     if (oneChat) {
       if (!freshChat && (currentThreadId == null || this.current()?.main)) return nothing;
-      return html`<button type="button" class="mana-chat-back" title="Back to your chat with Mana (⌘N)"
-        @click=${() => document.dispatchEvent(new CustomEvent("mana-new-chat"))}>Back to Mana</button>`;
+      return html`<button type="button" class="mana-chat-back" title="Your running conversation"
+        @click=${() => document.dispatchEvent(new CustomEvent("mana-main-chat"))}>Back to Mana</button>`;
     }
     return html`<button type="button" class="mana-chat-title-btn mana-chat-new-btn" aria-label="New chat" title="New chat (⌘N)"
       @click=${() => document.dispatchEvent(new CustomEvent("mana-new-chat"))}>
@@ -114,7 +115,7 @@ export class ChatTitleBar extends TailwindElement {
             <span class="mana-chat-who-name">Mana</span>
             <span class="mana-chat-who-sub"><span>${threadLabel(t)}</span><sc-icon name="lucide-chevron-down"></sc-icon></span>
           </button>`
-        : html`<span class="mana-chat-who"><span class="mana-chat-who-name">Mana</span><span class="mana-chat-who-sub">${oneChat && !freshChat ? "Private assistant" : "New chat"}</span></span>`}
+        : html`<span class="mana-chat-who ${oneChat && !freshChat ? "is-main" : ""}"><span class="mana-chat-who-name">Mana</span><span class="mana-chat-who-sub">${oneChat && !freshChat ? "Private assistant" : "New chat"}</span></span>`}
       ${this.menuOpen && t && !t.main ? html`<div class="mana-chat-menu is-anchored" role="menu">${chatMenuItems(t, (a) => this.run(a))}</div>` : nothing}
       ${this.newChatButton()}
     </div>`;

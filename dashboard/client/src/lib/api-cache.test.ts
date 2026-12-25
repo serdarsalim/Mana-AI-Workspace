@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ApiCacheCore, cacheKeyFor, reachableBy, type KeyValueStore } from "./api-cache";
+import { ApiCacheCore, cacheKeyFor, mayBeRestart, reachableBy, type KeyValueStore } from "./api-cache";
 
 class MemoryStore implements KeyValueStore {
   map = new Map<string, string>();
@@ -35,6 +35,17 @@ test("a 502-504 means Mana can't be reached, unless Mana sent it about the watch
   for (const status of [502, 503, 504]) assert.equal(reachableBy(status, new Headers()), false);
   assert.equal(reachableBy(503, new Headers({ "x-mana-upstream": "whatsapp" })), true);
   assert.equal(reachableBy(504, new Headers({ "x-mana-upstream": "whatsapp" })), true);
+});
+
+test("a 502-504 is asked again, unless Mana says it's something behind it that is down", () => {
+  assert.equal(mayBeRestart(200, new Headers()), false);
+  assert.equal(mayBeRestart(500, new Headers()), false);
+  for (const status of [502, 503, 504]) {
+    assert.equal(mayBeRestart(status, new Headers()), true);
+    assert.equal(mayBeRestart(status, new Headers({ "x-mana-upstream": "whatsapp" })), true);
+    assert.equal(mayBeRestart(status, new Headers({ "x-mana-upstream": "mana" })), false);
+    assert.equal(reachableBy(status, new Headers({ "x-mana-upstream": "mana" })), true);
+  }
 });
 
 test("only listed, safe reads get a cache key", () => {
@@ -91,6 +102,24 @@ test("the window runs from the pane's first read, not from the route change", ()
   c.t += 4_000; // its lazy chunk downloading
   assert.equal(cache.mayServe("/api/me"), true, "a shared read at mount starts the clock too");
   assert.equal(cache.mayServe("/api/been-to"), true);
+});
+
+test("on the desktop panes open alongside each other, each with its own window", () => {
+  const c = clock();
+  const cache = new ApiCacheCore(null, c.now);
+  const goals = cache.openPane("goals");
+  c.t += 300;
+  const notes = cache.openPane("canvas", true);
+  assert.equal(cache.mayServe("/api/goals"), true, "the first one is still opening");
+  assert.equal(cache.mayServe("/api/notes"), true);
+  assert.equal(cache.openIdOf("/api/goals"), goals, "and an answer is told to the pane that asked");
+  assert.equal(cache.openIdOf("/api/notes"), notes);
+  assert.equal(cache.openIdOf("/api/settings"), notes, "a shared read goes to the last one opened");
+  cache.closeWindow("goals");
+  assert.equal(cache.mayServe("/api/goals"), false, "touching one window ends only its own");
+  assert.equal(cache.mayServe("/api/notes"), true);
+  cache.openPane("finance");
+  assert.equal(cache.mayServe("/api/notes"), false, "a pane that isn't alongside takes the place of them all");
 });
 
 test("only a write to the opening pane's data ends its window", () => {

@@ -28,6 +28,7 @@ import type { ImageAlign, ImageReplacement } from "./notes-editor";
 import type { MediaItem } from "./notes-media";
 import { logUsage } from "../../lib/usage-log";
 import { articleDate, isPublishedArticle, readingMinutes } from "./note-reading";
+import { hearsKeys, pageHash } from "@/lib/desktop";
 // The editor stack (TipTap + ProseMirror + markdown-it, ~half the old bundle)
 // loads when the notes pane first mounts, not on every cockpit boot. The
 // helpers below only run once `this.editor` exists, i.e. after the import.
@@ -470,7 +471,7 @@ export class CompanionNotes extends TailwindElement {
   }
 
   private onKey = (e: KeyboardEvent): void => {
-    if (e.defaultPrevented || e.isComposing || !this.getClientRects().length || this.mediaOpen) return;
+    if (e.defaultPrevented || e.isComposing || !this.getClientRects().length || this.mediaOpen || !hearsKeys(this)) return;
     const target = e.target instanceof HTMLElement ? e.target : null;
     // Notes shortcuts must not take over typing in chat, settings or another dialog.
     if (target && !this.contains(target) && !this.toolbarPortal?.contains(target)
@@ -667,7 +668,7 @@ export class CompanionNotes extends TailwindElement {
       if (!this.initialized) {
         this.initialized = true;
         // An article's address (#/notes/<slug>) opens that note, on phones too.
-        const asked = requestedNote(location.hash);
+        const asked = requestedNote(pageHash(this));
         if (!this.cur && asked && data.files.some((f) => f.name === asked)) this.open(asked);
         else if (this.wide && !this.cur && data.files[0]) this.open(data.files[0].name);
         return;
@@ -1335,7 +1336,7 @@ export class CompanionNotes extends TailwindElement {
   private renderSearch() {
     const q = this.searchQ.trim();
     return html`
-      <label class="flex items-center gap-1.5 ${this.wide ? "w-44 min-w-[7.5rem] shrink" : "flex-1 min-w-0"} h-8 px-3 rounded-full border border-line bg-hover text-muted transition-colors focus-within:bg-surface focus-within:border-accent">
+      <label class="flex items-center gap-1.5 ${this.wide ? `w-44 ${this.tight ? "min-w-[4.5rem]" : "min-w-[7.5rem]"} shrink` : "flex-1 min-w-0"} h-8 px-3 rounded-full border border-line bg-hover text-muted transition-colors focus-within:bg-surface focus-within:border-accent">
         ${icon("search", "w-3.5 h-3.5 shrink-0")}
         <input data-notes-search type="text" placeholder=${this.noteFilter === "published" ? "Search published" : "Search"} aria-label="Search notes" title=${`Search notes (${MOD_LABEL}Shift+F)`} .value=${this.searchQ}
           class="flex-1 min-w-0 bg-transparent text-sm text-ink outline-none placeholder:text-muted"
@@ -1354,16 +1355,16 @@ export class CompanionNotes extends TailwindElement {
     const total = this.files.filter((f) => this.matchesNoteFilter(f.name)).length;
     const hits = this.hits?.filter((h) => this.matchesNoteFilter(h.name)).length;
     return html`
-      ${this.wide ? nothing : html`<div class="flex items-center px-3 pt-3 shrink-0">${this.renderSearch()}</div>`}
-      <div class="flex items-center gap-1.5 pl-4 pr-3 pt-3 pb-2 shrink-0">
+      ${this.wide ? nothing : html`<div class="by-lights [--lead:12px] flex items-center px-3 pt-3 shrink-0">${this.renderSearch()}</div>`}
+      <div class="${this.wide ? "by-lights [--lead:16px]" : ""} flex items-center gap-1.5 pl-4 pr-3 pt-3 pb-2 shrink-0">
         ${/* The count is a pill beside the title; "67 notes" under "Notes" said notes twice (2026-11-29). */ ""}
-        <div class="flex-1 min-w-0 flex items-center gap-1.5">
+        <div class="flex-1 min-w-0"><div class="${q || this.noteFilter === "published" ? "" : "page-name"} flex items-center gap-1.5">
           <div class="text-sm font-semibold text-ink truncate">${q ? "Search" : this.noteFilter === "published" ? "Published" : "Notes"}</div>
           ${q && hits === undefined
             ? html`<span class="shrink-0 text-xs text-muted" role="status">Searching…</span>`
             : html`<span class="shrink-0 text-[11px] text-muted px-1.5 py-0.5 rounded-full leading-none tabular-nums" style="background:color-mix(in srgb, var(--color-muted) 13%, transparent);"
                 role=${q ? "status" : nothing} aria-label=${q ? `Found ${hits} ${hits === 1 ? "note" : "notes"}` : `${total} ${total === 1 ? "note" : "notes"}`}>${q ? hits : total}</span>`}
-        </div>
+        </div></div>
         ${/* The globe only switches the list to published articles and back; syncing runs by itself when Notes opens (2026-12-03). */ ""}
         ${this.blogEnabled ? html`<button type="button" aria-pressed=${this.noteFilter === "published"}
             title=${this.noteFilter === "published" ? "Show all notes" : "Show only published articles"} aria-label="Only published articles"
@@ -1492,9 +1493,14 @@ export class CompanionNotes extends TailwindElement {
 
   // ── render: note side ──────────────────────────────────────────────────────
 
+  /** The note's side is too narrow to keep its tools in the middle: they start at the left and the search gives way. */
+  private get tight(): boolean {
+    return this.wide && this.clientWidth - (this.sidebarHidden ? 0 : Math.min(this.sidebarWidth, this.sidebarMaxWidth)) < 500;
+  }
+
   private renderNoteHeader() {
     return html`
-      <div data-notes-header class="grid grid-cols-[minmax(0,1fr)_auto_minmax(max-content,1fr)] items-center px-2 sm:px-3 py-2 shrink-0 min-w-0">
+      <div data-notes-header class="${this.wide && !this.sidebarHidden ? "" : "by-lights [--lead:12px]"} grid ${this.tight ? "grid-cols-[auto_auto_minmax(0,1fr)]" : "grid-cols-[minmax(0,1fr)_auto_minmax(max-content,1fr)]"} items-center px-2 sm:px-3 py-2 shrink-0 min-w-0">
         <div class="flex items-center justify-start min-w-0">${this.wide
           ? (this.sidebarHidden ? iconBtn("layout-sidebar", "Show notes list", () => this.toggleSidebar()) : nothing)
           : html`<button type="button" aria-label="Back to notes" class="flex items-center justify-center w-8 h-8 rounded-lg text-accent hover:bg-hover shrink-0"
