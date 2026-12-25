@@ -1,5 +1,5 @@
-// What the Projects page (cockpit pane "office") gets from /api/projects and
-// /api/projects/detail. Types only, so the client can import them too.
+// What the Projects page (cockpit pane "office") gets from /api/projects,
+// /api/projects/detail and /api/clients. Types only, so the client can import them too.
 
 import type { OfficeStatus } from "../types";
 
@@ -97,4 +97,34 @@ export interface BackupHealth extends BackupEntry {
   lastSuccessAt: string | null; // ISO
   status: "ok" | "late" | "failing" | "missing" | "skipped"; // missing: no success found; skipped: not backed up by choice
   problem: string | null;
+}
+
+/** Someone at a client. Their name and role are their own in People, so a fix there shows here. */
+export interface ClientPerson {
+  id: number; // circle_people.id
+  name: string;
+  role: string | null; // circle_people.title
+  handles: string | null; // what goes to them, at this client
+  heard_as: string | null; // how dictation writes their name when it gets it wrong
+}
+
+/** Who projects are for (lib/clients.ts). null: nobody has filled it in. */
+export interface Client {
+  id: number;
+  name: string; // what the owner calls them
+  legal_name: string | null;
+  about: string | null; // one line: what they do
+  address: string | null;
+  contact: string | null; // web, email, phone, as typed
+  deal: string | null; // what they pay, one line
+  signed: string | null;
+  invoiced_by: string | null;
+  paid: string | null; // so far
+  to_check: string[]; // open doubts
+  app_ids: number[]; // their projects, in the order they were linked
+  people: ClientPerson[]; // by sort_order, then name
+}
+
+export interface ClientsResponse {
+  clients: Client[]; // by name
 }

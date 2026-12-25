@@ -15,8 +15,7 @@
 // note's part their message carried). key is the approval secret, 32 hex characters: older drafts' Telegram
 // messages carried it in their Send and Skip, the approve page's links still take it, and publicDraft() never
 // shows it. kind: "transcript" or "summary" for a voice note's reply, else null. replyTo: the voice
-// note's message id it answers as a quoted reply, in its own chat (replyAt: the note's time, for the fallback
-// "Re voice note HH:MM:"). direct: the owner wrote it in the cockpit and sent it himself. quote: how the reply
+// note's message id it answers as a quoted reply, in its own chat (replyAt: the note's time). direct: the owner wrote it in the cockpit and sent it himself. quote: how the reply
 // went out, "set" (quoted) or "fallback" (a plain message with the "Re voice note" start). approval: only on a
 // draft sent on the owner's approval in an agent's chat, his words approving it (by is then "chat:<agent>"). answers: only
 // on a chat's Replies (lib/replies.mjs), the id of the message it answers; mana: true on Mana's answer to an @mana, which
@@ -72,10 +71,10 @@ export const normText = (s) => String(s ?? "").replace(/ /g, " ").replace(/\r\n
 export const sameText = (a, b) => normText(a) === normText(b);
 
 // Is this sent row the draft? WhatsApp Web draws *bold*, _italic_, ~strike~ and `code` without their
-// marks, and shows a long message's start with "Read more": the start then has to match, 100 characters
+// marks, and a list or a quote without its "1. ", "- " or "> ", and shows a long message's start with "Read more": the start then has to match, 100 characters
 // at least. The caller has already checked the row is the owner's and new since the send began.
 export function sentMatches(rowText, text) {
-  const plain = (s) => normText(String(s ?? "").replace(/[*_~`]/g, ""));
+  const plain = (s) => normText(normText(s).replace(/^(?:\d+\.|[-*>]) /gm, "").replace(/[*_~`]/g, ""));
   if (sameText(rowText, text) || plain(rowText) === plain(text)) return true;
   const shown = plain(rowText).replace(/\s*(?:…|\.\.\.)?\s*(?:Read more)?$/i, "").trim();
   return shown.length >= 100 && plain(text).startsWith(shown);
@@ -94,18 +93,23 @@ export function sentReplyMatches(rowText, text) {
   return false;
 }
 
-// A voice note's reply that couldn't quote the note says which note it answers: "Re voice note 14:05: <text>",
-// the note's time on the chat's clock (timeZone, else the machine's), or "Re voice note: <text>" without one. His own
-// typed reply to a message (direct, no kind) goes as he wrote it: it's his words, and it may answer any message.
-export function replyText(d, timeZone) {
+// A voice note's reply that couldn't quote the note says which note it answers, in bold on a line of its own, so nobody
+// takes it for part of the text: "*Re voice note (1:04)*", then the text. The length is what WhatsApp shows on the note,
+// the same for everyone, where a time of day would be right on one clock only (seconds: the note's, when it's known). His
+// own typed reply to a message (direct, no kind) goes as he wrote it: it's his words, and it may answer any message.
+export function replyText(d, seconds) {
   if (d?.direct && !d?.kind) return String(d?.text ?? "");
-  const t = Number(d?.replyAt);
-  let hm = "";
-  if (Number.isFinite(t) && t > 0) {
-    const fmt = (tz) => new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", ...(tz ? { timeZone: tz } : {}) }).format(new Date(t));
-    try { hm = fmt(timeZone); } catch { hm = fmt(); }
-  }
-  return `Re voice note${hm ? ` ${hm}` : ""}: ${String(d?.text ?? "")}`;
+  const s = Math.round(Number(seconds));
+  const long = s > 0 ? ` (${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")})` : "";
+  return `*Re voice note${long}*\n${String(d?.text ?? "")}`;
+}
+
+/** A chat's message without that line: { note: which note it named, "" when it had none, text }. WhatsApp shows bold without
+ *  its marks. Older messages have it in front of their text, with the time: "Re voice note 14:05: …". */
+export function splitNoteLine(row) {
+  const s = String(row ?? "");
+  const m = /^\*?Re voice note(?: \((\d+:\d\d)\)\*?\s+|\*?\n\s*|(?: \d\d:\d\d)?: )/.exec(s);
+  return m ? { note: `Voice note${m[1] ? ` ${m[1]}` : ""}`, text: s.slice(m[0].length) } : { note: "", text: s };
 }
 
 // A new draft's chat, text, from, kind and replyTo, cleaned; or why it can't be one (a 400).

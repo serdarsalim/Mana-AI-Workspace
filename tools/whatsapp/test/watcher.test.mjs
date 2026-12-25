@@ -630,6 +630,149 @@ function pageHome() {
   return { dir, now, H };
 }
 
+// A home whose chat goes back past state.json's 30 days: four messages from before them (the first of the chat's first read,
+// one filed in a sheet, one with a photo, one nothing was done about) and two from today, one with a photo.
+const PHOTO = (c) => `${c.repeat(64)}.jpg`;
+function oldHome() {
+  const dir = home({ fixture: false });
+  const now = Date.now();
+  const D = 86_400_000;
+  const G = "Quote portal";
+  const msg = (id, days, extra = {}) => ({ id, group: G, sender: "Elif", ts: now - days * D, text: `text ${id}`, links: [], out: false, seenAt: now - days * D, triagedAt: now - days * D + 60_000, ...extra });
+  const messages = [
+    msg("old1", 70, { history: true, firstRead: true }),
+    msg("old2", 65),
+    msg("old3", 40, { attachment: { kind: "image", key: PHOTO("a") } }),
+    msg("old4", 31, { triagedAt: null }),
+    msg("new1", 2),
+    msg("new2", 1, { attachment: { kind: "image", key: PHOTO("b") } }),
+  ];
+  writeFileSync(join(dir, "state.json"), JSON.stringify({ version: 1, messages, ids: { [G]: messages.map((m) => m.id) }, lastRead: { [G]: now - 60_000 } }));
+  writeFileSync(join(dir, "triage.jsonl"), `${JSON.stringify({ at: new Date(now - 65 * D + 60_000).toISOString(), group: G, ids: ["old2"], items: [{ kind: "issue", no: 12 }], range: "Issues!B13:K13" })}\n`);
+  mkdirSync(join(dir, "work", "attachments"), { recursive: true });
+  for (const c of ["a", "b"]) writeFileSync(join(dir, "work", "attachments", PHOTO(c)), `photo ${c}`);
+  const state = () => JSON.parse(readFileSync(join(dir, "state.json"), "utf8"));
+  // The watcher says it before it saves.
+  const saved = async (out, n) => { for (let i = 0; i < 100 && !(out().includes(`state: archived ${n} message(s) seen more than 30 days ago`) && state().messages.length === 2); i++) await new Promise((r) => setTimeout(r, 50)); };
+  const archived = () => readdirSync(join(dir, "archive")).filter((f) => f.endsWith(".jsonl")).sort().flatMap((f) => readFileSync(join(dir, "archive", f), "utf8").trim().split("\n").map((l) => JSON.parse(l)));
+  return { dir, G, messages, state, saved, archived };
+}
+
+test("messages past state.json's 30 days are archived, and the page goes on into them, renamed chat or not", async () => {
+  const { dir, G, messages, state, saved, archived } = oldHome();
+  const port = await freePort();
+  const child = spawn(process.execPath, [WATCHER, "--no-chrome"], { env: envFor(dir, { WA_PORT: String(port) }), stdio: ["ignore", "pipe", "pipe"] });
+  let out = "";
+  child.stdout.on("data", (d) => { out += d; });
+  child.stderr.on("data", (d) => { out += d; });
+  const exited = new Promise((r) => child.on("close", (code) => r(code)));
+  const page = async (name, query = "") => (await request(port, `/messages?chat=${encodeURIComponent(name)}${query}`)).json;
+  try {
+    await saved(() => out, 4);
+    assert.match(out, /state: archived 4 message\(s\) seen more than 30 days ago/);
+    assert.deepEqual(state().messages.map((m) => m.id), ["new1", "new2"]);
+    assert.deepEqual(state().ids[G].length, 6, "none of them comes back as news");
+    assert.deepEqual(archived().map(({ archivedAt, ...m }) => (assert.ok(archivedAt > 0), m)), messages.slice(0, 4), "each as it stood");
+    assert.equal(statSync(join(dir, "archive")).mode & 0o777, 0o700);
+
+    // The page: a first page that fills from the archive, then page by page.
+    const all = await page(G);
+    assert.deepEqual([all.messages.map((m) => m.id), all.more], [["old1", "old2", "old3", "old4", "new1", "new2"], false]);
+    const outcome = (id) => all.batches[all.messages.find((m) => m.id === id).batch]?.kind;
+    assert.deepEqual(["old1", "old2", "old3", "old4", "new1"].map(outcome), ["baseline", "filed", "checked", undefined, "checked"]);
+    const last = await page(G, "&n=2");
+    assert.deepEqual([last.messages.map((m) => m.id), last.more], [["new1", "new2"], true]);
+    const older = await page(G, "&n=3&before=new1");
+    assert.deepEqual([older.messages.map((m) => m.id), older.more], [["old2", "old3", "old4"], true]);
+    const oldest = await page(G, "&n=3&before=old2");
+    assert.deepEqual([oldest.messages.map((m) => m.id), oldest.more], [["old1"], false]);
+
+    // Its photo went along, and opens as the other one does.
+    assert.deepEqual([readdirSync(join(dir, "archive", "attachments")), readdirSync(join(dir, "work", "attachments"))], [[PHOTO("a")], [PHOTO("b")]]);
+    for (const [id, c] of [["old3", "a"], ["new2", "b"]]) {
+      const photo = await request(port, `/attachment?key=${all.messages.find((m) => m.id === id).attachment.key}`);
+      assert.deepEqual([photo.status, photo.type, photo.body], [200, "image/jpeg", `photo ${c}`]);
+    }
+    assert.equal((await request(port, `/attachment?key=${PHOTO("c")}`)).status, 404);
+
+    // Renamed in groups.json: found under the new name, and not under the old one.
+    const data = JSON.parse(readFileSync(join(dir, "groups.json"), "utf8"));
+    Object.assign(data.groups[0], { name: "Quotes", title: G });
+    writeFileSync(join(dir, "groups.json"), JSON.stringify(data));
+    assert.deepEqual((await request(port, "/chats")).json.chats.map((c) => c.name), ["Quotes"]);
+    assert.deepEqual((await page("Quotes")).messages.map((m) => m.id), messages.map((m) => m.id));
+    assert.deepEqual((await page(G)).messages, [], "the example may still send to the old name");
+    assert.deepEqual(state().renames.map((r) => [r.from, r.to]), [[G, "Quotes"]]);
+  } finally {
+    child.kill("SIGTERM");
+    assert.equal(await exited, 0, out);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("an archived message still has its menu: Reply, Send transcript to chat, File as issue", async () => {
+  const { dir, G, messages, state, saved } = oldHome();
+  const note = { ...messages[1], id: "note", text: "[voice, transcribed] Yarın bakalım", voice: { status: "done", seconds: 42, attempts: 1, runs: 1 } };
+  writeFileSync(join(dir, "state.json"), JSON.stringify({ ...state(), messages: [...messages, note] }));
+  const port = await freePort();
+  const cockpit = await fakeCockpit();
+  const DOOR = { "x-mana-secret": "e2e-cockpit-secret-0123456789", "x-mana-user": "alex@example.com" };
+  const child = spawn(process.execPath, [WATCHER, "--no-chrome"], { env: envFor(dir, { WA_PORT: String(port), WA_COCKPIT_SECRET: DOOR["x-mana-secret"], WA_COCKPIT_API: cockpit.api }), stdio: ["ignore", "pipe", "pipe"] });
+  let out = "";
+  child.stdout.on("data", (d) => { out += d; });
+  child.stderr.on("data", (d) => { out += d; });
+  const exited = new Promise((r) => child.on("close", (code) => r(code)));
+  const post = async (path, body) => { const r = await request(port, path, { method: "POST", body: { chat: G, ...body }, headers: DOOR }); return { status: r.status, ...r.json }; };
+  try {
+    await saved(() => out, 5);
+    assert.deepEqual(state().messages.map((m) => m.id), ["new1", "new2"]);
+
+    const reply = await post("/send", { text: "Tamam", replyTo: "old3" });
+    assert.deepEqual([reply.status, reply.draft?.replyTo], [201, "old3"], reply.error);
+    const back = await post("/send", { kind: "transcript", replyTo: "note" });
+    assert.deepEqual([back.status, back.draft?.text], [201, "Yarın bakalım"], back.error);
+    const drafts = readFileSync(join(dir, "work", "drafts.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    assert.deepEqual([reply, back].map((x) => drafts.find((d) => d.id === x.draft.id).replyAt), [messages[2].ts, note.ts], "quoted with their own times");
+    assert.match((await post("/send", { kind: "transcript", replyTo: "old3" })).error, /^that voice note isn't in Mana's copy/);
+    assert.match((await post("/send", { text: "Tamam", replyTo: "nobody" })).error, /^that message isn't in Mana's copy/);
+
+    assert.equal((await post("/raise", { id: "old4" })).status, 200);
+    const page = (await request(port, `/messages?chat=${encodeURIComponent(G)}`)).json;
+    const batch = page.batches[page.messages.find((m) => m.id === "old4").batch];
+    assert.deepEqual([batch.key, batch.issues.map((i) => [i.problem, i.asked])], ["raised:old4", [["text old4", true]]]);
+    assert.deepEqual([(await post("/raise", { id: "nobody" })).status, (await post("/raise", {})).status], [404, 404]);
+  } finally {
+    child.kill("SIGTERM");
+    assert.equal(await exited, 0, out);
+    await cockpit.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the archive can't be written: nothing leaves state.json, and the next read does it", async () => {
+  const { dir, messages, state, archived } = oldHome();
+  const photos = () => [["work", "attachments"], ["archive", "attachments"]].map((d) => readdirSync(join(dir, ...d)));
+  try {
+    // One month's file can't be opened, after the photo has moved and maybe another month is written.
+    const month = join(dir, "archive", `${new Date(messages[2].ts).toISOString().slice(0, 7)}.jsonl`);
+    mkdirSync(month, { recursive: true });
+    const r = await run(["--once", "--no-chrome"], envFor(dir));
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.out, /error archive: 4 message\(s\) stay in state\.json until the next read: EISDIR/);
+    assert.doesNotMatch(r.out, /state: archived/);
+    assert.deepEqual([state().messages, photos()], [messages, [[PHOTO("b")], [PHOTO("a")]]]);
+    rmSync(month, { recursive: true });
+    const again = await run(["--once", "--no-chrome"], envFor(dir));
+    assert.match(again.out, /state: archived 4 message\(s\)/);
+    assert.deepEqual([state().messages.map((m) => m.id), photos()], [["new1", "new2"], [[PHOTO("b")], [PHOTO("a")]]]);
+    assert.deepEqual([...new Set(archived().map((m) => m.id))], ["old1", "old2", "old3", "old4"], "all four, if some twice (lib/archive.mjs gives each once)");
+    const nothing = await run(["--once", "--no-chrome"], envFor(dir));
+    assert.doesNotMatch(nothing.out, /archive/, "nothing to archive, nothing said");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 // A cockpit that takes the watcher's calls (dashboard/src/lib/whatsapp-actions.ts) and keeps them: { path, secret, body }.
 async function fakeCockpit() {
   const calls = [];

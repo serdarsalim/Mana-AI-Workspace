@@ -2,15 +2,16 @@
 // production, for when the Pro can't be reached (MANA_MCP_STANDBY=1).
 //
 // One memory, not two. The Pro stays the only writer. The copy at
-// MANA_VAULT_ROOT (~/.mana-standby/vault; STANDBY.json and office.json sit one
-// level up, outside the mirror) is a one-way mirror that scripts/standby/sync.sh pulls every
-// 15 minutes (rsync --delete, so it never drifts and is never merged back).
+// MANA_VAULT_ROOT (~/.mana-standby/vault; STANDBY.json, office.json and
+// clients.json sit one level up, outside the mirror) is a one-way mirror that
+// scripts/standby/sync.sh pulls every 15 minutes (rsync --delete, so it never
+// drifts and is never merged back).
 // Here every write is refused, so nothing an agent does in standby can create
 // memory that production doesn't have. Answers say how old the copy is.
 //
 // What works: start_session (without the inbox), recall by keyword over the
 // mirrored facts and vault notes, read_memory, get_project_context and
-// list_apps (from the office snapshot the sync saves), get_recent_activity
+// list_apps (from the office and clients the sync saves), get_recent_activity
 // (the vault half). Recall here is keyword-only: the semantic index (Qdrant
 // and its model) stays on the Pro. The cockpit connection (goals, calendar,
 // Publisher, ...) refuses everything: all of it lives on the server.
@@ -163,6 +164,11 @@ export async function standbyOffice(root, pathname) {
   return { apps };
 }
 
+/** The clients, from the snapshot sync.sh saves (GET /api/clients). A copy from before it saved any has none. */
+async function standbyClients(root) {
+  try { return JSON.parse(await fs.readFile(path.join(root, "..", "clients.json"), "utf8")); } catch { return { clients: [] }; }
+}
+
 /** The cockpit, as far as the copy can stand in for it. GETs only. */
 export async function standbyFetch(root, method, pathname) {
   if (method === "GET" && pathname.startsWith("/api/memory/context")) {
@@ -173,5 +179,6 @@ export async function standbyFetch(root, method, pathname) {
     });
   }
   if (method === "GET" && (pathname === "/api/office" || pathname.startsWith("/api/office?"))) return standbyOffice(root, pathname);
+  if (method === "GET" && pathname === "/api/clients") return standbyClients(root);
   throw await refusal(root, method === "GET" ? `this (${pathname.split("?")[0]})` : "this change");
 }

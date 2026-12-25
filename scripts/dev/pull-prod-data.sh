@@ -135,8 +135,9 @@ ssh "${ssh_opts[@]}" "$prod" "cat '$root/.mana/owner.json' 2>/dev/null || true" 
 # the watcher (WA_SNAPSHOT=1, up.sh; tools/whatsapp/README.md "Dev's copy"). Read
 # with tar over ssh from an explicit list: its chats, the Claude every chat runs
 # on (claude.json), which sheet is whose and what was changed in them, what it
-# read, its drafts and sends (and the failed ones dismissed on the Dashboard), the triage's and the
-# skips' logs, plus the end of its log. Never its env
+# read (state.json, and archive/ for older messages, without their photos), its
+# drafts and sends (and the failed ones dismissed on the Dashboard), the triage's
+# and the skips' logs, plus the end of its log. Never its env
 # file (the secrets), the Chrome profile (the linked WhatsApp session), the
 # approval bot's offset or voice audio: none is on the list, and scrub.mjs
 # removes any that turns up. The copy starts empty every time, so a pull wipes
@@ -148,7 +149,7 @@ mkdir -p "$wa/work"
 chmod 700 "$wa" "$wa/work"
 ssh "${ssh_opts[@]}" "$prod" 'cd ~/.mana/whatsapp 2>/dev/null || exit 0
   set --
-  for f in groups.json claude.json state.json triage.jsonl skipped.jsonl sheets.json sheet-changes.jsonl work/drafts.jsonl work/sent.jsonl work/dismissed.json; do
+  for f in groups.json claude.json state.json $(find archive -maxdepth 1 -name "*.jsonl" 2>/dev/null) triage.jsonl skipped.jsonl sheets.json sheet-changes.jsonl work/drafts.jsonl work/sent.jsonl work/dismissed.json; do
     if [ -f "$f" ]; then set -- "$@" "$f"; fi
   done
   if [ $# -gt 0 ]; then COPYFILE_DISABLE=1 tar -cf - "$@"; fi' > "$stage/whatsapp.tar"

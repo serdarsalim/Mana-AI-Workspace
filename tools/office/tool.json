@@ -5,7 +5,7 @@
   "mode": "private",
   "persona": "office-keeper",
   "personaPath": "tools/office/persona.md",
-  "tables": ["office_apps"],
+  "tables": ["office_apps", "office_clients", "office_client_apps", "office_client_people"],
   "mutations": [
     { "name": "add_app",    "args": { "name": "string", "path": "string?", "purpose": "string?", "goal": "string?", "stack": "string?", "repo": "string?", "status": "string?" }, "description": "Catalog a new app/project in the office." },
     { "name": "update_app", "args": { "id": "number", "name": "string?", "path": "string?", "purpose": "string?", "goal": "string?", "stack": "string?", "repo": "string?", "status": "string?" }, "description": "Update fields on a catalogued app." },

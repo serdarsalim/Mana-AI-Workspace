@@ -33,7 +33,7 @@ import "./whatsapp-place";
 import "@/components/ui/sc-tooltip";
 import { openMenu, type MenuEntry } from "@/components/ui/open-menu";
 import { BTN_PRIMARY, BTN_QUIET, BTN_SECONDARY, chatAvatar, linkify, messageAttachment, senderAvatar } from "./whatsapp-ui";
-import { filedLines, messageMenu, notSent, voiceView, withReply, type FiledIn, type FiledIssue, type FiledWhat, type MenuItem } from "./whatsapp-view";
+import { filedLines, messageMenu, notSent, repeatsNote, voiceView, withReply, type FiledIn, type FiledIssue, type FiledWhat, type MenuItem } from "./whatsapp-view";
 
 const PAGE_N = 60;
 const MAX_N = 200;
@@ -46,6 +46,8 @@ const OPEN = new Set(["pending", "approved"]);
 type Item = { t: number; m: PageMessage; d?: undefined } | { t: number; d: PageDraft; m?: undefined };
 const draftAt = (d: PageDraft): number => d.sentAt || d.decidedAt || d.createdAt || 0;
 const KIND_WORD = { transcript: "Transcript", summary: "Summary" } as const;
+/** A voice note's transcript in the chat, for everyone there. The note shows the text, so the page doesn't show it twice. */
+const posted = (sent: boolean) => html`<span class="wa-voice"><sc-icon name="lucide-mic" aria-hidden="true"></sc-icon>${sent ? "Transcript sent to the chat" : "Transcript for the chat"}</span>`;
 /** The element a voice note's Transcript or Show more opens (aria-controls): one per message on the page. */
 const transcriptId = (messageId: string): string => `wa-transcript-${messageId.replace(/[^\w-]/g, "_")}`;
 
@@ -669,6 +671,7 @@ export class WhatsappConversation extends TailwindElement {
   private body(m: PageMessage) {
     const attachment = m.attachment ? messageAttachment(m.attachment) : m.text === "[media]" ? messageAttachment({ kind: "file" }) : nothing;
     if (m.voice) return html`${attachment}${this.voice(m, m.voice)}`;
+    if (m.posted) return posted(true);
     const quote = m.quote ? html`<span class="wa-quote">${m.quote}</span>` : nothing;
     const text = m.text === "[media]" ? "" : m.text || (m.links?.[0] ?? "");
     return html`${quote}${attachment}${text ? html`<span class="vc-text">${linkify(text)}</span>` : nothing}`;
@@ -703,8 +706,12 @@ export class WhatsappConversation extends TailwindElement {
     const tags: Tag[] = sent ? (d.direct || dev ? [] : [sentTag(d)])
       : [d.status === "expired" ? { icon: "clock", label: "Expired" } : { icon: "x", label: d.status === "rejected" ? "Skipped" : "Not sent" }];
     return html`<div class="vc-row is-out ${start ? "is-start" : ""} ${sent ? "" : "is-muted"}">
-      ${this.bubble(`draft:${d.id}`, "out", messageMenu({ text: d.text }), html`<span class="vc-text">${d.text}</span>`, html`${this.tags(tags)}${dev ? DEV_MARK : nothing}${clock(draftAt(d))}`)}
+      ${this.bubble(`draft:${d.id}`, "out", messageMenu({ text: d.text }), sent ? this.draftText(d) : html`<span class="vc-text">${d.text}</span>`, html`${this.tags(tags)}${dev ? DEV_MARK : nothing}${clock(draftAt(d))}`)}
     </div>`;
+  }
+
+  private draftText(d: PageDraft) {
+    return repeatsNote(d, this.page?.messages ?? []) ? posted(d.status === "sent") : html`<span class="vc-text">${d.text}</span>`;
   }
 
   /** A draft still open: waiting for his yes (Send, Skip), or approved and on its way. */
@@ -712,7 +719,7 @@ export class WhatsappConversation extends TailwindElement {
     const text = html`<span class="vc-text">${d.text}</span>`;
     if (d.status === "approved") {
       return html`<div class="vc-row is-out ${start ? "is-start" : ""}">
-        ${this.bubble(`draft:${d.id}`, "out", messageMenu({ text: d.text }), text, html`${d.dev ? DEV_MARK : nothing}Sending…`)}
+        ${this.bubble(`draft:${d.id}`, "out", messageMenu({ text: d.text }), this.draftText(d), html`${d.dev ? DEV_MARK : nothing}Sending…`)}
       </div>`;
     }
     const busy = this.deciding.has(d.id);
@@ -783,7 +790,7 @@ export class WhatsappConversation extends TailwindElement {
     return html`<div class="wa-log" role="log" aria-label=${`Messages in ${p.chat.name}`}>
       ${p.more ? html`<button type="button" class="${BTN_SECONDARY} wa-older" ?disabled=${this.loadingOlder} @click=${() => void this.loadOlder()}>
         ${this.loadingOlder ? "Loading…" : "Show older messages"}</button>` : nothing}
-      ${empty ? html`<p class="vc-pill">${p.chat.kind === "watched" ? "No messages in the last 30 days." : "Nothing sent here yet."}</p>` : out}
+      ${empty ? html`<p class="vc-pill">${p.chat.kind === "watched" ? "No messages yet." : "Nothing sent here yet."}</p>` : out}
       ${this.error ? html`<p class="vc-pill is-error" role="alert">${this.error}</p>` : nothing}
     </div>`;
   }

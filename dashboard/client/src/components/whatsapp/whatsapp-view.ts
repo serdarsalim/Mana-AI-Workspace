@@ -210,6 +210,12 @@ export function voiceView(v: { transcript?: string; summary?: string }, open: bo
   return { summary, transcript, shows: open ? "whole" : "cut", toggle: open ? "Show less" : "Show more" };
 }
 
+/** Whether a draft is a voice note's transcript on its way into the chat, or just sent there, with the note on the page:
+ *  the note shows the text, so the draft only says what it is (as a message with posted does). */
+export function repeatsNote(d: { kind?: string; replyTo?: string }, messages: readonly { id: string; voice?: { transcript?: string } }[]): boolean {
+  return d.kind === "transcript" && messages.some((m) => m.id === d.replyTo && !!m.voice?.transcript);
+}
+
 // ── what a batch became ──────────────────────────────────────────────────────────────────────────────────────────
 
 /** A sheet a batch's rows are in, with the tab they're in. */

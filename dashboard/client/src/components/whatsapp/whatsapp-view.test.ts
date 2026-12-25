@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   Typing, back, backToChat, chatSelected, chatSettings, filedLines, messageMenu, messagesShown, notSent, openAdd, openSettings, pickChat, placeOf,
-  pickWatcher, rebase, removed, renamed, repliesLine, sharedNames, startView, toggleSettings, voiceLine, voiceView, watcherSelected, withReply, type View,
+  pickWatcher, rebase, removed, renamed, repeatsNote, repliesLine, sharedNames, startView, toggleSettings, voiceLine, voiceView, watcherSelected, withReply, type View,
 } from "./whatsapp-view";
 
 const inChat = (name: string): View => pickChat(startView(""), name);
@@ -214,6 +214,15 @@ test("a voice note without a summary shows its transcript cut to two lines, with
 test("a voice note with no transcript yet has nothing to open", () => {
   assert.deepEqual(voiceView({}, false), { summary: "", transcript: "", shows: "folded", toggle: "" });
   assert.equal(voiceView({ transcript: "  " }, true).toggle, "");
+});
+
+test("a transcript on its way into the chat doesn't repeat the note above it", () => {
+  const notes = [{ id: "v1", voice: { transcript: "Thursday works." } }, { id: "v2", voice: {} }, { id: "m1" }];
+  assert.equal(repeatsNote({ kind: "transcript", replyTo: "v1" }, notes), true);
+  assert.equal(repeatsNote({ kind: "transcript", replyTo: "v2" }, notes), false, "the note has no text yet");
+  assert.equal(repeatsNote({ kind: "transcript", replyTo: "gone" }, notes), false, "the note isn't on the page");
+  assert.equal(repeatsNote({ kind: "summary", replyTo: "v1" }, notes), false, "a summary is another text");
+  assert.equal(repeatsNote({ replyTo: "v1" }, notes), false, "his own answer to the note");
 });
 
 test("a message that never went out is left out of the chat: failed, refused, expired or skipped", () => {

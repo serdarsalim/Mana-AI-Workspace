@@ -216,7 +216,8 @@ const place = (w, to, chat = 0) => {
   const line = w.line();
   const items = line.items.filter((it) => it.kind === "issue");
   const index = items.findIndex((it) => it.asked);
-  return placeAsked(w.groups[chat], { key: line.key, ids: line.ids, index, item: items[index], to }, w.ctx);
+  const messages = w.state.messages.filter((m) => line.ids.includes(m.id));
+  return placeAsked(w.groups[chat], { key: line.key, ids: line.ids, messages, index, item: items[index], to }, w.ctx);
 };
 const UNSURE = [[issue({}), issue({ project: "Payroll", problem: "Ben wasn't paid", who: "Ben", task: "Pay Ben" })], [{ n: 1, row: "new", state: "", problem: "", cells: { Status: "Open" } }]];
 

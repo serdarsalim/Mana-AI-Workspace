@@ -1,6 +1,6 @@
-// The watcher's memory, ~/.mana/whatsapp/state.json: the messages it has read (kept 30 days, triaged or
-// not, and the rows it never handles: a chat's first read and late history, marked history), the last 2000
-// message ids per group so a re-read never counts a message twice, when each group
+// The watcher's memory, ~/.mana/whatsapp/state.json: the messages it has read in the last 30 days (triaged or not,
+// and the rows it never handles: a chat's first read and late history, marked history; an older one is in the archive,
+// lib/archive.mjs), the last 2000 message ids per group so a re-read never counts a message twice, when each group
 // was last read, the triage's failures (for the backoff), Claude's last answer per group (so a retry
 // after a failed sheet write doesn't pay for the same answer again), and the issues Mana numbers itself, those with no
 // sheet to go in (issues). What Mana is still looking into (looks, lib/looks.mjs), and the owner's projects as the cockpit
@@ -15,7 +15,7 @@ import { dirname } from "node:path";
 import { voiceOnArrival, voiceSkipped, countPending } from "./voice.mjs";
 import { cleanPhone } from "./jid.mjs";
 
-export const KEEP_MS = 30 * 24 * 60 * 60 * 1000;
+export const KEEP_MS = 30 * 24 * 60 * 60 * 1000; // how long a message stays here, in a file that's rewritten whole at every save
 export const KEEP_IDS = 2000;
 const CUT_MIN = 500; // WhatsApp Web cuts a message at about 770 characters: a shorter one ending "…" was written so
 // A row dated this long before the group's last read was on screen back then (or should have been):
@@ -32,7 +32,7 @@ export const ANSWER_VERSION = 2;
 export const PAUSED_REASON = "the chat was paused";
 
 export function emptyState() {
-  return { version: 1, messages: [], ids: {}, lastRead: {}, failures: {}, answers: {}, chatIds: {}, renamed: {}, issues: {}, paused: {}, rebase: {}, replies: {}, gate: {}, owners: {}, avatars: {}, faces: {}, words: {}, looks: {}, suggested: {}, apps: null };
+  return { version: 1, messages: [], ids: {}, lastRead: {}, failures: {}, answers: {}, chatIds: {}, renamed: {}, renames: [], issues: {}, paused: {}, rebase: {}, added: {}, replies: {}, gate: {}, owners: {}, avatars: {}, faces: {}, words: {}, looks: {}, suggested: {}, apps: null };
 }
 
 const plain = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
@@ -52,12 +52,16 @@ export function normalizeState(s) {
     failures: Object.fromEntries(Object.entries(plain(s.failures)).filter(([, f]) => f && typeof f === "object").map(([k, f]) => [k, typeof f.says === "string" ? f : { count: Number(f.count) || 1, nextAt: 0, says: "Mana is trying again now.", at: Number(f.at) || 0, notified: f.notified === true }])),
     answers: Object.fromEntries(Object.entries(plain(s.answers)).filter(([, a]) => a?.version === ANSWER_VERSION)),
     // Which WhatsApp chat each name stood for (lib/open.mjs identityKey), so a chat renamed in groups.json keeps
-    // its messages (renameChat); renamed: the old names and the new, for the triage logs' lines (lib/chats.mjs).
+    // its messages (renameChat); renamed: the old names and the new, for the triage logs' lines (lib/chats.mjs). renames:
+    // each rename with its time, for the archive's (lib/archive.mjs nameNow).
     chatIds: strings(s.chatIds),
     renamed: strings(s.renamed),
+    renames: (Array.isArray(s.renames) ? s.renames : []).filter((r) => typeof r?.from === "string" && typeof r.to === "string" && Number(r.at) > 0),
     issues: plain(s.issues),
     looks: Object.fromEntries(Object.entries(plain(s.looks)).filter(([, v]) => v && typeof v === "object" && typeof v.chat === "string")),
     suggested: times(s.suggested),
+    // Since when each chat not read yet is on the list (noteAdded).
+    added: times(s.added),
     apps: Array.isArray(s.apps?.list) ? { at: Number(s.apps.at) || 0, list: s.apps.list } : null,
     avatars: plain(s.avatars),
     // A chat's senders' photos in WhatsApp: { [chat]: { [sender]: { key?, checkedAt } } } (lib/attachments.mjs).
@@ -78,19 +82,20 @@ const strings = (v) => Object.fromEntries(Object.entries(plain(v)).filter(([k, x
 
 // A chat renamed in groups.json, the same WhatsApp chat under a new name: what the watcher keeps under the old
 // name moves to the new one (its messages, the ids it has seen, when it was read, a triage's failure and its
-// cached answer). Returns how many messages moved.
-export function renameChat(state, from, to) {
+// cached answer). Its archived messages keep the old name, and are found by renames. Returns how many messages moved.
+export function renameChat(state, from, to, at = Date.now()) {
   if (!from || !to || from === to) return 0;
   let moved = 0;
   for (const m of state.messages) if (m.group === from) { m.group = to; moved++; }
   if (state.ids[from]) state.ids[to] = [...new Set([...(state.ids[to] || []), ...state.ids[from]])].slice(-KEEP_IDS);
   if (state.lastRead[from] != null) state.lastRead[to] = Math.max(Number(state.lastRead[to]) || 0, Number(state.lastRead[from]) || 0);
-  for (const k of ["failures", "answers", "issues", "paused", "rebase", "replies", "gate", "avatars", "faces", "words"]) if (state[k][from] != null && state[k][to] == null) state[k][to] = state[k][from];
-  for (const k of ["ids", "lastRead", "failures", "answers", "issues", "paused", "rebase", "replies", "gate", "avatars", "faces", "words"]) delete state[k][from];
+  for (const k of ["failures", "answers", "issues", "paused", "rebase", "added", "replies", "gate", "avatars", "faces", "words"]) if (state[k][from] != null && state[k][to] == null) state[k][to] = state[k][from];
+  for (const k of ["ids", "lastRead", "failures", "answers", "issues", "paused", "rebase", "added", "replies", "gate", "avatars", "faces", "words"]) delete state[k][from];
   for (const l of Object.values(state.looks)) if (l.chat === from) l.chat = to;
   for (const [old, now] of Object.entries(state.renamed)) if (now === from) state.renamed[old] = to;
   state.renamed[from] = to;
   delete state.renamed[to];
+  state.renames.push({ from, to, at });
   return moved;
 }
 
@@ -206,33 +211,53 @@ export function notePause(state, groups, now) {
   return out;
 }
 
+// A chat's first read comes up to 2 minutes after the owner adds it, and what's written in between is news, not history
+// (mergeRead's since). added[name]: when a chat not read yet was first seen on the list; it goes once the chat is read, or
+// gone from the list. → whether anything changed.
+export function noteAdded(state, groups, now) {
+  const waiting = new Set(groups.map((g) => g.name).filter((name) => !state.ids[name]));
+  let changed = false;
+  for (const name of Object.keys(state.added)) if (!waiting.has(name)) { delete state.added[name]; changed = true; }
+  for (const name of waiting) if (!state.added[name]) { state.added[name] = now; changed = true; }
+  return changed;
+}
+
+// Where a first read's news starts: the first row sent since the chat was added, by its minute, as WhatsApp's times are.
+// A time still to come is a voice note's from days ago under today's date (baselineTimes), so it's no news.
+function newsFrom(list, ts, since, now) {
+  const from = since > 0 ? list.findIndex((r, i) => Number(r.ts) > 0 && ts[i] >= since - (since % 60_000) && ts[i] <= now) : -1;
+  return from < 0 ? list.length : from;
+}
+
 // Rows read from a group's chat (JS_READ_MESSAGES's shape: id, ts, sender, text, links, out, forwarded; a fixture
 // may add seenAt). Ids not seen before become messages, except:
 // - a group's first read is a baseline (unless baseline is false): its rows are kept as history (history and
-//   firstRead), so switching the watcher on, or adding a group, doesn't triage the chat's history. A first
-//   read with no rows doesn't count, so a chat that hadn't drawn yet gets its baseline next time.
+//   firstRead), so switching the watcher on, or adding a group, doesn't triage the chat's history. What was sent
+//   since the chat was added (since, noteAdded) is news all the same. A first read with no rows doesn't count, so
+//   a chat that hadn't drawn yet gets its baseline next time.
 // - rows dated before historyBefore are history WhatsApp Web loaded late: kept as history, not news.
 // - after a pause (rebase: when the chat was resumed), rows dated up to then, or with no time, came in while it
 //   was paused: kept as history marked paused, never acted on.
 // A message with no time (ts 0) takes the time it was seen. A voice note's row (voice: true, or a fixture's
 // { status }) keeps a voice field and gets its marker as text (lib/voice.mjs); voiceOff says why this
 // chat's notes aren't transcribed ("" when they are). Only fresh messages are returned in fresh.
-export function mergeRead(state, group, rows, now, { baseline = true, historyBefore = 0, voiceOff = "", rebase = 0 } = {}) {
+export function mergeRead(state, group, rows, now, { baseline = true, historyBefore = 0, voiceOff = "", rebase = 0, since = 0 } = {}) {
   const list = (rows || []).filter((r) => r && typeof r.id === "string" && r.id);
   const result = { fresh: [], baseline: 0, history: 0, paused: 0, onScreen: list.length };
-  const known = state.ids[group];
+  let known = state.ids[group];
   if (!known && baseline) {
     if (!list.length) return result;
     const times = baselineTimes(list, now);
+    const from = newsFrom(list, times, since, now);
     const kept = new Set();
-    list.forEach((r, i) => {
+    list.slice(0, from).forEach((r, i) => {
       if (kept.has(r.id)) return;
       kept.add(r.id);
       state.messages.push(historyMessage(r, group, times[i], now, true));
     });
-    state.ids[group] = [...kept].slice(-KEEP_IDS);
-    result.baseline = state.ids[group].length;
-    return result;
+    known = state.ids[group] = [...kept].slice(-KEEP_IDS);
+    result.baseline = known.length;
+    if (from === list.length) return result;
   }
   const ids = known ? [...known] : [];
   const seen = new Set(ids);
@@ -275,12 +300,18 @@ export function mergeRead(state, group, rows, now, { baseline = true, historyBef
   return result;
 }
 
-// Messages seen more than keepMs ago go, triaged or not, and history by its own time (a first read can hold
-// months-old messages); so do id lists past 2000 and stale answers. Returns how many messages went.
-export function prune(state, now, keepMs = KEEP_MS) {
-  const before = state.messages.length;
+/** The messages prune takes out: those seen more than keepMs ago, triaged or not, and history by its own time (a first
+ *  read can hold months-old messages). The watcher has them in the archive before it prunes (archiveOld). */
+export function leaving(state, now, keepMs = KEEP_MS) {
   const at = (m) => (m.history ? Number(m.ts) || Number(m.seenAt) || 0 : Number(m.seenAt) || 0);
-  state.messages = state.messages.filter((m) => now - at(m) < keepMs);
+  return state.messages.filter((m) => now - at(m) >= keepMs);
+}
+
+// What's past its time goes from state.json: the messages in leaving, id lists past 2000, stale answers. Returns how many
+// messages went.
+export function prune(state, now, keepMs = KEEP_MS) {
+  const gone = new Set(leaving(state, now, keepMs));
+  state.messages = state.messages.filter((m) => !gone.has(m));
   for (const [g, ids] of Object.entries(state.ids)) if (ids.length > KEEP_IDS) state.ids[g] = ids.slice(-KEEP_IDS);
   for (const [g, a] of Object.entries(state.answers)) if (!a || !(now - a.at <= (a.tried ? keepMs : ANSWER_TTL_MS))) delete state.answers[g];
   // A suggested reply is made after the messages it answers were seen, so they're gone by then and it can't come back.
@@ -289,7 +320,7 @@ export function prune(state, now, keepMs = KEEP_MS) {
   for (const book of Object.values(state.issues)) {
     if (book && Array.isArray(book.items)) book.items = book.items.filter((it) => now - (Number(it?.updatedAt) || Number(it?.at) || 0) < keepMs);
   }
-  return before - state.messages.length;
+  return gone.size;
 }
 
 // ── Issues Mana numbers itself ────────────────────────────────────────────────────────────────────────────────

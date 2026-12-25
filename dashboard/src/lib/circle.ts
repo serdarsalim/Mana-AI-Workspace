@@ -39,7 +39,7 @@ export function getCircleLastImage(): string | null {
 // circle_notes.title was added after the first ship; ALTER it on lazily for
 // tables the framework created before the column existed (mirrors office).
 let circleSchemaReady = false;
-function ensureCircleSchema(): void {
+export function ensureCircleSchema(): void {
   if (circleSchemaReady) return;
   try { db.exec(`ALTER TABLE circle_notes ADD COLUMN title TEXT`); } catch { /* exists */ }
   // Multi-circle membership table (mirrors schema.sql for processes started
@@ -55,7 +55,7 @@ function ensureCircleSchema(): void {
   CREATE INDEX IF NOT EXISTS idx_circle_memberships_person ON circle_memberships(person_id);`);
   db.exec(`INSERT OR IGNORE INTO circle_memberships (user_login, person_id, circle_id)
            SELECT user_login, id, circle_id FROM circle_people WHERE circle_id IS NOT NULL`);
-  for (const c of ["rhythm_days INTEGER", "wa_name TEXT", "wa_link TEXT", "wa_photo TEXT", "wa_photo_key TEXT"]) {
+  for (const c of ["rhythm_days INTEGER", "wa_name TEXT", "wa_link TEXT", "wa_photo TEXT", "wa_photo_key TEXT", "heard_as TEXT"]) {
     try { db.exec(`ALTER TABLE circle_people ADD COLUMN ${c}`); } catch { /* exists */ }
   }
   db.exec(`CREATE TABLE IF NOT EXISTS circle_touches (
@@ -89,6 +89,7 @@ export interface PersonRow {
   circle_id: number | null;
   photo: string | null;
   title: string | null;
+  heard_as: string | null; // how dictation writes their name when it gets it wrong
   company: string | null;
   location: string | null;
   email: string | null;
@@ -376,7 +377,7 @@ export function createPerson(args: CreatePersonArgs): number {
 }
 
 type PersonPatch = Partial<Pick<PersonRow,
-  "name" | "circle_id" | "photo" | "title" | "company" | "location" | "email" | "phone" | "tags" | "bio" |
+  "name" | "circle_id" | "photo" | "title" | "heard_as" | "company" | "location" | "email" | "phone" | "tags" | "bio" |
   "next_meet_date" | "next_meet_notify" | "last_talked_at" | "last_met_at" | "rhythm_days" | "wa_name">>;
 
 export function patchPerson(id: number, patch: PersonPatch): boolean {
@@ -398,7 +399,7 @@ export function patchPerson(id: number, patch: PersonPatch): boolean {
     }
   }
   const cols = [
-    "name", "circle_id", "photo", "title", "company", "location", "email", "phone",
+    "name", "circle_id", "photo", "title", "heard_as", "company", "location", "email", "phone",
     "tags", "bio", "next_meet_date", "next_meet_notify", "last_talked_at", "last_met_at", "rhythm_days", "wa_name",
   ] as const;
   const fields: string[] = [];
@@ -416,8 +417,11 @@ export function patchPerson(id: number, patch: PersonPatch): boolean {
 export function deletePerson(id: number): boolean {
   ensureCircleSchema();
   const user = currentUser();
+  const tables = ["circle_facts", "circle_notes", "circle_actions", "circle_pending", "circle_memberships", "circle_touches"];
+  // The clients they work at (lib/clients.ts): the office tool's table, so it may not be there.
+  if (db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'office_client_people'`).get()) tables.push("office_client_people");
   const tx = db.transaction(() => {
-    for (const t of ["circle_facts", "circle_notes", "circle_actions", "circle_pending", "circle_memberships", "circle_touches"]) {
+    for (const t of tables) {
       db.prepare(`DELETE FROM ${t} WHERE person_id = ? AND user_login = ?`).run(id, user);
     }
     return db.prepare(`DELETE FROM circle_people WHERE id = ? AND user_login = ?`).run(id, user).changes;

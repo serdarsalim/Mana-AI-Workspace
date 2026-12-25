@@ -35,6 +35,7 @@ before(async () => {
     '---\nid: "b"\nkind: "fact"\ndomain: "work"\nproject: "pulse"\nstatus: "superseded"\nvalid_to: "2026-01-01"\n---\nPulse deploys Convex by hand from the laptop.\n');
   await writeFile(path.join(home, "STANDBY.json"), JSON.stringify({ syncedAt: new Date(Date.now() - 20 * 60_000).toISOString(), prodHead: "abc123" }));
   await writeFile(path.join(home, "office.json"), JSON.stringify({ apps: [{ id: 1, name: "pulse", status: "active", path: "my-portfolio/pulse", docs: [] }, { id: 2, name: "old", status: "archived" }] }));
+  await writeFile(path.join(home, "clients.json"), JSON.stringify({ clients: [{ id: 1, name: "Harbour Inn", legal_name: null, about: "A small hotel", address: null, contact: null, deal: null, signed: null, invoiced_by: null, paid: null, to_check: [], app_ids: [1], people: [] }] }));
   proc = spawn(process.execPath, [path.join(here, "server.js")], {
     env: { ...process.env, MANA_MCP_STANDBY: "1", MANA_VAULT_ROOT: vault, MANA_PROPOSAL_DIR: path.join(home, "proposals"), MANA_COCKPIT_URL: "http://127.0.0.1:9" },
     stdio: ["pipe", "pipe", "inherit"],
@@ -84,6 +85,8 @@ test("session start, project context and the app directory come from the copy", 
   assert.match(s.inbox.unavailable, /server, which is down/);
   const p = JSON.parse(text(await call("get_project_context", { project: "pulse" })));
   assert.equal(p.workdir, "~/my-portfolio/pulse");
+  assert.deepEqual(p.clients, [{ name: "Harbour Inn", about: "A small hotel" }], "who it's for comes from the copy too");
+  assert.equal(JSON.parse(text(await call("get_project_context", { project: "harbour inn" }))).projects[0].name, "pulse");
   const apps = text(await call("list_apps", { status: "active" }));
   assert.match(apps, /pulse/);
   assert.doesNotMatch(apps, /"old"/);

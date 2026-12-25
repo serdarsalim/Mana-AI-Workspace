@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const TYPES = new Map(Object.entries({
@@ -122,6 +122,16 @@ export async function captureAttachment(evaluate, dir, id, { photo = false } = {
   const path = join(dir, key);
   if (!existsSync(path)) writeFileSync(path, body, { mode: 0o600 });
   return { key, kind, ...(asset.name ? { name: asset.name.slice(0, 180) } : {}) };
+}
+
+/** Moves the files of messages that are about to be archived into the archive's folder, where the sweep below doesn't come.
+ *  GET /attachment looks in both, so one that a message still in state.json shows too, or somebody's photo, opens as before. */
+export function archiveAttachments(dir, to, messages) {
+  for (const key of new Set(messages.map((m) => m.attachment?.key))) {
+    if (!typeOf(key) || !existsSync(join(dir, key))) continue;
+    mkdirSync(to, { recursive: true, mode: 0o700 });
+    renameSync(join(dir, key), join(to, key));
+  }
 }
 
 export function sweepAttachments(dir, messages, avatars, now, faces = {}) {

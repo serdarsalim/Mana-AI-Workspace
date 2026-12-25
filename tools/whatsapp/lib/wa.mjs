@@ -822,7 +822,7 @@ export const JS_SEND_BUTTON = (chat, text) => `(() => {
 // button (data-icon down-context or a chevron, or an aria-label like "Context menu"), a right-click when there
 // is none, the Reply item (by its label), the banner (a "Quoted message" outside every row) and its close
 // button. So the watcher checks the banner right before it sends, and without one sends a plain message
-// starting "Re voice note HH:MM:".
+// starting "Re voice note".
 
 // The quote banner: a quoted message in #main outside every message row and the header, or null.
 const QUOTE_BANNER = `() => {

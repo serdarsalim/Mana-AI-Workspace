@@ -24,7 +24,7 @@
 //   focus(title)       focuses the composer for Enter → "focused" or why not (JS_COMPOSER_FOCUS)
 //   enter()            presses Enter
 //   read()             the message rows, after the press (JS_READ_MESSAGES)
-//   replyText()        the draft as a plain reply that names its note ("Re voice note 14:05: …", lib/drafts.mjs)
+//   replyText()        the draft as a plain reply that names its note ("*Re voice note (1:04)*" over it, lib/drafts.mjs)
 //   typing()           told once, before the first step that may put something into the chat
 //   sleep(ms), now(), log(line)
 import { cleanPhone, identityMatch } from "./jid.mjs";

@@ -1,12 +1,12 @@
 // The photos of who writes in a group (lib/attachments.mjs): whose to take, what is kept, and that every message of theirs
-// shows it.
+// shows it. And where a message's own files go once it's archived.
 import "./owner-env.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FACES_A_READ, FACE_EVERY_MS, FACE_RETRY_MS, facesDue, noteFace, sweepAttachments } from "../lib/attachments.mjs";
+import { archiveAttachments, FACES_A_READ, FACE_EVERY_MS, FACE_RETRY_MS, facesDue, noteFace, readAttachment, sweepAttachments } from "../lib/attachments.mjs";
 import { chatPage } from "../lib/chats.mjs";
 import { emptyState, normalizeState, renameChat } from "../lib/state.mjs";
 
@@ -56,4 +56,29 @@ test("photos stay on disk while someone shows them, and follow a renamed chat", 
     assert.deepEqual(normalizeState(JSON.parse(JSON.stringify(state))).faces, { "Ops team": { Maya: { key: "face.jpg", checkedAt: NOW } } });
     assert.deepEqual(normalizeState({ faces: { Ops: "x" } }).faces, { Ops: {} });
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("an archived message's files move to the archive, where the sweep takes none of them", () => {
+  const home = mkdtempSync(join(tmpdir(), "wa-files-"));
+  const [dir, to] = [join(home, "attachments"), join(home, "archive", "attachments")];
+  const key = (c, ext = "jpg") => `${c.repeat(64)}.${ext}`;
+  const file = (k) => { writeFileSync(join(dir, k), k); utimesSync(join(dir, k), 1, 1); };
+  const message = (id, k) => ({ id, attachment: { kind: "image", ...(k ? { key: k } : {}) } });
+  try {
+    archiveAttachments(dir, to, [{ id: "text" }, message("never kept")]);
+    assert.ok(!existsSync(to), "no folder for messages without a file");
+    mkdirSync(dir);
+    for (const k of [key("a"), key("b", "pdf"), key("c"), key("d")]) file(k);
+    writeFileSync(join(home, "state.json"), "{}");
+    // Two of the messages that leave show the same photo, and a message that stays shows the other's file.
+    archiveAttachments(dir, to, [message("1", key("a")), message("2", key("a")), message("3", key("b", "pdf")), message("4", key("e")), message("5", "../state.json")]);
+    sweepAttachments(dir, [message("6", key("c")), message("7", key("b", "pdf"))], {}, NOW, {});
+    assert.deepEqual([readdirSync(to).sort(), statSync(to).mode & 0o777], [[key("a"), key("b", "pdf")], 0o700]);
+    assert.deepEqual([readdirSync(dir), existsSync(join(home, "state.json"))], [[key("c")], true], "the sweep still takes what nobody shows, and nothing else moved");
+    assert.equal(String(readAttachment(to, key("a")).body), key("a"));
+    // The photo comes in again with a newer message, and that one is archived in its turn.
+    file(key("a"));
+    archiveAttachments(dir, to, [message("8", key("a"))]);
+    assert.deepEqual([existsSync(join(dir, key("a"))), readdirSync(to).length], [false, 2]);
+  } finally { rmSync(home, { recursive: true, force: true }); }
 });

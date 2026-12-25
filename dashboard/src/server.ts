@@ -101,6 +101,9 @@ import { syncDraftMetrics, syncAllPublisherMetrics, startPublisherMetricsTick, h
 import { listTools, listToolsEffective, getTool } from "./lib/tools";
 import { syncLinkedInPosts } from "./lib/publisher-linkedin-sync";
 import { listProjects, projectDetail, watchProjectNotes } from "./lib/projects";
+import {
+  ClientError, clientsOfPerson, createClient, deleteClient, linkClientApp, linkClientPerson, listClients, patchClient, unlinkClientApp, unlinkClientPerson,
+} from "./lib/clients";
 import { openLiveStream, publishLive, liveScopeForPath, parseAgentEvent, parseOpenEvent, parseUiRequest, requestUi, answerUi } from "./lib/live";
 import {
   getGroceryItem, restoreGroceryItem, listGrocery, groceryLastEditedAt, createGroceryItem, setGroceryStatus, patchGroceryItem, deleteGroceryItem, reorderGrocery, backfillGroceryEmojis,
@@ -4904,6 +4907,45 @@ async function route(req: http.IncomingMessage, res: http.ServerResponse): Promi
       detail.backups = backupHealth(readBackups(row?.backups), { job: jobRecord });
       return sendJson(res, 200, detail);
     }
+    // ── Clients: who the projects are for, with their people from People (lib/clients.ts) ──
+    if (p === "/api/clients" || p.startsWith("/api/clients/")) {
+      if (user.role !== "owner") return sendJson(res, 403, { error: "owner only" });
+      try {
+        if (req.method === "GET" && p === "/api/clients") return sendJson(res, 200, { clients: listClients() });
+        if (req.method === "POST" && p === "/api/clients") return sendJson(res, 200, { id: createClient(await readBody(req)) });
+        const clientM = p.match(/^\/api\/clients\/(\d+)$/);
+        if (req.method === "PATCH" && clientM && clientM[1]) {
+          patchClient(Number(clientM[1]), await readBody(req));
+          return sendJson(res, 200, { ok: true });
+        }
+        if (req.method === "DELETE" && clientM && clientM[1]) {
+          deleteClient(Number(clientM[1]));
+          return sendJson(res, 200, { ok: true });
+        }
+        const clientAppM = p.match(/^\/api\/clients\/(\d+)\/apps\/(\d+)$/);
+        if (req.method === "PUT" && clientAppM && clientAppM[1] && clientAppM[2]) {
+          linkClientApp(Number(clientAppM[1]), Number(clientAppM[2]));
+          return sendJson(res, 200, { ok: true });
+        }
+        if (req.method === "DELETE" && clientAppM && clientAppM[1] && clientAppM[2]) {
+          unlinkClientApp(Number(clientAppM[1]), Number(clientAppM[2]));
+          return sendJson(res, 200, { ok: true });
+        }
+        const clientPersonM = p.match(/^\/api\/clients\/(\d+)\/people\/(\d+)$/);
+        if (req.method === "PUT" && clientPersonM && clientPersonM[1] && clientPersonM[2]) {
+          linkClientPerson(Number(clientPersonM[1]), Number(clientPersonM[2]), await readBody(req));
+          return sendJson(res, 200, { ok: true });
+        }
+        if (req.method === "DELETE" && clientPersonM && clientPersonM[1] && clientPersonM[2]) {
+          unlinkClientPerson(Number(clientPersonM[1]), Number(clientPersonM[2]));
+          return sendJson(res, 200, { ok: true });
+        }
+      } catch (e) {
+        if (e instanceof ClientError) return sendJson(res, e.status, { error: e.message });
+        throw e;
+      }
+      return sendJson(res, 404, { error: "not found" });
+    }
 
     // ── WhatsApp (tool: tools/whatsapp/, owner only): the watcher, its chats, activity and drafts ──
     // The watcher listens on the Pro's loopback and keeps its files in ~/.mana/whatsapp; these carry both into
@@ -6202,13 +6244,13 @@ async function route(req: http.IncomingMessage, res: http.ServerResponse): Promi
     if (req.method === "GET" && personM && personM[1]) {
       const detail = getPersonDetail(Number(personM[1]));
       if (!detail) return sendJson(res, 404, { error: "not found" });
-      return sendJson(res, 200, { person: photoRef(detail) });
+      return sendJson(res, 200, { person: { ...photoRef(detail), clients: clientsOfPerson(detail.id) } });
     }
     if (req.method === "PATCH" && personM && personM[1]) {
       const id = Number(personM[1]);
       const body = await readBody(req, 2 * 1024 * 1024);
       const patch: Record<string, string | number | null> = {};
-      for (const k of ["name", "title", "company", "location", "email", "phone", "bio"] as const) {
+      for (const k of ["name", "title", "heard_as", "company", "location", "email", "phone", "bio"] as const) {
         if (k in body) patch[k] = body[k] == null ? null : String(body[k]);
       }
       if ("photo" in body) patch.photo = body.photo == null ? null : String(body.photo);

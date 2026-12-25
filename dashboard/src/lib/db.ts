@@ -1923,8 +1923,11 @@ export function patchOfficeApp(
 }
 
 export function deleteOfficeApp(id: number): boolean {
-  const r = db.prepare(`DELETE FROM office_apps WHERE id = ? AND user_login = ?`).run(id, currentUser());
-  return r.changes > 0;
+  const user = currentUser();
+  return db.transaction(() => {
+    db.prepare(`DELETE FROM office_client_apps WHERE app_id = ? AND user_login = ?`).run(id, user); // its clients stay
+    return db.prepare(`DELETE FROM office_apps WHERE id = ? AND user_login = ?`).run(id, user).changes > 0;
+  })();
 }
 
 // ────────────────────────────────────────────────────────────────────────

@@ -1,8 +1,9 @@
 // What the cockpit's WhatsApp page shows (watcher.mjs GET /chats and GET /messages): the chats, each with a
 // preview, and one chat's messages with what Mana did about them. All of it comes from what the watcher keeps:
-// state.json's messages (30 days), the drafts (lib/drafts.mjs), and triage.jsonl and skipped.jsonl, whose lines
-// name the message ids each triage handled. Nothing is guessed: a message whose triage left no line it can find
-// says only that it was checked.
+// the messages in state.json (the last 30 days) and, once a page goes past those, in the archive (lib/archive.mjs), the
+// drafts (lib/drafts.mjs), and triage.jsonl and skipped.jsonl, whose lines name the message ids each triage handled.
+// Nothing is guessed: a message whose triage left no line it can find says only that it was checked, and one that got
+// into the archive without a triage says nothing.
 //
 // What Mana did with incoming messages (an outcome per batch: the page shows it under the batch's last incoming
 // message):
@@ -36,7 +37,9 @@
 //
 // Pure functions on plain data, plus readTail, so test/chats.test.mjs covers them without Chrome.
 import { closeSync, fstatSync, openSync, readSync } from "node:fs";
-import { DONE_MARK, holdsThread, shortNote, summaryOf, WAIT_MS } from "./voice.mjs";
+import { when } from "./archive.mjs";
+import { splitNoteLine } from "./drafts.mjs";
+import { DONE_MARK, holdsThread, isPostedBack, shortNote, summaryOf, WAIT_MS } from "./voice.mjs";
 import { identityOf } from "./jid.mjs";
 import { PAUSED_REASON } from "./state.mjs";
 import { OFF_REASON } from "./pipeline.mjs";
@@ -58,7 +61,6 @@ const short = (v, max) => {
   const s = String(v ?? "").replace(/\s+/g, " ").trim();
   return s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s;
 };
-const when = (m) => Number(m.ts) || Number(m.seenAt) || 0;
 // A transcribed note's text without its marker (lib/voice.mjs doneText).
 const transcriptOf = (m) => (String(m.text ?? "").startsWith(DONE_MARK) ? String(m.text).slice(DONE_MARK.length).trim() : "");
 
@@ -76,6 +78,14 @@ export function splitQuote(text) {
   }
   const at = s.indexOf(") ", head.length);
   return at < 0 ? { quote: "", text: s } : { quote: s.slice(head.length, at).trim(), text: s.slice(at + 2).trim() };
+}
+// The same for a reply that couldn't quote its voice note and names it on a line of its own (lib/drafts.mjs replyText): the
+// page shows that line as it shows a quote, apart from the text.
+function quoteOf(row) {
+  const q = splitQuote(row);
+  if (q.quote) return q;
+  const { note, text } = splitNoteLine(row);
+  return { quote: note, text };
 }
 const draftAt = (d) => Number(d.sentAt) || Number(d.decidedAt) || Number(d.createdAt) || 0;
 const num = (v) => (v === "" || v == null || !Number.isFinite(Number(v)) ? null : Number(v));
@@ -326,19 +336,30 @@ function shownBatch({ at: _at, key, ...b }, name, { log, looks }) {
   return { ...b, ...(asks ? { key } : {}), ...(old ? { sheets: [log], rows: b.rows.map((r) => ({ ...r, sheet: log.id })) } : {}), ...(look.length ? { look } : {}) };
 }
 
+// The first n of a list that's made as it's read, and no more of it made.
+function firstOf(list, n) {
+  const out = [];
+  for (const x of list) if (out.push(x) === n) break;
+  return out;
+}
+
 /**
  * One chat's messages, oldest first: the last n (default 100, at most 200) before the message before (an id), with
  * what Mana did about them (batches, by the key each incoming message carries) and its drafts. The first page (no
  * before) carries every open draft (pending, approved) and suggested reply (suggestedReplies); every page carries the decided drafts of its own stretch of
  * time that didn't become one of its messages. → { code: 200, page } or { code: 404, error }.
+ * messages: state.json's. archive({ from, skip }): the chat's older ones, newest first (lib/archive.mjs readArchive), asked
+ * for only when the page goes past those, and read only as far as the page goes.
  * page: { chat: { name, kind, title, jid, phone, type, paused?, manaHere? }, messages, batches, drafts, suggested?, more }. sendTo:
  * groups.json's sendTo as entries (lib/jid.mjs sendToList). faces: the chat's senders' photos (state.faces), so every
  * message of theirs shows the same one. sorts(group): whether the chat's messages are sorted. log: the sheet the chat's
  * issues go in, { id, name, gid } or null, for lines that don't say. looks: those that haven't come back (state.looks).
  * suggested: the suggested replies the owner is done with (state.suggested).
+ * fromMana(m): whether Mana's own account wrote it. A message that only repeats a voice note on the page is posted: the page
+ * shows the text once, on the note.
  * mana(group): on the owner's account, the chat on Mana's own, { name, access }, or null.
  */
-export function chatPage({ gate = () => null, mana = () => null, sorts = () => true, log = null, looks = {}, suggested = {}, faces = {}, name, groups = [], sendTo = [], messages = [], drafts = [], index, failures = {}, quietMs = 0, voiceWaitMs = WAIT_MS, now, n, before }) {
+export function chatPage({ gate = () => null, mana = () => null, sorts = () => true, log = null, looks = {}, suggested = {}, faces = {}, name, groups = [], sendTo = [], messages = [], fromMana = () => false, archive = () => [], drafts = [], index, failures = {}, quietMs = 0, voiceWaitMs = WAIT_MS, now, n, before }) {
   const group = groups.find((g) => g.name === name) || null;
   const only = sendTo.find((c) => c.name === name) || null;
   const chatDrafts = drafts.filter((d) => d.chat === name);
@@ -347,30 +368,41 @@ export function chatPage({ gate = () => null, mana = () => null, sorts = () => t
   const held = group ? gate(group) : null;
   const chat = { name, kind, ...identityOf(group || only || {}), ...(group?.paused === true ? { paused: true } : {}), ...(held ? { gate: held } : {}), ...(group && mana(group) ? { manaHere: mana(group) } : {}) };
   const all = messages.filter((m) => m.group === name).sort((a, b) => when(a) - when(b));
+  const here = new Set(all.map((m) => m.id));
   const size = Math.min(MAX_PAGE, Math.max(1, Number.isInteger(n) && n > 0 ? n : PAGE));
-  let end = all.length;
-  if (before) {
-    end = all.findIndex((m) => m.id === before);
-    // Gone (kept 30 days): nothing older to give.
-    if (end < 0) return { code: 200, page: { chat, messages: [], batches: {}, drafts: [], more: false } };
-  }
+  const from = before && !here.has(before) ? before : ""; // it's in the archive, and so is all before it
+  const end = from ? 0 : before ? all.findIndex((m) => m.id === before) : all.length;
   const start = Math.max(0, end - size);
   const shown = all.slice(start, end);
+  let more = start > 0;
+  let hi = before && !from ? when(all[end]) : Infinity;
+  if (!more) {
+    // The rest of the page and one more, which says whether it goes on. With from, that message itself comes first.
+    const room = size - shown.length;
+    const old = firstOf(archive({ from, skip: here }), room + (from ? 2 : 1));
+    if (from) {
+      if (!old.length) return { code: 200, page: { chat, messages: [], batches: {}, drafts: [], more: false } };
+      hi = when(old.shift());
+    }
+    more = old.length > room;
+    shown.unshift(...old.slice(0, room).reverse());
+  }
 
   const draftsById = new Map(chatDrafts.map((d) => [d.id, d]));
   const byWaId = new Map(chatDrafts.filter((d) => d.status === "sent" && d.waId).map((d) => [d.waId, d]));
-  const attached = new Set(all.map((m) => byWaId.get(m.id)?.id).filter(Boolean));
+  const attached = new Set([...all, ...shown].map((m) => byWaId.get(m.id)?.id).filter(Boolean));
   const open = all.filter((m) => !m.triagedAt && !m.history);
   const waiting = open.length ? waitingOutcome(group, open, { failures, quietMs, voiceWaitMs, now, sorts }) : null;
   const batches = {};
   const out = shown.map((m) => {
     const voice = voiceOf(m, draftsById);
-    const q = voice ? { quote: "", text: "" } : splitQuote(m.text);
+    const q = voice ? { quote: "", text: "" } : quoteOf(m.text);
     const msg = {
       id: m.id, ts: when(m), sender: String(m.sender ?? ""), out: !!m.out,
       text: q.text.slice(0, MAX_TEXT), ...(q.quote ? { quote: q.quote } : {}),
       ...(Array.isArray(m.links) && m.links.length ? { links: m.links.slice(0, 20).map(String) } : {}),
       ...(voice ? { voice } : {}),
+      ...(!voice && (m.out || fromMana(m)) && isPostedBack(m, shown) ? { posted: true } : {}),
       ...(m.attachment ? { attachment: m.attachment } : {}),
       ...(!m.out && Object.hasOwn(faces, m.sender) && faces[m.sender]?.key ? { avatar: faces[m.sender].key } : {}),
       ...(m.reactions?.length ? { reactions: m.reactions } : {}),
@@ -389,12 +421,12 @@ export function chatPage({ gate = () => null, mana = () => null, sorts = () => t
       const kind = m.firstRead ? "baseline" : "history";
       key = `${kind}:${m.triagedAt}`;
       outcome = { kind };
-    } else if (m.triagedAt) {
+    } else if (m.triagedAt || !here.has(m.id)) { // one that was archived without a triage waits for none any more
       const b = index?.get(name, m.id);
       if (b && b.kind !== "own") {
         key = `${b.kind}:${b.at}`;
         outcome = batches[key] ?? shownBatch(b, name, { log, looks });
-      } else {
+      } else if (m.triagedAt) {
         key = `checked:${m.triagedAt}`;
         outcome = { kind: "checked" };
       }
@@ -409,15 +441,14 @@ export function chatPage({ gate = () => null, mana = () => null, sorts = () => t
     return msg;
   });
 
-  const lo = start > 0 ? when(shown[0]) : -Infinity;
-  const hi = before ? when(all[end]) : Infinity;
+  const lo = more ? when(shown[0]) : -Infinity;
   const pageDrafts = chatDrafts
     .filter((d) => !attached.has(d.id) && (OPEN.has(d.status) ? !before : draftAt(d) >= lo && draftAt(d) < hi))
     .sort((a, b) => draftAt(a) - draftAt(b))
     .slice(-MAX_DRAFTS)
     .map((d) => pageDraft(d, d.answers ? all.find((m) => m.id === d.answers)?.sender || null : null));
   const replies = before ? [] : suggestedReplies({ name, messages: all, index, done: suggested });
-  return { code: 200, page: { chat, messages: out, batches, drafts: pageDrafts, ...(replies.length ? { suggested: replies } : {}), more: start > 0 } };
+  return { code: 200, page: { chat, messages: out, batches, drafts: pageDrafts, ...(replies.length ? { suggested: replies } : {}), more } };
 }
 
 // --- The list ------------------------------------------------------------------------------------------
@@ -427,7 +458,7 @@ export const voicePreviewText = (m) => summaryOf(m) || transcriptOf(m);
 
 function preview(m) {
   const voice = isObj(m.voice);
-  const text = voice ? voicePreviewText(m) : splitQuote(m.text).text || (m.links?.length ? m.links[0] : "");
+  const text = voice ? voicePreviewText(m) : quoteOf(m.text).text || (m.links?.length ? m.links[0] : "");
   const secs = Number(m.voice?.seconds);
   return {
     id: m.id, ts: when(m), sender: String(m.sender ?? ""), out: !!m.out, text: short(text, PREVIEW_CHARS),

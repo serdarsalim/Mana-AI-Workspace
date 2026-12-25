@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, writeFileSync, statSync, readdirSync, rmSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  emptyState, normalizeState, loadState, saveState, mergeRead, prune, markTriaged, groupCounts, historyCutoff, renameChat,
+  emptyState, normalizeState, loadState, saveState, mergeRead, leaving, prune, markTriaged, groupCounts, historyCutoff, renameChat, noteAdded,
   canTriage, noteFailure, noteSuccess, cachedAnswer, rememberAnswer, noteIssues, recentIssues, notePause, KEEP_IDS, KEEP_MS, HISTORY_MARGIN_MS, PAUSE_MS,
 } from "../lib/state.mjs";
 
@@ -38,6 +38,35 @@ test("a baseline's voice note is kept with its length, never fetched; times run 
   assert.deepEqual([v.voice, v.text, v.history, v.firstRead], [{ status: "skipped", seconds: 42 }, "[voice note]", true, true]);
   assert.deepEqual(s.messages.map((m) => m.ts), [NOW - days, NOW - days, NOW - days + 60_000, NOW - days + 60_000], "a row is never later than the one under it; one with no time takes the first known");
   assert.deepEqual(groupCounts(s, G).voicePending, 0);
+});
+
+test("a first read: what was sent since the chat was added is news, a voice note is transcribed", () => {
+  const s = emptyState();
+  const added = NOW - 120_000 + 31_000; // half a minute past the minute
+  assert.equal(noteAdded(s, [{ name: G }], added), true);
+  assert.equal(noteAdded(s, [{ name: G }], NOW), false, "the first time counts");
+  assert.equal(loadStateRoundTrip(s).added[G], added, "kept over a restart");
+  const note = (id, ts) => ({ id, ts, sender: "", text: "[voice note]", links: [], out: true, voice: true, duration: "1:06" });
+  const rows = [row("old", NOW - 3_600_000), note("oldnote", NOW - 180_000), note("new", NOW - 60_000), row("newer", NOW - 60_000)];
+  const r = mergeRead(s, G, rows, NOW, { since: s.added[G] });
+  assert.deepEqual([r.baseline, r.fresh.map((m) => m.id)], [2, ["new", "newer"]]);
+  assert.deepEqual(s.messages.map((m) => [m.id, m.history, m.triagedAt === null, m.voice?.status]), [["old", true, false, undefined], ["oldnote", true, false, "skipped"], ["new", undefined, true, "pending"], ["newer", undefined, true, undefined]]);
+  assert.deepEqual(s.ids[G], ["old", "oldnote", "new", "newer"]);
+  assert.equal(mergeRead(s, G, rows, NOW + 1000, { since: s.added[G] }).fresh.length, 0, "read again: nothing new");
+  noteAdded(s, [{ name: G }], NOW);
+  assert.deepEqual(s.added, {}, "forgotten once it's read");
+});
+
+test("a first read: a chat whose first message comes after it was added, and an old voice note dated today", () => {
+  const s = emptyState();
+  assert.deepEqual(mergeRead(s, G, [row("a", NOW)], NOW, { since: NOW - 30_000 }).fresh.map((m) => m.id), ["a"]);
+  // A voice note from days ago has today's date with its own HH:MM: still to come, so it's old.
+  const old = { id: "v", ts: NOW + 600_000, sender: "Murat", text: "[voice note]", links: [], out: false, voice: true, duration: "0:42" };
+  const r = mergeRead(s, "Other", [row("t", NOW - 86_400_000), old], NOW, { since: NOW - 60_000 });
+  assert.deepEqual([r.baseline, r.fresh.length], [2, 0]);
+  noteAdded(s, [{ name: "Third" }], NOW);
+  noteAdded(s, [], NOW);
+  assert.deepEqual(s.added, {}, "a chat taken off the list before its first read is forgotten");
 });
 
 test("an empty first read doesn't count as the baseline", () => {
@@ -129,8 +158,11 @@ test("prune drops messages seen over 30 days ago, triaged or not, and day-old an
   s.ids[G] = Array.from({ length: KEEP_IDS + 10 }, (_, i) => `i${i}`);
   rememberAnswer(s, G, ["a"], [], 0, NOW - 25 * 3_600_000);
   rememberAnswer(s, "Other", ["b"], [], 0, NOW - 3_600_000);
+  assert.deepEqual(leaving(s, NOW).map((x) => x.id), ["old-open", "old-done"], "what the archive gets first");
+  assert.equal(s.messages.length, 4, "and nothing goes by asking");
   assert.equal(prune(s, NOW), 2);
   assert.deepEqual(s.messages.map((x) => x.id), ["young-open", "young-done"]);
+  assert.deepEqual(leaving(s, NOW), []);
   assert.equal(s.ids[G].length, KEEP_IDS);
   assert.deepEqual(Object.keys(s.answers), ["Other"]);
   assert.equal(prune(s, NOW, KEEP_MS), 0);
@@ -145,6 +177,7 @@ test("prune drops history by its own time: a first read can hold month-old messa
     m("young-history", 29, 0, { history: true }),
     m("old-news-seen-late", 31, 1),
   ];
+  assert.deepEqual(leaving(s, NOW).map((x) => x.id), ["old-history"]);
   assert.equal(prune(s, NOW), 1);
   assert.deepEqual(s.messages.map((x) => x.id), ["young-history", "old-news-seen-late"], "news still goes by when it was seen");
 });
@@ -247,12 +280,15 @@ test("a chat renamed in groups.json keeps what the watcher knows about it", () =
     ids: { Old: ["a", "b"], New: ["z"] }, lastRead: { Old: 5, New: 3 }, failures: { Old: { count: 2, says: "x" } }, answers: { Old: { version: 2, ids: ["a"] } }, renamed: { Older: "Old" },
     paused: { Old: 7 }, replies: { Old: { mana: 8 } },
   });
-  assert.equal(renameChat(s, "Old", "New"), 2);
+  assert.equal(renameChat(s, "Old", "New", NOW), 2);
   assert.deepEqual([s.paused, s.replies], [{ New: 7 }, { New: { mana: 8 } }], "a paused chat stays paused under its new name");
   assert.deepEqual(s.messages.map((m) => m.group), ["New", "New", "Other"]);
   assert.deepEqual([s.ids, s.lastRead, s.failures, s.answers], [{ New: ["z", "a", "b"] }, { New: 5 }, { New: { count: 2, says: "x" } }, { New: { version: 2, ids: ["a"] } }]);
   assert.deepEqual(s.renamed, { Older: "New", Old: "New" }, "an older name follows to the newest");
   assert.equal(renameChat(s, "New", "New"), 0);
+  renameChat(s, "New", "Old", NOW + 5); // and back, as when he undoes it
+  assert.deepEqual(loadStateRoundTrip(s).renames, [{ from: "Old", to: "New", at: NOW }, { from: "New", to: "Old", at: NOW + 5 }], "each rename and when, for the archived messages, which keep the name they had");
+  assert.deepEqual(normalizeState({ renames: [{ from: "a", to: "b" }, null, { from: 3, to: "b", at: 1 }] }).renames, []);
   assert.equal(JSON.parse(readFileSync(new URL("../groups.example.json", import.meta.url), "utf8")).groups.length, 1);
 });
 

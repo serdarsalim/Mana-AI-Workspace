@@ -13,7 +13,7 @@ import { fakeWhisper, TRANSCRIPT } from "./fake-whisper.mjs";
 const {
   DONE_MARK, PENDING_TEXT, FETCH_ATTEMPTS, FETCH_SPACING_MS, RETRY_MS, doneText, failedText, shortReason, clock, seconds, voiceOnArrival, voiceToFetch, nextFetchAt,
   voiceFetched, voiceFetchFailed, nextVoiceJob, voiceRunFailed, voiceDone, holdsThread, expireVoice, countPending, encodeWav, mixDown,
-  toBase64, isWav, PAGE_WAV, JS_FETCH_VOICE, voiceFile, saveWav, sweepVoiceFiles, fetchVoiceNotes, whisperArgs, whisperText, detectArgs, detectedLanguage,
+  toBase64, isWav, PAGE_WAV, JS_FETCH_VOICE, voiceFile, saveWav, sweepVoiceFiles, fetchVoiceNotes, whisperArgs, whisperText, detectArgs, detectedLanguages,
   whisperMissing, transcribe, transcribeNext, postBack, postsBack,
   voiceSwitchedOff, voiceGate, wavSeconds, fixtureVoice, fetchSummary, voiceQueue, postBacker, isPostedBack, HAND_OVER_WAITS_MS,
 } = voice;
@@ -324,10 +324,10 @@ test("fetchVoiceNotes: saved WAVs for the notes the page decodes, a retry for th
 test("sweepVoiceFiles keeps only the WAVs pending notes still need", () => {
   const dir = tmp();
   try {
-    for (const f of ["keep.wav", "orphan.wav", "done.wav"]) writeFileSync(join(dir, f), "x");
+    for (const f of ["keep.wav", "keep.wav.0.part", "orphan.wav", "done.wav", "done.wav.1.part"]) writeFileSync(join(dir, f), "x");
     const messages = [note("k", 1, { wav: join(dir, "keep.wav") }), note("d", 1, { status: "failed", wav: join(dir, "done.wav") })];
-    assert.equal(sweepVoiceFiles(dir, messages), 2);
-    assert.deepEqual(readdirSync(dir), ["keep.wav"]);
+    assert.equal(sweepVoiceFiles(dir, messages), 3);
+    assert.deepEqual(readdirSync(dir).sort(), ["keep.wav", "keep.wav.0.part"], "whisper may have the note's parts right now");
     assert.equal(sweepVoiceFiles(join(dir, "missing"), messages), 0);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -338,7 +338,7 @@ test("whisper's arguments and output", () => {
   const a = whisperArgs({ model: "/m.bin", language: "auto", wavPath: "/w.wav" });
   const after = (flag) => a[a.indexOf(flag) + 1];
   assert.deepEqual([after("-m"), after("-l"), after("-t"), after("-f")], ["/m.bin", "auto", "4", "/w.wav"]);
-  assert.ok(a.includes("-nt") && a.includes("-np"));
+  assert.ok(a.includes("-np") && !a.includes("-nt"), "without timestamps whisper leaves out sentences");
   assert.ok(!a.includes("-bs") && !a.includes("-bo"), "whisper's own beam: greedy lost half a Turkish clip");
   assert.equal(whisperArgs({ model: "m", language: "", wavPath: "w" })[3], "auto");
   assert.ok(!a.includes("--prompt"), "no words, no prompt");
@@ -349,6 +349,7 @@ test("whisper's arguments and output", () => {
   assert.equal(whisperText("[BLANK_AUDIO]\n[ Silence ]"), "");
   assert.equal(whisperText(" -\n"), "", "a lone dash is what a silent note gave on the Pro");
   assert.equal(whisperText(" 14:00'da.\n"), "14:00'da.");
+  assert.equal(whisperText("\n[00:00:00.000 --> 00:00:04.120]   Merhaba Alex.\n[00:00:04.120 --> 00:00:07.000]   [BLANK_AUDIO]\n[00:00:07.000 --> 00:00:09.500]   Yarın [10:30] ikide.\n"), "Merhaba Alex. Yarın [10:30] ikide.");
   assert.equal(whisperText(undefined), "");
 });
 
@@ -369,9 +370,11 @@ test("whisperMissing: the binary (a path or a name on PATH) and the model", () =
 });
 
 test("transcribe: the small model tells the language first, and is believed only when it's sure", async () => {
-  assert.deepEqual(detectArgs({ model: "/s.bin", wavPath: "/w.wav" }), ["-m", "/s.bin", "-l", "auto", "-dl", "-t", "4", "-f", "/w.wav"]);
-  assert.deepEqual(detectedLanguage("x\nwhisper_full_with_state: auto-detected language: tr (p = 0.992001)\n"), { language: "tr", sure: 0.992001 });
-  assert.equal(detectedLanguage("nothing"), null);
+  assert.deepEqual(detectArgs({ model: "/s.bin", wavPaths: ["/w.wav", "/x.wav"] }), ["-m", "/s.bin", "-l", "auto", "-dl", "-t", "4", "-f", "/w.wav", "-f", "/x.wav"]);
+  const said = (file, l) => `main: processing '${file}' (143040 samples, 8.9 sec), 4 threads, lang = auto ...\n${l ? `whisper_full_with_state: auto-detected language: ${l[0]} (p = ${l[1]})\n` : ""}`;
+  assert.deepEqual(detectedLanguages(said("/w.wav", ["tr", "0.992001"]) + said("/x.wav") + said("/y.wav", ["en", "0.5"]), ["/w.wav", "/x.wav", "/y.wav"]),
+    [{ language: "tr", sure: 0.992001 }, null, { language: "en", sure: 0.5 }], "a file it says nothing of doesn't get the next one's");
+  assert.deepEqual(detectedLanguages("nothing", ["/w.wav"]), [null]);
   const dir = tmp();
   const saved = { ...process.env };
   try {
@@ -386,8 +389,9 @@ test("transcribe: the small model tells the language first, and is believed only
       const r = await transcribe({ whisperBin: fakeWhisper(dir), model: "/models/turbo.bin", detectModel, wavPath, ...over });
       const { args } = JSON.parse(readFileSync(join(dir, "dump.json"), "utf8"));
       assert.equal(r.text, TRANSCRIPT);
-      assert.deepEqual([args[1], args[3]], ["/models/turbo.bin", r.language], "the large model writes it out, in that language");
-      return r.language;
+      assert.deepEqual([args[1], args[3]], ["/models/turbo.bin", r.languages[0]], "the large model writes it out, in that language");
+      assert.equal(r.languages.length, 1);
+      return r.languages[0];
     };
     assert.equal(await heard("tr 0.98"), "tr");
     assert.equal(await heard("en 0.84"), "auto", "not sure enough: the large model tells it");
@@ -398,6 +402,45 @@ test("transcribe: the small model tells the language first, and is believed only
     process.env.FAKE_WHISPER_LANG = "stop";
     await assert.rejects(transcribe({ whisperBin: fakeWhisper(dir), model: "/models/turbo.bin", detectModel, wavPath }), /was stopped \(SIGTERM\)/);
     assert.ok(JSON.parse(readFileSync(join(dir, "dump.json"), "utf8")).args.includes("-dl"), "stopping doesn't start the large one");
+  } finally {
+    process.env = saved;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("transcribe: a note that switches language is written out stretch by stretch, each in its own", async () => {
+  const dir = tmp();
+  const saved = { ...process.env };
+  try {
+    // 36 seconds of talk with a pause every 9: four parts.
+    const samples = new Float32Array(36 * 16000);
+    for (let i = 0; i < samples.length; i++) samples[i] = i % (9 * 16000) < 8.5 * 16000 ? Math.sin(i / 9) * 0.4 : 0;
+    const wavPath = join(dir, "note.wav");
+    writeFileSync(wavPath, Buffer.from(encodeWav(samples, 16000)));
+    const detectModel = join(dir, "small.bin");
+    writeFileSync(detectModel, "m");
+    const calls = join(dir, "calls.jsonl");
+    process.env.FAKE_WHISPER_CALLS = calls;
+    process.env.FAKE_WHISPER_MODE = "echo";
+    const run = async (languages) => {
+      rmSync(calls, { force: true });
+      process.env.FAKE_WHISPER_LANG = languages;
+      const r = await transcribe({ whisperBin: fakeWhisper(dir), model: "/models/turbo.bin", detectModel, wavPath, prompt: "Pusula." });
+      assert.deepEqual(readdirSync(dir).filter((f) => f.endsWith(".part")), [], "nothing of the audio is left behind");
+      return { ...r, runs: readFileSync(calls, "utf8").trim().split("\n").map((l) => JSON.parse(l)) };
+    };
+    const mixed = await run("en 0.98,tr 0.99,tr 0.4,en 0.97");
+    assert.deepEqual(mixed.languages, ["en", "tr", "en"], "the part it wasn't sure of goes with the one before");
+    assert.equal(mixed.text, "en 9s tr 18s en 9s", "in the order it was said, nothing left out");
+    assert.deepEqual(mixed.runs.map((r) => r.args.includes("-dl")), [true, false, false, false], "one look for all parts, then a run per stretch");
+    assert.ok(mixed.runs.slice(1).every((r) => r.args.includes("Pusula.")), "each gets the chat's names");
+    const one = await run("tr 0.98,tr 0.99,en 0.6,tr 0.97");
+    assert.deepEqual([one.languages, one.text], [["tr"], "tr 36s"], "one language: the note stays whole");
+    assert.equal(one.runs[1].args.at(-1), wavPath);
+    assert.deepEqual((await run("en 0.5,tr 0.6,tr 0.4,en 0.7")).languages, ["auto"], "never sure: the large model tells it");
+    process.env.FAKE_WHISPER_MODE = "fail";
+    await assert.rejects(run("en 0.98,tr 0.99,tr 0.98,en 0.97"), /whisper exited 1/);
+    assert.deepEqual(readdirSync(dir).filter((f) => f.endsWith(".part")), []);
   } finally {
     process.env = saved;
     rmSync(dir, { recursive: true, force: true });
@@ -419,7 +462,7 @@ test("transcribe: the arguments whisper gets, its text, and every way it can fai
     const args = JSON.parse(readFileSync(join(dir, "dump.json"), "utf8")).args;
     const after = (flag) => args[args.indexOf(flag) + 1];
     assert.deepEqual([after("-m"), after("-l"), after("-f")], ["/models/turbo.bin", "tr", wavPath]);
-    assert.ok(args.includes("-nt") && args.includes("-np"));
+    assert.ok(args.includes("-np"));
     process.env.FAKE_WHISPER_MODE = "empty";
     assert.equal((await transcribe({ whisperBin: bin, model: "m", wavPath })).text, "");
     process.env.FAKE_WHISPER_MODE = "fail";
@@ -700,6 +743,7 @@ test("a transcript in the chat is told from a message that only looks like it", 
   assert.equal(is("(reply to: Elif Voice message (0:12)) Yarın (saat 10) geliyorum."), true);
   assert.equal(is("Re voice note 14:05: Yarın (saat 10) geliyorum."), true);
   assert.equal(is("Re voice note: Yarın (saat 10) geliyorum."), true);
+  assert.equal(is("Re voice note (0:09)\nYarın (saat 10) geliyorum."), true);
   assert.equal(is("Yarın (saat 10) geliyorum."), false, "typed, and no reply to the note");
   assert.equal(is("(reply to: Elif Voice message (0:12)) Tamam."), false);
   assert.equal(is(PENDING_TEXT), false);

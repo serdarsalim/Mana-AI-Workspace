@@ -1,5 +1,5 @@
 // A voice note's reply in WhatsApp Web: it quotes the note when the page lets it (lib/wa.mjs JS_QUOTE_REPLY),
-// else it goes as a plain message that says which note it answers ("Re voice note 14:05: ..."). lib/send.mjs
+// else it goes as a plain message that says which note it answers ("*Re voice note (1:04)*" on a line of its own). lib/send.mjs
 // calls these between opening the chat and pressing send; test/reply.test.mjs drives them with a fake page.
 // evaluate is the Chrome session's (lib/chrome.mjs): (script, timeoutMs) => the script's value.
 import { JS_QUOTE_REPLY, JS_QUOTE_PRESENT, JS_QUOTE_CLEAR } from "./wa.mjs";

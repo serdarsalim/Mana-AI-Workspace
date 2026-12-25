@@ -23,7 +23,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, wri
 import http from "node:http";
 import { setPriority } from "node:os";
 import { basename, delimiter, isAbsolute, join } from "node:path";
-import { MIN_SECRET, sentReplyMatches } from "./drafts.mjs";
+import { MIN_SECRET, sentReplyMatches, splitNoteLine } from "./drafts.mjs";
+import { partsOf, samplesOf, stretchesOf, wavOf } from "./voice-parts.mjs";
 
 export const DONE_MARK = "[voice, transcribed]";
 export const PENDING_TEXT = "[voice note, transcribing]";
@@ -460,6 +461,10 @@ export function fetchSummary(r) {
   ].filter(Boolean).join(", ");
 }
 
+// A note's parts, while whisper has them, lie beside it: "<its WAV>.2.part".
+const partFile = (wavPath, i) => `${wavPath}.${i}.part`;
+const PART_END = /\.\d+\.part$/;
+
 // WAVs no pending note needs (a crash, a note given up on mid-run) go. Returns how many.
 export function sweepVoiceFiles(dir, messages) {
   const wanted = new Set(messages.filter((m) => pending(m) && m.voice.wav).map((m) => m.voice.wav));
@@ -468,7 +473,7 @@ export function sweepVoiceFiles(dir, messages) {
   let gone = 0;
   for (const name of names) {
     const file = join(dir, name);
-    if (wanted.has(file)) continue;
+    if (wanted.has(file) || wanted.has(file.replace(PART_END, ""))) continue; // a part of a note being transcribed
     try { if (statSync(file).isFile()) { rmSync(file, { force: true }); gone++; } } catch { /* already gone */ }
   }
   return gone;
@@ -526,16 +531,19 @@ export function whisperMissing({ whisperBin, whisperModel }, path = process.env.
 
 // whisper-cli's own decoding (a beam of 5). Greedy decoding (-bs 1 -bo 1) was tried on the Pro: on a
 // 3:15 Turkish clip it took 124s against the beam's 142s and dropped more than half of the text.
+// It writes with timestamps (no -nt), at no extra time: without them it goes on 30 seconds at a time wherever the talk
+// stands, and leaves out sentences. Of a 36-second Turkish note it lost the one at 30 seconds, and of a 15-second one all
+// but a word (docs/decisions/0087-a-voice-note-in-two-languages.md).
 // prompt: the chat's names and terms (lib/voice-words.mjs), which whisper then spells right more often, at no extra time.
 export function whisperArgs({ model, language = "auto", wavPath, threads = 4, prompt = "" }) {
-  return ["-m", model, "-l", language || "auto", "-nt", "-np", "-t", String(threads), ...(prompt ? ["--prompt", prompt] : []), "-f", wavPath];
+  return ["-m", model, "-l", language || "auto", "-np", "-t", String(threads), ...(prompt ? ["--prompt", prompt] : []), "-f", wavPath];
 }
 
-// whisper-cli -nt prints one segment a line; silence comes out as [BLANK_AUDIO], or as a lone "-" (a
+// whisper-cli prints one segment a line, "[00:00:00.000 --> 00:00:04.000]   its text"; silence comes out as [BLANK_AUDIO], or as a lone "-" (a
 // 2-second note with nothing said, on the Pro). Text without a letter or digit counts as no speech.
 export function whisperText(stdout) {
   const text = String(stdout ?? "").split(/\r?\n/)
-    .map((l) => l.replace(/\[\s*(?:BLANK_AUDIO|MUSIC|NOISE|SILENCE|INAUDIBLE)\s*\]/gi, "").trim())
+    .map((l) => l.replace(/^\s*\[[\d:.]+ --> [\d:.]+\]/, "").replace(/\[\s*(?:BLANK_AUDIO|MUSIC|NOISE|SILENCE|INAUDIBLE)\s*\]/gi, "").trim())
     .filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
   if (/^Altyazı M\.? ?K\.?$/i.test(text)) return ""; // the subtitle credit whisper writes for silence it takes for Turkish
   return /[\p{L}\p{N}]/u.test(text) ? text : "";
@@ -552,6 +560,10 @@ const tail = (s, n = 300) => {
   const t = String(s || "").trim();
   return t ? ` [${t.length > n ? `…${t.slice(-n)}` : t}]` : "";
 };
+
+// How much of whisper's own log is kept. It prints about 1,000 characters for each file it tells the language of, and
+// the first file's answer counts as much as the last's.
+const ERR_KEPT = 100_000;
 
 // One whisper-cli run → { out, err }. Throws with whisper's stderr tail when it fails, and when it
 // runs past timeoutMs; a run that was stopped (stopWhisper) throws with `stopped` set. It runs at a lower
@@ -572,7 +584,7 @@ function runWhisper(whisperBin, args, timeoutMs) {
     let timedOut = false;
     child.stdout.setEncoding("utf8"); // a Turkish letter split across two chunks stays one letter
     child.stdout.on("data", (d) => { out += d; });
-    child.stderr.on("data", (d) => { err = (err + d).slice(-4000); });
+    child.stderr.on("data", (d) => { err = (err + d).slice(-ERR_KEPT); });
     const timer = setTimeout(() => {
       timedOut = true;
       try { child.kill("SIGTERM"); } catch { /* gone */ }
@@ -594,46 +606,78 @@ function runWhisper(whisperBin, args, timeoutMs) {
   });
 }
 
-// The language a note is in, from the small model: { language, sure }, or null when it doesn't say.
-// No -np: the line with the language is one of the prints it silences.
-export function detectArgs({ model, wavPath, threads = 4 }) {
-  return ["-m", model, "-l", "auto", "-dl", "-t", String(threads), "-f", wavPath];
+// The language each file is in, from the small model, all in one run. No -np: the lines with the language are among the
+// prints it silences.
+export function detectArgs({ model, wavPaths, threads = 4 }) {
+  return ["-m", model, "-l", "auto", "-dl", "-t", String(threads), ...wavPaths.flatMap((p) => ["-f", p])];
 }
-export function detectedLanguage(stderr) {
-  const m = /auto-detected language: ([a-z]{2,3}) \(p = ([\d.]+)\)/.exec(String(stderr ?? ""));
-  return m ? { language: m[1], sure: Number(m[2]) } : null;
+/** What it printed, for each of wavPaths: { language, sure }, or null when it doesn't say. */
+export function detectedLanguages(stderr, wavPaths) {
+  const found = new Map();
+  let file = null;
+  for (const m of String(stderr ?? "").matchAll(/processing '([^']*)' \(|auto-detected language: ([a-z]{2,3}) \(p = ([\d.]+)\)/g)) {
+    if (m[1] !== undefined) file = m[1];
+    else if (file !== null) found.set(file, { language: m[2], sure: Number(m[3]) });
+  }
+  return wavPaths.map((p) => found.get(p) ?? null);
 }
 
 // Below this the small model's word isn't taken. On the Pro it was wrong on 3 of 9 one-line notes ("Evet."
 // heard as English at 0.84), each time under 0.85, and at 0.95 or more on the ones it got right.
 export const SURE_LANGUAGE = 0.9;
-const DETECT_TIMEOUT_MS = 60_000;
+const DETECT_TIMEOUT_MS = 2 * 60_000;
 
 // "auto" makes the large model run its encoder once more only to tell the language: 60 of the 154 CPU
 // seconds a 26-second note took on the Pro. The small model tells it in 3 seconds, so it goes first, and
 // the large one hears "auto" only when the small one is missing, fails or isn't sure.
-async function languageFor({ whisperBin, detectModel, wavPath, language, threads }) {
-  if (language && language !== "auto") return language;
-  if (!detectModel || !existsSync(detectModel)) return "auto";
+async function languagesOf({ whisperBin, detectModel, wavPaths, threads }) {
   try {
-    const { err } = await runWhisper(whisperBin, detectArgs({ model: detectModel, wavPath, threads }), DETECT_TIMEOUT_MS);
-    const found = detectedLanguage(err);
-    return found && found.sure >= SURE_LANGUAGE ? found.language : "auto";
+    const { err } = await runWhisper(whisperBin, detectArgs({ model: detectModel, wavPaths, threads }), DETECT_TIMEOUT_MS);
+    return detectedLanguages(err, wavPaths).map((f) => (f && f.sure >= SURE_LANGUAGE ? f.language : null));
   } catch (e) {
     if (e.stopped) throw e; // the watcher is stopping: no second run
-    return "auto";
+    return wavPaths.map(() => null);
   }
 }
 
-// One WAV through whisper-cli → { text, seconds, language } (seconds: how long it took, with telling the
-// language; language: what whisper was told to listen for).
+// What whisper is asked to write out, in order: [{ wavPath, language }]. The note itself, unless it goes from one language
+// to another (lib/voice-parts.mjs): then each stretch of it, as a file of its own. keep(i, samples) writes one, → its path.
+async function runsFor({ whisperBin, detectModel, wavPath, language, threads, keep }) {
+  if (language && language !== "auto") return [{ wavPath, language }];
+  if (!detectModel || !existsSync(detectModel)) return [{ wavPath, language: "auto" }];
+  const samples = samplesOf(readFileSync(wavPath));
+  const parts = samples ? partsOf(samples) : [];
+  const wavPaths = parts.length > 1 ? parts.map((p, i) => keep(i, samples.subarray(p.from, p.to))) : [wavPath];
+  const languages = await languagesOf({ whisperBin, detectModel, wavPaths, threads });
+  const stretches = parts.length > 1 ? stretchesOf(parts, languages) : [];
+  if (stretches.length > 1) return stretches.map((s, i) => ({ wavPath: keep(i, samples.subarray(s.from, s.to)), language: s.language }));
+  return [{ wavPath, language: languages.find(Boolean) ?? "auto" }];
+}
+
+// One WAV through whisper-cli → { text, seconds, languages } (seconds: how long it took, with telling the languages;
+// languages: what whisper was told to listen for, one after the other). The files it cuts the note into are gone after.
 export async function transcribe({ whisperBin, model, detectModel, wavPath, language = "auto", timeoutMs = TIMEOUT_MS, threads = 4, prompt = "" }) {
   const started = Date.now();
-  const heard = await languageFor({ whisperBin, detectModel, wavPath, language, threads });
-  const { out, err } = await runWhisper(whisperBin, whisperArgs({ model, language: heard, wavPath, threads, prompt }), timeoutMs);
-  // whisper-cli exits 0 after "error: unknown argument" and its usage, with nothing on stdout.
-  if (!out.trim() && /(^|\n)error:/i.test(err)) throw new Error(`whisper failed${tail(err.split("\nusage:")[0])}`);
-  return { text: whisperText(out), seconds: (Date.now() - started) / 1000, language: heard };
+  const files = new Set();
+  const keep = (i, samples) => {
+    const file = partFile(wavPath, i);
+    files.add(file);
+    writeFileSync(file, wavOf(samples), { mode: 0o600 });
+    return file;
+  };
+  try {
+    const runs = await runsFor({ whisperBin, detectModel, wavPath, language, threads, keep });
+    const texts = [];
+    for (const r of runs) {
+      const { out, err } = await runWhisper(whisperBin, whisperArgs({ model, language: r.language, wavPath: r.wavPath, threads, prompt }), timeoutMs);
+      // whisper-cli exits 0 after "error: unknown argument" and its usage, with nothing on stdout.
+      if (!out.trim() && /(^|\n)error:/i.test(err)) throw new Error(`whisper failed${tail(err.split("\nusage:")[0])}`);
+      texts.push(whisperText(out));
+    }
+    return { text: texts.filter(Boolean).join(" "), seconds: (Date.now() - started) / 1000, languages: runs.map((r) => r.language) };
+  } finally {
+    for (const f of files) rmSync(f, { force: true });
+  }
 }
 
 // --- The queue -------------------------------------------------------------------------------------
@@ -683,7 +727,7 @@ export async function transcribeNext(ctx) {
     return true;
   }
   ctx.save();
-  ctx.log(`voice ${m.group}: ${label} note transcribed in ${Math.round(r.seconds)}s`);
+  ctx.log(`voice ${m.group}: ${label} note transcribed in ${Math.round(r.seconds)}s${r.languages?.length ? ` (${r.languages.join(", then ")})` : ""}`);
   try { await ctx.transcribed?.(m, r.text); } catch (e) { ctx.log(`error voice ${m.group}: ${e.message}`); }
   return true;
 }
@@ -762,8 +806,8 @@ export const transcriptOf = (m) => (String(m?.text ?? "").startsWith(DONE_MARK) 
  *  note already says it, so the message is nobody's own words. Asked only of what the owner's account or Mana's wrote. */
 export function isPostedBack(m, msgs) {
   const row = String(m?.text ?? "");
-  const text = row.replace(/^Re voice note(?: \d\d:\d\d)?: /, "");
-  if (text === row && !row.startsWith("(reply to: ")) return false;
+  const { note, text } = splitNoteLine(row);
+  if (!note && !row.startsWith("(reply to: ")) return false;
   return msgs.some((n) => n.voice && transcriptOf(n) && sentReplyMatches(text, transcriptOf(n)));
 }
 

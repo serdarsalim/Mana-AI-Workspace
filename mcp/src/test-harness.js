@@ -50,6 +50,7 @@ export async function startCockpit(state) {
         const app = state.apps.find((a) => a.id === Number(m(/^\/api\/office\/(\d+)$/)[1]));
         return app ? send(200, { app }) : send(404, { error: "not found" });
       }
+      if (req.method === "GET" && p === "/api/clients") return state.clientsFail ? send(500, { error: "clients are down" }) : send(200, { clients: state.clients || [] });
       if (req.method === "GET" && p === "/api/inbox") {
         const unread = url.searchParams.get("unread") === "1";
         let msgs = state.inbox.filter((x) => !unread || !x.read_at).sort((a, b) => b.created_at - a.created_at || b.id - a.id);

@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS circle_people (
   circle_id        INTEGER,                 -- FK circle_circles.id; null = unsorted/New
   photo            TEXT,                    -- base64 data URL, or null → initials avatar
   title            TEXT,
+  heard_as         TEXT,                    -- how dictation writes their name when it gets it wrong
   company          TEXT,
   location         TEXT,
   email            TEXT,

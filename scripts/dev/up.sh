@@ -55,6 +55,29 @@ WA_HOME="$wa_home" WA_SNAPSHOT=1 WA_PORT="$MANA_WHATSAPP_PORT" WA_COCKPIT_SECRET
   WA_COCKPIT_URL="$MANA_API_TARGET" node "$MANA_DEV_REPO/tools/whatsapp/watcher.mjs" >> "$wa_home/watcher.log" 2>&1 &
 echo "up: WhatsApp, dev's copy, on 127.0.0.1:$MANA_WHATSAPP_PORT (log: $wa_home/watcher.log)"
 
+# Dev seeds (2026-12-25): data that isn't in production yet but has to be in
+# dev after every pull, such as clients filled for a feature that hasn't
+# shipped. Each *.mjs in the seeds folder (next to dev-data, outside git and
+# outside the sandbox, so a pull never wipes it) runs once the server answers,
+# with --base=<this server>. Seeds must be safe to run again. Delete a seed
+# once production holds its data. No folder, nothing runs.
+seeds="${MANA_DEV_SEEDS:-$(dirname "$MANA_DEV_DATA")/dev-seeds}"
+if compgen -G "$seeds/*.mjs" > /dev/null; then
+  (
+    for _ in $(seq 1 90); do
+      curl -fsS -m 2 -o /dev/null "$MANA_API_TARGET/api/office?lean=1" 2>/dev/null && break
+      sleep 2
+    done
+    for seed in "$seeds"/*.mjs; do
+      if node "$seed" "--base=$MANA_API_TARGET" >> "$seeds/seeds.log" 2>&1; then
+        echo "up: dev seed $(basename "$seed") applied"
+      else
+        echo "up: dev seed $(basename "$seed") failed (log: $seeds/seeds.log)" >&2
+      fi
+    done
+  ) &
+fi
+
 # All in the background so a stop signal reaches the trap at once (a
 # foreground child would hold it until the child exits).
 WA_HOME="$wa_home" WA_COCKPIT_SECRET="$wa_secret" "$here/server.sh" --watch &

@@ -71,7 +71,7 @@ async function start(o) {
   const child = spawn(process.execPath, [WATCHER, "--no-chrome"], {
     env: {
       ...env, WA_HOME: dir, WA_PORT: String(port), WA_COCKPIT_SECRET: SECRET, WA_COCKPIT_API: cockpit.api, WA_GOOGLE_KEY: fakeKey(join(root, "key.json")), WA_WHISPER_BIN: join(root, "none"),
-      WA_CLAUDE_BIN: fakeClaude(root), FAKE_CLAUDE_MODE: "ok", FAKE_CLAUDE_ANSWER: JSON.stringify(o.claude ?? { items: [] }), FAKE_GOOGLE: join(dir, "books.json"), NODE_OPTIONS: `--import=${GOOGLE}`,
+      WA_CLAUDE_BIN: fakeClaude(root), FAKE_CLAUDE_CALLS: join(dir, "claude-calls.jsonl"), FAKE_CLAUDE_MODE: "ok", FAKE_CLAUDE_ANSWER: JSON.stringify(o.claude ?? { items: [] }), FAKE_GOOGLE: join(dir, "books.json"), NODE_OPTIONS: `--import=${GOOGLE}`,
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -224,6 +224,29 @@ test("Mana wasn't sure: the page asks, and the owner alone says where it goes; a
     assert.deepEqual(w.cockpit.of("chat"), [{ chat: "Family", add: SAID }]);
     assert.deepEqual((await w.sheets("Family")).sheets.map((s) => s.id), [LOG]);
     assert.equal((await w.sheet({ op: "look", chat: "Family", no: 13, from: ["f2"] })).rows.length, 1);
+  } finally {
+    await w.stop();
+  }
+});
+
+test("a message archived weeks ago is an issue after all: it's filed with what was said, under the day it was said", async () => {
+  const at = Date.now() - 40 * 24 * 60 * MIN;
+  const w = await start({
+    groups: [group(G)],
+    state: { messages: [{ id: "a1", group: G, ts: at, sender: "Dana", text: "Can it talk to my calendar?", links: [], out: false, seenAt: at, triagedAt: at + MIN }], ids: { [G]: ["a1"] }, lastRead: { [G]: Date.now() - MIN } },
+    claude: { items: [{ n: 1, row: "new", state: "", problem: "Dana wants it to talk to her calendar", cells: {} }] },
+  });
+  try {
+    await w.until("archived", () => w.out.includes("state: archived 1 message(s)"));
+    assert.equal((await w.ask("POST", "/raise", { chat: G, id: "a1" })).status, 200);
+    const filed = await w.ask("POST", "/place", { chat: G, key: "raised:a1", i: 0, to: { app: "1" } });
+    assert.deepEqual([filed.status, filed.no], [200, 13], `${filed.error}\n${w.out}`);
+    const row = w.rows(LOG, G).at(-1);
+    const day = new Intl.DateTimeFormat("de-DE", { timeZone: "Asia/Singapore", day: "2-digit", month: "2-digit", year: "numeric" }).format(at);
+    assert.deepEqual([row[1], row[3]], [day, "Dana wants it to talk to her calendar"]);
+    // The watcher may ask Claude about the sheet's columns at the same time, so it's one of the calls.
+    const prompts = readFileSync(join(w.dir, "claude-calls.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l)[1]);
+    assert.equal(prompts.filter((p) => /Thread:\n\[.* UTC\+08:00\] Dana: Can it talk to my calendar\?/.test(p)).length, 1);
   } finally {
     await w.stop();
   }

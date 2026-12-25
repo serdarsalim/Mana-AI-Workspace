@@ -82,7 +82,7 @@ test("addDirect: Reply in a message's menu quotes any message of that chat, and 
   const me = { ...ALLOW, login: "alex@example.com", note, message };
   const r = q.addDirect(drafts, { chat: "Ops Group", text: "Bakıyorum", replyTo: "msg-1" }, me);
   assert.deepEqual([r.code, r.draft.direct, r.draft.kind, r.draft.replyTo, r.draft.replyAt], [201, true, null, "msg-1", NOW - 5_000]);
-  assert.equal(q.replyText(r.draft, "Europe/Istanbul"), "Bakıyorum", "his own words, no \"Re voice note\"");
+  assert.equal(q.replyText(r.draft, 64), "Bakıyorum", "his own words, no \"Re voice note\"");
   const gone = q.addDirect(drafts, { chat: "Ops Group", text: "x", replyTo: "msg-2" }, me);
   assert.deepEqual([gone.code, gone.error], [400, "that message isn't in Mana's copy of \"Ops Group\""]);
   assert.equal(q.addDirect(drafts, { chat: "Ops Group", text: "x", kind: "summary", replyTo: "msg-1" }, me).code, 400, "a summary still needs a voice note");
@@ -110,11 +110,21 @@ test("addChatApproved: an agent's message Alex approved in chat starts approved,
 });
 
 test("replyText: a reply that couldn't quote its note says which note it answers", () => {
-  const at = Date.UTC(2026, 11, 7, 11, 5);
-  assert.equal(q.replyText({ text: "Yarın bakarız", replyAt: at }, "Europe/Istanbul"), "Re voice note 14:05: Yarın bakarız");
-  assert.equal(q.replyText({ text: "x", replyAt: at }, "Asia/Singapore"), "Re voice note 19:05: x");
-  assert.equal(q.replyText({ text: "x", replyAt: at }, "Not/AZone").startsWith("Re voice note "), true, "a bad zone falls back to the machine's");
-  assert.equal(q.replyText({ text: "x", replyAt: null }), "Re voice note: x");
+  assert.equal(q.replyText({ text: "Yarın bakarız" }, 63.8), "*Re voice note (1:04)*\nYarın bakarız", "in bold on its own line, with the length WhatsApp shows on the note");
+  assert.equal(q.replyText({ text: "x" }, 9), "*Re voice note (0:09)*\nx");
+  for (const unknown of [undefined, null, 0, NaN]) assert.equal(q.replyText({ text: "x" }, unknown), "*Re voice note*\nx");
+});
+
+test("splitNoteLine: that line off a message again, as WhatsApp shows it, and as it used to be", () => {
+  const is = (row, note, text) => assert.deepEqual(q.splitNoteLine(row), { note, text });
+  is("Re voice note (1:04)\nYarın bakarız", "Voice note 1:04", "Yarın bakarız");
+  is("*Re voice note (1:04)*\nYarın\nbakarız", "Voice note 1:04", "Yarın\nbakarız");
+  is("Re voice note\nYarın", "Voice note", "Yarın");
+  is("Re voice note 14:05: Yarın", "Voice note", "Yarın");
+  is("Re voice note: Yarın", "Voice note", "Yarın");
+  is("Re voice notes: we need them", "", "Re voice notes: we need them");
+  is("Yarın bakarız", "", "Yarın bakarız");
+  is(undefined, "", "");
 });
 
 test("addDraft: an allowed chat waits for approval, with an id, a key and its expiry", () => {
@@ -336,6 +346,7 @@ test("sentMatches: the sent row as WhatsApp Web draws it", () => {
   const long = `${"Uzun bir mesaj. ".repeat(60)}Son.`;
   assert.equal(q.sentMatches(`${long.slice(0, 700)}… Read more`, long), true, "a long message shows its start");
   assert.equal(q.sentMatches("Uzun bir mesaj.…", long), false, "a start that short could be anything");
+  assert.equal(q.sentMatches("Yapılacaklar:\n\nTeklifi gönder\nTarihi sor", "Yapılacaklar:\n\n1. Teklifi gönder\n2. *Tarihi* sor"), true, "a list is drawn without its numbers");
   assert.equal(q.sentMatches("Merhaba", "Merhaba Elif"), false);
   assert.equal(q.sentMatches("", "x"), false);
 });
@@ -343,7 +354,7 @@ test("sentMatches: the sent row as WhatsApp Web draws it", () => {
 test("sentReplyMatches: a quoted reply's row carries the quote first", () => {
   assert.equal(q.sentReplyMatches("(reply to: Murat Voice message 0:42) Transkript burada", "Transkript burada"), true);
   assert.equal(q.sentReplyMatches("(reply to: Elif (ES) said: ok (fine)) Yarın 10'da", "Yarın 10'da"), true, "brackets inside the quote");
-  assert.equal(q.sentReplyMatches("Re voice note 14:05: Yarın", "Re voice note 14:05: Yarın"), true, "the plain fallback, too");
+  assert.equal(q.sentReplyMatches("Re voice note (1:04)\nYarın", q.replyText({ text: "Yarın" }, 64)), true, "the plain fallback, too: WhatsApp shows bold without its marks");
   assert.equal(q.sentReplyMatches("(reply to: x) Başka bir şey", "Yarın"), false);
   assert.equal(q.sentReplyMatches("(reply to: x) ", "x"), false);
 });

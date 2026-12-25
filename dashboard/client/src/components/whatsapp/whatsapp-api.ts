@@ -101,6 +101,8 @@ export interface PageMessage {
   text: string;
   /** The message it replies to, as WhatsApp quoted it. */
   quote?: string;
+  /** It only repeats a voice note on the page: the note's transcript, posted into the chat. */
+  posted?: boolean;
   links?: string[];
   voice?: PageVoice;
   attachment?: PageAttachment;

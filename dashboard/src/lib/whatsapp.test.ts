@@ -24,6 +24,7 @@ const SIGNED_IN = { "tailscale-user-login": "alex@example.com" };
 const FRIEND = { "tailscale-user-login": "friend@example.com" };
 const HOME = mkdtempSync(join(tmpdir(), "wa-cockpit-"));
 process.on("exit", () => rmSync(HOME, { recursive: true, force: true }));
+process.env.MANA_DIRECTORY_ALIASES = join(HOME, "aliases.json"); // no such file: what the owner calls his projects doesn't decide a test
 
 // ── the gate: the owner through a door (Tailscale serve, or the Cloudflare door, which sets the same header)
 assert.equal(signedInOwner("owner", SIGNED_IN), true, "the owner, signed in");

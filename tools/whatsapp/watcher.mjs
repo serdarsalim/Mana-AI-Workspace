@@ -92,7 +92,8 @@ import { listenUntil, listener, checkProblem, jitter, SETTLE_MS, MIN_GAP_MS, PIC
 import { SendFailure, failure, quoteNote, quoteHeld } from "./lib/reply.mjs";
 import { deliverDraft } from "./lib/send.mjs";
 import { atMost, turns } from "./lib/turns.mjs";
-import { loadState, saveState, mergeRead, prune, groupCounts, historyCutoff, renameChat, notePause, PAUSED_REASON } from "./lib/state.mjs";
+import { loadState, saveState, mergeRead, leaving, prune, groupCounts, historyCutoff, renameChat, noteAdded, notePause, PAUSED_REASON } from "./lib/state.mjs";
+import { appendArchive, readArchive, when } from "./lib/archive.mjs";
 import { checkGroup, instructionsOf, projectOf } from "./lib/triage.mjs";
 import { placeAsked, triageReady } from "./lib/pipeline.mjs";
 import { addLooks, looksReady } from "./lib/looks.mjs";
@@ -116,7 +117,7 @@ import { openVerified, openProven, openProblem, prove, readProven, identityKey, 
 import { sameTitle, titleKey } from "./lib/title.mjs";
 import { ownersIds, ownersOwn, repliesReady, noteReplies, sendsItself } from "./lib/replies.mjs";
 import { truthy, loopbackOnly, devTelegram, readSnapshot, sendInCopy } from "./lib/snapshot.mjs";
-import { captureAttachment, facesDue, noteFace, readAttachment, sweepAttachments } from "./lib/attachments.mjs";
+import { archiveAttachments, captureAttachment, facesDue, noteFace, readAttachment, sweepAttachments } from "./lib/attachments.mjs";
 
 const FLAGS = ["--once", "--no-chrome", "--force"];
 const argv = process.argv.slice(2);
@@ -168,6 +169,8 @@ const APPROVALS_FILE = join(WORK, "approvals.json");
 const SENT_FILE = join(WORK, "sent.jsonl");
 const VOICE_DIR = join(WORK, "voice"); // voice notes' WAVs, only until they're transcribed or given up on
 const ATTACHMENTS = join(WORK, "attachments");
+const ARCHIVE = join(HOME_DIR, "archive"); // every message older than state.json's 30 days, kept for good (lib/archive.mjs)
+const ARCHIVED_ATTACHMENTS = join(ARCHIVE, "attachments");
 // Drafts belong to the watcher that runs as a service: a --once run beside it must never touch them.
 const DRAFTS_ON = !ONCE;
 // Listening for new messages between reads (lib/listen.mjs): only on WhatsApp Web, and only for the service.
@@ -352,6 +355,7 @@ function loadGroups() {
   takeSendTo(rawSendTo);
   followRenames();
   notePauses();
+  if (state && !OWN && noteAdded(state, groups, Date.now())) persist();
   return groups;
 }
 
@@ -791,7 +795,7 @@ async function readGroup(g) {
     // Mana's own account finds a chat by its first message, which may well be for Mana: a first read there acts on the
     // last few minutes, and only what's older is history.
     const cutoff = historyCutoff(state, g.name) || (OWN ? now - NEW_CHAT_MS : 0);
-    const m = mergeRead(state, g.name, rows, now, { baseline: !OWN, historyBefore: cutoff, voiceOff: off, rebase: state.rebase[g.name] || 0 });
+    const m = mergeRead(state, g.name, rows, now, { baseline: !OWN, historyBefore: cutoff, voiceOff: off, rebase: state.rebase[g.name] || 0, since: state.added[g.name] || 0 });
     if (OWN) for (const x of m.fresh) x.triagedAt = now; // nothing is filed from Mana's own chats
     if (m.fresh.some((x) => sheetLinks(x).length)) looked.at = 0; // a sheet's link says it's the chat's
     if (his) markHis(g, rows);
@@ -821,7 +825,7 @@ async function readGroup(g) {
       if (!Object.hasOwn(state.faces, g.name)) Object.defineProperty(state.faces, g.name, { value: {}, writable: true, enumerable: true, configurable: true });
       for (const { sender, id } of facesDue(rows, state.faces[g.name], now)) noteFace(state.faces[g.name], sender, (await captureAttachment(evaluate, ATTACHMENTS, id, { photo: true }))?.key, now);
     }
-    const what = [m.baseline ? `baseline of ${m.baseline}` : `+${m.fresh.length}`, m.history ? `${m.history} older skipped` : "", m.paused ? `${m.paused} from the pause, not acted on` : "", voice].filter(Boolean).join(", ");
+    const what = [m.baseline ? `baseline of ${m.baseline}${m.fresh.length ? `, +${m.fresh.length} since it was added` : ""}` : `+${m.fresh.length}`, m.history ? `${m.history} older skipped` : "", m.paused ? `${m.paused} from the pause, not acted on` : "", voice].filter(Boolean).join(", ");
     return out(true, `${g.name} ${what} (${m.onScreen} on screen)`, off ? null : nextFetchAt(state.messages, g.name));
   } catch (e) {
     gs.result = "error";
@@ -924,9 +928,8 @@ function readCycle({ names = null, why = "check now" } = {}) {
       const out = SNAPSHOT ? { summary: "dev's copy: nothing is read", results: [] } : NO_CHROME ? readFixture(want) : await readWhatsApp(want, why);
       const swept = sweepVoiceFiles(VOICE_DIR, state.messages);
       if (swept) log(`voice: removed ${swept} audio file(s) no note waits for`);
-      const gone = prune(state, Date.now());
+      archiveOld(Date.now());
       if (!SNAPSHOT) sweepAttachments(ATTACHMENTS, state.messages, state.avatars, Date.now(), state.faces);
-      if (gone) log(`state: dropped ${gone} message(s) seen more than 30 days ago`);
       persist();
       status.lastPoll = iso(Date.now());
       refreshCounts();
@@ -940,6 +943,20 @@ function readCycle({ names = null, why = "check now" } = {}) {
   }).finally(() => { if (reading?.p === p) reading = null; });
   reading = { p, names };
   return p;
+}
+
+// A message past state.json's 30 days goes into the archive, with its files, and only then out of state.json. When it can't
+// be written, nothing goes, and the next read tries again.
+function archiveOld(now) {
+  const old = leaving(state, now);
+  try {
+    archiveAttachments(ATTACHMENTS, ARCHIVED_ATTACHMENTS, old);
+    appendArchive(ARCHIVE, old, now);
+  } catch (e) {
+    return fault("archive", `${old.length} message(s) stay in state.json until the next read: ${e.message}`);
+  }
+  prune(state, now);
+  if (old.length) log(`state: archived ${old.length} message(s) seen more than 30 days ago`);
 }
 
 // A read is about to change the chat list (opening chats clears their unread counts): the wait in the page
@@ -1524,16 +1541,22 @@ function cockpitDoor(req) {
   return { secret: true, user: cleanLabel(req.headers["x-mana-user"], MAX_LOGIN) };
 }
 
+// A chat's message by its id, from state.json or else from the archive: the page shows both, each with its menu.
+function messageOf(chat, id) {
+  if (!state || !id) return undefined;
+  return state.messages.find((m) => m.group === chat && m.id === id) ?? readArchive(ARCHIVE, chat, { renames: state.renames, from: id }).next().value;
+}
+
 // The time of a voice note the watcher keeps in this chat, or null: a reply may quote only such a note.
 function voiceNoteAt(chat, id) {
-  const m = state?.messages.find((x) => x.group === chat && x.id === id && x.voice);
-  return m ? Number(m.ts) || Number(m.seenAt) || 0 : null;
+  const m = messageOf(chat, id);
+  return m?.voice ? when(m) : null;
 }
 
 // The time of any message the watcher keeps in this chat, or null: what Reply in the cockpit's message menu may quote.
 function messageAt(chat, id) {
-  const m = state?.messages.find((x) => x.group === chat && x.id === id);
-  return m ? Number(m.ts) || Number(m.seenAt) || 0 : null;
+  const m = messageOf(chat, id);
+  return m ? when(m) : null;
 }
 
 // Whether a chat's transcripts go out from this account on their own. Mana's posts them where the owner's entry for the
@@ -1561,8 +1584,8 @@ function postBackInput(body) {
   if (!body || typeof body !== "object" || body.text !== undefined || body.replyTo === undefined) return body;
   const chat = typeof body.chat === "string" ? body.chat.trim() : "";
   const id = typeof body.replyTo === "string" ? body.replyTo.trim() : "";
-  const m = state?.messages.find((x) => x.group === chat && x.id === id && x.voice);
-  if (!m) return { error: `that voice note isn't in Mana's copy of "${chat}"` };
+  const m = messageOf(chat, id);
+  if (!m?.voice) return { error: `that voice note isn't in Mana's copy of "${chat}"` };
   const text = body.kind === "summary" ? summaryOf(m) : body.kind === "transcript" ? transcriptOf(m) : "";
   if (!text) return { error: body.kind === "summary" ? "that voice note has no summary" : body.kind === "transcript" ? "that voice note has no transcript yet" : "kind must be transcript or summary" };
   return { chat, text, kind: body.kind, replyTo: id };
@@ -1790,7 +1813,6 @@ async function deliver(d, onTyping) {
   const queued = cleanJid(d.jid);
   if (queued && entry.jid && queued !== cleanJid(entry.jid)) throw failure("the chat's WhatsApp id changed since this draft was queued");
   const want = queued && !entry.jid ? { ...entry, jid: queued } : entry;
-  const timeZone = groups.find((g) => g.name === d.chat)?.timeZone;
   // The page scripts check the open chat's header against WhatsApp's title for it.
   const as = (title) => ({ ...d, chat: title });
   return deliverDraft(d, want, {
@@ -1823,7 +1845,7 @@ async function deliver(d, onTyping) {
       return chrome.key({ key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
     },
     read: () => chrome.evaluate(JS_READ_MESSAGES, 20_000),
-    replyText: () => replyText(d, timeZone),
+    replyText: () => replyText(d, state.messages.find((m) => m.group === d.chat && m.id === d.replyTo)?.voice?.seconds),
     typing: onTyping,
     sleep, now: () => Date.now(), log,
   });
@@ -2080,7 +2102,8 @@ function chatsRoute(url) {
   if (!name) return { code: 400, body: { error: "chat is missing" } };
   const n = Number(url.searchParams.get("n"));
   const r = chatPage({
-    gate: gateOf, mana, sorts, log: OWN ? null : shownLog(name), looks: state.looks, suggested: state.suggested, faces: Object.hasOwn(state.faces, name) ? state.faces[name] : {}, name, groups, sendTo, messages: state.messages, drafts, index: batches, failures: state.failures,
+    gate: gateOf, mana, sorts, log: OWN ? null : shownLog(name), looks: state.looks, suggested: state.suggested, faces: Object.hasOwn(state.faces, name) ? state.faces[name] : {}, name, groups, sendTo, messages: state.messages, fromMana: replyCtx.fromMana, drafts, index: batches, failures: state.failures,
+    archive: (o) => readArchive(ARCHIVE, name, { renames: state.renames, ...o }),
     quietMs: cfg.quietMs, voiceWaitMs: cfg.voiceWaitMs, now: Date.now(), n: Number.isInteger(n) ? n : undefined, before: url.searchParams.get("before") || "",
   });
   return r.code === 200 ? { code: 200, body: r.page } : { code: r.code, body: { error: r.error } };
@@ -2147,7 +2170,8 @@ async function placeRoute(req, res, url) {
   placing.add(slot);
   atSheets++;
   try {
-    const done = await placeAsked(group, { key, ids: line.ids, index: i, item, to: to && (to.app != null ? { app: to.app } : { sheet: String(to.sheet) }) }, ctx);
+    const messages = line.ids.map((id) => messageOf(chat, id)).filter(Boolean);
+    const done = await placeAsked(group, { key, ids: line.ids, messages, index: i, item, to: to && (to.app != null ? { app: to.app } : { sheet: String(to.sheet) }) }, ctx);
     return send(res, 200, { ok: true, no: done.items[0].no ?? null });
   } catch (e) {
     log(`error placing an issue of ${chat}: ${e?.message ?? e}`);
@@ -2170,8 +2194,8 @@ function raiseRoute(req, res, body) {
   const id = typeof body?.id === "string" ? body.id.trim() : "";
   loadGroups();
   if (!groups.some((g) => g.name === chat)) return send(res, 404, { error: "Mana doesn't watch that chat." });
-  const m = id ? state?.messages.find((x) => x.group === chat && x.id === id) : null;
-  if (!m) return send(res, 404, { error: "Mana doesn't have that message any more." });
+  const m = messageOf(chat, id);
+  if (!m) return send(res, 404, { error: "Mana doesn't have that message." });
   const text = String(m.text ?? "").trim() || String(m.voice?.transcript ?? "").trim() || String(m.links?.[0] ?? "").trim();
   if (!text) return send(res, 400, { error: "That message has no words to file." });
   // Raised before: its batch is its own already, asked about or settled. A second line would wipe what became of it.
@@ -2298,7 +2322,8 @@ async function handle(req, res) {
     return send(res, r.code, r.body);
   }
   if (route === "GET /attachment") {
-    const asset = readAttachment(ATTACHMENTS, url.searchParams.get("key"));
+    const key = url.searchParams.get("key");
+    const asset = readAttachment(ATTACHMENTS, key) ?? readAttachment(ARCHIVED_ATTACHMENTS, key);
     return asset ? send(res, 200, asset.body, asset.type) : send(res, 404, { error: "attachment unavailable" });
   }
   if (route === "POST /send") return sendOwn(req, res);

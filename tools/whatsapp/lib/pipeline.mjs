@@ -286,10 +286,11 @@ export async function triageThread(thread, ctx) {
  * One issue Mana wasn't sure about, where the owner says it goes: into a project's log (or, with none, numbered by Mana), into
  * a sheet's log, or nowhere. Then what its thread would have had done: its task, its look. Its line in the triage log says
  * which issue of which batch it was (placed). Nothing written is a throw; a second try looks first (lib/filing.mjs).
- * o: { key, ids (its batch), index (among its batch's issues), item (as its line has it), to: { app } | { sheet } | null }
+ * o: { key, ids (its batch), messages (the batch's, from state.json or the archive), index (among its batch's issues), item
+ * (as its line has it), to: { app } | { sheet } | null }
  * → the line.
  */
-export async function placeAsked(group, { key, ids, index, item, to }, ctx) {
+export async function placeAsked(group, { key, ids, messages, index, item, to }, ctx) {
   const now = ctx.now();
   const line = { at: iso(now), key, group: group.name, ids, placed: index };
   if (!to) {
@@ -298,7 +299,6 @@ export async function placeAsked(group, { key, ids, index, item, to }, ctx) {
     ctx.log(`triage ${group.name}: ${ME} said there's nothing to file for one Mana wasn't sure about`);
     return done;
   }
-  const messages = ctx.state.messages.filter((m) => m.group === group.name && ids.includes(m.id));
   const newest = Math.max(...messages.map((m) => m.ts || m.seenAt), 0) || now;
   const zone = zoneOf(group);
   const room = ctx.room(group);

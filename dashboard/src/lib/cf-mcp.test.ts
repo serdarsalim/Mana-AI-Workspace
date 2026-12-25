@@ -102,13 +102,17 @@ try {
     ? new Response(JSON.stringify({ keys: [{ ...publicKey.export({ format: "jwk" }), kid: "k1" }] }))
     : realFetch(url, init)) as typeof fetch;
 
+  /** The endpoint's log: one line per call. */
+  const logged: string[] = [];
+  /** The lines since the last look, without the time each call took. */
+  const lines = () => logged.splice(0).map((line) => { assert.match(line, /^\[mcp\] [^\n]*, \d+ms$/); return line.replace(/, \d+ms$/, ""); });
   /** Opens the endpoint on what the settings file says now, as a cockpit start does. */
   const open = async (file?: string) => {
     door?.close();
     if (file === undefined) rmSync(configFile, { force: true }); else writeFileSync(configFile, file);
     warned = [];
     console.warn = (line: string) => { warned.push(line); };
-    const mcp = cloudflareMcp("mana-test", vault, Number(new URL(cockpit.url).port));
+    const mcp = cloudflareMcp("mana-test", vault, Number(new URL(cockpit.url).port), (line) => logged.push(line));
     console.warn = realWarn;
     door = http.createServer((req, res) => void mcp(req, res));
     await new Promise<void>((resolve) => door!.listen(0, "127.0.0.1", resolve));
@@ -140,6 +144,7 @@ try {
   for (const [who, jwt] of [["no token", null], ["an id that only has settings", assertion(STRANGER)], ["an unknown id", assertion("ffffff.access")], ["a forged token", assertion(PORTAL, forged)]] as const) {
     assert.equal((await post(jwt, "tools/list")).status, 403, who);
   }
+  assert.deepEqual(lines(), Array(4).fill("[mcp] nobody, protocol unnamed: 403"), "a call that doesn't get in is logged without a name");
 
   // Codex has no settings: it gets the memory connection as it is anywhere else, tools and instructions.
   const memory = await startMcp({ env: { ...env, MANA_VAULT_ROOT: vault, MANA_COCKPIT_URL: cockpit.url, MANA_MCP_SURFACE: "", MANA_MCP_STANDBY: "", MANA_MCP_EXTRAS: "", MANA_MCP_CLIENT_KIND: "", MANA_MCP_CLIENT_NAME: "" } });
@@ -154,6 +159,7 @@ try {
   // The connector has its bundles on top, and a chat assistant's instructions.
   const names = ((await ask(PORTAL, "tools/list")).tools as { name: string }[]).map((t) => t.name);
   assert.deepEqual([...names].sort(), [...plainTools.map((t) => t.name), ...Object.values(EXTRAS).flat()].sort());
+  assert.deepEqual(lines().slice(-1), [`[mcp] connector tools/list, protocol unnamed: 200 ${names.length} tools`], "the log says how many tools the caller was handed");
   const hello = (await ask(PORTAL, "initialize", { protocolVersion: "2025-06-18", clientInfo: { name: "portal" } })).instructions as string;
   assert.match(hello, /^Mana is Alex's only memory, .*call start_session before you answer.* when he says delete, hide the task\.\n\n# Working with Alex/);
 
@@ -164,6 +170,21 @@ try {
   await json(PORTAL, "goals_edit_commitment", { id, text: "Send the invoice to Sam" });
   await json(PORTAL, "goals_mark_done", { kind: "commit", id });
   assert.deepEqual(await tasks(), [[11, "Call the bank", false], [id, "Send the invoice to Sam", true]]);
+
+  // Every call left one line: who, what and how it ended. No id, no argument.
+  const week = lines();
+  assert.equal(week[0], "[mcp] connector initialize, protocol unnamed: 200");
+  assert.equal(week[2], "[mcp] connector tools/call goals_add_commitment, protocol unnamed: 200");
+  for (const line of week) assert.doesNotMatch(line, /0a1b2c|3d4e5f|invoice|Sam/);
+  await rpc(CODEX, "tools/call", { name: "goals_get", arguments: {} });
+  await rpc(PORTAL, "tools/call", { name: "goals_get\n[mcp] forged", arguments: {} });
+  assert.deepEqual(lines(), ["[mcp] codex tools/call goals_get, protocol unnamed: 200 rpc error", "[mcp] connector tools/call ?, protocol unnamed: 200 rpc error"]);
+  // A protocol version the endpoint doesn't speak is refused, and the line names it.
+  const newer = await realFetch(`http://127.0.0.1:${(door!.address() as AddressInfo).port}/mcp`, {
+    method: "POST", headers: { "content-type": "application/json", "cf-access-jwt-assertion": assertion(PORTAL), "mcp-protocol-version": "2026-07-28" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+  });
+  assert.equal(newer.status, 400);
+  assert.deepEqual(lines(), ["[mcp] connector, protocol 2026-07-28: 400 unsupported protocol"]);
 
   // What each of them saves carries its own name.
   for (const [who, name] of [[PORTAL, "connector"], [CODEX, "codex"]] as const) {

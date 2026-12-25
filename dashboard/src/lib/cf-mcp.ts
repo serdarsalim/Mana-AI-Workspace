@@ -93,10 +93,27 @@ function workspace(req: IncomingMessage): string {
   return "";
 }
 
+/** A header or request field, fit for one log line: a short plain word, "?" for anything else, "" when absent. */
+const word = (value: unknown): string => value === undefined ? "" : typeof value === "string" && /^[\w./-]{1,64}$/.test(value) ? value : "?";
+
+/** How a worker's answer ended, for the log: the tools it listed, or that it carried an error. */
+function outcome(method: string, answer: unknown): string {
+  if (!isObject(answer)) return "";
+  if (answer.error !== undefined) return "rpc error";
+  const result = isObject(answer.result) ? answer.result : {};
+  if (method === "tools/list" && Array.isArray(result.tools)) return `${result.tools.length} tools`;
+  return result.isError === true ? "tool error" : "";
+}
+
 // One stdio worker per stateless request. The memory tools share the existing
 // implementation. HTTP has no reverse requests, so writes that need a user
 // decision follow Mana's existing proposal flow.
-export function cloudflareMcp(team: string, vaultRoot: string, port: number) {
+//
+// Every call leaves one line in the cockpit's log: the caller's name, the method
+// (and the tool), the protocol version it named, the status and what came back.
+// A portal in front keeps its own copy of the tool list, so this line is the only
+// record of what Mana itself was asked and what it answered. No ids, no arguments.
+export function cloudflareMcp(team: string, vaultRoot: string, port: number, log: (line: string) => void = (line) => console.log(line)) {
   const service = config();
   const verifier = service ? new AccessVerifier({ team, aud: service.aud }) : null;
   // The memory server is code: it runs from the code root, against the vault.
@@ -109,42 +126,49 @@ export function cloudflareMcp(team: string, vaultRoot: string, port: number) {
   };
   let active = 0;
   return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    const started = Date.now();
+    const protocol = req.headers["mcp-protocol-version"];
+    let who = "nobody", what = "";
+    const end = (status: number, body?: unknown, note = ""): void => {
+      log(`[mcp] ${who}${what && " " + what}, protocol ${word(protocol) || "unnamed"}: ${status}${note && " " + note}, ${Date.now() - started}ms`);
+      reply(res, status, body);
+    };
     res.setHeader("cache-control", "no-store");
     const caller = await callerOf(req.headers["cf-access-jwt-assertion"]);
-    if (!caller) return reply(res, 403, { error: "Mana MCP service authentication required" });
-    if (req.headers.origin !== undefined) return reply(res, 403, { error: "Browser origins are unsupported" });
+    if (!caller) return end(403, { error: "Mana MCP service authentication required" });
+    who = caller.name;
+    if (req.headers.origin !== undefined) return end(403, { error: "Browser origins are unsupported" });
     if (req.method !== "POST") {
       res.setHeader("allow", "POST");
-      return reply(res, 405);
+      what = word(req.method);
+      return end(405);
     }
-    const protocol = req.headers["mcp-protocol-version"];
     if (protocol !== undefined && (typeof protocol !== "string" || !PROTOCOLS.has(protocol))) {
-      return reply(res, 400, { error: "Unsupported MCP protocol version" });
+      return end(400, { error: "Unsupported MCP protocol version" }, "unsupported protocol");
     }
-    if (!/^application\/json(?:\s*;|$)/i.test(req.headers["content-type"] || "")) return reply(res, 415);
+    if (!/^application\/json(?:\s*;|$)/i.test(req.headers["content-type"] || "")) return end(415);
     const raw: Buffer[] = [];
     let size = 0;
     try {
       for await (const chunk of req as AsyncIterable<Buffer>) {
         size += chunk.length;
-        if (size > MAX_BODY) {
-          reply(res, 413);
-          return;
-        }
+        if (size > MAX_BODY) return end(413);
         raw.push(chunk);
       }
-    } catch { return reply(res, 400); }
+    } catch { return end(400); }
 
     let message;
     try { message = JSON.parse(Buffer.concat(raw).toString("utf8")); }
-    catch { return reply(res, 400, { jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }); }
+    catch { return end(400, { jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }, "parse error"); }
     if (!message || message.jsonrpc !== "2.0" || typeof message.method !== "string" ||
         (message.id !== undefined && typeof message.id !== "string" && typeof message.id !== "number")) {
-      return reply(res, 400, { jsonrpc: "2.0", id: null, error: { code: -32600, message: "Invalid request" } });
+      return end(400, { jsonrpc: "2.0", id: null, error: { code: -32600, message: "Invalid request" } }, "invalid request");
     }
-    if (message.id === undefined) return reply(res, 202);
-    if (active >= 8) return reply(res, 503, { error: "Mana MCP is busy" });
-    if (message.method === "initialize") {
+    const method: string = message.method;
+    what = word(method) + (method === "tools/call" ? " " + (word(message.params?.name) || "?") : "");
+    if (message.id === undefined) return end(202);
+    if (active >= 8) return end(503, { error: "Mana MCP is busy" }, "busy");
+    if (method === "initialize") {
       const offered = message.params?.protocolVersion;
       message.params = {
         protocolVersion: PROTOCOLS.has(offered) ? offered : "2025-11-25",
@@ -171,9 +195,11 @@ export function cloudflareMcp(team: string, vaultRoot: string, port: number) {
       maxBuffer: 4 * 1024 * 1024,
     }, (error, output) => {
       active--;
-      if (error) return reply(res, 502, { error: "Mana MCP worker did not complete" });
-      try { return reply(res, 200, JSON.parse(output)); }
-      catch { return reply(res, 502, { error: "Mana MCP worker returned no usable response" }); }
+      if (error) return end(502, { error: "Mana MCP worker did not complete" }, "worker failed");
+      let answer: unknown;
+      try { answer = JSON.parse(output); }
+      catch { return end(502, { error: "Mana MCP worker returned no usable response" }, "worker gave no answer"); }
+      return end(200, answer, outcome(method, answer));
     });
     child.stdin?.on("error", () => { /* execFile reports errors via its callback. */ });
     child.stdin?.end(JSON.stringify(message) + "\n");

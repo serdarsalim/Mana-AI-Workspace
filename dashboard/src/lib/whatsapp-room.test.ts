@@ -66,6 +66,7 @@ const watcherPort = await listen(watcher);
 Object.assign(process.env, {
   MANA_CLAUDE_BIN: claude.bin, MANA_DASHBOARD_ROOT: process.cwd(), MANA_DB_PATH: path.join(dir, "test.db"), MANA_VAULT_ROOT: vault,
   MANA_OWNER_LOGIN: "alex@example.com", MANA_OWNER_NAME: "Alex Doe", MANA_OWNER_FIRST_NAME: "Alex", MANA_OWNER_TZ: "Europe/Dublin", WA_HOME: home, MANA_COCKPIT_TOKEN: "the-owners-own-cockpit-token",
+  MANA_DIRECTORY_ALIASES: path.join(dir, "aliases.json"), // no such file: what the owner calls his projects doesn't decide a test
 });
 delete process.env.MANA_MCP_SERVER_JS;
 

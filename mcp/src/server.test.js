@@ -14,6 +14,7 @@ import { cockpitTools } from "./cockpit-tools.js";
 import { characterTools } from "./character-tools.js";
 import { publisherTools } from "./publisher-tools.js";
 import { readState } from "./project-state.js";
+import { appendArchive } from "../../tools/whatsapp/lib/archive.mjs";
 
 let home, vault, proposals, cockpit, cc, codex;
 const state = {};
@@ -288,6 +289,73 @@ test("get_project_context: any name works, briefs are short, a miss suggests", a
   const old = await cc.json("get_project_context", { project: "oldmana" });
   assert.equal(old.project, "Mana");
   assert.equal(old.note, "20_Projects/OldMana.md");
+});
+
+/** A client as GET /api/clients gives it: every field there, empty ones null. */
+const client = (over) => ({ legal_name: null, about: null, address: null, contact: null, deal: null, signed: null, invoiced_by: null, paid: null, to_check: [], app_ids: [], people: [], ...over });
+const HARBOUR = client({
+  id: 1, name: "Harbour Inn", legal_name: "Hafen Gasthaus GmbH (company no. 000)", about: "A small hotel by the water", contact: "hello@harbour.example",
+  deal: "500 a month", to_check: ["Who signs the renewal?"], app_ids: [38, 19, 999],
+  people: [
+    { id: 4, name: "Lena Vogt", role: "Front desk lead", handles: "Day to day questions", heard_as: "Lina, Leyna" },
+    { id: 5, name: "Marco Reyes", role: null, handles: null, heard_as: null },
+  ],
+});
+
+test("a project's brief says who it's for: one client in full, several in short, none at all as before", async () => {
+  const before = await cc.json("get_project_context", { project: "pulse" });
+  assert.ok(!("clients" in before));
+  state.clients = [HARBOUR, client({ id: 2, name: "Northwind", app_ids: [38] })];
+  try {
+    const one = await cc.json("get_project_context", { project: "pulse" });
+    assert.deepEqual(one.clients, [{
+      name: "Harbour Inn", legal_name: "Hafen Gasthaus GmbH (company no. 000)", about: "A small hotel by the water", contact: "hello@harbour.example", deal: "500 a month",
+      people: [{ name: "Lena Vogt", role: "Front desk lead", handles: "Day to day questions", heard_as: "Lina, Leyna" }, { name: "Marco Reyes" }],
+      to_check: ["Who signs the renewal?"],
+    }], "only what's filled in");
+    const keys = Object.keys(one);
+    assert.equal(keys[keys.indexOf("purpose") + 1], "clients", "right after what the project is for");
+    assert.deepEqual((await cc.json("start_session")).project.clients, one.clients, "a session starts with it");
+    assert.deepEqual((await cc.json("get_project_context", { project: "bookly" })).clients, [
+      { name: "Harbour Inn", about: "A small hotel by the water", people: [{ name: "Lena Vogt", role: "Front desk lead", heard_as: "Lina, Leyna" }, { name: "Marco Reyes" }] },
+      { name: "Northwind" },
+    ], "several clients: who they are, not each one's deal");
+    assert.ok(!("clients" in await cc.json("get_project_context", { project: "mana" })), "a project of his own has none");
+
+    state.clients = [client({ id: 1, name: "Harbour Inn", about: "word ".repeat(100), to_check: ["word ".repeat(39).trim()], app_ids: [19], people: Array.from({ length: 11 }, (_, i) => ({ id: i, name: `Person ${i + 1}`, role: "r".repeat(300), handles: null, heard_as: null })) })];
+    const [big] = (await cc.json("get_project_context", { project: "pulse" })).clients;
+    for (const text of [big.about, big.to_check[0], big.people[0].role]) assert.ok(text.length <= 161 && text.endsWith("…"), text);
+    assert.equal(big.people.length, 8);
+    assert.match(big.people_more, /^3 more/);
+
+    state.clientsFail = true;
+    assert.deepEqual(await cc.json("get_project_context", { project: "pulse" }), before, "clients that can't be read leave the brief as it was");
+  } finally { state.clients = undefined; state.clientsFail = false; }
+});
+
+test("get_project_context by a client's name: the client and where each of its projects stands; an app's own name wins", async () => {
+  const note = await read("20_Projects/Bookly.md");
+  await writeFile(path.join(vault, "20_Projects/Bookly.md"), "# Bookly\n\n## State\n\n_Updated 2026-12-20 by codex in Bookly._\n\n**Goal:** Guests book a table by phone.\n\n**Blockers**\n- Their old number is still live (intended)\n- No opening hours yet (intended)\n\n**Next**\n- Call them (intended)\n");
+  state.clients = [HARBOUR, client({ id: 2, name: "Pulse", about: "Named like an app" }), client({ id: 3, name: "Cafe Bookl", app_ids: [] }), client({ id: 4, name: "Bookl" })];
+  try {
+    const c = await cc.json("get_project_context", { project: "harbour INN" });
+    assert.deepEqual(Object.keys(c), ["name", "matched", "legal_name", "about", "contact", "deal", "people", "to_check", "projects", "open"]);
+    assert.equal(c.matched, '"harbour INN" is a client, not a project');
+    assert.deepEqual(c.projects[0], { name: "Bookly", status: "idea", blockers: 2, updated: "2026-12-20", goal: "Guests book a table by phone." });
+    assert.deepEqual([c.projects.length, c.projects[1].name], [2, "Pulse"], "a project that's gone is left out");
+    assert.match(c.open, /get_project_context\("Bookly"\)/);
+    for (const name of ["Hafen Gasthaus GmbH (company no. 000)", "hafen gasthaus gmbh", "Hafen Gásthaus GmbH"]) {
+      assert.equal((await cc.json("get_project_context", { project: name })).name, "Harbour Inn", name);
+    }
+    assert.equal((await cc.json("get_project_context", { project: "pulse" })).project, "Pulse", "an app's exact name wins");
+    assert.equal((await cc.json("get_project_context", { project: "bookl" })).name, "Bookl", "a client's exact name beats part of an app's");
+    assert.equal((await cc.json("get_project_context", { project: "ookly" })).project, "Bookly", "part of an app's name still finds it");
+    assert.ok(!("projects" in await cc.json("get_project_context", { project: "Cafe Bookl" })), "a client without projects");
+    assert.match((await cc.fail("get_project_context", { project: "nobody at all" })).text, /No app or project called "nobody at all"/);
+  } finally {
+    state.clients = undefined;
+    await writeFile(path.join(vault, "20_Projects/Bookly.md"), note);
+  }
 });
 
 test("list_apps is compact and leaves archived apps out unless asked", async () => {
@@ -907,6 +975,56 @@ test("whatsapp_messages: a watched chat's kept messages from the watcher's files
     assert.match((await none.fail("whatsapp_messages", { chat: "Automation Check" })).text, /No WhatsApp watcher on this machine/);
   } finally {
     wa.close(); member.close(); none.close();
+    await rm(waHome, { recursive: true, force: true });
+  }
+});
+
+test("whatsapp_messages: past the 30 days in state.json it reads on in the watcher's archive, a renamed chat's too", async () => {
+  const waHome = await mkdtemp(path.join(os.tmpdir(), "wa-home-"));
+  const now = Date.now();
+  const day = 86_400_000;
+  const msg = (id, daysAgo, extra) => ({ id, group: "Automation Check", sender: "Lisa Lopez", ts: now - daysAgo * day, text: id, links: [], out: false, seenAt: now - daysAgo * day, triagedAt: now - daysAgo * day, ...extra });
+  await writeFile(path.join(waHome, "groups.json"), JSON.stringify({ groups: [{ name: "Automation Check" }, { name: "Quiet Chat" }, { name: "New Chat" }] }));
+  const again = msg("again", 31);
+  await writeFile(path.join(waHome, "state.json"), JSON.stringify({
+    version: 1, messages: [msg("today", 0.1), again], ids: {}, lastRead: { "Automation Check": now, "Quiet Chat": now },
+    renamed: { "Lisa's chat": "Automation Check" }, renames: [{ from: "Lisa's chat", to: "Automation Check", at: now - 100 * day }],
+  }));
+  // As the watcher archived them: the first two while the chat had its old name.
+  const old = (id, daysAgo, extra) => msg(id, daysAgo, { group: "Lisa's chat", ...extra });
+  appendArchive(path.join(waHome, "archive"), [old("first", 400, { history: true, firstRead: true }), old("filed", 395)], now - 365 * day);
+  const minute = now - 60 * day;
+  appendArchive(path.join(waHome, "archive"), [
+    msg("open", 61, { triagedAt: null }), msg("one", 0, { ts: minute, seenAt: minute }), msg("two", 0, { ts: minute, seenAt: minute, sender: "Jordan" }), again,
+    msg("quiet", 70, { group: "Quiet Chat" }),
+  ], now - day);
+  await writeFile(path.join(waHome, "triage.jsonl"), [
+    { at: "2025-11-25T08:00:00.000Z", group: "Lisa's chat", ids: ["filed"], items: [{ kind: "issue", who: "Lisa", problem: "Appointment missing", business: "EI", no: 4 }] },
+    { at: "2025-11-26T08:00:00.000Z", group: "Someone else's", ids: ["filed"], items: [{ kind: "skip", who: "X", reason: "another chat" }] },
+  ].map((l) => JSON.stringify(l)).join("\n"));
+  const env = { MANA_VAULT_ROOT: vault, MANA_PROPOSAL_DIR: proposals, MANA_COCKPIT_URL: cockpit.url, MANA_PORTFOLIO_HOME: home, MANA_CLIENT_CWD: "", MANA_MCP_STANDBY: "", MANA_MCP_SURFACE: "", MANA_ACT_AS_LOGIN: "", WA_HOME: waHome };
+  const wa = await startMcp({ env, clientInfo: { name: "claude-code" } });
+  const read = (o) => wa.json("whatsapp_messages", { chat: "Automation Check", ...o });
+  const texts = (r) => r.messages.map((m) => m.text);
+  try {
+    await wa.init();
+    const all = await read({ days: 3650 });
+    assert.deepEqual(texts(all), ["first", "filed", "open", "one", "two", "again", "today"], "oldest first, each once, within a minute in the order they came");
+    assert.deepEqual(all.messages.map((m) => m.triage), ["never", "done", "never", "done", "done", "done", "done"], "one archived without a triage waits for none");
+    assert.deepEqual(all.triageRuns, [{ at: "2025-11-25T08:00:00.000Z", issues: [{ who: "Lisa", problem: "Appointment missing", business: "EI", no: 4 }], skips: [] }], "logged under the chat's old name");
+    assert.equal(all.days, 3650);
+    assert.equal((await read({ days: 99_999 })).days, 3650, "ten years at most");
+    assert.deepEqual(texts(await read({ days: 90 })), ["open", "one", "two", "again", "today"]);
+    assert.deepEqual(texts(await read({ days: 90, limit: 3 })), ["two", "again", "today"], "the newest");
+    assert.deepEqual(texts(await read({ days: 90, sender: "jordan" })), ["two"]);
+    assert.deepEqual([texts(await read({})), texts(await read({ days: 30 }))], [["today"], ["today"]]);
+
+    const quiet = await read({ chat: "Quiet Chat" });
+    assert.deepEqual([quiet.count, quiet.note], [0, "No messages in the last 7 day(s). The watcher keeps a chat's messages for good from the day it first read the chat; older ones are only in WhatsApp itself."]);
+    assert.deepEqual(texts(await read({ chat: "Quiet Chat", days: 90 })), ["quiet"]);
+    assert.match((await read({ chat: "New Chat", days: 90 })).note, /keeps no messages from this chat yet/);
+  } finally {
+    wa.close();
     await rm(waHome, { recursive: true, force: true });
   }
 });

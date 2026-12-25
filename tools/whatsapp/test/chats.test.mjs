@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { appendArchive, readArchive } from "../lib/archive.mjs";
 import { batchIndex, chatList, chatPage, raisedKey, raisedLine, readTail, splitQuote, writtenRow, RECENT } from "../lib/chats.mjs";
 
 const G = "Automation Check";
@@ -150,6 +151,25 @@ test("a voice note: its length, transcript or reason, its summary or why there i
   assert.deepEqual(p.drafts.map((d) => [d.id, d.kind, d.replyTo, "key" in d]), [["rply0001", "summary", "v1", false]]);
 });
 
+test("a transcript posted into the chat is marked, so the page shows its text once; another reply names its note apart", () => {
+  const said = "Yarın saat on gibi geliyorum";
+  const messages = [
+    msg("v1", 9, { text: `[voice, transcribed] ${said}`, voice: { status: "done", seconds: 64 } }),
+    msg("t1", 8, { text: `Re voice note (1:04)\n${said}`, out: true }),
+    msg("t2", 7, { text: `(reply to: Voice message) ${said}`, out: true }),
+    msg("t3", 6, { text: `Re voice note 14:05: ${said}`, sender: "Mana" }),
+    msg("a1", 5, { text: "Re voice note (1:04)\nTamam, bekliyorum", out: true }),
+    msg("p1", 4, { text: said }),
+  ];
+  const of = (o) => Object.fromEntries(page({ messages, ...o }).page.messages.map((m) => [m.id, m]));
+  const p = of({ fromMana: (m) => m.sender === "Mana" });
+  assert.deepEqual(["v1", "t1", "t2", "t3", "a1", "p1"].map((id) => p[id].posted), [undefined, true, true, true, undefined, undefined]);
+  assert.deepEqual([p.a1.quote, p.a1.text], ["Voice note 1:04", "Tamam, bekliyorum"]);
+  assert.equal(p.t1.text, said, "Copy still has it");
+  assert.equal(of({}).t3.posted, undefined, "somebody else's message is their own words");
+  assert.equal(chatList({ groups: [group()], messages: messages.slice(0, 2) }).chats[0].last.text, said);
+});
+
 test("a voice note in the list: its summary, else its text", () => {
   const of = (summary) => chatList({ groups: [group()], messages: [msg("v1", 1, { text: `[voice, transcribed] ${LONG}`, voice: { status: "done", ...(summary ? { summary } : {}) } })] }).chats[0].last.text;
   assert.equal(of({ text: " Short " }), "Short");
@@ -282,6 +302,80 @@ test("paging: the last n before an id, and each page's own stretch of decided dr
   assert.equal(dev.messages.find((m) => m.id === "m5").sent.dev, true);
   assert.equal(dev.drafts.find((x) => x.id === "dev00002").dev, true);
 });
+
+// A chat with four messages in state.json (s0 to s3, the last hours) and seven in the archive (a0 to a6, one a week, the
+// newest five weeks back), read by the real reader.
+const DAY = 24 * 60 * MIN;
+function archivedChat(fn) {
+  const home = mkdtempSync(join(tmpdir(), "wa-chats-"));
+  try {
+    const old = Array.from({ length: 7 }, (_, i) => msg(`a${i}`, (35 + (6 - i) * 7) * 24 * 60, { triagedAt: NOW - 30 * DAY }));
+    appendArchive(join(home, "archive"), [...old, msg("elsewhere", 40 * 24 * 60, { group: "Ops" })], NOW);
+    const messages = Array.from({ length: 4 }, (_, i) => msg(`s${i}`, 60 - i * 10));
+    const archive = (o) => readArchive(join(home, "archive"), G, o);
+    return fn({ messages, archive, dir: join(home, "archive"), old });
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+}
+
+test("paging goes on into the archive, and opens it only when the page gets there", () => archivedChat(({ messages, archive }) => {
+  const never = () => { throw new Error("the archive was read"); };
+  assert.deepEqual(page({ messages, archive: never, n: 3 }).page.messages.map((m) => m.id), ["s1", "s2", "s3"]);
+  assert.equal(page({ messages, archive: never, n: 3 }).page.more, true);
+  const walk = (n) => {
+    const got = [];
+    for (let before, p; !p || p.more; before = p.messages[0].id) got.push((p = page({ messages, archive, n, before }).page).messages.map((m) => m.id));
+    return got;
+  };
+  assert.deepEqual(walk(3), [["s1", "s2", "s3"], ["a5", "a6", "s0"], ["a2", "a3", "a4"], ["a0", "a1"]]);
+  assert.deepEqual(walk(4), [["s0", "s1", "s2", "s3"], ["a3", "a4", "a5", "a6"], ["a0", "a1", "a2"]], "a page that ends where state.json does");
+  assert.deepEqual(walk(100), [["a0", "a1", "a2", "a3", "a4", "a5", "a6", "s0", "s1", "s2", "s3"]], "a first page shorter than a page fills from it");
+  assert.deepEqual(page({ messages: [], archive, n: 2 }).page.messages.map((m) => m.id), ["a5", "a6"], "a chat that has been quiet for 30 days");
+  assert.deepEqual([page({ messages, archive, before: "a0" }).page, page({ messages, archive, before: "gone" }).page].map((p) => [p.messages, p.more]), [[[], false], [[], false]]);
+}));
+
+test("a message that's archived while he reads, or in both places, still comes once", () => archivedChat(({ messages, archive, dir }) => {
+  const first = page({ messages, archive, n: 2 }).page;
+  assert.deepEqual(first.messages.map((m) => m.id), ["s2", "s3"]);
+  // s0, s1 and s2 are archived before he asks for more; the watcher stopped before it could save that s2 had left.
+  appendArchive(dir, messages.slice(0, 3), NOW);
+  const left = messages.slice(2);
+  assert.deepEqual(page({ messages: left, archive, n: 3, before: "s2" }).page.messages.map((m) => m.id), ["a6", "s0", "s1"]);
+  assert.deepEqual(page({ messages: messages.slice(3), archive, n: 3, before: "s2" }).page.messages.map((m) => m.id), ["a6", "s0", "s1"]);
+  assert.deepEqual(page({ messages: left, archive, n: 5 }).page.messages.map((m) => m.id), ["a6", "s0", "s1", "s2", "s3"]);
+}));
+
+test("what Mana did about an archived message: what the logs still say, and nothing made up", () => archivedChat(({ messages, archive, dir }) => {
+  const at = (days) => NOW - days * DAY;
+  const ix = batchIndex();
+  ix.add("triage", { at: new Date(at(70)).toISOString(), group: G, ids: ["filed"], items: [{ kind: "issue", no: 12 }], range: "Issues!B13:K13" });
+  appendArchive(dir, [
+    msg("first", 75 * 24 * 60, { history: true, firstRead: true, triagedAt: at(75) }),
+    msg("filed", 74 * 24 * 60, { triagedAt: at(70) }),
+    msg("lost", 73 * 24 * 60, { triagedAt: at(70) }),
+    msg("open", 72 * 24 * 60),
+    msg("raised", 71.5 * 24 * 60),
+    msg("mine", 71 * 24 * 60, { out: true, sender: "" }),
+  ], NOW);
+  ix.add("triage", raisedLine({ group: G, m: { id: "raised", sender: "Elif", text: "text raised" }, at: new Date(at(1)).toISOString() }));
+  const drafts = [{ id: "sent0001", chat: G, text: "text mine", from: "e2e", status: "sent", createdAt: at(71), decidedAt: at(71), sentAt: at(71), waId: "mine" }];
+  const p = page({ messages, archive, index: ix, drafts }).page;
+  const of = (id) => p.messages.find((m) => m.id === id);
+  assert.deepEqual(["first", "filed", "lost"].map((id) => outcomeOf(p, id)), [{ kind: "baseline" }, { kind: "filed", range: "Issues!B13:K13", rows: [{ no: 12, row: 13 }] }, { kind: "checked" }]);
+  assert.equal(of("open").batch, undefined, "it left with no triage, and none is coming");
+  assert.equal(outcomeOf(p, "raised").key, "raised:raised", "until he says himself that it's an issue");
+  assert.equal(outcomeOf(p, "s3").kind, "waiting", "while one in state.json still waits for its own");
+  assert.deepEqual([of("mine").sent.by, p.drafts], ["mana", []], "the draft that became it isn't shown a second time");
+}));
+
+test("decided drafts come with their own stretch of time in the archive too", () => archivedChat(({ messages, archive }) => {
+  const d = (id, days) => ({ id, chat: G, text: id, from: "e2e", status: "rejected", createdAt: NOW - days * DAY, decidedAt: NOW - days * DAY });
+  const drafts = [d("ancient1", 200), d("betwe001", 45), d("recent01", 10)];
+  const [a, b, c] = [undefined, "s0", "a4"].map((before) => page({ messages, archive, drafts, n: before ? 3 : 4, before }).page);
+  assert.deepEqual([a, b, c].map((p) => [p.messages[0].id, p.drafts.map((x) => x.id)]), [["s0", []], ["a4", ["betwe001", "recent01"]], ["a1", []]]);
+  assert.deepEqual(page({ messages, archive, drafts, n: 3, before: "a1" }).page.drafts.map((x) => x.id), ["ancient1"], "the oldest page takes everything older");
+}));
 
 test("who a chat is: its title, WhatsApp id, number and type, from groups.json", () => {
   const groups = [group({ title: "Automation Check (old)", jid: "120363041234567890@g.us" })];
