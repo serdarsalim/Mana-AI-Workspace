@@ -4907,7 +4907,7 @@ async function route(req: http.IncomingMessage, res: http.ServerResponse): Promi
       detail.backups = backupHealth(readBackups(row?.backups), { job: jobRecord });
       return sendJson(res, 200, detail);
     }
-    // ── Clients: who the projects are for, with their people from People (lib/clients.ts) ──
+    // ── Clients: who the projects are for, with their people from Circles (lib/clients.ts) ──
     if (p === "/api/clients" || p.startsWith("/api/clients/")) {
       if (user.role !== "owner") return sendJson(res, 403, { error: "owner only" });
       try {

@@ -11,7 +11,7 @@
 import { screenText, shadowOf, SKIP } from "./screen-reader";
 
 const INTERACTIVE = [
-  "button", "a[href]", "input:not([type=hidden])", "textarea", "select", "summary", "[contenteditable=true]",
+  "button:not(select > button)", "a[href]", "input:not([type=hidden])", "textarea", "select", "summary", "[contenteditable=true]",
   "[role=button]", "[role=link]", "[role=tab]", "[role=menuitem]", "[role=option]", "[role=switch]",
   "[role=checkbox]", "[role=radio]", "[role=treeitem]", "[tabindex]:not([tabindex='-1'])",
 ].join(",");

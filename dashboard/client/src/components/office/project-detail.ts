@@ -1,6 +1,7 @@
 // One project on the Projects page: its whole State block first (goal,
 // blockers, next steps, decisions and what was ruled out, each marked verified
-// with its proof or not), then the handoffs to and from it, then its catalog
+// with its proof or not), who it's for (a line under the goal and, for one
+// client, <client-card>), then the handoffs to and from it, then its catalog
 // entry (status, purpose, stack, repo, logo) and the docs captured from its
 // repo. The block comes from /api/projects/detail (server lib/projects.ts);
 // the catalog from /api/office, which the office-keeper agent edits too.
@@ -13,7 +14,14 @@ import { TailwindElement } from "@/base/tailwind-element";
 import { renderMarkdown } from "@/lib/markdown";
 import type { OfficeStatus } from "@shared/types";
 import type { BackupHealth, ProjectDetail, ProjectMessage, ProjectSummary, StateItem } from "@shared/lib/projects-types";
+import { wayBack } from "@/components/ui/way-back";
+import { StoreController } from "@/store/lit-binding";
 import { cachedMessageBody, loadMessageBody } from "../inbox/message-body";
+import "./client-card";
+import { clientsOf } from "./client-model";
+import { clientLine } from "./client-parts";
+import { clientsStore } from "./clients-store";
+import { EditInPlace, META, metaRow, type EditOptions } from "./page-parts";
 import { blockAge, staleBlock } from "./project-age";
 
 // The lean catalog carries names and dates. Bodies load only on selection.
@@ -111,13 +119,23 @@ export class ProjectDetailView extends TailwindElement {
   @state() private wideReader = false;
   @state() private openHandoff: number | null = null;
   @state() private allHandoffs = false;
-  @state() private editingField: string | null = null;
+  private edit = new EditInPlace(this);
   private loadVersion = 0;
   private loadingDocs = false;
   private resizeObserver?: ResizeObserver;
 
   @query("#logo-file") private logoInput!: HTMLInputElement;
   @query("#project-docs-button") private docsButton!: HTMLButtonElement | null;
+
+  constructor() {
+    super();
+    new StoreController(this, clientsStore);
+  }
+
+  /** Who it's for (client-card.ts). */
+  private get clients() {
+    return clientsOf(clientsStore.getState().clients, this.project.id);
+  }
 
   override connectedCallback(): void {
     super.connectedCallback();
@@ -135,13 +153,6 @@ export class ProjectDetailView extends TailwindElement {
   override disconnectedCallback(): void {
     this.resizeObserver?.disconnect();
     super.disconnectedCallback();
-  }
-
-  // Autofocus the inline editor when a field enters edit mode.
-  override updated(): void {
-    if (!this.editingField) return;
-    const el = this.renderRoot.querySelector<HTMLInputElement>("[data-editing]");
-    if (el && document.activeElement !== el) { el.focus(); el.select(); }
   }
 
   private async load(fresh = false): Promise<void> {
@@ -306,6 +317,7 @@ export class ProjectDetailView extends TailwindElement {
     }
     const s = this.detail.state;
     const backups = this.detail.backups ?? [];
+    const clients = this.clients;
     const attention = [...backups.filter((b) => b.status !== "ok" && b.status !== "skipped").map(backupAttention), ...(s?.blockers ?? [])];
     return html`
       <div class="space-y-4">
@@ -314,6 +326,7 @@ export class ProjectDetailView extends TailwindElement {
           ${s.in_progress?.length ? this.renderSection("In progress", s.in_progress, "in-progress") : nothing}
           ${this.renderSection("Planned next", s.next, "next", "Nothing planned yet.")}`
           : html`<p class="rounded-xl bg-surface px-4 py-4 text-sm text-muted ring-1 ring-inset ring-line">No project update yet.</p>`}
+        ${clients.length === 1 ? html`<client-card class="block" .client=${clients[0]} .page=${this.app?.name ?? this.project.name}></client-card>` : nothing}
         ${this.renderBackups(backups)}
       </div>`;
   }
@@ -422,53 +435,22 @@ export class ProjectDetailView extends TailwindElement {
     return html`<span class="${size} rounded-md grid place-items-center bg-ink/10 text-ink text-sm font-semibold shrink-0">${this.project.name.charAt(0).toUpperCase()}</span>`;
   }
 
-  private commitEdit(key: string, prev: string | null, raw: string): void {
-    this.editingField = null;
-    const v = raw.trim();
-    if (v === (prev ?? "")) return;
-    if (key === "name" && !v) return; // a name is required
-    void this.patch({ [key]: v || null });
-  }
-
-  // Plain text that turns into an input on click; a link gets ↗ to open it.
-  private editableText(key: string, value: string | null, opts: { display: string; placeholder?: string; link?: string | null; truncate?: boolean }) {
-    if (this.editingField === key) {
-      return html`<input data-editing type="text"
-        class="w-full px-1.5 py-0.5 text-sm bg-surface border border-ink/50 rounded focus:outline-none"
-        .value=${value ?? ""}
-        @keydown=${(e: KeyboardEvent) => {
-          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-          else if (e.key === "Escape") this.editingField = null;
-        }}
-        @blur=${(e: Event) => this.commitEdit(key, value, (e.target as HTMLInputElement).value)} />`;
-    }
-    return html`
-      <span class="flex min-w-0 items-start gap-1">
-        <button type="button" class="group/e flex min-w-0 flex-1 items-start gap-1.5 rounded px-1 py-0.5 text-left hover:bg-hover ${opts.display}"
-          @click=${() => (this.editingField = key)}>
-          <span class="min-w-0 ${opts.truncate === false ? "wrap-break-word" : "truncate"} ${value ? "" : "text-muted font-normal"}">${value || opts.placeholder || "Add"}</span>
-          <span class="shrink-0 text-[11px] text-muted opacity-0 group-hover/e:opacity-100 group-focus-visible/e:opacity-100" aria-hidden="true">✎</span>
-        </button>
-        ${opts.link
-          ? html`<a href=${opts.link} target="_blank" rel="noopener" class="shrink-0 px-1 text-sm text-link" aria-label="Open repository">↗</a>`
-          : nothing}
-      </span>`;
-  }
-
-  private metaRow(label: string, value: unknown) {
-    return html`<dt class="text-xs text-muted">${label}</dt><dd class="min-w-0">${value}</dd>`;
+  private editableText(key: string, value: string | null, opts: EditOptions) {
+    return this.edit.text(key, value, opts, (v) => {
+      if (key === "name" && !v) return; // a name is required
+      void this.patch({ [key]: v || null });
+    });
   }
 
   private statusControl(app: OfficeApp) {
     return html`
       <div class="relative inline-block">
         <span class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 w-2 h-2 rounded-full ${STATUS_DOT[app.status]}"></span>
-        <select class="appearance-none bg-surface border border-line rounded-full pl-6 pr-7 py-1 text-xs text-ink hover:bg-hover focus:outline-none focus:border-ink cursor-pointer"
+        <select class="bg-surface border border-line rounded-full pl-6 pr-2.5 py-1 text-xs text-ink hover:bg-hover focus:outline-none focus:border-ink cursor-pointer"
           title="Status"
           @change=${(e: Event) => void this.patch({ status: (e.target as HTMLSelectElement).value })}>
           ${STATUS_ORDER.map((s) => html`<option value=${s} ?selected=${app.status === s}>${STATUS_LABEL[s]}</option>`)}
         </select>
-        <span class="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] text-muted">▾</span>
       </div>`;
   }
 
@@ -541,17 +523,18 @@ export class ProjectDetailView extends TailwindElement {
 
   private renderCatalog(app: OfficeApp | null, note: string | null) {
     return html`
-      ${app ? html`<dl class="grid grid-cols-[5rem_minmax(0,1fr)] items-baseline gap-x-3 gap-y-2">
-          ${this.metaRow("Purpose", this.editableText("purpose", app.purpose, { display: "text-sm text-ink", placeholder: "What it's for", truncate: false }))}
-          ${this.metaRow("Serves goal", this.editableText("goal", app.goal, { display: "text-sm text-ink", placeholder: "The goal it serves", truncate: false }))}
+      ${app ? html`<dl class=${META}>
+          ${metaRow("Purpose", this.editableText("purpose", app.purpose, { display: "text-sm text-ink", placeholder: "What it's for", truncate: false }))}
+          ${metaRow("Serves goal", this.editableText("goal", app.goal, { display: "text-sm text-ink", placeholder: "The goal it serves", truncate: false }))}
+          ${metaRow("Client", html`<client-links class="block" .app=${app.id}></client-links>`)}
         </dl>` : nothing}
       ${this.renderDisclosure("Technical details", html`
         <div class="space-y-4 border-t border-line px-4 py-3">
           ${app ? html`
-            <dl class="grid grid-cols-[5rem_minmax(0,1fr)] items-baseline gap-x-3 gap-y-2">
-              ${this.metaRow("Stack", this.editableText("stack", app.stack, { display: "text-sm text-ink", placeholder: "Tech stack", truncate: false }))}
-              ${this.metaRow("Repo", this.editableText("repo", app.repo, { display: "text-xs font-mono text-ink break-all", placeholder: "Repo URL", link: app.repo, truncate: false }))}
-              ${this.metaRow("Local path", this.editableText("path", app.path, { display: "text-xs font-mono text-ink", placeholder: "Add path", truncate: false }))}
+            <dl class=${META}>
+              ${metaRow("Stack", this.editableText("stack", app.stack, { display: "text-sm text-ink", placeholder: "Tech stack", truncate: false }))}
+              ${metaRow("Repo", this.editableText("repo", app.repo, { display: "text-xs font-mono text-ink break-all", placeholder: "Repo URL", link: app.repo, truncate: false }))}
+              ${metaRow("Local path", this.editableText("path", app.path, { display: "text-xs font-mono text-ink", placeholder: "Add path", truncate: false }))}
             </dl>` : nothing}
           ${note ? html`<p class="text-xs text-muted">Source <span class="font-mono wrap-break-word">${note}</span></p>` : nothing}
         </div>`, false)}`;
@@ -566,10 +549,7 @@ export class ProjectDetailView extends TailwindElement {
       <div class="h-full min-h-0 overflow-y-auto bg-bg @container [scrollbar-gutter:stable]">
         <div class="grid items-start ${this.wideReader ? "grid-cols-[50rem_minmax(0,1fr)]" : "grid-cols-1"}">
           <div class="max-w-[50rem] space-y-5 px-4 pt-3 pb-10 @lg:px-7">
-            <nav aria-label="Project navigation">
-              <button type="button" class="inline-flex min-h-9 items-center gap-2 rounded-md px-2 text-sm font-medium text-ink hover:bg-hover"
-                @click=${() => this.close()}><span aria-hidden="true">←</span> Projects</button>
-            </nav>
+            <nav aria-label="Project navigation">${wayBack("Projects", () => this.close())}</nav>
             <header class="rounded-2xl bg-surface px-5 py-5 ring-1 ring-inset ring-line @lg:px-6">
               <div class="flex flex-wrap items-center gap-3">
                 <div class="flex min-w-0 flex-[1_0_12rem] items-center gap-3">
@@ -602,6 +582,7 @@ export class ProjectDetailView extends TailwindElement {
                 </div>
               </div>
               ${s?.goal ? html`<p class="mt-4 max-w-[65ch] text-base leading-relaxed text-ink-2">${s.goal}</p>` : nothing}
+              ${this.clients.length ? html`<div class="mt-3 space-y-1">${this.clients.map(clientLine)}</div>` : nothing}
               ${this.renderDocuments(app?.docs ?? [])}
             </header>
             <div class="space-y-5">

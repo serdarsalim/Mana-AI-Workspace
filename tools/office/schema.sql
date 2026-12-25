@@ -54,7 +54,7 @@ CREATE TABLE IF NOT EXISTS office_client_apps (
   UNIQUE (client_id, app_id)
 );
 
--- Who works there. The person stays in People: their name and role are circle_people.name and .title, never copied.
+-- Who works there. The person stays in Circles: their name and role are circle_people.name and .title, never copied.
 CREATE TABLE IF NOT EXISTS office_client_people (
   user_login  TEXT NOT NULL,
   client_id   INTEGER NOT NULL,                        -- office_clients.id

@@ -171,8 +171,12 @@ a.wa-tag:hover, .wa-tag[tabindex]:hover { background: color-mix(in srgb, var(--v
 .wa-did wa-place + * { margin-top: 12px; }
 .wa-place { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .wa-place + p { margin-top: 8px; }
-.wa-place select { flex: 1 1 8rem; min-width: 0; max-width: 15rem; height: 32px; padding: 0 8px; border: 1px solid color-mix(in srgb, var(--ink) 22%, transparent); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; }
-[data-theme="dark"] .wa-place :is(select, button) { background: color-mix(in srgb, var(--ink) 14%, var(--surface)); }
+.wa-place-to { display: flex; flex: 1 1 8rem; align-items: center; gap: 6px; min-width: 0; max-width: 15rem; height: 32px; padding: 0 8px 0 10px; border: 1px solid color-mix(in srgb, var(--ink) 22%, transparent); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.wa-place-to span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wa-place-to sc-icon { flex: none; color: var(--muted); }
+.wa-place-to:hover:not(:disabled) { border-color: color-mix(in srgb, var(--ink) 40%, transparent); }
+.wa-place-to:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+[data-theme="dark"] .wa-place button { background: color-mix(in srgb, var(--ink) 14%, var(--surface)); }
 .wa-place .wa-icon { border: 1px solid color-mix(in srgb, var(--ink) 22%, transparent); color: var(--ink); }
 .wa-place button:disabled { opacity: .55; cursor: default; }
 .wa-did .wa-link { color: inherit; }

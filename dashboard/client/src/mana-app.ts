@@ -1083,9 +1083,13 @@ export class ManaApp extends TailwindElement {
 
   private setRightPaneMode(mode: RightPaneMode): void {
     const href = paneHref(mode);
+    // Something inside this pane is open at an address of its own (a project, a client, somebody opened from one).
+    const inside = parseToolRoute(location.hash)?.mode === mode && location.hash.includes("?");
     if (location.hash !== href || offRoot()) history.pushState(null, "", atRoot(href));
     this.toolRoute = parseToolRoute(href);
     manaStore.getState().setRightPaneMode(mode);
+    // The pane is told, since a pushed address fires nothing: it goes back to its front page.
+    if (inside) window.dispatchEvent(new HashChangeEvent("hashchange"));
   }
 
   private renderBreadcrumb(mode: RightPaneMode, fromTools: boolean) {

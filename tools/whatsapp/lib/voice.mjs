@@ -633,7 +633,7 @@ const DETECT_TIMEOUT_MS = 2 * 60_000;
 async function languagesOf({ whisperBin, detectModel, wavPaths, threads }) {
   try {
     const { err } = await runWhisper(whisperBin, detectArgs({ model: detectModel, wavPaths, threads }), DETECT_TIMEOUT_MS);
-    return detectedLanguages(err, wavPaths).map((f) => (f && f.sure >= SURE_LANGUAGE ? f.language : null));
+    return detectedLanguages(err, wavPaths);
   } catch (e) {
     if (e.stopped) throw e; // the watcher is stopping: no second run
     return wavPaths.map(() => null);
@@ -642,20 +642,23 @@ async function languagesOf({ whisperBin, detectModel, wavPaths, threads }) {
 
 // What whisper is asked to write out, in order: [{ wavPath, language }]. The note itself, unless it goes from one language
 // to another (lib/voice-parts.mjs): then each stretch of it, as a file of its own. keep(i, samples) writes one, → its path.
-async function runsFor({ whisperBin, detectModel, wavPath, language, threads, keep }) {
+// heard(found): what the small model said of each part, sure or not.
+async function runsFor({ whisperBin, detectModel, wavPath, language, threads, keep, heard }) {
   if (language && language !== "auto") return [{ wavPath, language }];
   if (!detectModel || !existsSync(detectModel)) return [{ wavPath, language: "auto" }];
   const samples = samplesOf(readFileSync(wavPath));
   const parts = samples ? partsOf(samples) : [];
   const wavPaths = parts.length > 1 ? parts.map((p, i) => keep(i, samples.subarray(p.from, p.to))) : [wavPath];
-  const languages = await languagesOf({ whisperBin, detectModel, wavPaths, threads });
+  const found = await languagesOf({ whisperBin, detectModel, wavPaths, threads });
+  heard(found);
+  const languages = found.map((f) => (f && f.sure >= SURE_LANGUAGE ? f.language : null));
   const stretches = parts.length > 1 ? stretchesOf(parts, languages) : [];
   if (stretches.length > 1) return stretches.map((s, i) => ({ wavPath: keep(i, samples.subarray(s.from, s.to)), language: s.language }));
   return [{ wavPath, language: languages.find(Boolean) ?? "auto" }];
 }
 
-// One WAV through whisper-cli → { text, seconds, languages } (seconds: how long it took, with telling the languages;
-// languages: what whisper was told to listen for, one after the other). The files it cuts the note into are gone after.
+// One WAV through whisper-cli → { text, seconds, languages, heard } (seconds: how long it took, with telling the languages;
+// languages: what whisper was told to listen for, one after the other; heard: runsFor's, for the log). The files it cuts the note into are gone after.
 export async function transcribe({ whisperBin, model, detectModel, wavPath, language = "auto", timeoutMs = TIMEOUT_MS, threads = 4, prompt = "" }) {
   const started = Date.now();
   const files = new Set();
@@ -666,7 +669,8 @@ export async function transcribe({ whisperBin, model, detectModel, wavPath, lang
     return file;
   };
   try {
-    const runs = await runsFor({ whisperBin, detectModel, wavPath, language, threads, keep });
+    let heard = [];
+    const runs = await runsFor({ whisperBin, detectModel, wavPath, language, threads, keep, heard: (found) => { heard = found; } });
     const texts = [];
     for (const r of runs) {
       const { out, err } = await runWhisper(whisperBin, whisperArgs({ model, language: r.language, wavPath: r.wavPath, threads, prompt }), timeoutMs);
@@ -674,7 +678,7 @@ export async function transcribe({ whisperBin, model, detectModel, wavPath, lang
       if (!out.trim() && /(^|\n)error:/i.test(err)) throw new Error(`whisper failed${tail(err.split("\nusage:")[0])}`);
       texts.push(whisperText(out));
     }
-    return { text: texts.filter(Boolean).join(" "), seconds: (Date.now() - started) / 1000, languages: runs.map((r) => r.language) };
+    return { text: texts.filter(Boolean).join(" "), seconds: (Date.now() - started) / 1000, languages: runs.map((r) => r.language), heard };
   } finally {
     for (const f of files) rmSync(f, { force: true });
   }
@@ -727,7 +731,9 @@ export async function transcribeNext(ctx) {
     return true;
   }
   ctx.save();
-  ctx.log(`voice ${m.group}: ${label} note transcribed in ${Math.round(r.seconds)}s${r.languages?.length ? ` (${r.languages.join(", then ")})` : ""}`);
+  // Each part's language too, when there are parts: the audio is gone by now, and a switch it missed shows only here.
+  const heard = r.heard?.length > 1 ? `; its parts: ${r.heard.map((f) => (f ? `${f.language} ${f.sure.toFixed(2)}` : "?")).join(", ")}` : "";
+  ctx.log(`voice ${m.group}: ${label} note transcribed in ${Math.round(r.seconds)}s${r.languages?.length ? ` (${r.languages.join(", then ")}${heard})` : ""}`);
   try { await ctx.transcribed?.(m, r.text); } catch (e) { ctx.log(`error voice ${m.group}: ${e.message}`); }
   return true;
 }

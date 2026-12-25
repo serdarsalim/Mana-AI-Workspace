@@ -123,6 +123,18 @@ test("a write drops its pane's reads and nothing else", () => {
   assert.ok(cache.get("/api/finance/settings"), "a shared write leaves pane data alone");
 });
 
+test("clients and Circles show each other's data, so a write to one drops both", () => {
+  const cache = new ApiCacheCore(new MemoryStore());
+  const read = () => { for (const key of ["/api/clients", "/api/circle", "/api/circle/person/4", "/api/goals"]) cache.set(key, "{}", "application/json"); };
+  const kept = () => ["/api/clients", "/api/circle", "/api/circle/person/4", "/api/goals"].filter((key) => cache.get(key));
+  read();
+  cache.invalidate("/api/circle/person/4"); // a role changed in Circles
+  assert.deepEqual(kept(), ["/api/goals"]);
+  read();
+  cache.invalidate("/api/clients/2/people/4"); // what goes to somebody at a client
+  assert.deepEqual(kept(), ["/api/goals"]);
+});
+
 test("big bodies are skipped and the oldest entries make room", () => {
   const c = clock();
   const store = new MemoryStore();

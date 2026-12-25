@@ -20,6 +20,7 @@ import "./settings-whatsapp-claude";
 import { modelEffortPickers, settingsRow } from "./model-effort";
 import { MODE_KEY, type ThemeMode } from "@/theme";
 import { CAN_CHOOSE_BACKGROUND, changeBackground } from "@/lib/tools-background";
+import { PICKED_TEXT } from "@/components/ui/picked-text";
 
 // The same three choices as the sidebar's account menu. Here too because the
 // phone has no account menu: its bottom bar is Tools and Chat.
@@ -425,6 +426,7 @@ export class SettingsGeneral extends TailwindElement {
                   ?disabled=${!this.mics.length}
                   @change=${(e: Event) => this.setMic((e.target as HTMLSelectElement).value)}
                 >
+                  ${PICKED_TEXT}
                   <option value="">Browser default</option>
                   ${this.mics.map((m, i) =>
                     html`<option value=${m.deviceId}>${m.label || `Microphone ${i + 1}`}</option>`,

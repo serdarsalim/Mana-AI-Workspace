@@ -58,7 +58,7 @@ try {
   as(() => unlinkClientApp(bakery, bot));
   refused(404, () => unlinkClientApp(bakery, bot));
 
-  // ── People: the name and role are People's own ──
+  // ── People: the name and role are Circles' own ──
   const [lena, omar] = as(() => [createPerson({ name: "Lena", title: "Receptionist" }), createPerson({ name: "Omar Reed" })]) as [number, number];
   as(() => { linkClientPerson(inn, lena, { handles: " Callers who want a person " }); linkClientPerson(inn, omar, {}); });
   assert.deepEqual(client(inn).people, [
@@ -66,7 +66,7 @@ try {
     { id: omar, name: "Omar Reed", role: null, handles: null, heard_as: null },
   ], "in the order they were added");
   as(() => patchPerson(lena, { name: "Lena Voss", title: "Front desk", heard_as: "Elena" }));
-  assert.deepEqual(client(inn).people[0], { id: lena, name: "Lena Voss", role: "Front desk", handles: "Callers who want a person", heard_as: "Elena" }, "a name fixed in People is fixed here");
+  assert.deepEqual(client(inn).people[0], { id: lena, name: "Lena Voss", role: "Front desk", handles: "Callers who want a person", heard_as: "Elena" }, "a name fixed in Circles is fixed here");
   as(() => linkClientPerson(inn, omar, { sort_order: -1 }));
   as(() => linkClientPerson(inn, lena, { sort_order: 4 }));
   assert.deepEqual(client(inn).people.map((p) => [p.name, p.handles]), [["Omar Reed", null], ["Lena Voss", "Callers who want a person"]], "moving somebody keeps what goes to them");
@@ -74,8 +74,10 @@ try {
   assert.equal(client(inn).people[1]!.handles, null);
   refused(400, () => linkClientPerson(inn, lena, { sort_order: "first" }));
   refused(404, () => linkClientPerson(inn, 999, {}));
-  as(() => linkClientPerson(bakery, lena, {}));
-  assert.deepEqual(as(() => clientsOfPerson(lena)), [{ id: bakery, name: "Bäckerei Nord" }, { id: inn, name: "Harbour Inn" }]);
+  as(() => linkClientPerson(bakery, lena, { handles: "Orders" }));
+  assert.deepEqual(as(() => clientsOfPerson(lena)), [
+    { id: bakery, name: "Bäckerei Nord", handles: "Orders" }, { id: inn, name: "Harbour Inn", handles: null },
+  ], "with what goes to them at each");
   as(() => unlinkClientPerson(bakery, lena));
   refused(404, () => unlinkClientPerson(bakery, lena));
 

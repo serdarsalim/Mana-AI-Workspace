@@ -29,6 +29,7 @@ interface SavedCopy {
 }
 import type { TopicInsights } from "@shared/lib/publisher-insights";
 import { nextFreeSlot, ownerWeekStart } from "@shared/lib/publisher-week";
+import { PICKED_TEXT } from "@/components/ui/picked-text";
 
 const WIDE_MIN = 640;
 const NAV_MIN = 176;
@@ -781,7 +782,7 @@ export class PublisherSection extends TailwindElement {
     const address: [string, string] | null = lang === "de" ? ["Du", "Sie"] : lang === "tr" ? ["Sen", "Siz"] : null;
     const setFormality = (v: string) => { this.dirtyFields.add("formality"); this.wizardFormality = v; };
     // One language per topic, shown as one choice (2026-12-06: "why do I have to see all the languages?").
-    const sel = "h-9 pl-3 pr-8 text-sm bg-surface border border-line rounded-lg text-ink focus:outline-none focus:border-ink";
+    const sel = "h-9 px-3 text-sm bg-surface border border-line rounded-lg text-ink focus:outline-none focus:border-ink";
     return html`
       <div class="mt-1 flex flex-wrap items-center gap-2">
         <select aria-label="Language" class=${sel}
@@ -1959,12 +1960,13 @@ export class PublisherSection extends TailwindElement {
           ${title ? html`<h3 class="text-sm font-semibold text-ink truncate" title=${title}>${title}</h3>` : nothing}
           ${list && this.stage === "draft" && one ? html`<span class="block text-[11px] text-muted tabular-nums truncate">${this.postedThisWeek(one)} of ${one.posts_per_week} posted this week</span>` : nothing}
         </div>
-        ${this.view === "results" ? html`<select aria-label="Period" class="${this.wide ? "shrink-0" : "w-[7.25rem] min-w-0"} h-8 pl-2 pr-7 text-sm rounded-lg border border-line bg-bg text-ink"
+        ${this.view === "results" ? html`<select aria-label="Period" class="${this.wide ? "shrink-0" : "w-[7.25rem] min-w-0"} h-8 px-2 text-sm rounded-lg border border-line bg-bg text-ink"
           @change=${(e: Event) => { this.resultsRange = (e.target as HTMLSelectElement).value as "30" | "90" | "all"; }}>
           ${([["30", "Last 30 days", "30 days"], ["90", "Last 90 days", "90 days"], ["all", "All time", "All time"]] as const).map(([v, l, short]) => html`<option value=${v} ?selected=${this.resultsRange === v}>${this.wide ? l : short}</option>`)}
         </select>` : nothing}
-        ${this.view === "results" && this.verticals.length > 1 ? html`<select aria-label="Topic" class="${this.wide ? "shrink-0 max-w-[10rem]" : "w-[5.5rem] min-w-0"} h-8 pl-2 pr-7 text-sm rounded-lg border border-line bg-bg text-ink truncate"
+        ${this.view === "results" && this.verticals.length > 1 ? html`<select aria-label="Topic" class="${this.wide ? "shrink-0 max-w-[10rem]" : "w-[5.5rem] min-w-0"} h-8 px-2 text-sm rounded-lg border border-line bg-bg text-ink truncate"
           @change=${(e: Event) => { const v = Number((e.target as HTMLSelectElement).value); this.setVertical(v > 0 ? v : null); this.view = "results"; }}>
+          ${PICKED_TEXT}
           <option value="0" ?selected=${this.activeVerticalId === null}>${this.wide ? "All topics" : "All"}</option>
           ${this.verticals.map((v) => html`<option value=${v.id} ?selected=${this.activeVerticalId === v.id}>${v.name}</option>`)}
         </select>` : nothing}

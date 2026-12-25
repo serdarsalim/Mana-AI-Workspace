@@ -11,11 +11,15 @@
 import { html, nothing } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { TailwindElement } from "@/base/tailwind-element";
+import { StoreController } from "@/store/lit-binding";
 import type { ProjectSummary, ProjectsResponse } from "@shared/lib/projects-types";
-import { blockAge, staleBlock } from "./project-age";
+import { clientsOf } from "./client-model";
+import { clientLink } from "./client-parts";
+import { clientsStore } from "./clients-store";
+import { staleBlock } from "./project-age";
+import { projectLogo, projectRow, statusTag } from "./project-row";
 
 const OTHER_ORDER = ["idea", "paused", "shipped", "archived"];
-const STATUS_TAG: Record<string, string> = { idea: "Idea", paused: "Paused", shipped: "Shipped", archived: "Archived" };
 type ProjectSort = "updated" | "blockers";
 
 const iconSearch = html`<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>`;
@@ -30,6 +34,11 @@ export class ProjectsList extends TailwindElement {
   @state() private searchOpen = false;
   @state() private sort: ProjectSort = "updated";
   private loadVersion = 0;
+
+  constructor() {
+    super();
+    new StoreController(this, clientsStore);
+  }
 
   override connectedCallback(): void {
     super.connectedCallback();
@@ -52,8 +61,11 @@ export class ProjectsList extends TailwindElement {
       this.data = data;
       this.failed = false;
     } catch {
-      if (version === this.loadVersion) this.failed = !this.data;
+      if (version !== this.loadVersion) return;
+      this.failed = !this.data;
     }
+    // A client's page shows their projects from here (office-section.ts). Null: they couldn't be read.
+    this.dispatchEvent(new CustomEvent<ProjectSummary[] | null>("projects-read", { detail: this.data?.projects ?? null }));
   }
 
   private open(p: ProjectSummary): void {
@@ -63,7 +75,8 @@ export class ProjectsList extends TailwindElement {
   private fits(p: ProjectSummary): boolean {
     const q = this.search.trim().toLowerCase();
     if (!q) return true;
-    return [p.name, p.purpose, p.state?.goal].some((s) => (s ?? "").toLowerCase().includes(q));
+    const clients = clientsOf(clientsStore.getState().clients, p.id).map((c) => c.name);
+    return [p.name, p.purpose, p.state?.goal, ...clients].some((s) => (s ?? "").toLowerCase().includes(q));
   }
 
   private groups() {
@@ -88,62 +101,44 @@ export class ProjectsList extends TailwindElement {
     return { withBlock, noBlock, other, staleDays, blocked, stale };
   }
 
-  private logo(p: ProjectSummary, size: string) {
-    if (p.icon) return html`<img src=${p.icon} alt="" loading="lazy" class="${size} rounded-md object-contain bg-surface border border-line shrink-0" />`;
-    return html`<span class="${size} rounded-md grid place-items-center bg-ink/10 text-ink text-sm font-semibold shrink-0">${p.name.charAt(0).toUpperCase()}</span>`;
-  }
-
   private unreadPill(p: ProjectSummary) {
     if (!p.unread) return nothing;
     return html`<span class="shrink-0 px-1.5 py-0.5 rounded-full bg-accent/10 text-accent text-[11px] font-medium tabular-nums"
       title="${p.unread} unread handoff${p.unread === 1 ? "" : "s"}: its next agent session picks ${p.unread === 1 ? "it" : "them"} up">${p.unread} unread</span>`;
   }
 
-  private statusTag(p: ProjectSummary) {
-    const tag = p.status ? STATUS_TAG[p.status] : null;
-    return tag ? html`<span class="shrink-0 px-1.5 rounded border border-line text-[10px] text-muted">${tag}</span>` : nothing;
-  }
-
   private renderCard(p: ProjectSummary, staleDays: number) {
-    const s = p.state!;
-    const stale = staleBlock(s.updated, staleDays);
-    const blocked = s.blockers.length;
-    return html`
-      <li data-row-key=${p.id != null ? `office:${p.id}` : p.key}>
-        <button type="button" class="w-full flex items-center gap-3 px-3 py-2.5 text-left hover:bg-hover transition-colors" @click=${() => this.open(p)}>
-          ${this.logo(p, "w-7 h-7")}
-          <span class="flex-1 min-w-0">
-            <span class="flex items-center gap-1.5">
-              <span class="text-sm font-medium text-ink truncate">${p.name}</span>
-              ${this.statusTag(p)}
-            </span>
-            ${s.goal ? html`<span class="block text-xs text-muted truncate">${s.goal}</span>` : nothing}
-          </span>
-          ${this.unreadPill(p)}
-          ${blocked
-            ? html`<span class="shrink-0 text-xs font-medium text-red-500 tabular-nums" title=${s.blockers.map((b) => b.text).join("\n")}>${blocked} blocked</span>`
-            : nothing}
-          <span class="shrink-0 w-24 text-right text-[11px] ${stale ? "text-warn" : "text-muted"}"
-            title=${stale ? "Out of date: check before relying on it" : s.by ? `Updated by ${s.by}` : ""}>${blockAge(s.updated)}</span>
-        </button>
-      </li>`;
+    return projectRow(p, staleDays, () => this.open(p), { under: p.state?.goal, beside: this.unreadPill(p) });
   }
 
   private renderRow(p: ProjectSummary, showStatus = false) {
     return html`
       <li data-row-key=${p.id != null ? `office:${p.id}` : p.key}>
         <button type="button" class="w-full flex items-center gap-2.5 px-2 py-2 rounded-lg text-left hover:bg-hover" @click=${() => this.open(p)}>
-          ${this.logo(p, "w-7 h-7")}
+          ${projectLogo(p, "w-7 h-7")}
           <span class="flex-1 min-w-0">
             <span class="flex items-center gap-1.5">
               <span class="text-sm text-ink truncate">${p.name}</span>
-              ${showStatus ? this.statusTag(p) : nothing}
+              ${showStatus ? statusTag(p) : nothing}
             </span>
             ${p.purpose ? html`<span class="block text-[11px] text-muted truncate">${p.purpose}</span>` : nothing}
           </span>
           ${this.unreadPill(p)}
         </button>
       </li>`;
+  }
+
+  /** Who the projects are for, each a link to their page. A search narrows them like the projects under them. */
+  private renderClients() {
+    const q = this.search.trim().toLowerCase();
+    const clients = clientsStore.getState().clients.filter((c) => c.name.toLowerCase().includes(q));
+    if (!clients.length) return nothing;
+    return html`
+      <nav aria-label="Clients" class="mt-3 flex flex-wrap items-baseline gap-x-4 gap-y-1 px-4 text-sm">
+        <span class="text-xs text-muted">Clients</span>
+        ${clients.map((c) => clientLink(c, "min-w-0 max-w-full truncate text-link hover:underline underline-offset-2",
+          html`${c.name}<span class="text-muted tabular-nums"> · ${c.app_ids.length}</span>`))}
+      </nav>`;
   }
 
   private renderDispatcher() {
@@ -209,7 +204,9 @@ export class ProjectsList extends TailwindElement {
   }
 
   override render() {
-    if (!this.data) {
+    // The clients stand above the list, so the first look waits for both.
+    const { loaded, failed } = clientsStore.getState();
+    if (!this.data || !(loaded || failed)) {
       return html`<div class="flex-1 grid place-items-center text-xs text-muted">
         ${this.failed
           ? html`<span>Couldn't load projects. <button type="button" class="underline hover:text-ink" @click=${() => void this.reload()}>Try again</button></span>`
@@ -225,6 +222,7 @@ export class ProjectsList extends TailwindElement {
       <div class="flex-1 min-h-0 overflow-y-auto">
         <div class="max-w-3xl @container">
         ${nothingFound ? html`<p class="px-4 py-8 text-xs text-muted">No project matches "${this.search.trim()}".</p>` : nothing}
+        ${this.renderClients()}
         ${g.withBlock.length
           ? html`<ul class="mt-3 mx-3 rounded-xl border border-line bg-surface divide-y divide-line overflow-hidden">${g.withBlock.map((p) => this.renderCard(p, g.staleDays))}</ul>`
           : nothing}

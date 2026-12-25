@@ -1,6 +1,6 @@
 // Clients: who the owner's projects are for (/api/clients, tables in tools/office/schema.sql). A client is one
-// record that projects in the directory and people in People link to, so what's known about a client with twelve
-// projects is written down once. A person's name and role are read from People, never copied: fixed once, right
+// record that projects in the directory and people in Circles link to, so what's known about a client with twelve
+// projects is written down once. A person's name and role are read from Circles, never copied: fixed once, right
 // everywhere.
 //
 // Statements are prepared inside the functions, like office and circle: the tools framework creates the tables
@@ -10,7 +10,7 @@
 import { norm as normJs } from "../../../mcp/src/directory.js";
 import { ensureCircleSchema } from "./circle";
 import { currentUser, db } from "./db";
-import type { Client, ClientPerson } from "./projects-types";
+import type { Client, ClientPerson, PersonClient } from "./projects-types";
 
 const norm: (s: unknown) => string = normJs;
 
@@ -144,10 +144,10 @@ export function unlinkClientPerson(clientId: number, personId: number): void {
   if (!gone.changes) throw new ClientError(404, "That person isn't linked to this client.");
 }
 
-/** The clients somebody works at, for their page in People. */
-export function clientsOfPerson(personId: number): Array<Pick<Client, "id" | "name">> {
-  return db.prepare<[number, string], Pick<Client, "id" | "name">>(
-    `SELECT c.id, c.name FROM office_client_people l JOIN office_clients c ON c.id = l.client_id
+/** The clients somebody works for and what goes to them there, for their page in Circles. */
+export function clientsOfPerson(personId: number): PersonClient[] {
+  return db.prepare<[number, string], PersonClient>(
+    `SELECT c.id, c.name, l.handles FROM office_client_people l JOIN office_clients c ON c.id = l.client_id
      WHERE l.person_id = ? AND l.user_login = ? ORDER BY c.name COLLATE NOCASE`,
   ).all(personId, currentUser());
 }

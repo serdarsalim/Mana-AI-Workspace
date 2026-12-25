@@ -287,6 +287,40 @@ body {
   }
 }
 
+/* Every list to pick from is a plain <select>, and this draws it, so none shows the computer's own menu: the page's
+   colours, a tick on the right, and it opens where there's room, over any dialog. A browser older than Chrome 135 or
+   Safari 27 skips all of it and shows its own. In the base layer, so a select's own classes win. Options longer than the
+   box need ui/picked-text.ts, and lib/open-list-keys.ts keeps an open list's keys in it. One too long to look through
+   gets a field to type in instead (office/search-picker.ts). */
+@layer base {
+  @supports (appearance: base-select) {
+    select, select::picker(select) { appearance: base-select; }
+    select { align-items: center; gap: 6px; min-height: 0; white-space: nowrap; overflow: hidden; cursor: pointer; }
+    select > button { flex: 1; min-width: 0; text-align: inherit; }
+    select > button, selectedcontent { white-space: nowrap; }
+    selectedcontent { display: block; overflow: hidden; text-overflow: ellipsis; }
+    selectedcontent .option-indent { display: none; }
+    select:disabled { opacity: .55; cursor: default; }
+    select::picker-icon { content: ""; flex: none; width: 14px; height: 14px; margin-inline-start: auto; background: currentColor; opacity: .6; mask: var(--list-chevron) center / contain no-repeat; }
+    select::picker(select) {
+      width: max-content; max-width: calc(100vw - 24px); max-height: min(320px, 100% - 14px); margin-block: 6px;
+      position-try-fallbacks: block-start span-inline-end, block-end span-inline-start, block-start span-inline-start, block-start span-all, block-end span-all;
+      padding: 4px; overflow-y: auto; border: 0; border-radius: 12px;
+      background: var(--popover); color: var(--ink); box-shadow: var(--popover-shadow);
+      font-size: 14px; font-weight: 400; line-height: 20px; letter-spacing: normal; text-align: left; text-transform: none;
+    }
+    option { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 6px 8px; border-radius: 6px; white-space: normal; cursor: pointer; }
+    option:is(:hover, :focus) { background: color-mix(in srgb, var(--ink) 8%, transparent); outline: none; }
+    option:disabled { opacity: .5; cursor: default; }
+    option::checkmark { content: ""; order: 1; flex: none; width: 14px; height: 14px; margin-inline-start: auto; background: var(--accent); mask: var(--list-tick) center / contain no-repeat; }
+    @media (pointer: coarse) { option { min-height: 40px; } }
+  }
+}
+:root {
+  --list-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --list-tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+}
+
 /* Notes uses the native Apple system face and compact note/list spacing. */
 companion-notes {
   --notes-font: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;

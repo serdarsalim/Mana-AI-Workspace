@@ -53,13 +53,15 @@ const LOGIN_KEY = "mana.api.login";
 const SEGMENT_OWNER = new Map(Object.entries({
   goals: "goals", week: "goals", ideas: "goals", "north-stars": "goals",
   grocery: "grocery", finance: "finance", circle: "circle", learn: "learn", "been-to": "been-to",
-  office: "office", projects: "office", inbox: "office", bus: "office", members: "members",
+  office: "office", projects: "office", clients: "office", inbox: "office", bus: "office", members: "members",
   newsroom: "newsroom", notes: "canvas",
   // Small shared reads the shell makes on every open, whatever pane shows.
   me: "*", settings: "*", "nav-order": "*", tools: "*", threads: "*", notifications: "*",
 }));
 // The planner's writes go to segments it never reads.
 const WRITE_OWNER = new Map(Object.entries({ "key-results": "goals", commitments: "goals", planner: "goals" }));
+// Each shows the other's: a client the names and roles people have in Circles, somebody's profile the clients they're at.
+const ALSO_SHOWN = new Map(Object.entries({ circle: "clients", clients: "circle" }));
 // The inbox route renders the Projects pane.
 const PANE_ALIAS: Record<string, string> = { inbox: "office" };
 const NEVER: RegExp[] = [
@@ -221,7 +223,7 @@ export class ApiCacheCore {
     const owner = WRITE_OWNER.get(seg) ?? SEGMENT_OWNER.get(seg);
     this.clear((key) => {
       const s = segmentOf(key);
-      return s === seg || (owner != null && owner !== "*" && SEGMENT_OWNER.get(s) === owner);
+      return s === seg || s === ALSO_SHOWN.get(seg) || (owner != null && owner !== "*" && SEGMENT_OWNER.get(s) === owner);
     });
     if (owner != null && owner === this.pane) this.closed = true;
   }

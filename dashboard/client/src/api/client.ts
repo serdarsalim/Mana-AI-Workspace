@@ -80,6 +80,9 @@ export function post<T>(path: string, body?: unknown, historyGroup?: string): Pr
 export function patch<T>(path: string, body?: unknown, historyGroup?: string): Promise<T> {
   return request<T>(path, { method: "PATCH", body: body === undefined ? undefined : JSON.stringify(body), headers: historyGroup ? { "x-mana-history-group": historyGroup } : undefined });
 }
+export function put<T>(path: string, body?: unknown): Promise<T> {
+  return request<T>(path, { method: "PUT", body: body === undefined ? undefined : JSON.stringify(body) });
+}
 export function del(path: string, historyGroup?: string): Promise<void> {
   return request<void>(path, { method: "DELETE", headers: historyGroup ? { "x-mana-history-group": historyGroup } : undefined });
 }

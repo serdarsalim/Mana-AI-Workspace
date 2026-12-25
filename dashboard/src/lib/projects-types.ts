@@ -99,7 +99,7 @@ export interface BackupHealth extends BackupEntry {
   problem: string | null;
 }
 
-/** Someone at a client. Their name and role are their own in People, so a fix there shows here. */
+/** Someone at a client. Their name and role are their own in Circles, so a fix there shows here. */
 export interface ClientPerson {
   id: number; // circle_people.id
   name: string;
@@ -127,4 +127,11 @@ export interface Client {
 
 export interface ClientsResponse {
   clients: Client[]; // by name
+}
+
+/** A client somebody works for, on their page in Circles. */
+export interface PersonClient {
+  id: number;
+  name: string;
+  handles: string | null; // what goes to them there
 }

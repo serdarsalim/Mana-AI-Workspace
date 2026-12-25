@@ -3,6 +3,10 @@
 //
 // Last talked, last met and the photo fill in by themselves from the WhatsApp chats he watches and his calendar
 // (server: lib/circle-sync.ts). Everything here can also be done in chat with the Circle keeper.
+//
+// Projects opens somebody at #/app/circle?person=<id>, and their profile then leads back to the project or the client he
+// came from (ui/way-back.ts) instead of to Circles. It's also where what a client needs to know of them is kept: which
+// clients they're at, what goes to them there, and what dictation hears their name as.
 
 import { html, nothing, type TemplateResult } from "lit";
 import { customElement, state, query } from "lit/decorators.js";
@@ -11,9 +15,13 @@ import "@/components/ui/date-picker";
 import type { ManaDatePicker } from "@/components/ui/date-picker";
 import { infoTip } from "@/components/ui/info-tip";
 import { openMenu, type MenuEntry } from "@/components/ui/open-menu";
+import { cameFrom, wayBack, type CameFrom } from "@/components/ui/way-back";
 import { compressImage } from "@/lib/compress-image";
+import { clientHref, parseToolRoute, requestedId } from "@/lib/tool-routes";
+import type { PersonClient } from "@shared/lib/projects-types";
 import { followsOnly, lastContact, overdueBy, RHYTHMS, rhythmLabel, rhythmOf } from "@shared/lib/circle-model";
 import { ago, Ago, dayText, initials, nameColor, offered, roleLine, ymd } from "./circle-format";
+import { PICKED_TEXT } from "@/components/ui/picked-text";
 
 interface Circle { id: number; name: string; sort_order: number }
 interface Person {
@@ -21,6 +29,7 @@ interface Person {
   photo_own?: boolean; photo_whatsapp?: boolean; // whose photo that is; both can be there
   title: string | null; company: string | null; location: string | null;
   email: string | null; phone: string | null; bio: string | null;
+  heard_as?: string | null; // how dictation writes their name when it gets it wrong
   next_meet_date: string | null; last_talked_at: number | null; last_met_at: number | null;
   rhythm_days?: number | null; contact_days?: number; open_actions?: number;
   wa_link?: string | null; // the WhatsApp name they're linked to
@@ -30,7 +39,7 @@ interface Fact { id: number; label: string | null; value: string }
 interface Note { id: number; title: string | null; body: string; occurred_on: string | null; created_at: number }
 interface Action { id: number; body: string; done: number }
 interface Owed { id: number; person_id: number; body: string }
-interface Detail extends Person { facts: Fact[]; notes: Note[]; actions: Action[] }
+interface Detail extends Person { facts: Fact[]; notes: Note[]; actions: Action[]; clients?: PersonClient[] }
 interface Pending { id: number; person_id: number | null; person_hint: string | null; target_kind: string; suggestion: string }
 
 const CARD = "min-w-0 rounded-xl border border-line bg-surface p-2 sm:p-3";
@@ -43,7 +52,7 @@ const ICON = "grid place-items-center w-8 h-8 rounded-md text-muted hover:text-i
 const QUIET = "opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100";
 const PREVIEW = 4;
 // What a detail with one of these labels fills in on the person, instead of becoming a detail.
-const FIELDS: Readonly<Record<string, "title" | "company" | "location" | "email" | "phone">> = { role: "title", company: "company", location: "location", email: "email", phone: "phone" };
+const FIELDS: Readonly<Record<string, "title" | "company" | "location" | "heard_as" | "email" | "phone">> = { role: "title", company: "company", location: "location", "heard as": "heard_as", email: "email", phone: "phone" };
 
 const icon = (name: string) => html`<sc-icon name=${name} aria-hidden="true"></sc-icon>`;
 const plus = html`<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>`;
@@ -66,6 +75,7 @@ export class CircleSection extends TailwindElement {
   @state() private editing: string | null = null;
   @state() private open: ReadonlySet<string> = new Set(); // cards and notes shown in full
   @state() private waNames: string[] | null = null;
+  @state() private from: CameFrom | null = null; // the page outside Circles that this person was opened from
 
   @query("#circle-photo") private photoInput?: HTMLInputElement;
   private focused: string | null = null;
@@ -74,7 +84,7 @@ export class CircleSection extends TailwindElement {
   // Mana changed something in chat: read it again, but never while he's typing here.
   private onOps = (e: Event): void => {
     const d = (e as CustomEvent<{ action?: string; person?: number }>).detail;
-    if (d?.action === "open-person" && typeof d.person === "number") this.show(d.person);
+    if (d?.action === "open-person" && typeof d.person === "number") void this.show(d.person);
     else if (d?.action === "refresh" && this.editing == null) void this.refresh();
   };
   // A notification opens the review: the flag is for a page that's only now opening, the event for one already open.
@@ -88,19 +98,34 @@ export class CircleSection extends TailwindElement {
     document.addEventListener("ops-event", this.onOps);
     document.addEventListener("circle-open-review", this.onReview);
     document.addEventListener("paste", this.onPaste);
+    window.addEventListener("hashchange", this.onHash);
     // The person who was open before a reload is read alongside the list, not after it: the server is far away.
     let last: string | null = null, intent: string | null = null;
     try { last = localStorage.getItem("circle.open"); intent = localStorage.getItem("circle.intent"); } catch { /* private window */ }
-    if (last) { this.selectedId = Number(last); this.view = "person"; this.reportFocus(this.selectedId); void this.loadNames(); }
-    void this.refresh().then(() => {
-      if (last && this.people.length && !this.people.some((p) => p.id === this.selectedId)) this.back();
+    const asked = requestedId(location.hash, "person");
+    const first = asked ?? (last ? Number(last) : null);
+    void (first == null ? this.refresh() : this.show(first, asked == null ? null : cameFrom())).then(() => {
+      if (first != null) this.leaveIfGone(first);
       if (intent === "review") this.onReview();
     });
   }
+  // Somebody the address or the last visit names who isn't there any more gives the way back. Gone only when their own
+  // page didn't come either: the list a pane opens on can be the copy saved before they were added (lib/api-cache.ts).
+  private leaveIfGone(id: number): void {
+    if (this.selectedId === id && this.people.length && this.detail?.id !== id && !this.people.some((p) => p.id === id)) this.back();
+  }
+  // Back or Forward to somebody opened from another page, or Circles clicked in the sidebar while one is open.
+  private onHash = (): void => {
+    if (parseToolRoute(location.hash)?.mode !== "circle") return;
+    const asked = requestedId(location.hash, "person");
+    if (asked != null) void this.show(asked, cameFrom()).then(() => this.leaveIfGone(asked));
+    else if (this.from) { this.from = null; this.back(); }
+  };
   override disconnectedCallback(): void {
     document.removeEventListener("ops-event", this.onOps);
     document.removeEventListener("circle-open-review", this.onReview);
     document.removeEventListener("paste", this.onPaste);
+    window.removeEventListener("hashchange", this.onHash);
     this.reportFocus(null);
     super.disconnectedCallback();
   }
@@ -129,11 +154,11 @@ export class CircleSection extends TailwindElement {
     this.missing = this.selectedId === id && (list ? id != null && this.detail?.id !== id : !this.people.length || (id != null && this.detail?.id !== id));
     this.loading = false;
   }
-  private async save(method: "POST" | "PATCH" | "DELETE", path: string, body?: Record<string, unknown>): Promise<{ id?: number } | null> {
+  private async save(method: "POST" | "PATCH" | "PUT" | "DELETE", path: string, body?: Record<string, unknown>): Promise<{ id?: number } | null> {
     this.error = "";
     let answer: { id?: number } | null = null;
     try {
-      const r = await fetch(`/api/circle/${path}`, { method, ...(body ? { headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {}) });
+      const r = await fetch(path.startsWith("/") ? path : `/api/circle/${path}`, { method, ...(body ? { headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {}) });
       if (r.ok) answer = (await r.json().catch(() => ({}))) as { id?: number };
     } catch { /* said below */ }
     if (!answer) this.error = "That wasn't saved. Check your connection and try again.";
@@ -149,15 +174,28 @@ export class CircleSection extends TailwindElement {
     } catch { /* the row stays out */ }
   }
 
-  private show(id: number): void {
+  /** `from`: the page they were opened from. Then it's the address that holds them, and who's open in Circles itself
+   * stays who it was. */
+  private show(id: number, from: CameFrom | null = null): Promise<void> {
     this.selectedId = id; this.view = "person"; this.editing = null; this.error = ""; this.missing = false; this.open = new Set();
     if (this.detail?.id !== id) this.detail = null;
-    try { localStorage.setItem("circle.open", String(id)); } catch { /* private window */ }
+    if (from) this.from = from;
+    else {
+      this.endVisit();
+      try { localStorage.setItem("circle.open", String(id)); } catch { /* private window */ }
+    }
     this.reportFocus(id);
     void this.loadNames();
-    void this.refresh();
+    return this.refresh();
   }
+  private endVisit(): void {
+    this.from = null;
+    if (requestedId(location.hash, "person") != null) history.replaceState(null, "", location.hash.replace(/\?.*$/, ""));
+  }
+  /** Out of what's open: to the page they were opened from, or to everybody. */
   private back(): void {
+    if (this.from) { location.hash = this.from.href; return; }
+    this.endVisit();
     this.view = "list"; this.selectedId = null; this.detail = null; this.editing = null; this.error = ""; this.missing = false;
     try { localStorage.removeItem("circle.open"); } catch { /* private window */ }
     this.reportFocus(null);
@@ -222,16 +260,16 @@ export class CircleSection extends TailwindElement {
   private value(form: HTMLElement, name: string): string { return form.querySelector<HTMLInputElement>(`[name="${name}"]`)?.value.trim() ?? ""; }
 
   /** Text he edits where it stands: a click makes it a field, and leaving the field saves it. */
-  private editable(key: string, value: string, label: string, cls: string, save: (v: string) => void) {
+  private editable(key: string, value: string, label: string, cls: string, save: (v: string) => void, shown = value) {
     return this.editing === key
       ? html`<input data-focus class="${EDIT} ${cls}" .value=${value} aria-label=${label} @keydown=${this.keys}
           @blur=${(e: Event) => { if (this.editing !== key) return; this.editing = null; const v = (e.target as HTMLInputElement).value.trim(); if (v !== value) save(v); }} />`
-      : html`<button type="button" class="${cls} max-w-full text-left rounded px-1 -mx-1 cursor-text hover:bg-hover [overflow-wrap:anywhere]" title="Edit ${label.toLowerCase()}" @click=${() => { this.editing = key; }}>${value}</button>`;
+      : html`<button type="button" class="${cls} max-w-full text-left rounded px-1 -mx-1 cursor-text hover:bg-hover [overflow-wrap:anywhere]" title="Edit ${label.toLowerCase()}" @click=${() => { this.editing = key; }}>${shown}</button>`;
   }
 
   // ── Everybody ──
   private row(p: Person, o: { sub?: string; right?: string; warn?: boolean; next?: string } = {}) {
-    return html`<li class="min-w-0"><button type="button" class="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-left hover:bg-hover" @click=${() => this.show(p.id)}>
+    return html`<li class="min-w-0"><button type="button" class="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-left hover:bg-hover" @click=${() => void this.show(p.id)}>
       ${this.avatar(p, "w-10 h-10 text-sm")}
       <span class="flex-1 min-w-0">
         <span class="block text-sm font-medium text-ink truncate" title=${p.name}>${p.name}</span>
@@ -280,7 +318,7 @@ export class CircleSection extends TailwindElement {
           return html`<li class="flex items-center gap-1 px-3 py-1.5 text-sm">
             ${this.check(false, `Done: ${a.body}`, () => { this.owed = this.owed.filter((x) => x.id !== a.id); void this.save("PATCH", `action/${a.id}`, { done: true }); })}
             <span class="flex-1 min-w-0 text-ink [overflow-wrap:anywhere]">${a.body}</span>
-            ${who ? html`<button type="button" class="shrink-0 max-w-[40%] truncate px-2 py-1 rounded-md text-xs text-muted hover:text-ink hover:bg-hover" @click=${() => this.show(who.id)}>${who.name}</button>` : nothing}
+            ${who ? html`<button type="button" class="shrink-0 max-w-[40%] truncate px-2 py-1 rounded-md text-xs text-muted hover:text-ink hover:bg-hover" @click=${() => void this.show(who.id)}>${who.name}</button>` : nothing}
           </li>`;
         })}</ul>
       </section>` : nothing}`;
@@ -294,7 +332,7 @@ export class CircleSection extends TailwindElement {
         if (!name) return;
         const circle = form.querySelector<HTMLSelectElement>("select")?.value || null;
         const made = await this.save("POST", "person", { name, circle });
-        if (made?.id) this.show(made.id);
+        if (made?.id) void this.show(made.id);
       }}>
       <input data-focus name="name" autocomplete="off" placeholder="Name" aria-label="Name" class="${EDIT} !w-auto flex-1 basis-40" />
       <select aria-label="Circle" class="${EDIT} !w-auto">${circles.map((c) => html`<option value=${c} ?selected=${c === (this.tab || "New")}>${c}</option>`)}</select>
@@ -339,9 +377,10 @@ export class CircleSection extends TailwindElement {
   private crumb(here: string, right: unknown = nothing) {
     return html`<header class="${WIDTH} px-4 lg:px-7 pt-2 shrink-0 flex items-center justify-between gap-x-3">
       <nav class="flex items-center gap-1.5 min-w-0 py-3 border-b-2 border-transparent text-sm" aria-label="Breadcrumb">
-        <button type="button" class="shrink-0 text-muted hover:text-ink rounded" @click=${() => this.back()}>Circles</button>
-        <span class="text-muted" aria-hidden="true">›</span>
-        <span class="truncate font-medium text-ink" aria-current="page" title=${here}>${here}</span>
+        ${this.from ? html`<div class="flex min-w-0 -my-2 -ml-2">${wayBack(this.from.label, () => this.back())}</div>` : html`
+          <button type="button" class="shrink-0 text-muted hover:text-ink rounded" @click=${() => this.back()}>Circles</button>
+          <span class="text-muted" aria-hidden="true">›</span>
+          <span class="truncate font-medium text-ink" aria-current="page" title=${here}>${here}</span>`}
       </nav>${right}</header>`;
   }
   private menu(e: Event, label: string, entries: MenuEntry[], side: "in" | "out" = "in"): void {
@@ -433,8 +472,10 @@ export class CircleSection extends TailwindElement {
       ${picker("next", "Next catch-up", p.next_meet_date ?? "", (iso) => void this.patchPerson({ next_meet_date: iso || null }))}`;
   }
   private renderHead(p: Person) {
-    const line = ([["title", "Role"], ["company", "Company"], ["location", "Location"]] as const)
-      .filter(([k]) => p[k] && !(k === "company" && this.editing !== "company" && p.title?.toLowerCase().includes(p.company!.toLowerCase())));
+    const line = ([["title", "Role"], ["company", "Company"], ["location", "Location"], ["heard_as", "Heard as"]] as const)
+      .filter(([k]) => p[k] && !(k === "company" && this.editing !== "company" && p.title?.toLowerCase().includes(p.company!.toLowerCase())))
+      .map(([k, label]) => this.editable(k, p[k]!, label, "text-sm", (v) => void this.patchPerson({ [k]: v || null }), k === "heard_as" ? `heard as ${p[k]}` : p[k]!));
+    const clients = this.detail?.id === p.id ? this.detail.clients ?? [] : [];
     return html`<section class="${CARD} !p-4 sm:!p-5">
       <div class="flex items-start gap-4">
         <button type="button" class="group relative w-16 h-16 sm:w-20 sm:h-20 rounded-full overflow-hidden shrink-0" aria-label="Change photo" title="Change photo" @click=${(e: Event) => this.photoMenu(e, p)}>
@@ -444,7 +485,11 @@ export class CircleSection extends TailwindElement {
         <input id="circle-photo" type="file" accept="image/*" class="hidden" @change=${(e: Event) => { const i = e.target as HTMLInputElement; const f = i.files?.[0]; i.value = ""; if (f) void this.setPhoto(f); }} />
         <div class="flex-1 min-w-0">
           <h2 class="text-xl font-semibold text-ink leading-tight">${this.editable("name", p.name, "Name", "text-xl font-semibold", (v) => v && void this.patchPerson({ name: v }))}</h2>
-          ${line.length ? html`<div class="mt-1 flex flex-wrap items-center gap-x-1.5 text-sm text-muted">${line.map(([k, label], i) => html`${i ? html`<span aria-hidden="true">·</span>` : nothing}${this.editable(k, p[k]!, label, "text-sm", (v) => void this.patchPerson({ [k]: v || null }))}`)}</div>` : nothing}
+          ${line.length ? html`<div class="mt-1 flex flex-wrap items-center gap-x-1.5 text-sm text-muted">${line.map((x, i) => html`${i ? html`<span aria-hidden="true">·</span>` : nothing}${x}`)}</div>` : nothing}
+          ${clients.map((c) => html`<div class="mt-1 flex flex-wrap items-center gap-x-1.5 text-sm text-muted">
+            <span>Client: <a class="text-link hover:underline underline-offset-2" href=${clientHref(c.id)}>${c.name}</a></span><span aria-hidden="true">·</span>
+            ${this.editable(`handles:${c.id}`, c.handles ?? "", "What goes to them", `text-sm ${c.handles ? "text-ink" : ""}`,
+              (v) => void this.save("PUT", `/api/clients/${c.id}/people/${p.id}`, { handles: v || null }), c.handles || "What goes to them")}</div>`)}
           <div class="mt-2 flex flex-wrap items-center gap-1.5">
             ${this.editing === "new-circle"
               ? html`<input data-focus class="${EDIT} !w-40" placeholder="Name of the circle" aria-label="Name of the circle" @keydown=${this.keys}
@@ -548,7 +593,7 @@ export class CircleSection extends TailwindElement {
         ${this.editing === "new-fact" ? html`<div class="flex gap-2 px-3 pb-2" @focusout=${this.leave("new-fact", add)}>
           <input data-focus name="label" list="circle-labels" class="${EDIT} !w-28 shrink-0" placeholder="Label" aria-label="Label" @keydown=${(e: KeyboardEvent) => { if (e.key === "Enter") { e.preventDefault(); ((e.target as HTMLElement).nextElementSibling as HTMLElement).focus(); } else this.keys(e); }} />
           <input name="value" class=${EDIT} placeholder="Detail" aria-label="Detail" @keydown=${this.keys} />
-          <datalist id="circle-labels">${["Role", "Company", "Location", "Email", "Phone", "Birthday"].map((x) => html`<option value=${x}></option>`)}</datalist>
+          <datalist id="circle-labels">${["Role", "Company", "Location", "Heard as", "Email", "Phone", "Birthday"].map((x) => html`<option value=${x}></option>`)}</datalist>
         </div>` : nothing}
         <ul>
           ${!followsOnly(this.circlesOf(d)) && (this.waNames?.length || d.wa_link) ? row("WhatsApp", html`<button type="button" class="max-w-full text-left rounded px-1 -mx-1 [overflow-wrap:anywhere] ${d.wa_link ? "hover:bg-hover" : "text-accent hover:bg-accent/10"}" aria-haspopup="menu" @click=${(e: Event) => this.linkMenu(e, d)}>${d.wa_link || "Link their chat"}</button>`) : nothing}
@@ -581,6 +626,7 @@ export class CircleSection extends TailwindElement {
 
   // ── To confirm ──
   private async openReview(): Promise<void> {
+    this.endVisit();
     this.view = "review"; this.selectedId = null; this.detail = null;
     try { const r = await fetch("/api/circle/pending"); if (r.ok) this.pending = ((await r.json()) as { pending: Pending[] }).pending; } catch { this.error = "This didn't load. Check your connection and try again."; }
   }
@@ -602,7 +648,7 @@ export class CircleSection extends TailwindElement {
                 ${isNew ? html`<p class="text-sm font-medium text-ink">Add ${q.person_hint ?? "this person"}?</p>` : nothing}
                 <p class="text-sm ${isNew ? "text-muted" : "text-ink"} [overflow-wrap:anywhere]">${q.suggestion}</p>
               </div>
-              ${who ? html`<select aria-label="Who is this about?" class="${EDIT} !w-44"><option value="">Who is this about?</option>${this.people.map((p) => html`<option value=${p.id}>${p.name}</option>`)}</select>` : nothing}
+              ${who ? html`<select aria-label="Who is this about?" class="${EDIT} !w-44">${PICKED_TEXT}<option value="">Who is this about?</option>${this.people.map((p) => html`<option value=${p.id}>${p.name}</option>`)}</select>` : nothing}
               <div class="flex items-center gap-1 ml-auto">
                 <button type="button" class="h-8 px-2 rounded-md text-xs font-medium text-muted hover:text-ink hover:bg-hover" @click=${() => void this.answer(q, false, null)}>${isNew ? "Not now" : "No"}</button>
                 <button type="button" class=${BLUE} @click=${(e: Event) => {

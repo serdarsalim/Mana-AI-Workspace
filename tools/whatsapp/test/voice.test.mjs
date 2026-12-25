@@ -436,6 +436,7 @@ test("transcribe: a note that switches language is written out stretch by stretc
     assert.ok(mixed.runs.slice(1).every((r) => r.args.includes("Pusula.")), "each gets the chat's names");
     const one = await run("tr 0.98,tr 0.99,en 0.6,tr 0.97");
     assert.deepEqual([one.languages, one.text], [["tr"], "tr 36s"], "one language: the note stays whole");
+    assert.deepEqual(one.heard.map((f) => [f.language, f.sure]), [["tr", 0.98], ["tr", 0.99], ["en", 0.6], ["tr", 0.97]], "what each part sounded like, sure or not");
     assert.equal(one.runs[1].args.at(-1), wavPath);
     assert.deepEqual((await run("en 0.5,tr 0.6,tr 0.4,en 0.7")).languages, ["auto"], "never sure: the large model tells it");
     process.env.FAKE_WHISPER_MODE = "fail";
@@ -526,6 +527,9 @@ test("transcribeNext: a note through whisper, its WAV gone, one log line without
   assert.equal(m.voice.status, "done");
   assert.deepEqual(q.removed, ["/v/a.wav"]);
   assert.deepEqual(q.logs, ["voice Automation Check: 2:48 note transcribed in 270s"]);
+  const parts = queue([note("p", 4, { wav: "/v/p.wav", seconds: 52 })], { text: "Ok, tamam", seconds: 61, languages: ["tr"], heard: [{ language: "en", sure: 0.71 }, { language: "tr", sure: 0.994 }, null] });
+  await transcribeNext(parts.ctx);
+  assert.deepEqual(parts.logs, ["voice Automation Check: 0:52 note transcribed in 61s (tr; its parts: en 0.71, tr 0.99, ?)"], "a switch it wasn't sure of can be read back");
   assert.deepEqual(q.posted, [["a", "Merhaba Alex"]]);
   assert.ok(q.saves >= 1);
   assert.equal(await transcribeNext(q.ctx), false, "nothing left");

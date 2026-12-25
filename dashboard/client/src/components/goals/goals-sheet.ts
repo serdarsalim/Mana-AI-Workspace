@@ -15,6 +15,7 @@ import { patch } from "@/api/client";
 import { unparkToWeek } from "@/lib/planner-moves";
 import { autoFixNewCommit, commitQuoteSource, fixCommitWording, fixIdeaWording, quoteInChat } from "@/lib/row-text-actions";
 import { goalOfCommit } from "@/lib/commit-goal";
+import { PICKED_TEXT } from "@/components/ui/picked-text";
 
 export type GoalsSheetTarget =
   | { kind: "commit"; id: number }
@@ -268,10 +269,11 @@ export class GoalsSheet extends TailwindElement {
     return html`<label class="gs-field">
       <span class="gs-label">Goal</span>
       <select class="gs-select" .value=${value} @change=${(e: Event) => onChange((e.target as HTMLSelectElement).value)}>
+        ${PICKED_TEXT}
         <option value="" ?selected=${value === ""}>No goal</option>
         ${activeGoals().map((g) => html`
           <option value=${`g:${g.id}`} ?selected=${value === `g:${g.id}`}>${g.title}</option>
-          ${g.keyResults.filter((k) => !k.done || value === `k:${k.id}`).map((k) => html`<option value=${`k:${k.id}`} ?selected=${value === `k:${k.id}`}> ${k.title}</option>`)}
+          ${g.keyResults.filter((k) => !k.done || value === `k:${k.id}`).map((k) => html`<option value=${`k:${k.id}`} ?selected=${value === `k:${k.id}`}><span class="option-indent"> </span>${k.title}</option>`)}
         `)}
       </select>
     </label>`;
@@ -385,6 +387,7 @@ export class GoalsSheet extends TailwindElement {
         ${this.renderTitle("New key result", null)}
         <div class="gs-chips">
           <select class="gs-chip" aria-label="Goal" @change=${(e: Event) => (this.newGoalId = Number((e.target as HTMLSelectElement).value))}>
+            ${PICKED_TEXT}
             ${goals.map((g) => html`<option value=${g.id} ?selected=${g.id === this.newGoalId}>${g.title}</option>`)}
           </select>
           <input type="date" class="gs-chip" aria-label="Due date" .value=${this.newDate} @change=${(e: Event) => (this.newDate = (e.target as HTMLInputElement).value)} />
@@ -395,10 +398,11 @@ export class GoalsSheet extends TailwindElement {
       ${this.renderTitle("New task this week", null)}
       <div class="gs-chips">
         <select class="gs-chip" aria-label="Goal" @change=${(e: Event) => (this.newLink = (e.target as HTMLSelectElement).value)}>
+          ${PICKED_TEXT}
           <option value="" ?selected=${this.newLink === ""}>Mana picks the goal</option>
           ${activeGoals().map((g) => html`
             <option value=${`g:${g.id}`} ?selected=${this.newLink === `g:${g.id}`}>${g.title}</option>
-            ${g.keyResults.filter((k) => !k.done).map((k) => html`<option value=${`k:${k.id}`} ?selected=${this.newLink === `k:${k.id}`}> ${k.title}</option>`)}
+            ${g.keyResults.filter((k) => !k.done).map((k) => html`<option value=${`k:${k.id}`} ?selected=${this.newLink === `k:${k.id}`}><span class="option-indent"> </span>${k.title}</option>`)}
           `)}
         </select>
       </div>

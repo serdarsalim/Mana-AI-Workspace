@@ -6,6 +6,7 @@ import { registerLucideIcons } from "./components/lucide-icons";
 // update check.
 import { installRestartRetry, installStaleChunkReload } from "./lib/restart-retry";
 import { installApiCache } from "./lib/api-cache";
+import { installOpenListKeys } from "./lib/open-list-keys";
 import { startStatusPill } from "./lib/status-pill";
 import { startVersionCheck } from "./lib/version-check";
 
@@ -13,6 +14,7 @@ import { startVersionCheck } from "./lib/version-check";
 // anywhere (goal modal pickers, future surfaces). Used to be wired via
 // north-stars-section, which is no longer mounted.
 registerLucideIcons();
+installOpenListKeys();
 
 async function boot() {
   if (import.meta.env.VITE_DEMO) {

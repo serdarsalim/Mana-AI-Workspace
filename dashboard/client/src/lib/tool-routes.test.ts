@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { canOpenTool, internalToolHref, paneHref, parseToolRoute, requestedAccount, requestedChat, requestedDashboard, requestedNote } from "./tool-routes";
+import { canOpenTool, clientHref, internalToolHref, paneHref, parseToolRoute, personHref, requestedAccount, requestedChat, requestedDashboard, requestedId, requestedNote } from "./tool-routes";
 
 test("Tools routes preserve parent context across direct entry and refresh", () => {
   assert.deepEqual(parseToolRoute("#/tools"), { mode: "tools", fromTools: false, standalone: false });
@@ -79,6 +79,16 @@ test("Telegram's Open in Mana for the watcher opens the WhatsApp page's Dashboar
   assert.equal(requestedAccount("#/app/whatsapp?view=dashboard&account=mana"), "mana");
   assert.equal(requestedAccount("#/app/whatsapp?view=dashboard"), null);
   assert.equal(requestedAccount("#/app/whatsapp"), null);
+});
+
+test("a project, a client and somebody in Circles each have an address inside their pane", () => {
+  assert.deepEqual(parseToolRoute(clientHref(3)), { mode: "office", fromTools: false, standalone: false });
+  assert.equal(requestedId(clientHref(3), "client"), 3);
+  assert.equal(requestedId("#/tools/office?project=12", "project"), 12);
+  assert.deepEqual(parseToolRoute(personHref(7)), { mode: "circle", fromTools: false, standalone: false });
+  assert.equal(requestedId(personHref(7), "person"), 7);
+  for (const hash of ["#/app/office", "#/app/office?client=", "#/app/office?client=0", "#/app/office?client=x", "#/app/goals?client=3", "#/app/office?project=3"]) assert.equal(requestedId(hash, "client"), null, hash);
+  for (const hash of ["#/app/circle", "#/app/office?person=7", "#/app/circle?client=7"]) assert.equal(requestedId(hash, "person"), null, hash);
 });
 
 test("Settings opens in the app card from the account menu and from Tools", () => {

@@ -37,7 +37,7 @@ const TABS: Partial<Record<RightPaneMode, Warmer>> = {
     reads: () => ["/api/been-to", "/api/me", "/api/settings"],
     files: () => [worldUrl],
   },
-  office: { reads: () => ["/api/projects", "/api/office?lean=1"] },
+  office: { reads: () => ["/api/projects", "/api/clients", "/api/office?lean=1"] },
   members: { reads: () => ["/api/members"] },
   canvas: { code: () => import("@/components/notes/notes-editor"), reads: () => ["/api/notes/files", "/api/notes/blog/status"], then: warmNotes },
 };

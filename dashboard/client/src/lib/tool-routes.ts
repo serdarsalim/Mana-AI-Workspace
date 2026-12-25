@@ -71,13 +71,24 @@ export function requestedAccount(hash: string): "mana" | null {
   try { return m && new URLSearchParams(m[1]).get("account") === "mana" ? "mana" : null; } catch { return null; }
 }
 
+/** What an address opens inside a pane, by its id: a project or a client in Projects (#/app/office?client=<id>),
+ *  somebody in Circles (#/app/circle?person=<id>). */
+export function requestedId(hash: string, what: "project" | "client" | "person"): number | null {
+  const m = hash.match(what === "person" ? /^#\/(?:tools|app|t)\/circle\?(.*)$/ : /^#\/(?:tools|app|t)\/(?:office|inbox)\?(.*)$/);
+  const id = m ? new URLSearchParams(m[1]).get(what) ?? "" : "";
+  return /^[1-9]\d{0,14}$/.test(id) ? Number(id) : null;
+}
+
+export const clientHref = (id: number): string => `#/app/office?client=${id}`;
+export const personHref = (id: number): string => `#/app/circle?person=${id}`;
+
 export function parseToolRoute(hash: string, path = sitePath()): ToolRoute | null {
   if (requestedNote(hash, path) || (noHash(hash) && NOTES_PATH.test(path))) return { mode: "canvas", fromTools: false, standalone: false };
   // The public website is the demo: its bare address is About, so the
   // homepage keeps a clean URL instead of jumping to #/app/about.
   if (import.meta.env.VITE_DEMO && (hash === "" || hash === "#" || hash === "#/")) return { mode: "about", fromTools: false, standalone: false };
   if (hash === "#/tools") return { mode: "tools", fromTools: false, standalone: false };
-  // A query after the tool's name is the tool's own (requestedChat, requestedDashboard).
+  // A query after the tool's name is the tool's own (requestedChat, requestedDashboard, requestedId).
   const match = hash.match(/^#\/(tools|app|t)\/([\w-]+)(?:\?[^#]*)?$/);
   if (!match) return null;
   const mode = (import.meta.env.VITE_DEMO && match[2] === "visitor-chat" ? "whatsapp" : match[2]) as RightPaneMode;
