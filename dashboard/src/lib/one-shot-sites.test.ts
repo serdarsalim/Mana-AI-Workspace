@@ -1,7 +1,7 @@
 // Run: pnpm test (from dashboard/)
 // The one-answer model calls that carry what somebody wrote (a task to fix, a chat's first message, a task to file,
-// the grocery list, a Learn quest, a practice topic, the nightly passes over a member's chats and files), each run
-// for a member and, where it has one, for the owner, against a stand-in binary that writes down how it was started.
+// the grocery list, a learning path's goal, the nightly passes over a member's chats and files), each run for a member
+// and, where it has one, for the owner, against a stand-in binary that writes down how it was started.
 // A member's call is sealed: no tool, no connection, none of the machine's settings, an empty folder, no file for an
 // @path. The owner's is the start the code wrote before. No real CLI call is made.
 import assert from "node:assert/strict";
@@ -21,7 +21,8 @@ const prompt = args.at(-1) || "";
 const answer = prompt.startsWith("Fix the spelling") ? "Buy milk for Sam."
   : prompt.startsWith("Write a title") ? "Plan the trip"
   : prompt.startsWith("Which of these goals") ? '{"goal": null, "kr": null}'
-  : prompt.includes("practice coach") ? JSON.stringify({ title: "Make a story concrete", goal: "Open with a specific moment.", example: "Start with a scene.", prompt: "Open a story in one sentence.", hint: "Name where you were.", criteria: "Give a time and place." })
+  : prompt.startsWith("You write learning paths") ? JSON.stringify({ title: "Make one thing", goal: "Make one thing by hand.", chapters: [{ id: "one", title: "The first one", skill: "Make a small one", prize: { name: "A small one", thing: "cup" },
+      stops: ["mix", "make"].map((id) => ({ id, kind: "do", title: "Do it", minutes: 20, test: id === "make", ask: "Do one step for real.", steps: ["Start", "Finish"], proof: "none" })) }] })
   : "{}";
 console.log(args.includes("json") ? JSON.stringify({ type: "result", subtype: "success", is_error: false, result: answer }) : answer);
 `, { mode: 0o755 });
@@ -51,8 +52,7 @@ const { suggestTitle, TITLE_MODEL } = await import("./chat-title");
 const { fileUnassignedCommitment } = await import("./goal-filer");
 const { scheduleShelfLifeEstimate } = await import("./shelf-life");
 const { scheduleGroceryEmojiFill } = await import("./grocery-emoji-fill");
-const { scheduleLearnPathFill, scheduleLearnJudge, scheduleLearnScroll } = await import("./learn-path-fill");
-const { startPractice } = await import("./learn-practice");
+const { writePath } = await import("./learn-path-writer");
 
 type Start = { args: string[]; cwd: string; inFolder: number; env: Record<string, string> };
 const SEALED = [...SEALED_FLAGS];
@@ -137,23 +137,11 @@ try {
   asOwner(() => fileUnassignedCommitment(1, `send Sam the quote ${THEIRS}`, true));
   sealed(await start("Task:\nsend Sam the quote", "a task from a WhatsApp chat"), ["-p", "--output-format", "json", ...SEALED, "--model", TITLE_MODEL, "--max-budget-usd", "0.05"], "a task from a WhatsApp chat");
 
-  // Learn: a quest's steps, the judge of a proof, a scroll for a step they're stuck on, and a practice exercise.
-  const theirQuest = asSam(() => db.createLearnSkill({ topic: `Sourdough ${THEIRS}` }));
-  const hisQuest = asOwner(() => db.createLearnSkill({ topic: "Welding" }));
-  scheduleLearnPathFill(theirQuest, SAM);
-  s = await start("QUEST: Sourdough", "a member's quest");
-  sealed(s, ["-p", ...SEALED, "--model", DEFAULT_MENTOR_MODEL, "--max-budget-usd", "0.50"], "a member's quest");
-  const theirStep = asSam(() => db.createLearnLesson({ skillId: theirQuest, title: `Bake one loaf ${THEIRS}`, exercise: "Bake it", bar: "A photo of the crumb" }))!;
-  scheduleLearnJudge(theirStep, SAM);
-  sealed(await start("You judge whether", "the judge of a member's proof"), ["-p", ...SEALED, "--model", DEFAULT_MENTOR_MODEL, "--max-budget-usd", "0.50"], "the judge of a member's proof");
-  scheduleLearnScroll(theirStep, SAM);
-  sealed(await start("Write a scroll", "a member's scroll"), ["-p", ...SEALED, "--model", DEFAULT_MENTOR_MODEL, "--max-budget-usd", "0.50"], "a member's scroll");
-  scheduleLearnPathFill(hisQuest, OWNER.login);
-  his(await start("QUEST: Welding", "the owner's quest"), ["-p", "--model", DEFAULT_MENTOR_MODEL, "--max-budget-usd", "0.50"], HERE, "the owner's quest");
-  await asSam(() => startPractice({ topic: `Tree bark ${THEIRS}`, mode: "understand" }));
-  sealed(await start("Tree bark", "a member's practice"), ["-p", "--output-format", "json", ...SEALED, "--model", "haiku", "--max-budget-usd", "0.12"], "a member's practice");
-  await asOwner(() => startPractice({ topic: "Bird song", mode: "understand" }));
-  his(await start("Bird song", "the owner's practice"), ["-p", "--output-format", "json", "--model", "haiku", "--max-budget-usd", "0.12", "--tools", "", "--setting-sources", ""], HERE, "the owner's practice");
+  // A learning path. The owner's may search the web for videos, with nothing else of the machine.
+  await asSam(() => writePath({ goal: `Sew a coat ${THEIRS}` }));
+  sealed(await start("Sew a coat", "a member's path"), ["-p", "--output-format", "json", ...SEALED, "--model", DEFAULT_MENTOR_MODEL, "--max-budget-usd", "4.00"], "a member's path");
+  await asOwner(() => writePath({ goal: "Carve a spoon" }));
+  his(await start("Carve a spoon", "the owner's path"), ["-p", "--output-format", "json", "--model", DEFAULT_MENTOR_MODEL, "--max-budget-usd", "4.00", "--tools", "WebSearch", "--allowedTools", "WebSearch", "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence"], HERE, "the owner's path");
 
   // The grocery fills, started by the owner above with a member's item on the list.
   sealed(await start("single emoji", "the grocery emoji fill"), ["-p", ...SEALED, "--model", TITLE_MODEL, "--max-budget-usd", "0.10"], "the grocery emoji fill");
@@ -193,7 +181,7 @@ try {
 
   const all = fs.readFileSync(path.join(tmp, "starts.jsonl"), "utf8").split("\n").filter(Boolean).length;
   assert.equal(all, seen.size, "every model call that was started is one this test looked at");
-  console.log(`One-shot calls: ${seen.size} starts read from a stand-in. A member's fix, title, task, quest, proof, scroll, practice, nightly distill, gardener and circle harvest are sealed, and so are the owner's circle harvest, the household's grocery fills and a task from a WhatsApp chat; the owner's own start as the code wrote them.`);
+  console.log(`One-shot calls: ${seen.size} starts read from a stand-in. A member's fix, title, task, path, nightly distill, gardener and circle harvest are sealed, and so are the owner's circle harvest, the household's grocery fills and a task from a WhatsApp chat; the owner's own start as the code wrote them.`);
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });
 }

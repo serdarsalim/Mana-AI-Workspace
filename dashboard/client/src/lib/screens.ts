@@ -5,6 +5,7 @@
 // root), so a build without the folder holds none of their code. Core's own screens stay in mana-app.ts;
 // every table there asks this list for a key it doesn't know.
 import type { TemplateResult } from "lit";
+import type { LearnLook } from "@/components/learn/look";
 
 export type { TemplateResult };
 
@@ -52,7 +53,7 @@ export interface ExtensionWarmer {
 /** Extra app art for tools an extension owns but doesn't show as a screen (link tools). */
 export interface ExtensionArt { [tool: string]: "svg" | "webp" }
 
-type Module = { default?: ExtensionScreen[]; art?: ExtensionArt };
+type Module = { default?: ExtensionScreen[]; art?: ExtensionArt; learnLook?: () => Promise<LearnLook> };
 // Vite turns the glob into the extensions' modules at build time. Tests run this file in Node, which has no
 // import.meta.glob: there it throws, and no extension adds a screen.
 let modules: Record<string, Module> = {};
@@ -63,3 +64,6 @@ export const EXTENSION_SCREENS: readonly ExtensionScreen[] = Object.values(modul
 export const EXTENSION_ART: Readonly<ExtensionArt> = Object.assign({}, ...Object.values(modules).map((m) => m.art ?? {}), ...EXTENSION_SCREENS.map((s) => (s.art ? { [s.key]: s.art } : {})));
 
 export const extensionScreen = (key: string): ExtensionScreen | undefined => EXTENSION_SCREENS.find((s) => s.key === key);
+
+/** The pictures of Learn's paths, when an extension brings them (components/learn/look.ts). */
+export const LEARN_LOOK: (() => Promise<LearnLook>) | undefined = Object.values(modules).find((m) => m.learnLook)?.learnLook;

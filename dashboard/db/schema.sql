@@ -349,22 +349,6 @@ CREATE TABLE IF NOT EXISTS job_runs (
 
 CREATE INDEX IF NOT EXISTS idx_job_runs_job ON job_runs(job, finished_at DESC);
 
--- Short, private practice sessions. Legacy Learn quests have their own tables.
-CREATE TABLE IF NOT EXISTS learn_practice (
-  id            INTEGER PRIMARY KEY AUTOINCREMENT,
-  user_login    TEXT NOT NULL,
-  topic         TEXT NOT NULL,
-  mode          TEXT NOT NULL CHECK (mode IN ('understand', 'apply', 'rehearse')),
-  title         TEXT NOT NULL,
-  exercise_json TEXT NOT NULL,
-  answer        TEXT,
-  feedback_json TEXT,
-  attempts      INTEGER NOT NULL DEFAULT 0,
-  updated_at    INTEGER NOT NULL DEFAULT (strftime('%s','now'))
-);
-
-CREATE INDEX IF NOT EXISTS idx_learn_practice_user ON learn_practice(user_login, updated_at DESC, id DESC);
-
 -- Usage log: one row per meaningful action in Mana's own apps (a surah
 -- listened to, an app or note opened). Written by the client in batches
 -- (POST /api/usage/events), read only on demand (usage_get) and by the weekly

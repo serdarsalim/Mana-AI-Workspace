@@ -22,7 +22,7 @@ export const APP_GUIDE: Record<string, { name: string; does: string; records: st
   publisher: { name: "Publisher", does: "Drafts LinkedIn posts by pillar (proof, teach, take, story) in his voice, posts them, and tracks impressions, reactions, comments and leads.", records: "drafts, posted posts and their metrics. Posts made directly on LinkedIn are not seen." },
   clips: { name: "Clipper", does: "A Chrome extension that clips a passage from any page and drafts a post from it.", records: "clips, drafts and what was posted" },
   ideas: { name: "Ideas", does: "A quick list of ideas (the Parked tab in Goals).", records: "ideas and when they were added" },
-  learn: { name: "Learn", does: "Skills to learn, lessons, and practice exercises (understand, apply, rehearse) with feedback on answers.", records: "practice exercises, answers and feedback; lessons done" },
+  learn: { name: "Learn", does: "Learning paths that Claude writes for a goal: stops where he watches a clip, questions a client, speaks to an audience, teaches somebody or does a real task, each try measured.", records: "every try at a stop with what was counted, and recordings of his speaking (the first, the best and the two latest per stop)" },
   finance: { name: "Finance", does: "Accounts, budgets per category, transactions in several currencies, recurring items logged automatically, and net worth.", records: "transactions (manual or recurring), budgets, balances, net worth snapshots" },
   grocery: { name: "Grocery", does: "A shared household shopping list and pantry.", records: "items, who added them, when bought or used (not who ticked them)" },
   people: { name: "People (Circles)", does: "People he knows, facts about them, follow-up actions and interactions.", records: "people, facts, actions and when they were done" },
@@ -157,8 +157,8 @@ export function usageSummary(db: Database.Database, login: string, opts: UsageOp
         return { added: rows.length, latest: rows.slice(0, 8).map((r) => r.text.slice(0, 120)), activity: pattern(rows.map((r) => r.created_at)) };
       }
       case "learn": {
-        const rows = all<{ updated_at: number; topic: string; mode: string; answered: number }>("SELECT updated_at, topic, mode, answer IS NOT NULL AS answered FROM learn_practice WHERE user_login=? AND updated_at>=? AND updated_at<?", login, from, to);
-        return { practice: rows.length, answered: rows.filter((r) => r.answered).length, topics: [...new Set(rows.map((r) => r.topic))].slice(0, 8), activity: pattern(rows.map((r) => r.updated_at)) };
+        const tries = all<{ at: number; title: string | null }>("SELECT t.at, p.title FROM learn_tries t LEFT JOIN learn_paths p ON p.id = t.path_id WHERE t.user_login=? AND t.at>=? AND t.at<?", login, from, to);
+        return { tries: tries.length, paths: [...new Set(tries.flatMap((t) => t.title ?? []))].slice(0, 8), activity: pattern(tries.map((t) => t.at)) };
       }
       case "finance": {
         const manual = all<{ created_at: number }>("SELECT created_at FROM finance_transactions WHERE user_login=? AND recurring_id IS NULL AND created_at>=? AND created_at<?", login, from, to);

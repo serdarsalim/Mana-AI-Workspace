@@ -13,7 +13,7 @@
 
 import { promises as fs, readFileSync, readdirSync, statSync, existsSync } from "node:fs";
 import path from "node:path";
-import { db, allToolPrefs, migrateLearnColumns } from "./db";
+import { db, allToolPrefs } from "./db";
 import { isCodePath, manaPaths } from "./paths";
 
 const PATHS = manaPaths();
@@ -134,8 +134,6 @@ function loadRegistry(): void {
 }
 
 loadRegistry();
-// Learn's post-July columns ride on tables this registry just created.
-migrateLearnColumns();
 
 export function listTools(): ToolManifest[] {
   // A tool folder added, removed or renamed (a ship, a pull) shows up

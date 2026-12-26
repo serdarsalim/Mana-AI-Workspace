@@ -19,6 +19,7 @@ import { DEV, devSkip, devBanner } from "./lib/dev-mode";
 import http from "node:http";
 import { promises as fs, createReadStream, watchFile } from "node:fs";
 import path from "node:path";
+import { pipeline } from "node:stream";
 import { randomUUID, createHash } from "node:crypto";
 import { brotliCompressSync, gzipSync, constants as zlibConstants } from "node:zlib";
 import {
@@ -32,9 +33,6 @@ import {
   isoWeek, syncPublisherProgress, onPublishedPostsChanged,
   listNotifications, countUnreadNotifications, markNotificationRead, markAllNotificationsRead, dismissNotification, dismissAllNotifications,
   listIdeas, createIdea, setIdeaHidden, renameIdea, deleteIdea, reorderIdea,
-  listLearnSkills, getLearnSkill, activeLearnSkill, createLearnSkill, patchLearnSkill, finishLearnSkill, deleteLearnSkill,
-  listLearnLessons, getLearnLesson, createLearnLesson, setLearnLessonStatus, patchLearnLesson, deleteLearnLesson,
-  submitLearnProof, passLearnLesson, missLearnLesson, addLearnJournal, listLearnJournal,
   listPublisherVerticals, getPublisherVertical, createPublisherVertical, patchPublisherVertical, deletePublisherVertical, orderPublisherVerticals,
   listPublisherDrafts, createPublisherDraft, getPublisherDraft, patchPublisherDraft, deletePublisherDraft, hookOf,
   members,
@@ -61,7 +59,8 @@ import { attachmentLines, chatAttachments, photoToSet } from "./lib/chat-attachm
 import { catchUp, dispatch, dispatchCompanion, fromRunClaudeJson, manaAgentDocs, manaEmbedder, manaMessageSource, manaNotes, openManaCharacter, openManaCompanion, streamCompanionTurn } from "./lib/character";
 import { embedPassage, embedQuery, warmEmbeddings } from "./lib/memory-index";
 import { aiModes, runClaudeJson } from "./lib/ai";
-import { getPractice, listPractice, PracticeError, reviewPractice, startPractice } from "./lib/learn-practice";
+import { learnOp } from "./lib/learn-chat";
+import { addTry, archivePath, askForChapter, askForPath, bringBack, LearnPathError, learnPaths, openPath, readTake, savePath, saveTake, startReadyMade, TAKE_MAX } from "./lib/learn-paths";
 import { fallbackTitle, isSmallTalk, suggestTitle } from "./lib/chat-title";
 import { fileUnassignedCommitment } from "./lib/goal-filer";
 import { tidyText } from "./lib/tidy-text";
@@ -76,7 +75,6 @@ import { backupHealth, parseBackups, readBackups } from "./lib/backups";
 import { usageSummary, UsageError, recordUsageEvents, deviceOf } from "./lib/usage";
 import { scheduleShelfLifeEstimate } from "./lib/shelf-life";
 import { scheduleGroceryEmojiFill } from "./lib/grocery-emoji-fill";
-import { scheduleLearnPathFill, scheduleLearnJudge, scheduleLearnScroll } from "./lib/learn-path-fill";
 import { scheduleYouTubeScript, generateDraftImagePrompt, isPublisherGenerating } from "./lib/publisher-fill";
 import {
   listProofs, proofStats, createProof, patchProof, deleteProof, PROOF_KINDS, type ProofKind, type ProofInput,
@@ -174,7 +172,7 @@ const OPS_MARKER = /\[\[ops:\s*((?:[^\]]|\](?!\]))+?)\s*\]\]/gi;
 // shape from server.js used `error`, so we keep the runtime-faithful type here.)
 type OpsResult =
   | { action: "load-week"; week: string }
-  | { action: "refresh"; week?: string; noteId?: number | bigint; added?: { kind: "idea" | "goal" | "kr" | "commitment"; id: number }; removed?: Array<{ kind: "commitment"; id: number; title: string }> }
+  | { action: "refresh"; week?: string; noteId?: number | bigint; added?: { kind: "idea" | "goal" | "kr" | "commitment"; id: number }; removed?: Array<{ kind: "commitment"; id: number; title: string }>; learn?: true }
   | { action: "open-person"; person: number }
   | { action: "error"; error: string };
 
@@ -451,130 +449,9 @@ async function executeOps(parsed: ParsedOps | null): Promise<OpsResult | null> {
       return { action: "refresh" };
     }
 
-    // ── Learn verbs (the learn coach acts via these in cockpit chat) ──
-    // Quest = learn_skills row, step = learn_lessons row. The July verb names
-    // stay as aliases so older transcripts and voice keep working.
-    const learnQuestId = (): number | null => {
-      const n = Number(args.quest ?? args.skill);
-      return Number.isFinite(n) && n > 0 ? n : null;
-    };
-    const learnStepId = (): number | null => {
-      const n = Number(args.step ?? args.lesson);
-      return Number.isFinite(n) && n > 0 ? n : null;
-    };
-    if (verb === "add-quest" || verb === "add-skill") {
-      const topic = (args.topic || args.text || args.value || "").trim();
-      if (!topic) return { action: "error", error: "add-quest needs topic=\"...\" (or free text after |)" };
-      const running = activeLearnSkill();
-      if (running) return { action: "error", error: `One quest at a time: ship or shelve "${running.topic}" (quest#${running.id}) first.` };
-      const id = createLearnSkill({
-        topic,
-        mission: args.outcome ?? args.mission,
-        known: args.known,
-        success: args.gate ?? args.success,
-        weeks: args.weeks ? Number(args.weeks) : null,
-      });
-      addLearnJournal({ skillId: id, kind: "started", text: `Quest started: ${topic}` });
-      scheduleLearnPathFill(id, currentUser());
-      return { action: "refresh" };
-    }
-    if (verb === "add-step" || verb === "add-lesson") {
-      const skillId = learnQuestId();
-      const title = (args.title || "").trim();
-      if (!skillId || !title) return { action: "error", error: "add-step needs quest=ID and title=\"...\" (the action as text after |)" };
-      const id = createLearnLesson({ skillId, title, exercise: args.text || args.action || null, bar: args.bar || null, proofKind: args.proof || null });
-      if (id == null) return { action: "error", error: `no quest with id ${skillId}` };
-      return { action: "refresh" };
-    }
-    if (verb === "set-step" || verb === "set-lesson") {
-      const id = learnStepId();
-      if (!id) return { action: "error", error: "set-step needs step=ID" };
-      const patch: { title?: string; exercise?: string; bar?: string } = {};
-      if (args.title) patch.title = args.title;
-      const action = args.text || args.action;
-      if (action) patch.exercise = action;
-      if (args.bar) patch.bar = args.bar;
-      if (!Object.keys(patch).length) return { action: "error", error: "set-step needs title=\"...\", bar=\"...\" and/or the new action as text after |" };
-      if (!patchLearnLesson(id, patch)) return { action: "error", error: `no step with id ${id}` };
-      return { action: "refresh" };
-    }
-    if (verb === "prove-step") {
-      const id = learnStepId();
-      const proof = (args.text || args.proof || "").trim();
-      if (!id || !proof) return { action: "error", error: "prove-step needs step=ID and the proof as text after |" };
-      if (!submitLearnProof(id, proof, args.url || null)) return { action: "error", error: `no step with id ${id}` };
-      scheduleLearnJudge(id, currentUser());
-      return { action: "refresh" };
-    }
-    if (verb === "pass-step" || verb === "done-lesson") {
-      const id = learnStepId();
-      if (!id) return { action: "error", error: "pass-step needs step=ID" };
-      if (!passLearnLesson(id, args.text || null).ok) return { action: "error", error: `no step with id ${id}` };
-      return { action: "refresh" };
-    }
-    if (verb === "miss-step") {
-      const id = learnStepId();
-      const why = (args.text || args.why || "").trim();
-      if (!id || !why) return { action: "error", error: "miss-step needs step=ID and what is missing as text after |" };
-      if (!missLearnLesson(id, why)) return { action: "error", error: `no step with id ${id}` };
-      return { action: "refresh" };
-    }
-    if (verb === "skip-step" || verb === "skip-lesson") {
-      const id = learnStepId();
-      if (!id) return { action: "error", error: "skip-step needs step=ID" };
-      if (!setLearnLessonStatus(id, "skipped")) return { action: "error", error: `no step with id ${id}` };
-      return { action: "refresh" };
-    }
-    if (verb === "reopen-step" || verb === "reopen-lesson") {
-      const id = learnStepId();
-      if (!id) return { action: "error", error: "reopen-step needs step=ID" };
-      if (!setLearnLessonStatus(id, "todo")) return { action: "error", error: `no step with id ${id}` };
-      patchLearnLesson(id, { verdict: null, verdict_note: null });
-      return { action: "refresh" };
-    }
-    if (verb === "remove-step" || verb === "remove-lesson") {
-      const id = learnStepId();
-      if (!id) return { action: "error", error: "remove-step needs step=ID" };
-      deleteLearnLesson(id);
-      return { action: "refresh" };
-    }
-    if (verb === "unblock") {
-      const id = learnStepId();
-      if (!id) return { action: "error", error: "unblock needs step=ID (what they're stuck on as text after |)" };
-      const step = getLearnLesson(id);
-      if (!step) return { action: "error", error: `no step with id ${id}` };
-      const stuck = (args.text || "").trim();
-      patchLearnLesson(id, { stuck: stuck || null, scroll_status: "pending" });
-      addLearnJournal({ skillId: step.skill_id, lessonId: id, kind: "unblock", text: `Asked for a scroll on: ${step.title}${stuck ? ` — ${stuck}` : ""}` });
-      scheduleLearnScroll(id, currentUser());
-      return { action: "refresh" };
-    }
-    if (verb === "ship-quest" || verb === "done-skill") {
-      const id = learnQuestId();
-      if (!id) return { action: "error", error: "ship-quest needs quest=ID" };
-      if (!finishLearnSkill(id, "shipped", args.text || null)) return { action: "error", error: `no quest with id ${id}` };
-      return { action: "refresh" };
-    }
-    if (verb === "shelve-quest") {
-      const id = learnQuestId();
-      const why = (args.text || args.why || "").trim();
-      if (!id || !why) return { action: "error", error: "shelve-quest needs quest=ID and a one-line why after |" };
-      if (!finishLearnSkill(id, "shelved", why)) return { action: "error", error: `no quest with id ${id}` };
-      return { action: "refresh" };
-    }
-    if (verb === "remove-quest" || verb === "remove-skill") {
-      const id = learnQuestId();
-      if (!id) return { action: "error", error: "remove-quest needs quest=ID" };
-      deleteLearnSkill(id);
-      return { action: "refresh" };
-    }
-    if (verb === "regen-steps" || verb === "regen-path") {
-      const id = learnQuestId();
-      if (!id || !getLearnSkill(id)) return { action: "error", error: "regen-steps needs quest=ID" };
-      patchLearnSkill(id, { path_status: "pending" });
-      scheduleLearnPathFill(id, currentUser());
-      return { action: "refresh" };
-    }
+    // ── Learn (lib/learn-chat.ts) ──
+    const learned = learnOp(verb, args);
+    if (learned) return learned;
 
     // ── Publisher verbs (the publisher persona acts via these) ──
     if (verb === "draft-post") {
@@ -2028,10 +1905,13 @@ function sendJson(res: http.ServerResponse, code: number, obj: unknown): void {
 
 async function readBody(req: http.IncomingMessage, max = 256 * 1024): Promise<Record<string, unknown>> {
   let buf = "";
+  // A letter like ş is two bytes and can arrive half in one packet, half in the next: the decoder keeps the first half.
+  const text = new TextDecoder();
   for await (const chunk of req as AsyncIterable<Buffer | string>) {
-    buf += chunk.toString();
+    buf += typeof chunk === "string" ? chunk : text.decode(chunk, { stream: true });
     if (buf.length > max) throw new Error("body too large");
   }
+  buf += text.decode();
   if (!buf) return {};
   return JSON.parse(buf) as Record<string, unknown>;
 }
@@ -2588,7 +2468,8 @@ async function serveStatic(req: http.IncomingMessage, res: http.ServerResponse, 
   // Books draws each chapter in a frame built from the EPUB's own files as blob:
   // URLs (frame-src), with the book's stylesheets and fonts the same way; only
   // the page itself can create blob: URLs. Without it no book opened in production.
-  const csp = `default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; worker-src 'self' blob:; frame-src 'self' blob:; font-src 'self' blob: data:; style-src 'self' 'unsafe-inline' blob:; img-src 'self' data: blob: https://images.pexels.com${BLOG_CSP.img}; connect-src 'self' blob: https://everyayah.com${BLOG_CSP.connect}; media-src 'self' blob: https://everyayah.com;`;
+  // A learning path's clips play in YouTube's cookieless player (frame-src), with its preview pictures (img-src).
+  const csp = `default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; worker-src 'self' blob:; frame-src 'self' blob: https://www.youtube-nocookie.com; font-src 'self' blob: data:; style-src 'self' 'unsafe-inline' blob:; img-src 'self' data: blob: https://images.pexels.com https://i.ytimg.com${BLOG_CSP.img}; connect-src 'self' blob: https://everyayah.com${BLOG_CSP.connect}; media-src 'self' blob: https://everyayah.com;`;
   // Root → Lit cockpit (public/dist/index.html). All other paths resolve
   // directly under PUBLIC_DIR (Vite assets, image uploads, etc).
   const rel = urlPath === "/" ? "/dist/index.html" : urlPath;
@@ -5249,144 +5130,46 @@ async function route(req: http.IncomingMessage, res: http.ServerResponse): Promi
       return sendJson(res, 200, { ok: true });
     }
 
-    const practiceRoute = p.match(/^\/api\/learn\/practice(?:\/(\d+))?$/);
-    if (practiceRoute && (req.method === "GET" || req.method === "POST")) {
-      const id = practiceRoute[1] == null ? null : Number(practiceRoute[1]);
+    // ── Learning paths (lib/learn-paths.ts, PRIVATE per-user) ──────────────
+    // One GET draws the whole screen. While Claude writes, the page asks for the path again: an unchanged one is a 304.
+    if (p.startsWith("/api/learn/paths") || p.startsWith("/api/learn/tries/")) {
+      const aiOff = () => sendJson(res, 403, { error: "AI is off for your account, so Mana can't write a path. The ready-made ones work." });
       try {
-        if (req.method === "GET") return sendJson(res, 200, id == null ? { sessions: listPractice() } : getPractice(id));
-        if (!members.aiAllowed(user.login)) return sendJson(res, 403, { error: "AI practice is off for your account." });
-        const body = await readBody(req, 32 * 1024);
-        return sendJson(res, 200, id == null ? await startPractice(body) : await reviewPractice(id, body));
+        if (req.method === "GET" && p === "/api/learn/paths") return sendJson(res, 200, learnPaths());
+        if (req.method === "POST" && p === "/api/learn/paths") {
+          let body: Record<string, unknown>;
+          try { body = await readBody(req, 1024 * 1024); } catch { throw new LearnPathError(400, "Send JSON, 1 MB at most: starter, path or goal."); }
+          if (body?.starter !== undefined) return sendJson(res, 200, startReadyMade(body.starter));
+          if (body?.path !== undefined) return sendJson(res, 200, savePath(body.path));
+          return members.aiAllowed(user.login) ? sendJson(res, 200, askForPath(body ?? {})) : aiOff();
+        }
+        const learnPath = p.match(/^\/api\/learn\/paths\/(\d+)$/);
+        if (req.method === "GET" && learnPath) return sendJson(res, 200, openPath(Number(learnPath[1])));
+        if (req.method === "DELETE" && learnPath) { archivePath(Number(learnPath[1])); return sendJson(res, 200, { ok: true }); }
+        const learnBack = p.match(/^\/api\/learn\/paths\/(\d+)\/back$/);
+        if (req.method === "POST" && learnBack) return sendJson(res, 200, bringBack(Number(learnBack[1])));
+        const learnChapter = p.match(/^\/api\/learn\/paths\/(\d+)\/chapters\/([a-z0-9-]+)$/);
+        if (req.method === "POST" && learnChapter) return members.aiAllowed(user.login) ? sendJson(res, 200, askForChapter(Number(learnChapter[1]), learnChapter[2]!)) : aiOff();
+        const learnTry = p.match(/^\/api\/learn\/paths\/(\d+)\/tries$/);
+        if (req.method === "POST" && learnTry) return sendJson(res, 200, addTry(Number(learnTry[1]), await readBody(req, 16 * 1024)));
+        const learnTake = p.match(/^\/api\/learn\/tries\/(\d+)\/take$/);
+        if (req.method === "PUT" && learnTake) {
+          // Refused before it is read: reading too far closes the line, and the page would never hear why.
+          if (Number(req.headers["content-length"]) > TAKE_MAX) throw new LearnPathError(413, "A recording has 10 MB at most.");
+          return sendJson(res, 200, await saveTake(Number(learnTake[1]), await readRawBody(req, TAKE_MAX)));
+        }
+        if (req.method === "GET" && learnTake) {
+          const take = readTake(Number(learnTake[1]), req.headers.range);
+          res.writeHead(take.status, take.headers);
+          if (take.status === 416) return void res.end();
+          // pipeline and not pipe: Safari hangs up in the middle when he skips ahead, and the file has to be closed then.
+          pipeline(createReadStream(take.file, { start: take.start, end: take.end }), res, () => {});
+          return;
+        }
       } catch (error) {
-        if (error instanceof PracticeError) return sendJson(res, error.status, { error: error.message });
+        if (error instanceof LearnPathError) return sendJson(res, error.status, { error: error.message, ...(error.problems ? { problems: error.problems } : {}) });
         throw error;
       }
-    }
-
-    // ── Learn quests (tool: tools/learn/, PRIVATE per-user) ────────────────
-    // Every db helper scopes to currentUser() (the route wrapper's runAsUser),
-    // so each user only ever sees their own quests. One GET returns everything:
-    // quests with their steps, plus the journal. A user's learn data is small.
-    if (req.method === "GET" && p === "/api/learn") {
-      const quests = listLearnSkills(url.searchParams.get("archived") === "1");
-      const steps = listLearnLessons();
-      const sBy = new Map<number, typeof steps>();
-      for (const s of steps) (sBy.get(s.skill_id) ?? sBy.set(s.skill_id, []).get(s.skill_id)!).push(s);
-      return sendJson(res, 200, {
-        quests: quests.map((q) => ({ ...q, steps: sBy.get(q.id) ?? [] })),
-        journal: listLearnJournal(40),
-      });
-    }
-    if (req.method === "POST" && p === "/api/learn/quests") {
-      const body = await readBody(req);
-      const topic = String(body.topic || "").trim();
-      if (!topic) return sendJson(res, 400, { error: "topic is required" });
-      const running = activeLearnSkill();
-      if (running) return sendJson(res, 409, { error: `One quest at a time. Ship or shelve "${running.topic}" first.`, activeId: running.id });
-      const id = createLearnSkill({
-        topic,
-        mission: body.mission != null ? String(body.mission) : null,
-        known: body.known != null ? String(body.known) : null,
-        success: body.success != null ? String(body.success) : null,
-        weeks: body.weeks != null ? Number(body.weeks) : null,
-      });
-      addLearnJournal({ skillId: id, kind: "started", text: `Quest started: ${topic}` });
-      scheduleLearnPathFill(id, currentUser());
-      return sendJson(res, 200, { id });
-    }
-    const learnQ = p.match(/^\/api\/learn\/quests\/(\d+)$/);
-    if (req.method === "PATCH" && learnQ && learnQ[1]) {
-      const id = Number(learnQ[1]);
-      const body = await readBody(req);
-      const patch: Parameters<typeof patchLearnSkill>[1] = {};
-      for (const k of ["mission", "known", "success", "emoji", "why"] as const) {
-        if (k in body) patch[k] = body[k] == null ? null : String(body[k]);
-      }
-      // topic is NOT NULL — only a real string replaces it.
-      if (typeof body.topic === "string" && body.topic.trim()) patch.topic = body.topic.trim();
-      if (body.weeks != null && Number.isFinite(Number(body.weeks))) patch.weeks = Number(body.weeks);
-      if (typeof body.status === "string" && ["active", "done", "archived"].includes(body.status)) {
-        patch.status = body.status as "active" | "done" | "archived";
-      }
-      if (!Object.keys(patch).length) return sendJson(res, 400, { error: "nothing to update" });
-      if (patch.status === "active") {
-        const running = activeLearnSkill();
-        if (running && running.id !== id) return sendJson(res, 409, { error: `One quest at a time. Ship or shelve "${running.topic}" first.`, activeId: running.id });
-      }
-      if (!patchLearnSkill(id, patch)) return sendJson(res, 404, { error: "quest not found" });
-      return sendJson(res, 200, { ok: true });
-    }
-    if (req.method === "DELETE" && learnQ && learnQ[1]) {
-      if (!deleteLearnSkill(Number(learnQ[1]))) return sendJson(res, 404, { error: "quest not found" });
-      return sendJson(res, 200, { ok: true });
-    }
-    const learnQAct = p.match(/^\/api\/learn\/quests\/(\d+)\/(regen|ship|shelve)$/);
-    if (req.method === "POST" && learnQAct && learnQAct[1] && learnQAct[2]) {
-      const id = Number(learnQAct[1]);
-      if (!getLearnSkill(id)) return sendJson(res, 404, { error: "quest not found" });
-      const body = await readBody(req);
-      if (learnQAct[2] === "regen") {
-        patchLearnSkill(id, { path_status: "pending" });
-        scheduleLearnPathFill(id, currentUser());
-      } else if (learnQAct[2] === "ship") {
-        finishLearnSkill(id, "shipped", body.note != null ? String(body.note) : null);
-      } else {
-        const why = String(body.why || "").trim();
-        if (!why) return sendJson(res, 400, { error: "say in one line why it's shelved" });
-        finishLearnSkill(id, "shelved", why);
-      }
-      return sendJson(res, 200, { ok: true });
-    }
-    const learnS = p.match(/^\/api\/learn\/steps\/(\d+)$/);
-    if (req.method === "PATCH" && learnS && learnS[1]) {
-      const id = Number(learnS[1]);
-      const body = await readBody(req);
-      const hasStatus = typeof body.status === "string" && ["todo", "done", "skipped"].includes(body.status);
-      if (hasStatus) {
-        if (body.status === "done") {
-          // A manual pass: the user vouches that the bar is met.
-          if (!passLearnLesson(id, body.note != null ? String(body.note) : null).ok) return sendJson(res, 404, { error: "step not found" });
-        } else {
-          const note = "note" in body ? (body.note == null ? null : String(body.note)) : undefined;
-          if (!setLearnLessonStatus(id, body.status as "todo" | "skipped", note)) return sendJson(res, 404, { error: "step not found" });
-          if (body.status === "todo") patchLearnLesson(id, { verdict: null, verdict_note: null });
-        }
-      }
-      const patch: Parameters<typeof patchLearnLesson>[1] = {};
-      if (typeof body.title === "string" && body.title.trim()) patch.title = body.title.trim();
-      if ("exercise" in body) patch.exercise = body.exercise == null ? null : String(body.exercise);
-      if ("bar" in body) patch.bar = body.bar == null ? null : String(body.bar);
-      if ("note" in body && !hasStatus) patch.note = body.note == null ? null : String(body.note);
-      if (Object.keys(patch).length && !patchLearnLesson(id, patch)) return sendJson(res, 404, { error: "step not found" });
-      return sendJson(res, 200, { ok: true });
-    }
-    if (req.method === "DELETE" && learnS && learnS[1]) {
-      if (!deleteLearnLesson(Number(learnS[1]))) return sendJson(res, 404, { error: "step not found" });
-      return sendJson(res, 200, { ok: true });
-    }
-    const learnSAct = p.match(/^\/api\/learn\/steps\/(\d+)\/(proof|pass|unblock)$/);
-    if (req.method === "POST" && learnSAct && learnSAct[1] && learnSAct[2]) {
-      const id = Number(learnSAct[1]);
-      const step = getLearnLesson(id);
-      if (!step) return sendJson(res, 404, { error: "step not found" });
-      const body = await readBody(req);
-      if (learnSAct[2] === "proof") {
-        const text = String(body.text || "").trim();
-        const link = body.url != null ? String(body.url).trim() : "";
-        if (!text && !link) return sendJson(res, 400, { error: "say what the proof shows, or paste a link" });
-        submitLearnProof(id, text || link, link || null);
-        scheduleLearnJudge(id, currentUser());
-        return sendJson(res, 200, { ok: true });
-      }
-      if (learnSAct[2] === "pass") {
-        const r = passLearnLesson(id, body.note != null ? String(body.note) : null);
-        return sendJson(res, 200, { ok: true, shipped: r.shipped });
-      }
-      const stuck = body.stuck != null ? String(body.stuck).trim() : "";
-      patchLearnLesson(id, { stuck: stuck || null, scroll_status: "pending" });
-      addLearnJournal({ skillId: step.skill_id, lessonId: id, kind: "unblock", text: `Asked for a scroll on: ${step.title}${stuck ? ` — ${stuck}` : ""}` });
-      scheduleLearnScroll(id, currentUser());
-      return sendJson(res, 200, { ok: true });
     }
 
     // ── Publisher (tool: tools/publisher/, owner only in v1) ────────────────

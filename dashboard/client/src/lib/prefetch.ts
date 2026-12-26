@@ -31,7 +31,7 @@ const TABS: Partial<Record<RightPaneMode, Warmer>> = {
   grocery: { reads: () => [`/api/grocery?list=${stored("cockpit.shopping_tab") === "buy" ? "buy" : "grocery"}`] },
   finance: { code: () => import("chart.js/auto"), reads: () => ["/api/finance/settings", `/api/finance/budget?month=${thisMonth()}`] },
   circle: { reads: () => { const open = stored("circle.open"); return open ? ["/api/circle", `/api/circle/person/${Number(open)}`] : ["/api/circle"]; } },
-  learn: { reads: () => ["/api/learn/practice"] },
+  learn: { code: () => import("@/components/learn/learn-section"), reads: () => ["/api/learn/paths"] },
   "been-to": {
     code: () => import("@/components/been-to/been-to-section"),
     reads: () => ["/api/been-to", "/api/me", "/api/settings"],

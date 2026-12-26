@@ -15,3 +15,6 @@ On a computer every page opens in a window, beside others (`src/lib/desktop.ts`,
 - Something that covers the whole screen from inside a page carries `data-covers-screen`, or the Dock and top bar stay over it.
 - Menus and dialogs mount on `document.body`. Never put `transform`, `filter`, `contain` or `content-visibility: auto` on a window at rest: each traps what a page pins to the screen.
 - A new window's size is a line in `OPENINGS` (`src/lib/desktop.ts`).
+
+## Learn
+A learning path is data, and the page builds every screen from it: a new path never needs code or a drawing (`src/components/learn/`; how it works and what to keep: docs/learn.md).

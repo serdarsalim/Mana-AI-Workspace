@@ -232,8 +232,8 @@ export default defineConfig(async ({ mode }) => {
       // Tailscale's HTTPS address (tailscale serve), the only way its mock API (a service
       // worker, HTTPS-only) runs on another device. Private Mana in dev stays Mac-only.
       allowedHosts: demo ? [".ts.net"] : undefined,
-      // The extensions sit outside the client folder.
-      fs: { allow: [searchForWorkspaceRoot(process.cwd()), EXTENSIONS_DIR] },
+      // The extensions sit outside the client folder, and so do the learning paths the website shows.
+      fs: { allow: [searchForWorkspaceRoot(process.cwd()), EXTENSIONS_DIR, fileURLToPath(new URL("../../tools/learn/paths", import.meta.url))] },
       // Proxy API + SSE + WebRTC ops to the cockpit server during dev, so the
       // Lit app sees real data while building. The office models, emoji and
       // icons are served by the cockpit server too.

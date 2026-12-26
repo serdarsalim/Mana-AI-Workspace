@@ -20,10 +20,11 @@ import { TurnUsageTracker } from "./claude-usage";
 import { contextWindowFor, DEFAULT_MENTOR_MODEL, runnableChatModel } from "./models";
 import { memoryContext } from "./memory-service";
 import { upcomingMeetingsBlock } from "./calendar";
-import { activeGoals, archivedGoals, keyResults, weeklyCommitments, isoWeek, listGrocery, listOfficeApps, listIdeas, getSetting, listLearnSkills, listLearnLessons, listLearnJournal, listPublisherVerticals, listPublisherDrafts } from "./db";
+import { activeGoals, archivedGoals, keyResults, weeklyCommitments, isoWeek, listGrocery, listOfficeApps, listIdeas, getSetting, listPublisherVerticals, listPublisherDrafts } from "./db";
 import { getBaseCurrency, listFinanceCategories, listFinanceBudgets, listFinanceTransactions, listFinanceAccounts, listFinanceRecurring } from "./db";
 import { listCircles, listPeople, peopleWithOpenActions, listActions, listFacts, listNotes, getCircleFocus } from "./circle";
 import { overdueBy, rhythmLabel, rhythmOf } from "./circle-model";
+import { learnState } from "./learn-chat";
 import { localYmd } from "./zone";
 import { truncateTokens } from "./character/context";
 import { parseFront } from "./character/store";
@@ -349,9 +350,9 @@ export { COCKPIT_LOOPBACK, leanMcpConfig };
  * where no tool can fetch it yet (Learn, Publisher's ids, the Notes article
  * rules). Everything else the chat looks up. On WhatsApp, with no tool open,
  * it's the time alone. */
-export function leanTurnBlock(isOwner: boolean, view?: { tool: string; item?: number | null; note?: string | null } | null): string {
+export function leanTurnBlock(isOwner: boolean, view?: { tool: string; summary?: string; item?: number | null; note?: string | null } | null): string {
   const parts = [`<now>${ymdhhmOwner()} (${OWNER.timeZone}), ISO week ${isoWeek()}</now>`];
-  if (view?.tool === "learn") parts.push(learnLiveStateBlock());
+  if (view?.tool === "learn") parts.push(learnLiveStateBlock(view.summary));
   if (isOwner && view?.tool === "publisher") parts.push(publisherLiveStateBlock(view.item ?? null));
   if (isOwner && view?.tool === "notes") parts.push(notesWritingBlock(view.note ?? null));
   return parts.join("\n\n") + "\n\n";
@@ -456,7 +457,7 @@ function houseLiveStateBlock(isOwner: boolean, activeTool?: string, openItem?: n
     grocery: { full: groceryLiveStateBlock, stub: "## Grocery — list not loaded this turn (open the Grocery pane for live items + IDs)" },
     finance: { full: financeLiveStateBlock, stub: "## Finance — ledger not loaded this turn (open the Finance pane for live rows + IDs)" },
     circle: { full: circleLiveStateBlock, stub: "## Circle — people not loaded this turn (open the Circle pane for live people + IDs)" },
-    learn: { full: learnLiveStateBlock, stub: "## Learn — quest not loaded this turn (open the Learn pane for the live quest, its steps + IDs)" },
+    learn: { full: () => learnLiveStateBlock(), stub: "## Learn — paths not loaded this turn (open Learn for the path in progress, its stops + IDs)" },
   };
   if (isOwner) {
     TOOLS.publisher = { full: () => publisherLiveStateBlock(openItem), stub: "## Publisher — drafts not loaded this turn (open the Publisher pane for the live queue + IDs)" };
@@ -699,81 +700,10 @@ function officeLiveStateBlock(): string {
   ].join("\n");
 }
 
-// Learn snapshot for the learn coach (and the house agent when the Learn pane
-// is open). Private per user — the db helpers scope to currentUser(), so this
-// shows only the requesting user's quest. IDs here are what ops markers use.
-function learnLiveStateBlock(): string {
-  const quests = listLearnSkills();
-  const steps = listLearnLessons();
-  const journal = listLearnJournal(8);
-  const byQuest = new Map<number, typeof steps>();
-  for (const s of steps) {
-    if (!byQuest.has(s.skill_id)) byQuest.set(s.skill_id, []);
-    byQuest.get(s.skill_id)!.push(s);
-  }
-  const now = Math.floor(Date.now() / 1000);
-  const mark = (s: (typeof steps)[number]): string =>
-    s.status === "done" ? "x" : s.status === "skipped" ? "~" : s.verdict === "judging" ? "?" : " ";
-  const clock = (q: (typeof quests)[number]): string => {
-    if (q.due_at == null) return "";
-    return q.due_at >= now
-      ? `${Math.ceil((q.due_at - now) / 86400)}d left of ${q.weeks}w`
-      : `time's up (${Math.floor((now - q.due_at) / 86400)}d over) — ship it or shelve it`;
-  };
-  const fmt = (q: (typeof quests)[number]): string => {
-    const ss = byQuest.get(q.id) || [];
-    const state = [q.status, q.result, q.path_status !== "ready" ? `steps ${q.path_status}` : "", q.status === "active" ? clock(q) : ""].filter(Boolean).join(", ");
-    const head = `- [quest#${q.id}] ${q.emoji ? `${q.emoji} ` : ""}${q.topic} (${state})`;
-    const meta = [
-      q.mission ? `    outcome: ${q.mission}` : "",
-      q.success ? `    gate: ${q.success}` : "",
-      q.known ? `    has already: ${q.known}` : "",
-      q.why ? `    why shelved: ${q.why}` : "",
-    ].filter(Boolean);
-    const path = q.status === "active"
-      ? ss.map((s) => [
-          `    [${mark(s)}] [step#${s.id}]${s.is_gate ? " GATE" : ""} ${s.title}${s.exercise ? ` — ${s.exercise}` : ""}`,
-          s.bar ? `        bar: ${s.bar}${s.proof_kind ? ` (proof: ${s.proof_kind})` : ""}` : "",
-          s.proof ? `        proof: ${s.proof}${s.proof_url ? ` ${s.proof_url}` : ""}` : "",
-          s.verdict ? `        verdict: ${s.verdict}${s.verdict_note ? ` — ${s.verdict_note}` : ""}` : s.verdict_note ? `        note: ${s.verdict_note}` : "",
-          s.scroll_status ? `        scroll: ${s.scroll_status}${s.stuck ? ` (stuck on: ${s.stuck})` : ""}` : "",
-        ].filter(Boolean).join("\n"))
-      : [];
-    return [head, ...meta, ...path].join("\n");
-  };
-  const active = quests.filter((q) => q.status === "active");
-  const shelf = quests.filter((q) => q.status === "done").slice(0, 6);
-  const lines: string[] = [
-    "<live-state>",
-    `<!-- learn snapshot at ${ymdhhmOwner()} ${OWNER.timeZone} · this user's quest, steps and journal -->`,
-    "## Quest in flight (one at a time)",
-    active.length
-      ? active.map(fmt).join("\n")
-      : "_(no quest running — offer to start one: the outcome, who will see it, what they already have, the gate, how many weeks)_",
-  ];
-  if (shelf.length) lines.push("", "## Shelf (shipped and shelved, recent)", ...shelf.map(fmt));
-  if (journal.length) {
-    lines.push("", "## Journal (latest first)", ...journal.map((j) =>
-      `- ${new Date(j.created_at * 1000).toISOString().slice(0, 10)} · ${j.kind}: ${j.text}${j.url ? ` ${j.url}` : ""}`));
-  }
-  lines.push(
-    "",
-    "To act, emit an ops marker inline (the cockpit executes it):",
-    '  [[ops: add-quest topic="..." outcome="..." known="..." gate="..." weeks=4]]  — start a quest (steps auto-generate; one quest at a time)',
-    '  [[ops: add-step quest=ID title="..." bar="..." proof=link | action text]]      — append a step that ends in proof',
-    '  [[ops: set-step step=ID title="..." bar="..." | new action]]                   — rewrite a step, usually smaller',
-    '  [[ops: prove-step step=ID url="..." | what the proof shows]]                   — attach proof; the judge checks it against the bar',
-    "  [[ops: pass-step step=ID | note]] / [[ops: miss-step step=ID | what's missing]]  — your own verdict (a passed gate ships the quest)",
-    "  [[ops: unblock step=ID | what they're stuck on]]                               — write a 10-minute scroll onto the step",
-    "  [[ops: skip-step step=ID]] / [[ops: reopen-step step=ID]] / [[ops: remove-step step=ID]]",
-    "  [[ops: ship-quest quest=ID | note]] / [[ops: shelve-quest quest=ID | one-line why]] / [[ops: remove-quest quest=ID]]",
-    "  [[ops: regen-steps quest=ID]]                                                  — throw the steps away and regenerate",
-    "A quest with 'steps pending' is being generated right now — say it lands in under a minute; don't hand-write steps for it.",
-    "IDs come from this block. You CAN act — do not say tools are unavailable.",
-    "</live-state>",
-    "",
-  );
-  return lines.join("\n");
+// Learn, for its coach and for the house agent while the page is open (learn-chat.ts). Private: it only knows the paths
+// of the person who is asking.
+function learnLiveStateBlock(onScreen?: string): string {
+  return ["<live-state>", `<!-- learn snapshot at ${ymdhhmOwner()} ${OWNER.timeZone} -->`, learnState(onScreen), "</live-state>", ""].join("\n");
 }
 
 // Notes pane: how to work on the open note as a blog article with the same

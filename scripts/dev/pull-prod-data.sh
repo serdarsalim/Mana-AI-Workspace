@@ -101,9 +101,12 @@ mkdir -p "$stage/app-data"
   "$prod:$root/" "$stage/app-data/" 2> >(grep -v "skipping excluded file" >&2)
 node "$here/pull-app-data.mjs" "$stage/app-data" "$data/vault" | tee "$stage/app-data.txt"
 
-# 4. Uploads (images and attachments), without in-flight temp files.
+# 4. Uploads (images and attachments), without in-flight temp files and without
+# the recordings from Learn: his voice stays on the server, and WAV files are
+# big for a slow line. Dev has those tries without their recording
+# (dashboard/src/lib/learn-paths.ts).
 echo "pull: uploads…"
-"${prod_rsync[@]}" -a --delete --exclude="tmp/" \
+"${prod_rsync[@]}" -a --delete --exclude="tmp/" --exclude="/learn/" \
   "$prod:$root/dashboard/db/uploads/" "$data/uploads/" 2> >(grep -v "skipping excluded file" >&2)
 
 # 4b. The private bookshelf (books he owns but may not publish), when there is one.

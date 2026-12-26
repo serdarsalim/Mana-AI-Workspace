@@ -1,0 +1,138 @@
+{
+  "title": "Win back an hour a day with AI",
+  "goal": "Hand over the jobs that come back every week, find the mistakes in two minutes, and show somebody else how.",
+  "chapters": [
+    {
+      "id": "find-it", "land": "orchard", "title": "Find the hour",
+      "skill": "See which of your jobs an AI can take, and which it can't.",
+      "why": { "text": "Most people start with the tool. Start with your week: the hour is in the jobs you do again and again." },
+      "prize": { "name": "The first job you handed over", "thing": "clock" },
+      "stops": [
+        { "id": "whose-job", "kind": "sort", "title": "Whose job is it?", "minutes": 3,
+          "ask": "Eight jobs from an ordinary week. Who should do them?",
+          "bins": ["AI does it", "You do it together", "It stays with you"],
+          "items": [
+            { "text": "Turn my notes from a call into a clean summary", "bin": 0, "why": "Everything it needs is in the notes, and you can see at a glance whether it's right." },
+            { "text": "Answer a customer who is angry", "bin": 1, "why": "A draft keeps you calm. What you offer them is your decision." },
+            { "text": "Tell somebody that their contract ends", "bin": 2, "why": "They should hear it from a person, and from you." },
+            { "text": "Put 80 addresses into the same format", "bin": 0, "why": "One small step, 80 times. A mistake is easy to see and costs little." },
+            { "text": "Choose between three offers", "bin": 1, "why": "It can set them side by side and ask what you've forgotten. You live with the choice." },
+            { "text": "Get the gist of a message in a language I don't speak", "bin": 0, "why": "For the gist it's more than good enough. For a contract it wouldn't be." },
+            { "text": "Find out how much notice I have to give", "bin": 1, "why": "It finds the passage quickly and can still be wrong. Open the source before you act on it." },
+            { "text": "Sign off the payroll", "bin": 2, "why": "Somebody has to answer for it. A program can't." }
+          ] },
+        { "id": "one-day", "kind": "do", "title": "Write down one day", "minutes": 10,
+          "ask": "Work the way you always do, and write down everything you do at a screen. Rough is fine.",
+          "steps": ["Write down every job and roughly how long it took", "Mark the ones you also did last week", "Mark the ones where you mostly move words or numbers around", "Circle the longest one with both marks"],
+          "proof": "none" },
+        { "id": "first-job", "kind": "do", "title": "Hand it over, today", "minutes": 20, "test": true,
+          "ask": "Take the job you circled and do it with Claude, ChatGPT or whatever you have.",
+          "steps": ["Paste the real thing, without names and numbers that aren't yours to share", "Say what it's for and who will read it", "Read the answer as if a new colleague had written it", "Say what's wrong and let it fix that, instead of doing it by hand", "Write down how long it took, and how long it takes without AI"],
+          "proof": "none", "saves": true }
+      ]
+    },
+    {
+      "id": "ask-well", "land": "pines", "title": "Ask so that it works",
+      "skill": "Hand over a job so clearly that a stranger could do it.",
+      "why": { "text": "In Anthropic's own demo, Claude read a form about a car accident and reported a skiing accident. Nobody had told it that the form was about cars.", "url": "https://www.youtube.com/watch?v=ysPbXH0LpIE&t=123s" },
+      "prize": { "name": "A request you use every week", "thing": "tools" },
+      "stops": [
+        { "id": "skiing", "kind": "watch", "title": "The car that went skiing", "minutes": 5,
+          "video": "ysPbXH0LpIE", "by": "Prompting 101, Anthropic", "from": 123, "to": 327,
+          "asks": [
+            { "ask": "What did Claude think the form was about?", "options": ["A car accident", "A skiing accident", "A stolen car"], "right": 1, "why": "The request never said it was about cars. So it guessed, and the guess wasn't even stupid." },
+            { "ask": "What comes first in the order they recommend?", "options": ["Examples", "The material", "What it's here to do, and in which role"], "right": 2, "why": "Then the material, then the steps, then examples." },
+            { "ask": "And what comes at the very end?", "options": ["Whatever matters most, once more", "A thank you", "The longest example"], "right": 0, "why": "They go over what's critical again, and then tell it to go ahead." }
+          ] },
+        { "id": "useless", "kind": "spot", "title": "Why the answer was useless", "minutes": 3,
+          "ask": "A bike shop got a useless text back. Tap every line of the request that caused it.", "of": "The request",
+          "parts": [
+            { "text": "Write something about our summer hours.", "flaw": "Something could be a poster, an email or a poem. Say what it is and where people will read it." },
+            { "text": "We're a small bike shop, and most of our customers are families." },
+            { "text": "It should be good and professional.", "flaw": "Nobody asks for a bad one. Paste in a text you like instead." },
+            { "text": "From June to August we open at 7 and close at 3." },
+            { "text": "Not too long, but not too short either.", "flaw": "Give it a number: 80 words, or whatever fits on the door." },
+            { "text": "Repairs still take one day. Please put that at the end." },
+            { "text": "You know what I mean.", "flaw": "It doesn't, and it rarely asks. It guesses." }
+          ] },
+        { "id": "in-order", "kind": "order", "title": "The same request, done well", "minutes": 2,
+          "ask": "Put the pieces in the order from the video.",
+          "items": ["You help a small bike shop write to its customers.", "Here are our summer hours, and last year's notice.", "List what has changed. Then write a notice of 80 words at most.", "This is how we sound: \"Sun's out, and so are we, from seven.\"", "Most important: every time and date has to match the list."],
+          "why": "What it's here to do, the material, the steps, an example. What must not go wrong comes last, right before it starts." },
+        { "id": "gave-up", "kind": "pick", "title": "Somebody who gave up on it", "minutes": 4,
+          "who": { "look": "colleague", "name": "Sam", "about": "tried AI twice" },
+          "rounds": [
+            { "says": "I asked it for an email, and it sounded like a robot. It's not for me.", "options": [
+              { "text": "You'd have to learn prompt engineering first.", "good": 0, "reply": "I have a job, thanks." },
+              { "text": "Paste in two emails you wrote yourself, and tell it to sound like those.", "good": 2, "reply": "Oh. I never thought of showing it one." },
+              { "text": "Try another one, they're all a bit different.", "good": 1, "reply": "I did. Different robot." } ] },
+            { "says": "It made up a phone number. How can I trust it with anything?", "options": [
+              { "text": "You bring the facts and it brings the sentences. Then you check every number.", "good": 2, "reply": "So I don't ask it what the number is. I tell it." },
+              { "text": "The new ones hardly ever do that.", "good": 0, "reply": "Hardly ever. Shall I tell that to the customer?" },
+              { "text": "You have to tell it to be accurate.", "good": 1, "reply": "I even said please." } ] },
+            { "says": "By the time I've explained it all, I'd have done it myself.", "options": [
+              { "text": "It gets faster once you're used to it.", "good": 1, "reply": "How long does that take?" },
+              { "text": "Then it isn't worth it for you.", "good": 0, "reply": "That's what I'm saying." },
+              { "text": "The first time, yes. Keep what you wrote, and next Friday you only paste in the new numbers.", "good": 2, "reply": "I do write that report every Friday." } ] },
+            { "says": "Fine. Which job do I start with?", "options": [
+              { "text": "Something big, so that it's worth it.", "good": 0, "reply": "My big things are the ones I can't get wrong." },
+              { "text": "One you did last week and will do again next week.", "good": 2, "reply": "The stock list. It's always the stock list." },
+              { "text": "Just play around with it for a while.", "good": 1, "reply": "I did. That's how I met the robot." } ] }
+          ] },
+        { "id": "every-week", "kind": "do", "title": "One request for every week", "minutes": 25, "test": true,
+          "ask": "Write a request you can use again and again, and use it on the real thing.",
+          "steps": ["Pick a job that comes back every week", "Write the request in the order from the video", "Run it on last week's case and compare it with what you did then", "Improve the request, not the answer", "Keep it where you'll find it next week"],
+          "proof": "none", "saves": true }
+      ]
+    },
+    {
+      "id": "check-it", "land": "harbour", "title": "Check it, then pass it on",
+      "skill": "Find the mistakes in two minutes, and show somebody else how.",
+      "why": { "text": "It writes a wrong number with the same confidence as a right one. Whoever sends it has to answer for it." },
+      "prize": { "name": "Somebody who got their hour back", "thing": "people" },
+      "stops": [
+        { "id": "made-up", "kind": "spot", "title": "What did it make up?", "minutes": 3,
+          "ask": "Your notes: \"Printer, Tuesday. 500 flyers, 240 euros, ready in a week.\" Tap everything the summary made up.", "of": "The summary",
+          "parts": [
+            { "text": "We met the printer on Tuesday." },
+            { "text": "They're printing 500 flyers for 240 euros." },
+            { "text": "That includes a discount of 10 percent.", "flaw": "It isn't in your notes. It sounds likely, and that's the trap." },
+            { "text": "The flyers will be ready in a week." },
+            { "text": "Mr Weber will call as soon as they're done.", "flaw": "No name and no call in the notes. It filled the gap with something typical." },
+            { "text": "Delivery is free.", "flaw": "Nobody said a word about delivery." },
+            { "text": "We also agreed to order the posters there.", "flaw": "You didn't. Sent to the wrong person, this one costs money." }
+          ] },
+        { "id": "three-checks", "kind": "cards", "title": "Three checks, two minutes", "minutes": 3,
+          "cards": [
+            { "title": "Follow the facts", "text": "Look at names, numbers and dates only, and find each one in your own material. What isn't there counts as made up.", "show": { "as": "versus", "no": "Read it from top to bottom. Sounds right.", "yes": "Four numbers, one name, one date. Found all six in my notes." } },
+            { "title": "Ask for the sentence", "text": "Have it quote the line it took a fact from. No line, no fact.", "show": { "as": "say", "look": "engineer", "text": "Which sentence in my notes says that?" } },
+            { "title": "Start a new chat", "text": "Paste the text into a fresh chat and ask what's wrong with it. There it has nothing to defend.", "show": { "as": "flow", "steps": [ { "thing": "letter", "text": "The answer" }, { "thing": "question", "text": "New chat: what's wrong?" }, { "thing": "tools", "text": "What you fix" } ] } }
+          ],
+          "asks": [
+            { "ask": "The summary names a price that isn't in your notes. What now?", "options": ["Leave it, it's probably right", "Treat it as made up until you find the source", "Ask whether it's sure"], "right": 1, "why": "Ask whether it's sure, and you get a yes or another number. Only the source settles it." },
+            { "ask": "You have one minute. What do you check?", "options": ["Names, numbers and dates", "Spelling", "Whether it sounds like you"], "right": 0, "why": "That's where a mistake costs money." }
+          ] },
+        { "id": "what-goes-in", "kind": "sort", "title": "What can you paste in?", "minutes": 3,
+          "ask": "Your company may have rules of its own, and they come first. Without any, where does this go?",
+          "bins": ["Paste it", "Take something out first", "Keep it out"],
+          "items": [
+            { "text": "The opening hours from your website", "bin": 0, "why": "Everybody can read them already." },
+            { "text": "A complaint, with the customer's name and phone number", "bin": 1, "why": "It needs the complaint, not the person." },
+            { "text": "A password, so that it can log in for you", "bin": 2, "why": "Never, in any chat." },
+            { "text": "Your own draft for the newsletter", "bin": 0, "why": "It's yours, and you were going to publish it anyway." },
+            { "text": "Minutes of a meeting, with everybody's name", "bin": 1, "why": "Write A, B and C. The summary comes out the same." },
+            { "text": "A colleague's sick notes", "bin": 2, "why": "Health is nobody's business, and it isn't yours to share." }
+          ] },
+        { "id": "one-person", "kind": "teach", "title": "Give somebody their hour", "minutes": 30, "test": true,
+          "ask": "Find somebody who hardly uses AI and do one of their own jobs together. Then hand over the phone: they answer, not you.",
+          "plan": ["Ask what they did last week that they'll do again next week", "Do it together once: their material, their hands on the keys", "Let them do the next one alone, and say nothing", "Go through names, numbers and dates together"],
+          "quiz": [
+            { "ask": "What do you tell it first?", "options": ["That it should be good", "What it's here to do", "Hello"], "right": 1, "why": "Without that it has to guess." },
+            { "ask": "It wrote a number you've never seen. What do you assume?", "options": ["That it looked it up", "That it's a rounding error", "That it's made up, until you find it in your own material"], "right": 2, "why": "It writes wrong numbers as confidently as right ones." },
+            { "ask": "Which job do you hand over first?", "options": ["One you do every week", "The most important one of the year", "One you've never done"], "right": 0, "why": "You'll see a mistake at once, and you save the time again next week." },
+            { "ask": "What do you take out before you paste something in?", "options": ["Long sentences", "Names and numbers that aren't yours to share", "Anything in another language"], "right": 1, "why": "It can do the job without them." }
+          ] }
+      ]
+    }
+  ]
+}

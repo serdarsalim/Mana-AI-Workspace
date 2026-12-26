@@ -1,0 +1,150 @@
+{
+  "title": "Speak so people remember it",
+  "goal": "Open without notes, hold a room for two minutes, and have somebody tell you your point the next day.",
+  "chapters": [
+    {
+      "id": "first-minute", "land": "meadow", "title": "The first minute",
+      "skill": "Make people want the rest before you've told them anything.",
+      "why": { "text": "People are still settling in when you start. Patrick Winston of MIT opens with a promise: what you'll know at the end that you don't know now.", "url": "https://ocw.mit.edu/courses/res-tll-005-how-to-speak-january-iap-2018/" },
+      "prize": { "name": "An opening you can use", "thing": "key" },
+      "stops": [
+        { "id": "first-take", "kind": "speak", "title": "Your first take", "minutes": 2,
+          "ask": "A neighbour asks what you know a lot about. Pick one thing and explain it the way you would today. Don't prepare: every later take is measured against this one.",
+          "to": ["neighbour"], "seconds": [30, 90],
+          "points": ["What it is", "How you got into it", "What most people get wrong about it"],
+          "tip": "It doesn't have to be good. An honest first take is what makes your progress visible." },
+        { "id": "open-a-talk", "kind": "watch", "title": "How an MIT professor opens a talk", "minutes": 7,
+          "video": "Unzc731iCUY", "by": "Patrick Winston, MIT", "from": 265, "to": 621,
+          "asks": [
+            { "ask": "Why does he leave out the joke at the start?", "options": ["People haven't settled in yet, so it falls flat", "Jokes don't belong in serious talks", "He was never good at telling them"], "right": 0, "why": "They're still getting used to your voice. He opens with a promise instead: what you'll know at the end." },
+            { "ask": "He says to build a fence around your idea. What does he mean?", "options": ["Don't take questions until the end", "Say how it differs from ideas that sound the same", "Keep the details to yourself"], "right": 1, "why": "Otherwise people take it for something they've heard before." },
+            { "ask": "Somebody has drifted off. What lets them back in?", "options": ["Speaking louder", "Asking who was listening", "Numbered parts, and saying which one you're at"], "right": 2, "why": "He calls it verbal punctuation. By his estimate one person in five is somewhere else at any moment, so it's never only one." }
+          ] },
+        { "id": "lost-already", "kind": "spot", "title": "Lost in 40 seconds", "minutes": 3,
+          "ask": "This is how a talk about sleep began. Tap every sentence that could be cut without anybody missing it.", "of": "The first 40 seconds",
+          "parts": [
+            { "text": "Can everybody hear me? Is this on?", "flaw": "Test the microphone before they sit down. Your first sentence only comes once." },
+            { "text": "My name is on the slide, so I'll skip that.", "flaw": "If it's skipped, skip it. This spends a sentence on nothing." },
+            { "text": "For two years I slept eight hours a night and woke up tired." },
+            { "text": "So today I'd like to talk a little bit about the topic of sleep.", "flaw": "A little bit, about the topic of. They know what the talk is about, it's on the door." },
+            { "text": "In ten minutes you'll know what I was doing wrong." },
+            { "text": "I didn't have much time to prepare, so please bear with me.", "flaw": "Now they're looking for the mistakes. Without this line nobody would." },
+            { "text": "It has to do with Saturday morning." }
+          ] },
+        { "id": "back-row", "kind": "pick", "title": "The student in the back row", "minutes": 3,
+          "who": { "look": "student", "name": "Jonas", "about": "is in his fourth talk today" },
+          "rounds": [
+            { "says": "Fourth one today. Go on, first sentence.", "options": [
+              { "text": "Good morning, thank you all for coming, I'm very happy to be here.", "good": 0, "reply": "So was the last one. I'll check my messages." },
+              { "text": "Today is about sleep.", "good": 1, "reply": "All right. And?" },
+              { "text": "In ten minutes you'll know why you wake up tired after eight hours of sleep.", "good": 2, "reply": "Wait. That's me." } ] },
+            { "says": "And how would you know?", "options": [
+              { "text": "It took me two years and a notebook next to the bed to find out.", "good": 2, "reply": "Two years? What was in the notebook?" },
+              { "text": "I have a degree in this and fifteen years of experience.", "good": 1, "reply": "Good for you." },
+              { "text": "There are many studies about it.", "good": 0, "reply": "Name one." } ] },
+            { "says": "That's a full slide. What do I have to remember?", "options": [
+              { "text": "All of it matters, but don't worry, you'll get the slides.", "good": 0, "reply": "Then I'll read them later. Maybe." },
+              { "text": "One thing: get up at the same time every day, Saturday too. The rest is the reason why.", "good": 2, "reply": "Same time every day. That I can keep." },
+              { "text": "The three points in bold.", "good": 1, "reply": "Three. What was the first one again?" } ] },
+            { "says": "How much longer is this?", "options": [
+              { "text": "Not much longer, bear with me.", "good": 0, "reply": "They all say that." },
+              { "text": "We're about halfway.", "good": 1, "reply": "Halfway of what?" },
+              { "text": "Four minutes. First the reason, then what to do tonight.", "good": 2, "reply": "Four minutes. You can have those." } ] }
+          ] },
+        { "id": "opening", "kind": "speak", "title": "The first 45 seconds", "minutes": 4, "test": true,
+          "ask": "Open a talk about the thing you know well. Only the opening: when you stop, six people should want the rest.",
+          "to": ["student", "manager", "elder", "designer", "hotelier", "colleague"], "seconds": [30, 60],
+          "points": ["What they'll know at the end", "How you know it, in one sentence", "What comes first"],
+          "tip": "Say the promise, then stop for a full second. Nobody will leave." }
+      ]
+    },
+    {
+      "id": "voice", "land": "blossom", "title": "Your voice",
+      "skill": "Use pace, pauses and pitch on purpose.",
+      "why": { "text": "Somebody who speaks all on one note is hard to listen to, whatever they say. Julian Treasure calls the voice a toolbox that very few people have ever opened.", "url": "https://www.ted.com/talks/julian_treasure_how_to_speak_so_that_people_want_to_listen" },
+      "prize": { "name": "Two minutes that hold a room", "thing": "mic" },
+      "stops": [
+        { "id": "toolbox", "kind": "watch", "title": "What your voice can do", "minutes": 5,
+          "video": "eIho2S0ZahI", "by": "Julian Treasure, TED", "from": 256, "to": 465,
+          "asks": [
+            { "ask": "You want a sentence to carry weight. Where do you speak from?", "options": ["The nose", "The throat", "The chest"], "right": 2, "why": "Most of us speak from the throat most of the time. A deeper voice sounds like power and authority to us." },
+            { "ask": "What makes somebody hard to listen to?", "options": ["Staying on one note", "Speaking fast", "Getting quiet"], "right": 0, "why": "That's where the word monotonous comes from. Fast and quiet are tools, as long as they change." },
+            { "ask": "What does he do with silence?", "options": ["He fills it, so nobody gets nervous", "He leaves it alone", "He keeps it for the end of the talk"], "right": 1, "why": "He calls it an old friend that can be very powerful. No ums and ahs needed." },
+            { "ask": "How does he get attention without raising his voice?", "options": ["By speaking faster", "By asking for it", "By getting very quiet"], "right": 2, "why": "He shows it in the clip. Some people broadcast the whole time, and he asks you not to." }
+          ] },
+        { "id": "what-counts", "kind": "cards", "title": "What gets measured", "minutes": 3,
+          "cards": [
+            { "title": "Pace", "text": "Coaches like 125 to 170 words a minute. More useful than the number is that it changes: quick through the story, slow where it matters.", "show": { "as": "versus", "no": "Everything at one speed, so that it's over soon.", "yes": "Fast on the way there. Slow on the one sentence they should keep." } },
+            { "title": "Pauses", "text": "Stop for a full second after a sentence that matters. It feels too long to you. They use it to think.", "show": { "as": "say", "look": "professor", "text": "One sentence. Then nothing. Then the next one." } },
+            { "title": "Melody", "text": "How far your voice moves up and down, counted in semitones, the steps on a piano. Below two and a half it starts to sound flat.", "show": { "as": "versus", "no": "\"We did it.\" Like reading out a number plate.", "yes": "\"We did it!\" Up on did, down on it. Now it's news." } },
+            { "title": "Length", "text": "Much shorter than planned usually means you rushed. Much longer means nobody stopped you.", "show": { "as": "thing", "thing": "clock" } }
+          ],
+          "asks": [
+            { "ask": "You've said the sentence they should keep. What now?", "options": ["Go straight on, so it stays lively", "Stop for a full second", "Say it again, louder"], "right": 1, "why": "In that second they think about it. Go straight on and the next sentence covers it up." },
+            { "ask": "What does melody count?", "options": ["How loud you are", "How many different words you use", "How far your voice goes up and down"], "right": 2, "why": "It says nothing about how nice your voice is. Only how much it moves." }
+          ] },
+        { "id": "three-stops", "kind": "speak", "title": "One story, three stops", "minutes": 4,
+          "ask": "Tell a friend about a day that went wrong. Stop three times for a full second: before it goes wrong, right after it does, and before you say what came of it.",
+          "to": ["colleague"], "seconds": [45, 100],
+          "points": ["Where you were, and what you expected", "Stop. Then what happened", "Stop. Then what you did", "Stop. Then what came of it"],
+          "tip": "Say \"one thousand and one\" in your head. That's a full second." },
+        { "id": "two-minutes", "kind": "speak", "title": "Two minutes, everything at once", "minutes": 6, "test": true,
+          "ask": "Tell six people about something you've changed your mind about.",
+          "to": ["mother", "founder", "student", "elder", "manager", "colleague"], "seconds": [90, 150],
+          "points": ["What they'll know in two minutes", "What you used to think", "The moment that changed it", "What you think now", "What they could try themselves"],
+          "tip": "Start lower and slower than feels right. You can always get faster, but it's hard to calm down again." }
+      ]
+    },
+    {
+      "id": "stick", "land": "autumn", "title": "Make it stick",
+      "skill": "Give people something they can repeat tomorrow.",
+      "why": { "text": "People take in information with a structure about 40 percent better than the same information without one, says Matt Abrahams, who teaches this at Stanford.", "url": "https://www.youtube.com/watch?v=HAnw168huqA&t=2354s" },
+      "prize": { "name": "A talk somebody could retell", "thing": "medal" },
+      "stops": [
+        { "id": "two-shapes", "kind": "watch", "title": "Two shapes that hold any talk", "minutes": 5,
+          "video": "HAnw168huqA", "by": "Matt Abrahams, Stanford", "from": 2323, "to": 2545,
+          "asks": [
+            { "ask": "How did people keep ten-digit phone numbers in their heads?", "options": ["They said them ten times", "They cut them into three pieces", "They made up a story"], "right": 1, "why": "Three, three and four. Structure does the same for a talk." },
+            { "ask": "What did they drill into the tour guides?", "options": ["Never lose your group", "Never walk backwards", "Never skip a building"], "right": 0, "why": "A speaker can lose a group too. People want to know where they're going, why, and how long it takes." },
+            { "ask": "You have to introduce a guest, right now. What helps?", "options": ["Problem, solution, benefit", "Everything on their CV, in order", "Who they are, why that matters, what comes next"], "right": 2, "why": "It's \"what, so what, now what\" with the first word changed." }
+          ] },
+        { "id": "so-what", "kind": "order", "title": "What, so what, now what", "minutes": 2,
+          "ask": "Your boss asks how the test went. Put the answer in the order that needs no second question.",
+          "items": ["We tried the new form with ten customers for a week.", "Eight of them filled it in on the first try. With the old one it was three.", "That's about two hours less on the phone every day.", "So I'd like everybody to have it from Monday.", "Can you tell the evening shift?"],
+          "why": "First what happened, then why it matters, then what comes next. Start with Monday and you'll hear \"why?\". Stop after the ten customers and you'll hear \"so what?\"." },
+        { "id": "star", "kind": "watch", "title": "Why people remember some ideas", "minutes": 5,
+          "video": "Unzc731iCUY", "by": "Patrick Winston, MIT", "from": 3011, "to": 3189,
+          "asks": [
+            { "ask": "His own work had a symbol and a slogan. Which one is the slogan?", "options": ["An arch", "One-shot learning", "A near miss"], "right": 1, "why": "A few words that people can hand on. The arch is his symbol." },
+            { "ask": "What does he mean by a salient idea?", "options": ["The most important one", "The newest one", "The one that sticks out"], "right": 2, "why": "It doesn't have to be the most important. But one has to stick out, or people can't say what it was about." },
+            { "ask": "What belongs in the story?", "options": ["How it works and why it matters", "Everything you tried", "A joke to loosen people up"], "right": 0, "why": "People want to know how you did it and what it's good for." }
+          ] },
+        { "id": "letting-go", "kind": "spot", "title": "An ending that lets go", "minutes": 3,
+          "ask": "A good talk about family dinners is almost over. Tap everything that weakens the ending.", "of": "The last minute",
+          "parts": [
+            { "text": "So that's one family, one table and one rule: no phones." },
+            { "text": "Well, I think that's about it from my side.", "flaw": "The last thing they hear is that you ran out." },
+            { "text": "The first evening was silent. On the fourth, our daughter talked for twenty minutes." },
+            { "text": "Oh, and there are four more rules, I'll go through them quickly.", "flaw": "Something new at the end pushes out the one thing they were about to keep." },
+            { "text": "Tonight, put a shoebox by the door." },
+            { "text": "Sorry, I went a bit over time.", "flaw": "Nobody had noticed. Now they have." },
+            { "text": "If you keep one thing, keep the shoebox." },
+            { "text": "Thank you for your patience.", "flaw": "It sounds as if they had stayed out of politeness. Winston never ends on a thank you." }
+          ] },
+        { "id": "real-people", "kind": "do", "title": "Three minutes, three people", "minutes": 20,
+          "ask": "Tell something you know to at least three people at once: at dinner, in a meeting, at your club. No slides.",
+          "steps": ["Write down the promise and the last sentence, nothing in between", "Say it out loud twice", "Tell it, and stop after the sentence that matters", "The next day, ask one of them what it was about"],
+          "proof": "none" },
+        { "id": "hand-it-on", "kind": "teach", "title": "Teach it to somebody", "minutes": 15, "test": true,
+          "ask": "Show one person how to open a talk and how to end it. Then hand over the phone: they answer, not you.",
+          "plan": ["Ask when they last had to speak in front of people", "Find the promise in something they know well", "Go through \"what, so what, now what\" with their example", "Have them open and end it, out loud", "Cross out the thank you at the end"],
+          "quiz": [
+            { "ask": "What does a good opening do?", "options": ["It gets a laugh", "It promises what you'll know at the end", "It says who you are and what you've done"], "right": 1, "why": "A promise gives people a reason to stay." },
+            { "ask": "Somebody asks how your project is going. You've said what happened. What comes next?", "options": ["Why it matters", "What went wrong on the way", "Who else was there"], "right": 0, "why": "What, so what, now what." },
+            { "ask": "You've just said the most important sentence. What do you do?", "options": ["Explain it", "Say thank you", "Stop for a second"], "right": 2, "why": "They need the second to think." },
+            { "ask": "What do people keep from a good talk?", "options": ["All of it, if there are slides", "One idea that sticks out", "The joke at the start"], "right": 1, "why": "So choose which one it should be." }
+          ] }
+      ]
+    }
+  ]
+}

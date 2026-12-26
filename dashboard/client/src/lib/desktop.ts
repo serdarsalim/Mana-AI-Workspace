@@ -103,7 +103,7 @@ const OPENINGS: Record<string, Opening> = {
   finance: { size: { w: 1120, h: 780 } },
   grocery: { size: { w: 760, h: 760 } },
   circle: { size: { w: 1100, h: 760 } },
-  learn: { size: { w: 980, h: 760 }, min: { w: 660, h: 360 } },
+  learn: { size: { w: 1280, h: 840 }, min: { w: 420, h: 580 } },
   members: { size: { w: 860, h: 640 } },
   settings: { size: { w: 960, h: 720 } },
   notify: { size: { w: 480, h: 680 }, corner: "ne" },

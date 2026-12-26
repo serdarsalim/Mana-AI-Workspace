@@ -5,6 +5,8 @@
 // through JSON unchanged). When the client rewrite lands, these types
 // will be imported across the server/client boundary.
 
+import type { LearnPath, Thing, Try } from "./learn-path";
+
 // ── Primitive domain types ──────────────────────────────────────────────────
 
 /** ISO 8601 week, e.g. "2026-W21". */
@@ -411,7 +413,8 @@ export type OpsAction =
   | { action: "load-week"; week: IsoWeek }
   // `changed` = rows an agent just edited (live feed); they stay tinted until
   // seen. `removed` = rows it deleted or parked, shown struck through until seen.
-  | { action: "refresh"; week?: IsoWeek; noteId?: number | bigint; added?: { kind: OpsAddedKind; id: number }; changed?: Array<{ kind: OpsAddedKind; id: number }>; removed?: Array<{ kind: OpsAddedKind; id: number; title: string }> }
+  // `learn` = a learning path changed, which nothing else on screen shows.
+  | { action: "refresh"; week?: IsoWeek; noteId?: number | bigint; added?: { kind: OpsAddedKind; id: number }; changed?: Array<{ kind: OpsAddedKind; id: number }>; removed?: Array<{ kind: OpsAddedKind; id: number; title: string }>; learn?: true }
   | { action: "open-person"; person: number }
   | { action: "error"; message: string };
 
@@ -586,6 +589,22 @@ export interface BookNote { id: number; book: string; cfi: string; quote: string
 export interface LapCard { k: string; w: string; bg: string; fg?: string; snd: string; v: string; img: string; audio: string }
 /** One country's book in its language ("tr", "ms", "de"); `todo` lists words still waiting for a picture. */
 export interface LapBook { id: string; name: string; lang: string; cards: LapCard[]; todo: string[] }
+
+// ── Learning paths (lib/learn-paths.ts; what a path is made of: learn-path.ts) ──
+/** What he asked Claude to write a path for. `now`: what he can do already. `minutes`: how long he has at a time. */
+export interface LearnBrief { goal: string; now?: string; minutes?: number }
+export type LearnPathStatus = "writing" | "ready" | "failed";
+/**
+ * One path with everything its screen needs. `writing` is the planned chapter Claude is writing right
+ * now, `error` why the last writing failed (a path that was ready stays ready). `brief` comes only while
+ * there is no path to show, so a failed one can be asked for again.
+ */
+export interface LearnPathView { id: number; status: LearnPathStatus; path: LearnPath | null; tries: Try[]; writing?: string; error?: string; brief?: LearnBrief }
+export interface LearnPathSummary { id: number; title: string; goal: string; status: LearnPathStatus; stops: number; done: number; updated: UnixSeconds }
+/** A path that comes with Mana (tools/learn/paths). `things` are its prizes, one per chapter. */
+export interface LearnStarter { name: string; title: string; goal: string; stops: number; minutes: number; things: Thing[] }
+/** GET /api/learn/paths. `open` is the path he opened last. */
+export interface LearnPaths { paths: LearnPathSummary[]; open: LearnPathView | null; starters: LearnStarter[] }
 
 // ── Calendar (read through n8n; lib/calendar.ts) ─────────────────────────────
 export type CalendarResponse = "accepted" | "declined" | "tentative" | "needsAction";

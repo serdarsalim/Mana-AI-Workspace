@@ -44,7 +44,7 @@ import "./components/notifications";
 import "./components/tools/tools-launcher";
 import "./components/finance";
 import "./components/circle";
-import "./components/learn";
+import "./components/learn/learn-loader";
 import "./components/been-to/been-to-loader";
 import "./components/quran/quran-loader";
 import "./components/books/books-loader";
@@ -73,6 +73,8 @@ import { openMenu, type MenuEntry } from "./components/ui/open-menu";
 import { CAN_CHOOSE_BACKGROUND, changeBackground } from "./lib/tools-background";
 
 type Theme = "light" | "dark";
+/** A screen that is its own world (the office, a learning path): the owl waits outside it, still mounted. */
+const ownWorld = (key: string): boolean => key === "learn" || !!extensionScreen(key)?.hideCompanion;
 
 // Right-pane mode registry. Each entry adds a switchable view to the right
 // pane. To add a new mode: append a row here, widen RightPaneMode in the
@@ -922,7 +924,7 @@ export class ManaApp extends TailwindElement {
       case "quran":
         return html`<quran-loader class="flex flex-col flex-1 min-h-0"></quran-loader>`;
       case "learn":
-        return html`<learn-section class="flex flex-col flex-1 min-h-0"></learn-section>`;
+        return html`<learn-loader class="flex flex-col flex-1 min-h-0"></learn-loader>`;
       case "members":
         return html`<members-section class="flex flex-col flex-1 min-h-0"></members-section>`;
       case "publisher":
@@ -1686,7 +1688,7 @@ export class ManaApp extends TailwindElement {
           })}
           ${apps ? html`<mana-app-list></mana-app-list>` : nothing}` : nothing}
         ${isOwner ? html`<mana-companion .owner=${true} avatar=${import.meta.env.BASE_URL + "office-avatars/mana.svg"}
-          style=${page && extensionScreen(page)?.hideCompanion ? "display: none" : ""}></mana-companion>` : nothing}
+          style=${page && ownWorld(page) ? "display: none" : ""}></mana-companion>` : nothing}
       </div>`;
   }
 
@@ -1789,7 +1791,7 @@ export class ManaApp extends TailwindElement {
     const showOwl = !chatHidden && !inlineAssistant && this.chatMinimized;
     const owlInChatList = showOwl && activeMode === "whatsapp" && !this.owlPosition;
     // Wide tools share the same 80rem card limit.
-    const wideCard = activeMode === "canvas" || activeMode === "goals" || activeMode === "office" || activeMode === "grocery" || activeMode === "notify" || activeMode === "been-to" || activeMode === "quran" || activeMode === "books" || activeMode === "tools" || activeMode === "settings" || activeMode === "learn" || (!!extensionScreen(activeMode) && !extensionScreen(activeMode)!.fullWidth);
+    const wideCard = activeMode === "canvas" || activeMode === "goals" || activeMode === "office" || activeMode === "grocery" || activeMode === "notify" || activeMode === "been-to" || activeMode === "quran" || activeMode === "books" || activeMode === "tools" || activeMode === "settings" || (!!extensionScreen(activeMode) && !extensionScreen(activeMode)!.fullWidth);
     return html`
       <div class="mana-shell h-[100dvh] overflow-hidden flex flex-col bg-bg text-ink font-sans" @notif-navigate=${this.onNotifNavigate}
         @thread-open=${this.onThreadOpen} @search-close=${() => { this.searchOpen = false; }}
@@ -1893,7 +1895,7 @@ export class ManaApp extends TailwindElement {
         ${onChat ? html`<div class="mana-chat-backdrop lg:hidden" aria-hidden="true" @click=${() => { this.mobileTab = "ops"; }}></div>` : nothing}
 
         ${isOwner ? html`<mana-companion .owner=${true} avatar=${import.meta.env.BASE_URL + "office-avatars/mana.svg"}
-          style=${extensionScreen(activeMode)?.hideCompanion ? "display: none" : ""}></mana-companion>` /* a screen that is its own world (the office): the owl waits, still mounted, outside it */ : nothing}
+          style=${ownWorld(activeMode) ? "display: none" : ""}></mana-companion>` : nothing}
         ${standalone ? nothing : html`<quran-now-playing class="is-phone"></quran-now-playing>${this.renderTabBar(onChat, chatHidden, activeMode)}`}
         </div>
         </div>

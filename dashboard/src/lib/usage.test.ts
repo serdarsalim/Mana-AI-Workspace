@@ -16,7 +16,8 @@ CREATE TABLE quran_notes (user_login TEXT, surah INTEGER, ayah INTEGER, notes TE
 CREATE TABLE publisher_drafts (id INTEGER PRIMARY KEY, user_login TEXT, pillar TEXT, status TEXT, created_at INTEGER, posted_at INTEGER, impressions INTEGER, reactions INTEGER, comments INTEGER);
 CREATE TABLE clips (id INTEGER PRIMARY KEY, created_at TEXT, posted_at TEXT);
 CREATE TABLE ideas (id INTEGER PRIMARY KEY, user_login TEXT, text TEXT, created_at INTEGER);
-CREATE TABLE learn_practice (id INTEGER PRIMARY KEY, user_login TEXT, topic TEXT, mode TEXT, answer TEXT, updated_at INTEGER);
+CREATE TABLE learn_paths (id INTEGER PRIMARY KEY, user_login TEXT, title TEXT);
+CREATE TABLE learn_tries (id INTEGER PRIMARY KEY, user_login TEXT, path_id INTEGER, at INTEGER);
 CREATE TABLE finance_transactions (id INTEGER PRIMARY KEY, user_login TEXT, recurring_id INTEGER, created_at INTEGER);
 CREATE TABLE grocery_items (id INTEGER PRIMARY KEY, added_by TEXT, added_at INTEGER, bought_at INTEGER);
 CREATE TABLE circle_actions (id INTEGER PRIMARY KEY, user_login TEXT, created_at INTEGER, done_at INTEGER);
@@ -72,6 +73,14 @@ assert.equal((usageSummary(db, ME, { app: "clips", ...win }) as any).usage.clipp
 const grocery = usageSummary(db, ME, { app: "grocery", ...win }) as any;
 assert.equal(grocery.usage.addedByYou, 0);
 assert.equal(grocery.usage.addedByOthers, 1);
+
+// Learn: every try at a stop counts, and only his own.
+db.prepare("INSERT INTO learn_paths VALUES (1, ?, 'Speak so people remember')").run(ME);
+for (const [who, at] of [[ME, T], [ME, T - 86400], [ME, T - 40 * 86400], [OTHER, T]]) db.prepare("INSERT INTO learn_tries (user_login, path_id, at) VALUES (?, 1, ?)").run(who, at);
+assert.deepEqual((usageSummary(db, ME, { app: "learn", ...win }) as any).usage, {
+  tries: 2, paths: ["Speak so people remember"],
+  activity: { total: 2, activeDays: 2, perWeek: { "2026-W49": 2 }, last: "2026-12-02" },
+});
 
 // A window that ends before the activity sees none of it.
 assert.equal((usageSummary(db, ME, { app: "quran", from: "2026-11-01", to: "2026-11-20", surahName }) as any).usage.verseQuestions, 0);
