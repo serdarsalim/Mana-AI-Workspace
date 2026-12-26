@@ -17,7 +17,7 @@
 // command guards before any other module captures fetch or child_process.
 import { DEV, devSkip, devBanner } from "./lib/dev-mode";
 import http from "node:http";
-import { promises as fs, createReadStream } from "node:fs";
+import { promises as fs, createReadStream, watchFile } from "node:fs";
 import path from "node:path";
 import { randomUUID, createHash } from "node:crypto";
 import { brotliCompressSync, gzipSync, constants as zlibConstants } from "node:zlib";
@@ -130,7 +130,7 @@ import {
   addFact, updateFact, deleteFact,
   addNote, updateNote, deleteNote,
   addAction, setActionDone, updateActionBody, deleteAction,
-  listPending, countPending, rejectPending, confirmPending, listOpenActions, contactDays,
+  listPending, countPending, rejectPending, confirmPending, listOpenActions,
   setCircleFocus, setCircleLastImage, getCircleLastImage,
 } from "./lib/circle";
 import type { FinanceTxType, FinanceTransactionRow, FinanceAccountRow, FinanceRecurringRow } from "./types";
@@ -153,7 +153,7 @@ import { APP_DATA, LEGACY_APP_DATA, appDataPath, isCodePath, isReadOnlyCode, man
 import { moveAppData } from "./lib/app-data";
 import { createTokenGate, TOKEN_HEADER, tokenMatches } from "./lib/cockpit-token";
 import { UPSTREAM_HEADER, cockpitSecret, manaRequest, routeWhatsapp, watcherFile, watcherHome, watcherPort, watcherUrl } from "./lib/whatsapp";
-import { createCircleSync } from "./lib/circle-sync";
+import { createCircleSync, readLaptopDays, saveLaptopDays } from "./lib/circle-sync";
 import { RHYTHMS } from "./lib/circle-model";
 import { routeWhatsappDashboard } from "./lib/whatsapp-dashboard";
 import { fromWatcher, noteFiles, renameActionNote, routeWhatsappActions } from "./lib/whatsapp-actions";
@@ -1638,7 +1638,9 @@ function whatsappHome(): string {
 const circleSync = createCircleSync({
   home: whatsappHome(), zone: OWNER.timeZone, week: recentMeetings,
   file: (key) => watcherFile(watcherUrl("owner"), key, cockpitSecret(whatsappHome())),
+  changed: circleChanged,
 });
+function circleChanged(): void { publishLive(OWNER_LOGIN, { type: "change", scope: "circle", origin: null }); }
 /** The days are in when it returns; the promise is the photos. */
 async function syncCircle(login: string): Promise<void> {
   if (login !== OWNER_LOGIN) return;
@@ -6213,13 +6215,21 @@ async function route(req: http.IncomingMessage, res: http.ServerResponse): Promi
     if (req.method === "GET" && p === "/api/circle/whatsapp") {
       return sendJson(res, 200, { names: user.login === OWNER_LOGIN ? circleSync.names().map(({ name, chats }) => ({ name, chats })) : [] });
     }
+    // The days he was in touch with people, from the WhatsApp app on his laptop (tools/circle/laptop).
+    if (req.method === "POST" && p === "/api/circle/whatsapp-days") {
+      if (user.login !== OWNER_LOGIN) return sendJson(res, 403, { error: "only the owner's WhatsApp fills Circles" });
+      const rows = readLaptopDays((await readBody(req, 1024 * 1024)).people, Math.floor(Date.now() / 1000));
+      if (!rows) return sendJson(res, 400, { error: "people must be a list of {id, chat, at: [unix seconds]}" });
+      const changed = saveLaptopDays(rows, OWNER.timeZone);
+      if (changed) circleChanged();
+      return sendJson(res, 200, { people: rows.length, changed });
+    }
     if (req.method === "GET" && p === "/api/circle") {
       void syncCircle(user.login);
       const circles = listCircles();
       const people = listPeople(url.searchParams.get("circle"));
       const owed = listOpenActions();
-      const days = contactDays();
-      const withOpen = people.map((pr) => photoRef({ ...pr, open_actions: owed.filter((a) => a.person_id === pr.id).length, contact_days: days.get(pr.id) ?? 0 }));
+      const withOpen = people.map((pr) => photoRef({ ...pr, open_actions: owed.filter((a) => a.person_id === pr.id).length }));
       return sendJson(res, 200, { circles, people: withOpen, owed, pending_count: countPending() });
     }
     if (req.method === "POST" && p === "/api/circle/person") {
@@ -6831,6 +6841,8 @@ if (tunnelDoor) {
 http.createServer(handleRequest).listen(PORT, HOST, () => {
   watchProjectNotes(VAULT_ROOT, () => publishLive(OWNER_LOGIN, { type: "change", scope: "projects", origin: null }));
   if (DEV) return startDev();
+  // A message in a watched chat reaches Circles, and a page that has it open, within seconds of the watcher reading it.
+  watchFile(path.join(whatsappHome(), "state.json"), { interval: 5000 }, () => void runAsUser(OWNER_LOGIN, () => syncCircle(OWNER_LOGIN)));
   console.log(`Mana cockpit running at http://${HOST}:${PORT}`);
   console.log(`  vault: ${VAULT_ROOT}`);
   console.log(`  owner: ${OWNER.login}, ${OWNER.timeZone} (${OWNER.file ?? "env only"})`);

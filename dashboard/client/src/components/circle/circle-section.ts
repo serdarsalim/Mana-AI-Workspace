@@ -1,8 +1,9 @@
-// Circles: the people he keeps in touch with. Three views in one pane, no pop-ups: everybody (who it has been a while
-// with, who he's in touch with, what he owes, then each circle), one person, and what Mana wants confirmed.
+// Circles: the people he keeps in touch with. Three views in one pane, no pop-ups: everybody (who to reach out to now,
+// who he's in touch with, what he owes, then each circle), one person, and what Mana wants confirmed.
 //
-// Last talked, last met and the photo fill in by themselves from the WhatsApp chats he watches and his calendar
-// (server: lib/circle-sync.ts). Everything here can also be done in chat with the Circle keeper.
+// Last talked, last met and the photo fill in by themselves from WhatsApp and his calendar (server: lib/circle-sync.ts),
+// and who to reach out to follows from those days (lib/circle-model.ts). Everything here can also be done in chat with
+// the Circle keeper.
 //
 // Projects opens somebody at #/app/circle?person=<id>, and their profile then leads back to the project or the client he
 // came from (ui/way-back.ts) instead of to Circles. It's also where what a client needs to know of them is kept: which
@@ -19,10 +20,13 @@ import { cameFrom, wayBack, type CameFrom } from "@/components/ui/way-back";
 import { compressImage } from "@/lib/compress-image";
 import { clientHref, parseToolRoute, requestedId } from "@/lib/tool-routes";
 import type { PersonClient } from "@shared/lib/projects-types";
-import { followsOnly, lastContact, overdueBy, RHYTHMS, rhythmLabel, rhythmOf } from "@shared/lib/circle-model";
-import { ago, Ago, dayText, initials, nameColor, offered, roleLine, ymd } from "./circle-format";
+import { dueAfter, followsOnly, lastContact, overdueBy, reachOut, RHYTHMS, rhythmLabel, rhythmOf, type Reason } from "@shared/lib/circle-model";
+import { Ago, dayText, every, findPeople, initials, lastText, nameColor, offered, reasonText, roleLine, ymd } from "./circle-format";
 import { PICKED_TEXT } from "@/components/ui/picked-text";
+import { chatHref } from "@/lib/chat-mentions";
 import { hearsKeys, pageHash } from "@/lib/desktop";
+import { quoteInChat } from "@/lib/row-text-actions";
+import { showUndo } from "@/lib/touch-rows";
 import { onScreenName, sayOnScreen } from "@/store/on-screen";
 
 interface Circle { id: number; name: string; sort_order: number }
@@ -33,7 +37,8 @@ interface Person {
   email: string | null; phone: string | null; bio: string | null;
   heard_as?: string | null; // how dictation writes their name when it gets it wrong
   next_meet_date: string | null; last_talked_at: number | null; last_met_at: number | null;
-  rhythm_days?: number | null; contact_days?: number; open_actions?: number;
+  rhythm_days?: number | null; usual_days?: number | null; contact_days?: number; open_actions?: number;
+  last_note?: string | null; // the first line of the newest note
   wa_link?: string | null; // the WhatsApp name they're linked to
   circle_ids?: number[]; // every circle they're in; circle_id is the first
 }
@@ -41,7 +46,7 @@ interface Fact { id: number; label: string | null; value: string }
 interface Note { id: number; title: string | null; body: string; occurred_on: string | null; created_at: number }
 interface Action { id: number; body: string; done: number }
 interface Owed { id: number; person_id: number; body: string }
-interface Detail extends Person { facts: Fact[]; notes: Note[]; actions: Action[]; clients?: PersonClient[] }
+interface Detail extends Person { facts: Fact[]; notes: Note[]; actions: Action[]; clients?: PersonClient[]; months?: Array<{ month: string; days: number }> }
 interface Pending { id: number; person_id: number | null; person_hint: string | null; target_kind: string; suggestion: string }
 
 const CARD = "min-w-0 rounded-xl border border-line bg-surface p-2 sm:p-3";
@@ -52,7 +57,8 @@ const EDIT = "w-full px-2 py-1.5 text-sm text-ink bg-surface border border-line 
 const ICON = "grid place-items-center w-8 h-8 rounded-md text-muted hover:text-ink hover:bg-hover shrink-0";
 // Shown on hover or focus, always on a touch screen; its room is always kept.
 const QUIET = "opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100";
-const PREVIEW = 4;
+const PREVIEW = 3;
+const BAR_PX = 48; // the tallest month
 // What a detail with one of these labels fills in on the person, instead of becoming a detail.
 const FIELDS: Readonly<Record<string, "title" | "company" | "location" | "heard_as" | "email" | "phone">> = { role: "title", company: "company", location: "location", "heard as": "heard_as", email: "email", phone: "phone" };
 
@@ -76,7 +82,9 @@ export class CircleSection extends TailwindElement {
   // The one thing being edited: a field, "note:<id>", "new-note", "new-person"… null when nothing is.
   @state() private editing: string | null = null;
   @state() private open: ReadonlySet<string> = new Set(); // cards and notes shown in full
-  @state() private waNames: string[] | null = null;
+  @state() private waNames: Array<{ name: string; chats: string[] }> | null = null;
+  @state() private searching = false;
+  @state() private query = "";
   @state() private from: CameFrom | null = null; // the page outside Circles that this person was opened from
 
   @query("#circle-photo") private photoInput?: HTMLInputElement;
@@ -89,6 +97,7 @@ export class CircleSection extends TailwindElement {
     if (d?.action === "open-person" && typeof d.person === "number") void this.show(d.person);
     else if (d?.action === "refresh" && this.editing == null) void this.refresh();
   };
+  private onLive = (): void => { if (this.editing == null) void this.refresh(); };
   // A notification opens the review: the flag is for a page that's only now opening, the event for one already open.
   private onReview = (): void => {
     try { localStorage.removeItem("circle.intent"); } catch { /* private window */ }
@@ -98,6 +107,7 @@ export class CircleSection extends TailwindElement {
   override connectedCallback(): void {
     super.connectedCallback();
     document.addEventListener("ops-event", this.onOps);
+    document.addEventListener("circle-live", this.onLive);
     document.addEventListener("circle-open-review", this.onReview);
     document.addEventListener("paste", this.onPaste);
     window.addEventListener("hashchange", this.onHash);
@@ -125,6 +135,7 @@ export class CircleSection extends TailwindElement {
   };
   override disconnectedCallback(): void {
     document.removeEventListener("ops-event", this.onOps);
+    document.removeEventListener("circle-live", this.onLive);
     document.removeEventListener("circle-open-review", this.onReview);
     document.removeEventListener("paste", this.onPaste);
     window.removeEventListener("hashchange", this.onHash);
@@ -174,7 +185,7 @@ export class CircleSection extends TailwindElement {
     if (this.waNames) return;
     try {
       const r = await fetch("/api/circle/whatsapp");
-      if (r.ok) this.waNames = ((await r.json()) as { names: Array<{ name: string }> }).names.map((n) => n.name);
+      if (r.ok) this.waNames = ((await r.json()) as { names: Array<{ name: string; chats: string[] }> }).names;
     } catch { /* the row stays out */ }
   }
 
@@ -295,25 +306,80 @@ export class CircleSection extends TailwindElement {
       ...(upcoming ? { next: dayText(upcoming, this.now, true) } : {}),
     });
   };
-  private overviewCard(key: string, title: string, info: string, people: Person[], row: (p: Person) => TemplateResult) {
+  private why(p: Person, reason: Reason): string {
+    return reasonText(p, reason, rhythmLabel(rhythmOf(p, this.circlesOf(p))), this.now);
+  }
+  /** Their chat, when it's one Mana watches. For anybody else Mana gets the question for a message, with who it's for,
+   *  and he sends what it writes from his own WhatsApp. */
+  private async write(p: Person): Promise<void> {
+    await this.loadNames();
+    const chat = this.waNames?.find((n) => n.name === p.wa_link && n.chats.includes(n.name));
+    if (chat) { location.hash = chatHref(chat.name); return; }
+    const due = reachOut([p], (x) => this.circlesOf(x), this.now, ymd)[0];
+    const last = lastContact(p) ? lastText(p, this.now) : "";
+    const note = this.people.find((x) => x.id === p.id)?.last_note;
+    quoteInChat([`${p.name} (${this.circlesOf(p).join(", ")})`, due ? this.why(p, due.reason) : last, note ? `Last note: ${note}` : ""].filter(Boolean).join(". "),
+      "Circles", `person:${p.id}`, `Write ${p.name.split(" ")[0]} a short WhatsApp message, in the language we use.`);
+  }
+  /** Changes somebody at once, and offers to take it back. */
+  private async change(p: Person, to: Partial<Person>, said: string): Promise<void> {
+    const was = Object.fromEntries(Object.keys(to).map((k) => [k, p[k as keyof Person] ?? null]));
+    const show = (v: Partial<Person>) => {
+      this.people = this.people.map((x) => (x.id === p.id ? { ...x, ...v } : x));
+      if (this.detail?.id === p.id) this.detail = { ...this.detail, ...v };
+    };
+    show(to);
+    if (await this.save("PATCH", `person/${p.id}`, to)) showUndo(said, { onUndo: () => { show(was); void this.save("PATCH", `person/${p.id}`, was); } });
+    else show(was);
+  }
+  private talkedToday(p: Person): MenuEntry[] {
+    if (followsOnly(this.circlesOf(p)) || ymd(lastContact(p) ?? 0) === ymd(this.now)) return [];
+    return [{ label: "Talked today", icon: "lucide-check", run: () => void this.change(p, { last_talked_at: Math.floor(this.now) }, `Talked to ${p.name} today`) }];
+  }
+  private reachMenu(e: Event, p: Person): void {
+    const later = (label: string, days: number): MenuEntry => ({ label, icon: "lucide-clock", run: () => {
+      const day = ymd(this.now + days * 86400);
+      void this.change(p, { next_meet_date: day }, `Back on ${dayText(day, this.now, true)}`);
+    } });
+    this.menu(e, p.name, [
+      ...this.talkedToday(p), later("Remind me in a week", 7), later("Remind me in a month", 30),
+      { label: "Stop reminding me", icon: "lucide-bell-off", run: () => void this.change(p, { rhythm_days: 0, next_meet_date: null }, `No more reminders for ${p.name}`) },
+    ], "out");
+  }
+  private reachRow = ({ p, reason }: { p: Person; reason: Reason }) => {
+    const why = this.why(p, reason);
+    return html`<li class="flex items-center gap-1 pr-2 rounded-lg hover:bg-hover">
+      <button type="button" class="flex-1 min-w-0 flex items-center gap-3 pl-3 sm:pr-3 py-2 rounded-lg text-left" @click=${() => void this.show(p.id)}>
+        ${this.avatar(p, "w-10 h-10 text-sm")}
+        <span class="flex-1 min-w-0">
+          <span class="block text-sm font-medium text-ink truncate" title=${p.name}>${p.name}</span>
+          <span class="block text-xs text-muted @min-[48rem]:truncate" title=${why}>${why}</span>
+          ${p.last_note ? html`<span class="block text-xs text-muted truncate" title=${p.last_note}>Last note: ${p.last_note}</span>` : nothing}
+        </span>
+      </button>
+      <button type="button" class=${BLUE} aria-label="Write to ${p.name}" @click=${() => void this.write(p)}>Write</button>
+      <button type="button" class=${ICON} aria-label="More for ${p.name}" title="More" aria-haspopup="menu" @click=${(e: Event) => this.reachMenu(e, p)}>${icon("lucide-ellipsis")}</button>
+    </li>`;
+  };
+  private overviewCard<T>(key: string, title: string, info: string, people: T[], row: (p: T) => TemplateResult, size: string) {
     if (!people.length) return nothing;
     const all = this.open.has(key);
-    return html`<section class="${CARD} flex-1 basis-[22rem]">
+    return html`<section class="${CARD} ${size}">
       ${this.cardTitle(title, { info })}
       <ul class="pb-1">${(all ? people : people.slice(0, PREVIEW)).map(row)}</ul>
       ${people.length > PREVIEW ? html`<button type="button" class="h-9 px-3 rounded-md text-xs font-medium text-accent hover:bg-accent/10" aria-expanded=${all} @click=${() => this.toggleOpen(key)}>${all ? "Show less" : `Show all ${people.length}`}</button>` : nothing}
     </section>`;
   }
   private renderOverview() {
-    const real = this.people.filter((p) => !followsOnly(this.circlesOf(p)));
-    const due = real.map((p) => ({ p, by: this.overdue(p) })).filter((x) => x.by > 0).sort((a, b) => b.by - a.by).map((x) => x.p);
-    const often = real.filter((p) => (p.contact_days ?? 0) > 0).sort((a, b) => b.contact_days! - a.contact_days! || (lastContact(b) ?? 0) - (lastContact(a) ?? 0));
+    const due = reachOut(this.people, (p) => this.circlesOf(p), this.now, ymd);
+    const often = this.people.filter((p) => (p.contact_days ?? 0) > 0 && !followsOnly(this.circlesOf(p)))
+      .sort((a, b) => b.contact_days! - a.contact_days! || (lastContact(b) ?? 0) - (lastContact(a) ?? 0));
     return html`
       ${due.length || often.length ? html`<div class="flex flex-wrap gap-4">
-        ${this.overviewCard("due", "Been a while", "People you haven't talked to or met for longer than you want. Family starts at every month and friends at every 3 months. Change it on the person's page.", due,
-          (p) => this.row(p, { sub: rhythmLabel(rhythmOf(p, this.circlesOf(p))), right: Ago(lastContact(p)!, this.now), warn: true }))}
-        ${this.overviewCard("often", "Last 30 days", "On how many days you talked or met: the WhatsApp chats you watch, your calendar, and your notes here. In a group, a day counts when you both wrote.", often,
-          (p) => this.row(p, { sub: `${(p.last_met_at ?? 0) > (p.last_talked_at ?? 0) ? "Met" : "Talked"} ${ago(lastContact(p) ?? this.now, this.now)}`, right: `${p.contact_days} day${p.contact_days === 1 ? "" : "s"}` }))}
+        ${this.overviewCard("due", "Reach out", "Catch-ups you planned, then people it has been too long with. That's a month for family and 3 months for friends, or sooner when the two of you normally talk much more often. Change it on a person's page.",
+          due, this.reachRow, "flex-[3] basis-[24rem]")}
+        ${this.overviewCard("often", "Last 30 days", "On how many days you talked or met: WhatsApp, your calendar, and your notes here. In a group, a day counts when you both wrote.",
+          often, (p) => this.row(p, { sub: lastContact(p) ? lastText(p, this.now) : "", right: `${p.contact_days} day${p.contact_days === 1 ? "" : "s"}` }), "flex-[2] basis-[18rem]")}
       </div>` : nothing}
       ${this.owed.length ? html`<section class=${CARD}>
         ${this.cardTitle("You owe", { count: this.owed.length })}
@@ -326,6 +392,28 @@ export class CircleSection extends TailwindElement {
           </li>`;
         })}</ul>
       </section>` : nothing}`;
+  }
+  // The same field the Goals page has: a magnifier that opens to a field, which takes the tabs' place when there's no
+  // room for both.
+  private toggleSearch = (): void => {
+    this.searching = !this.searching;
+    this.query = "";
+    void this.updateComplete.then(() => this.querySelector<HTMLElement>(this.searching ? ".week-search-input" : ".week-search-toggle")?.focus({ preventScroll: true }));
+  };
+  private renderSearch(first: Person | undefined) {
+    return html`<div class="week-search" ?data-open=${this.searching}>
+      <div class="week-search-pill" ?hidden=${!this.searching}>
+        <input type="search" class="week-search-input" placeholder="Search people" aria-label="Search people" autocomplete="off" spellcheck="false" .value=${this.query}
+          @input=${(e: Event) => { this.query = (e.target as HTMLInputElement).value; }}
+          @keydown=${(e: KeyboardEvent) => {
+            if (e.isComposing) return;
+            if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); this.toggleSearch(); }
+            else if (e.key === "Enter" && first) void this.show(first.id);
+          }} />
+      </div>
+      <button type="button" class="week-search-toggle" aria-label=${this.searching ? "Close search" : "Search people"} title=${this.searching ? nothing : "Search people"} aria-expanded=${this.searching}
+        @click=${this.toggleSearch}>${icon(this.searching ? "lucide-x" : "lucide-search")}</button>
+    </div>`;
   }
   private renderNewPerson(circles: string[]) {
     return html`<form class="${CARD} flex flex-wrap items-center gap-2" @keydown=${(e: KeyboardEvent) => { if (e.key === "Escape") this.editing = null; }}
@@ -352,15 +440,20 @@ export class CircleSection extends TailwindElement {
     // Among everyone a person shows once, in their first circle.
     const groups = used.map((n) => ({ name: n, people: this.people.filter((p) => this.circlesOf(p)[0] === n) })).filter((g) => g.people.length);
     const adding = this.editing === "new-person";
+    const found = this.query.trim() ? findPeople(this.people, this.query, (p) => [p.title, p.company, p.location, p.bio, ...this.circlesOf(p)]) : null;
     return html`
       <header class="${WIDTH} by-lights [--lead:16px] [--cap:35rem] lg:[--lead:28px] lg:[--cap:var(--win-w)] px-4 lg:px-7 pt-2 shrink-0 flex items-center justify-between gap-x-3">
-        <div class="flex items-center gap-4 sm:gap-5 min-w-0 overflow-x-auto no-scrollbar max-sm:pr-6 max-sm:[mask-image:linear-gradient(to_right,#000_calc(100%_-_28px),transparent)]" role="tablist" aria-label="Circles">
-          ${tabs.map((t) => html`<button type="button" role="tab" aria-selected=${tab === t.key}
-            class="shrink-0 px-0.5 py-3 border-b-2 text-sm transition-colors ${tab === t.key ? "text-ink font-semibold border-ink" : "text-muted border-transparent hover:text-ink"}"
-            @click=${() => { this.tab = t.key; }}><span class="tab-label" data-label=${t.label}>${t.label}</span></button>`)}
+        <div class="flex items-center gap-4 sm:gap-5 min-w-0 overflow-x-auto [scrollbar-width:none] max-lg:pr-6 max-lg:[mask-image:linear-gradient(to_right,#000_calc(100%_-_28px),transparent)] ${this.searching ? "max-lg:invisible" : ""}" role="tablist" aria-label="Circles">
+          ${tabs.map((t) => {
+            const on = !found && tab === t.key; // a search goes through everybody
+            return html`<button type="button" role="tab" aria-selected=${on}
+              class="shrink-0 px-0.5 py-3 border-b-2 text-sm transition-colors ${on ? "text-ink font-semibold border-ink" : "text-muted border-transparent hover:text-ink"}"
+              @click=${() => { this.tab = t.key; this.searching = false; this.query = ""; }}><span class="tab-label" data-label=${t.label}>${t.label}</span></button>`;
+          })}
         </div>
         <div class="flex items-center gap-1 shrink-0">
           ${this.pendingCount ? html`<button type="button" class="h-8 px-2 rounded-md text-xs font-medium text-ink bg-hover hover:bg-active whitespace-nowrap" @click=${() => void this.openReview()}>${this.pendingCount} to confirm</button>` : nothing}
+          ${this.people.length ? this.renderSearch(found?.[0]) : nothing}
           <button type="button" class=${BLUE} aria-label="Add person" aria-expanded=${adding} @click=${() => { this.editing = adding ? null : "new-person"; }}>${plus}Add<span class="hidden sm:inline -ml-0.5">person</span></button>
         </div>
       </header>
@@ -370,6 +463,7 @@ export class CircleSection extends TailwindElement {
           ${adding ? this.renderNewPerson(names) : nothing}
           ${this.loading ? html`${[1, 2].map(() => html`<div class="h-44 rounded-xl bg-hover animate-pulse motion-reduce:animate-none"></div>`)}`
             : !this.people.length ? (this.missing ? nothing : html`<p class="px-3 py-4 text-sm text-muted">Nobody here yet. Add somebody, or tell Mana about a person you met.</p>`)
+            : found ? (found.length ? html`<section class=${CARD}><ul class=${ROWS}>${found.map(this.personRow)}</ul></section>` : html`<p class="px-3 py-4 text-sm text-muted">Nobody found.</p>`)
             : tab ? html`<section class=${CARD}><ul class=${ROWS}>${this.people.filter((p) => this.circlesOf(p).includes(tab)).map(this.personRow)}</ul></section>`
             : html`${this.renderOverview()}
                 ${groups.map((g) => html`<section class=${CARD}>${this.cardTitle(g.name, { count: g.people.length })}<ul class="pb-1 ${ROWS}">${g.people.map(this.personRow)}</ul></section>`)}`}
@@ -444,6 +538,31 @@ export class CircleSection extends TailwindElement {
     void this.save("DELETE", `person/${p.id}`).then((ok) => { if (ok) this.back(); });
   }
 
+  /** On how many days of each month they were in touch. The fullest month and this one say their number, the rest when
+   *  pointed at, and all of them on a touch screen. Holds its place while the person is still loading. */
+  private renderMonths(p: Person) {
+    if (followsOnly(this.circlesOf(p))) return nothing;
+    const d = this.detail?.id === p.id ? this.detail : null;
+    const months = d ? d.months ?? [] : lastContact(p) ? Array.from({ length: 12 }, () => ({ month: "", days: 0 })) : [];
+    const most = Math.max(0, ...months.map((m) => m.days));
+    if (d ? !most : !months.length) return nothing;
+    const name = (m: string, month: "short" | "long") => (m ? new Date(`${m}-15T12:00:00`).toLocaleDateString("en-GB", { month }) : "");
+    const full = months.findIndex((m) => m.days === most);
+    const quiet = this.overdue(p) > 0 && dueAfter(p, this.circlesOf(p))?.why === "usual";
+    return html`<div class="mt-5 @min-[48rem]:mt-0 @min-[48rem]:col-start-2 @min-[48rem]:row-start-1 min-w-0">
+      <div class="flex items-baseline justify-between gap-3 text-xs text-muted"><span>Days in touch</span>${p.usual_days ? html`<span class=${quiet ? "text-[color:var(--warn)] font-medium" : ""}>Usually ${every(p.usual_days)}</span>` : nothing}</div>
+      <div role="img" aria-label=${d ? `Days in touch: ${months.map((m) => `${name(m.month, "long")} ${m.days}`).join(", ")}` : "Days in touch"} class="mt-1 flex">
+        ${months.map((m, i) => html`<div class="group flex-1 min-w-0 text-center text-[11px] leading-4 tabular-nums" title=${d ? `${name(m.month, "long")}: ${m.days} day${m.days === 1 ? "" : "s"}` : nothing}>
+          <div class="flex flex-col items-center justify-end border-b border-line" style="height:${BAR_PX + 18}px">
+            ${m.days ? html`<span class="text-ink ${i === full || i === months.length - 1 ? "" : "opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100"}">${m.days}</span>
+              <span class="w-3.5 rounded-t bg-accent group-hover:opacity-80" style="height:${Math.max(2, Math.round((m.days / most) * BAR_PX))}px"></span>` : nothing}
+          </div>
+          <div class="pt-1 h-5 ${i === months.length - 1 ? "text-ink" : "text-muted"}">${name(m.month, "short").slice(0, 3)}</div>
+        </div>`)}
+      </div>
+    </div>`;
+  }
+
   private pickDate(e: Event, field: string): void {
     void this.querySelector<ManaDatePicker>(`mana-date-picker[data-field="${field}"]`)?.show(e.currentTarget as Element);
   }
@@ -463,7 +582,7 @@ export class CircleSection extends TailwindElement {
     const date = (sec: number | null) => (sec ? dayText(ymd(sec), this.now) : "");
     const picker = (field: string, label: string, value: string, save: (iso: string) => void) => html`<mana-date-picker headless clearable data-field=${field} label=${label} .value=${value}
       @change=${(e: Event) => save((e.target as ManaDatePicker).value)}></mana-date-picker>`;
-    return html`<div class="mt-5 grid grid-cols-2 @min-[40rem]:grid-cols-3 @min-[56rem]:grid-cols-5 gap-x-6 gap-y-4">
+    return html`<div class="mt-5 @min-[48rem]:col-span-2 grid grid-cols-2 @min-[40rem]:grid-cols-3 @min-[56rem]:grid-cols-5 gap-x-6 gap-y-4">
       ${cell("Last talked", p.last_talked_at ? Ago(p.last_talked_at, this.now) : "", late && talkedLast, date(p.last_talked_at) || "Set when you last talked", (e) => this.pickDate(e, "talked"))}
       ${cell("Last met", p.last_met_at ? Ago(p.last_met_at, this.now) : "", late && !talkedLast, date(p.last_met_at) || "Set when you last met", (e) => this.pickDate(e, "met"))}
       ${p.contact_days ? cell("Last 30 days", `${p.contact_days} day${p.contact_days === 1 ? "" : "s"}`, false, "") : nothing}
@@ -480,8 +599,8 @@ export class CircleSection extends TailwindElement {
       .filter(([k]) => p[k] && !(k === "company" && this.editing !== "company" && p.title?.toLowerCase().includes(p.company!.toLowerCase())))
       .map(([k, label]) => this.editable(k, p[k]!, label, "text-sm", (v) => void this.patchPerson({ [k]: v || null }), k === "heard_as" ? `heard as ${p[k]}` : p[k]!));
     const clients = this.detail?.id === p.id ? this.detail.clients ?? [] : [];
-    return html`<section class="${CARD} !p-4 sm:!p-5">
-      <div class="flex items-start gap-4">
+    return html`<section class="${CARD} !p-4 sm:!p-5 grid grid-cols-1 @min-[48rem]:grid-cols-[minmax(0,1fr)_20rem] gap-x-8">
+      <div class="flex items-start gap-4 min-w-0">
         <button type="button" class="group relative w-16 h-16 sm:w-20 sm:h-20 rounded-full overflow-hidden shrink-0" aria-label="Change photo" title="Change photo" @click=${(e: Event) => this.photoMenu(e, p)}>
           ${this.avatar(p, "w-full h-full text-xl")}
           <span class="absolute inset-0 grid place-items-center bg-black/50 text-white text-xs opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" aria-hidden="true">Change</span>
@@ -505,6 +624,7 @@ export class CircleSection extends TailwindElement {
         </div>
       </div>
       ${this.renderTouch(p)}
+      ${this.renderMonths(p)}
     </section>`;
   }
 
@@ -571,7 +691,7 @@ export class CircleSection extends TailwindElement {
   private linkMenu(e: Event, p: Person): void {
     const taken = new Set(this.people.filter((x) => x.id !== p.id && x.wa_link).map((x) => x.wa_link!));
     this.menu(e, "WhatsApp name", [
-      ...offered(p.name, this.waNames ?? [], taken).map((n) => ({ label: n, icon: n === p.wa_link ? "lucide-check" : "", run: () => void this.patchPerson({ wa_name: n }) })),
+      ...offered(p.name, (this.waNames ?? []).map((n) => n.name), taken).map((n) => ({ label: n, icon: n === p.wa_link ? "lucide-check" : "", run: () => void this.patchPerson({ wa_name: n }) })),
       ...(p.wa_link ? [{ label: "Not them", icon: "lucide-x", run: () => void this.patchPerson({ wa_name: "" }) }] : []),
     ]);
   }
@@ -614,8 +734,11 @@ export class CircleSection extends TailwindElement {
     const p = this.detail ?? this.people.find((x) => x.id === this.selectedId) ?? null;
     const d = this.detail;
     return html`
-      ${this.crumb(p?.name ?? "", html`<button type="button" class=${ICON} aria-label="More" title="More" aria-haspopup="menu" ?disabled=${!p}
-        @click=${(e: Event) => p && this.menu(e, "More", [{ label: "Remove person", icon: "lucide-trash-2", run: () => this.removePerson(p) }], "out")}>${icon("lucide-ellipsis")}</button>`)}
+      ${this.crumb(p?.name ?? "", html`<div class="flex items-center gap-1 shrink-0">
+        ${p && !followsOnly(this.circlesOf(p)) ? html`<button type="button" class=${BLUE} @click=${() => void this.write(p)}>Write</button>` : nothing}
+        <button type="button" class=${ICON} aria-label="More" title="More" aria-haspopup="menu" ?disabled=${!p}
+          @click=${(e: Event) => p && this.menu(e, "More", [...this.talkedToday(p), { label: "Remove person", icon: "lucide-trash-2", run: () => this.removePerson(p) }], "out")}>${icon("lucide-ellipsis")}</button>
+      </div>`)}
       <div class="flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 lg:px-7 pb-24" style="scrollbar-gutter:stable" aria-busy=${!d}>
         <div class="${WIDTH} @container space-y-4">
           ${this.errorLine()}

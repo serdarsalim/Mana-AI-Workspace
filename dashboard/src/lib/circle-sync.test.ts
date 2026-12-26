@@ -1,6 +1,6 @@
 // Run with pnpm exec unrun src/lib/circle-sync.test.ts. Circles from the watched chats and the calendar: who a person
-// is linked to, which days count as talking, what happens to those days when a link changes, and when it has been a
-// while. Uses a temporary database and folder.
+// is linked to, which days count as talking, what happens to those days when a link changes, and who to reach out to.
+// Uses a temporary database and folder.
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -15,9 +15,11 @@ process.env.MANA_OWNER_LOGIN = LOGIN;
 
 const { db, runAsUser } = await import("./db");
 db.exec(readFileSync(path.join(process.cwd(), "..", "tools", "circle", "schema.sql"), "utf8"));
-const { addNote, addPersonToCircle, createPerson, deletePerson, getPerson, getPersonDetail, listPeople, patchPerson, removePersonFromCircle, resolveCircleId } = await import("./circle");
+const { addNote, addPersonToCircle, createPerson, deletePerson, getPerson, getPersonDetail, listPeople, nextMeetsDue, patchPerson, removePersonFromCircle, resolveCircleId, saveTouches } = await import("./circle");
 const { createCircleSync, linkOf, metAt, readWhatsapp, sameName, talkDays, waNames } = await import("./circle-sync");
-const { lastContact, overdueBy, rhythmOf } = await import("./circle-model");
+const { byMonth, dueAfter, lastContact, overdueBy, reachOut, rhythmOf, usualGap } = await import("./circle-model");
+const { OWNER } = await import("./owner");
+const { localYmd } = await import("./zone");
 
 const as = <T>(fn: () => T): T => runAsUser(LOGIN, fn);
 const ZONE = "Asia/Shanghai";
@@ -128,6 +130,59 @@ try {
   assert.equal(overdueBy(c({ next_meet_date: "2026-12-12" }), ["Friends"], now, "2026-12-10"), 0, "it's already planned");
   assert.equal(overdueBy(c({ last_talked_at: null }), ["Friends"], now, "2026-12-10"), 0, "not knowing is no reason to nag");
   assert.equal(lastContact({ last_talked_at: null, last_met_at: null }), null);
+
+  // ── What's normal for two people, from the days themselves ──
+  const talks = ["2026-01-01", "2026-01-02", "2026-01-03", "2026-01-20", "2026-02-07", "2026-02-08", "2026-02-28"];
+  assert.equal(usualGap(talks), 18, "17, 18 and 20 quiet days; the days in a row are one conversation");
+  assert.equal(usualGap(talks.slice(0, 5)), null, "two quiet stretches say nothing yet");
+  assert.equal(usualGap(["2023-01-01", "2024-06-01", ...talks]), 18, "years ago isn't what's normal now");
+  assert.equal(usualGap([]), null);
+  const daily = Array.from({ length: 40 }, (_, i) => new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10));
+  assert.equal(usualGap(daily), 3, "they hardly ever break off");
+  assert.deepEqual([usualGap(daily.slice(0, 20)), byMonth(talks, "2026-02-28").slice(-3)], [null, [{ month: "2025-12", days: 0 }, { month: "2026-01", days: 4 }, { month: "2026-02", days: 3 }]]);
+  assert.equal(byMonth(talks, "2026-12-31")[0]!.month, "2026-01", "twelve months, this one last");
+
+  const after = (o: { rhythm_days?: number | null; usual_days?: number | null }, circle: string) => dueAfter({ rhythm_days: null, ...o }, [circle]);
+  assert.deepEqual(after({ usual_days: 18 }, "Friends"), { days: 54, why: "usual" });
+  assert.deepEqual(after({ usual_days: 4 }, "Friends"), { days: 21, why: "usual" }, "a holiday isn't silence");
+  assert.deepEqual(after({ usual_days: 40 }, "Friends"), { days: 90, why: "rhythm" }, "what's normal never makes it later");
+  assert.deepEqual(after({ usual_days: null }, "Family"), { days: 30, why: "rhythm" });
+  assert.deepEqual(after({ rhythm_days: 180, usual_days: 4 }, "Friends"), { days: 180, why: "rhythm" }, "what he set himself stays");
+  assert.deepEqual([after({ rhythm_days: 0, usual_days: 4 }, "Friends"), after({ usual_days: 4 }, "Work")], [null, null]);
+
+  // ── Who to reach out to, the most pressing first ──
+  const dayOf = (sec: number) => localYmd(sec, "Asia/Shanghai");
+  const who = (name: string, ago: number | null, o: object = {}) => ({ name, circle: "Friends", ...c({ last_talked_at: ago == null ? null : now - ago * 86400, ...o }) });
+  const order = (...people: Array<ReturnType<typeof who>>) => reachOut(people, (p) => [p.circle], now, dayOf).map(({ p, reason }) => [p.name, reason.why]);
+  assert.deepEqual(order(who("late", 100), who("later", 300), who("quiet", 60, { usual_days: 7 }), who("fine", 60)), [["later", "rhythm"], ["quiet", "usual"], ["late", "rhythm"]]);
+  assert.deepEqual(order(who("late", 100), who("today", 5, { next_meet_date: "2026-12-10" }), who("missed", 40, { next_meet_date: "2026-12-01", rhythm_days: 0 })),
+    [["missed", "planned"], ["today", "planned"], ["late", "rhythm"]]);
+  assert.deepEqual(order(who("did", 5, { next_meet_date: "2026-12-01" }), who("soon", 300, { next_meet_date: "2026-12-11" }), who("unknown", null), who("follows", 300, { circle: "Following", next_meet_date: "2026-12-01" })), []);
+
+  // ── The list and a person's page carry it, and a day he logs himself counts ──
+  const today = Math.floor(Date.now() / 1000), ymd = (days: number) => localYmd(today - days * 86400, OWNER.timeZone);
+  const mia = as(() => createPerson({ name: "Mia Sundberg", circle: "Friends" }));
+  const seen = () => as(() => listPeople()).find((p) => p.id === mia)!;
+  assert.deepEqual([seen().contact_days, seen().usual_days, seen().last_note], [0, null, null]);
+  as(() => saveTouches(mia, "whatsapp", "Mia", new Map([80, 60, 42, 41, 20].map((d) => [ymd(d), today - d * 86400]))));
+  assert.deepEqual([seen().contact_days, seen().usual_days], [1, 20]);
+  as(() => patchPerson(mia, { last_talked_at: today }));
+  as(() => addNote(mia, "Moves to Bergen in spring\nand wants help", "talk", ymd(41)));
+  assert.deepEqual([seen().contact_days, seen().last_note], [2, "Moves to Bergen in spring"]);
+  as(() => addNote(mia, "Two weeks in the fjords", "diary", ymd(3), "A trip"));
+  assert.deepEqual([seen().contact_days, seen().last_note], [2, "Two weeks in the fjords"], "a diary note isn't a talk, and its text says more than its title");
+  const page = as(() => getPersonDetail(mia))!;
+  assert.deepEqual([page.contact_days, page.usual_days, page.months.length, page.months.reduce((n, m) => n + m.days, 0)], [2, 20, 12, 6]);
+
+  // ── A planned catch-up: on its day always, later only while they haven't been in touch ──
+  const plan = (days: number, talked: number) => as(() => {
+    patchPerson(mia, { next_meet_date: ymd(days), next_meet_notify: 1 });
+    db.prepare(`UPDATE circle_people SET last_talked_at = ? WHERE id = ?`).run(today - talked * 86400, mia);
+    return nextMeetsDue(ymd(0)).map((m) => m.date);
+  });
+  as(() => saveTouches(mia, "whatsapp", null, new Map()));
+  assert.deepEqual([plan(0, 0), plan(2, 5), plan(2, 1), plan(-1, 5)], [[ymd(0)], [ymd(2)], [], []]);
+  as(() => deletePerson(mia));
 
   // ── Gone means gone ──
   as(() => deletePerson(sam));

@@ -25,7 +25,7 @@ import { clientsStore } from "./clients-store";
 import { EditInPlace, META, metaRow, type EditOptions } from "./page-parts";
 import { blockAge, staleBlock } from "./project-age";
 
-// The lean catalog carries names and dates. Bodies load only on selection.
+// The lean catalog carries names and dates. Bodies load when the list of documents opens.
 interface OfficeDoc {
   file: string;
   content?: string;
@@ -109,7 +109,17 @@ function docDate(date?: string): string | null {
 
 // What was read last, so going back and forth between projects shows them at once. Each open reads them again.
 const seen = new Map<string, ProjectDetail>();
-let catalog: OfficeApp[] = [];
+let catalog: OfficeApp[] | null = null; // null until it was read once
+
+/** Reads the catalog. The pane does it too, before it draws the first project (office-section.ts). */
+export async function readCatalog(): Promise<void> {
+  try {
+    const r = await fetch("/api/office?lean=1");
+    if (r.ok) catalog = ((await r.json()) as { apps: OfficeApp[] }).apps;
+  } catch { /* the last one read stays */ }
+}
+export const hasCatalog = (): boolean => catalog != null;
+const inCatalog = (id: number | null): OfficeApp | null => catalog?.find((a) => a.id === id) ?? null;
 
 @customElement("project-detail")
 export class ProjectDetailView extends TailwindElement {
@@ -131,6 +141,7 @@ export class ProjectDetailView extends TailwindElement {
   @state() private allHandoffs = false;
   private edit = new EditInPlace(this);
   private unreadAtFirst = false; // handoffs waited when it was opened: they stay unfolded once they're read
+  private fullReader = false; // the document opened before its text was in: its frame opened at full height and stays there
   private loadVersion = 0;
   private loadingDocs = false;
   private resizeObserver?: ResizeObserver;
@@ -151,7 +162,7 @@ export class ProjectDetailView extends TailwindElement {
   override connectedCallback(): void {
     super.connectedCallback();
     this.detail = seen.get(this.project.key) ?? null;
-    this.app = catalog.find((a) => a.id === this.project.id) ?? null;
+    this.app = inCatalog(this.project.id);
     this.unreadAtFirst = this.project.unread > 0;
     void this.load();
     this.fit();
@@ -199,15 +210,11 @@ export class ProjectDetailView extends TailwindElement {
   private async loadApp(): Promise<void> {
     const id = this.project.id;
     if (id == null) return;
-    try {
-      const r = await fetch("/api/office?lean=1");
-      if (!r.ok) return;
-      catalog = ((await r.json()) as { apps: OfficeApp[] }).apps;
-      const app = catalog.find((a) => a.id === id) ?? null;
-      if (this.project.id !== id) return;
-      // Keep the bodies already fetched when editing catalog fields.
-      this.app = app && this.docsLoaded && this.app ? { ...app, docs: this.app.docs } : app;
-    } catch {}
+    await readCatalog();
+    if (this.project.id !== id) return;
+    const app = inCatalog(id);
+    // Keep the bodies already fetched when editing catalog fields.
+    this.app = app && this.docsLoaded && this.app ? { ...app, docs: this.app.docs } : app;
   }
 
   private async loadDocs(): Promise<void> {
@@ -496,10 +503,12 @@ export class ProjectDetailView extends TailwindElement {
 
   private toggleDocuments(): void {
     this.docsOpen = !this.docsOpen;
-    if (!this.docsOpen) this.openDoc = null;
+    if (this.docsOpen) void this.loadDocs();
+    else this.openDoc = null;
   }
 
   private openDocument(file: string): void {
+    if (file !== this.openDoc) this.fullReader = !this.docsLoaded;
     this.openDoc = file;
     void this.loadDocs();
     void this.updateComplete.then(() => this.querySelector<HTMLElement>("#project-doc-heading")?.focus({ preventScroll: this.reading }));
@@ -556,9 +565,9 @@ export class ProjectDetailView extends TailwindElement {
         </div>`)}`;
     return this.reading
       ? html`<aside aria-labelledby="project-doc-heading"
-          class="sticky top-5 col-start-2 row-span-2 row-start-1 flex max-h-[calc(var(--page-h)-2.5rem)] min-w-0 flex-col overflow-hidden rounded-2xl bg-surface ring-1 ring-inset ring-line">${reader}</aside>`
+          class="sticky top-5 col-start-2 row-span-2 row-start-1 flex ${this.fullReader ? "h-[calc(var(--page-h)-2.5rem)]" : "max-h-[calc(var(--page-h)-2.5rem)]"} min-w-0 flex-col overflow-hidden rounded-2xl bg-surface ring-1 ring-inset ring-line">${reader}</aside>`
       : html`<section aria-labelledby="project-doc-heading"
-          class="mt-3 flex max-h-[70dvh] min-w-0 flex-col overflow-hidden rounded-xl ring-1 ring-inset ring-line">${reader}</section>`;
+          class="mt-3 flex ${this.fullReader ? "h-[70dvh]" : "max-h-[70dvh]"} min-w-0 flex-col overflow-hidden rounded-xl ring-1 ring-inset ring-line">${reader}</section>`;
   }
 
   private renderCatalog(app: OfficeApp | null, note: string | null) {

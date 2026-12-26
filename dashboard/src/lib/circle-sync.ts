@@ -1,7 +1,8 @@
 // Circles from what Mana already sees: the WhatsApp chats the owner watches, and his calendar. A person is linked to
 // one WhatsApp name. The days they talked and met go into circle_touches, and their WhatsApp photo fills in when he
 // hasn't chosen one. No AI, nothing is sent, and no chat is opened: this reads the watcher's files. A chat he doesn't
-// watch tells Circles nothing (his call, 2026-12-24). (why: docs/decisions/0079-circles-from-watched-chats.md)
+// watch tells Circles nothing from here (why: docs/decisions/0079-circles-from-watched-chats.md): those days
+// come from the WhatsApp app on his laptop, sent by tools/circle/laptop/whatsapp-days.mjs (saveLaptopDays below).
 
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -111,6 +112,42 @@ export function talkDays(d: WaData, name: string, zone: string): Map<string, num
   return days;
 }
 
+/** One person's days as the owner's laptop sends them: who, the chat's name there, and the last contact of each day. */
+export interface LaptopDays { id: number; chat: string; at: number[] }
+const FIRST = Date.UTC(2009, 0, 1) / 1000; // WhatsApp's first year: anything older is a wrong clock
+
+/** What the laptop sent, checked, or null when it isn't that. */
+export function readLaptopDays(v: unknown, nowSec: number): LaptopDays[] | null {
+  if (!Array.isArray(v) || v.length > 2000) return null;
+  const out: LaptopDays[] = [];
+  for (const r of v) {
+    if (!isObject(r) || !Number.isInteger(r.id) || typeof r.chat !== "string" || !sameName(r.chat) || r.chat.length > 200 || !Array.isArray(r.at)) return null;
+    if (!r.at.every((t) => Number.isInteger(t) && (t as number) > FIRST && (t as number) < nowSec + 86400)) return null;
+    out.push({ id: r.id as number, chat: r.chat, at: r.at as number[] });
+  }
+  return out;
+}
+
+/** Notes the days from the WhatsApp app on the owner's laptop, which has the chats Mana doesn't watch too. His no and
+ *  his pick count here as they do for a watched chat, and so does a link that's already there. Returns how many people
+ *  got something new. Call it as the owner. (why: docs/decisions/0097-circles-from-the-laptops-whatsapp.md) */
+export function saveLaptopDays(rows: LaptopDays[], zone: string): number {
+  const people = new Map(linkablePeople().map((p) => [p.id, p]));
+  let changed = 0;
+  for (const r of rows) {
+    const p = people.get(r.id);
+    const who = sameName(r.chat);
+    if (!p || (p.wa_name != null && sameName(p.wa_name) !== who)) continue;
+    const linked = !!p.wa_link && sameName(p.wa_link) === who;
+    if (p.wa_link && !linked && stillTheirs(p)) continue;
+    const days = new Map<string, number>();
+    for (const t of r.at) { const day = localYmd(t, zone); days.set(day, Math.max(days.get(day) ?? 0, t)); }
+    // The name as it's already written there: another spelling of it would first take its days and photo away.
+    if (saveTouches(p.id, "whatsapp", linked ? p.wa_link : r.chat, days)) changed++;
+  }
+  return changed;
+}
+
 /** The key of their photo in the watcher's files: their own chat's, else the one beside their messages in a group. */
 export function photoKey(d: WaData, name: string): string | null {
   const who = sameName(name);
@@ -155,6 +192,7 @@ export interface SyncDeps {
   file: (key: string) => Promise<Buffer>; // a photo, from the watcher
   week: () => Promise<CalendarEvent[]>; // his meetings, this week's and last week's; [] when it isn't the real calendar
   now?: () => number;
+  changed?: () => void; // somebody got a new day or another link: an open page reads again
 }
 
 const MAX_PHOTO = 400 * 1024;
@@ -194,13 +232,15 @@ export function createCircleSync(deps: SyncDeps) {
       if (!d) return Promise.resolve();
       const names = waNames(d);
       const due: Array<{ id: number; key: string }> = [];
+      let news = false;
       for (const p of people) {
         const link = linkOf(p, names);
-        if (!link) { if (p.wa_link && !stillTheirs(p)) saveTouches(p.id, "whatsapp", null, new Map()); continue; }
-        saveTouches(p.id, "whatsapp", link.name, talkDays(d, link.name, deps.zone));
+        if (!link) { if (p.wa_link && !stillTheirs(p)) news = saveTouches(p.id, "whatsapp", null, new Map()) || news; continue; }
+        news = saveTouches(p.id, "whatsapp", link.name, talkDays(d, link.name, deps.zone)) || news;
         const key = photoKey(d, link.name);
         if (key && key !== p.wa_photo_key) due.push({ id: p.id, key });
       }
+      if (news) deps.changed?.();
       // A photo that couldn't be had now is due again at the next message.
       return photos(due);
     },

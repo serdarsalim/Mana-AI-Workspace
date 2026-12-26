@@ -886,7 +886,9 @@ function circleLiveStateBlock(): string {
     if (pr.last_talked_at) head.push(`  last talked ${day(pr.last_talked_at)}`);
     if (pr.last_met_at) head.push(`  last met ${day(pr.last_met_at)}`);
     const rhythm = rhythmOf(pr, names);
-    if (rhythm) head.push(`  wants to be in touch ${rhythmLabel(rhythm).toLowerCase()}${overdueBy(pr, names, now, today) ? " (it has been longer)" : ""}`);
+    if (rhythm) head.push(`  wants to be in touch ${rhythmLabel(rhythm).toLowerCase()}`);
+    if (pr.usual_days) head.push(`  normally in touch every ${pr.usual_days} days`);
+    if (overdueBy(pr, names, now, today)) head.push("  it has been too long");
     const lines: string[] = [head.join(" ·")];
     const facts = listFacts(pr.id);
     if (facts.length) lines.push("facts: " + facts.map((f) => `[fact#${f.id}]${f.label ? ` ${f.label}:` : ""} ${f.value}`).join(" | "));

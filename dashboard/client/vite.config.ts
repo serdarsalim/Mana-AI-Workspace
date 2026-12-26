@@ -66,22 +66,22 @@ export default defineConfig(async ({ mode }) => {
 
   // Each extension's public/ folder joins Core's public files: served by the dev server and copied into
   // the build, where a file of the same name replaces Core's (the owner's privacy page, an extension's
-  // app art in tool-icons/).
-  const extensionPublic = (await fs.readdir(EXTENSIONS_DIR).catch(() => [] as string[]))
+  // app art in tool-icons/). Looked up each time, so a new app's icon shows without restarting the dev server.
+  const extensionPublic = async (): Promise<string[]> => (await fs.readdir(EXTENSIONS_DIR).catch(() => [] as string[]))
     .map((name) => path.join(EXTENSIONS_DIR, name, "public"))
     .filter((dir) => existsSync(dir));
   const publicTypes: Record<string, string> = { ".webp": "image/webp", ".svg": "image/svg+xml", ".png": "image/png", ".html": "text/html; charset=utf-8" };
   const extensionFiles: PluginOption = {
     name: "extension-public-files",
     async writeBundle(options) {
-      for (const dir of extensionPublic) await fs.cp(dir, options.dir!, { recursive: true });
+      for (const dir of await extensionPublic()) await fs.cp(dir, options.dir!, { recursive: true });
     },
     configureServer(server) {
       const base = demo ? "/" : "/dist/";
       server.middlewares.use(async (req, res, next) => {
         const url = decodeURIComponent((req.url ?? "").split("?")[0] ?? "");
         if (!url.startsWith(base)) return next();
-        for (const dir of extensionPublic) {
+        for (const dir of await extensionPublic()) {
           const file = path.join(dir, path.normalize(url.slice(base.length)));
           if (!file.startsWith(dir + path.sep)) continue;
           try {

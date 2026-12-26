@@ -12,14 +12,16 @@
 // Usage: node dist/scripts/circle-harvest.mjs --user <login> [--since 168h]
 // Runs under launchd nightly, just after distill. Same auth as the mentor.
 
-import { spawnOneShot } from "../lib/ai/index.js";
+import { runOneShot } from "../lib/ai/index.js";
 import { runAsUser, recentMessages, allUserLogins, members, getSetting, setSetting } from "../lib/db.js";
 import { OWNER } from "../lib/owner.js";
-import { manaPaths } from "../lib/paths.js";
 import { listPeople, listPersonSuggestions, ignoredSuggestNames, createPending } from "../lib/circle.js";
 
-const VAULT_ROOT = manaPaths().vault;
 const OWNER_LOGIN = OWNER.login;
+
+// Named here, never the CLI's default: that default changes with a CLI update, and on 2026-12-25 it moved to a
+// dearer model that spent the budget below, so a finished run counted as failed.
+const HARVEST_MODEL = process.env.MANA_HARVEST_MODEL || "claude-sonnet-5-6";
 
 
 function normName(s: string): string { return s.trim().toLowerCase().replace(/\s+/g, " "); }
@@ -117,20 +119,9 @@ async function harvestOne(login: string, sinceHours: number): Promise<{ ok: bool
     const { display, skip } = knownNames();
     const prompt = buildPrompt(transcript, display);
 
-    // The owner's harvest runs as before. A member's transcript is their own words, so their call is sealed: no
-    // tool, no file, and an empty folder instead of the owner's vault (lib/ai/claude.ts).
-    const raw = await new Promise<string>((resolve, reject) => {
-      let stdout = ""; let stderr = "";
-      const child = spawnOneShot(login === OWNER_LOGIN, ["-p", "--max-budget-usd", "0.30", prompt], {
-        stdio: ["ignore", "pipe", "pipe"],
-        cwd: VAULT_ROOT,
-        env: { ...process.env, FORCE_COLOR: "0" },
-      });
-      child.stdout.on("data", (b: Buffer) => { stdout += b.toString(); });
-      child.stderr.on("data", (b: Buffer) => { stderr += b.toString(); });
-      child.on("error", (e) => reject(e));
-      child.on("close", (code) => code === 0 ? resolve(stdout) : reject(new Error(`claude exited ${code}: ${stderr.slice(0, 300)}`)));
-    });
+    // Sealed for everyone, the owner included (lib/ai/claude.ts): the transcript is all it needs, and the owner's
+    // own setup tripled what a night cost. runOneShot also says why a run failed, which stderr alone doesn't.
+    const raw = await runOneShot(false, ["-p", "--model", HARVEST_MODEL, "--max-budget-usd", "0.30", prompt]);
 
     const suggestions = parseSuggestions(raw, skip);
     for (const s of suggestions) {

@@ -8,6 +8,7 @@
 // no file (lib/ai/claude.ts).
 
 import { spawnOneShot } from "./ai";
+import { TITLE_MODEL } from "./chat-title";
 import { devSkip } from "./dev-mode";
 import { listGrocery, patchGroceryItem } from "./db";
 
@@ -27,7 +28,7 @@ function runClaude(prompt: string): Promise<string> {
   return new Promise((resolve) => {
     let out = "";
     let err = "";
-    const child = spawnOneShot(false, ["-p", "--max-budget-usd", "0.10", prompt], {
+    const child = spawnOneShot(false, ["-p", "--model", TITLE_MODEL, "--max-budget-usd", "0.10", prompt], {
       stdio: ["ignore", "pipe", "pipe"],
       env: { ...process.env, FORCE_COLOR: "0" },
     });

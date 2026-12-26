@@ -19,6 +19,7 @@
 // opens no file (lib/ai/claude.ts).
 
 import { spawnOneShot } from "./ai";
+import { DEFAULT_MENTOR_MODEL } from "./models";
 import { OWNER } from "./owner";
 import {
   runAsUser,
@@ -37,7 +38,7 @@ import {
 function runClaude(prompt: string, login: string): Promise<string> {
   return new Promise((resolve) => {
     let out = "";
-    const child = spawnOneShot(login === OWNER.login, ["-p", "--max-budget-usd", "0.50", prompt], {
+    const child = spawnOneShot(login === OWNER.login, ["-p", "--model", DEFAULT_MENTOR_MODEL, "--max-budget-usd", "0.50", prompt], {
       stdio: ["ignore", "pipe", "pipe"],
       env: { ...process.env, FORCE_COLOR: "0" },
     });

@@ -151,6 +151,8 @@ export class ChatComposer extends TailwindElement {
   @state() private quotePrevThread: number | null = null;
   /** The topic of the quote just sent into a brand-new chat, tagged once it gets its id. */
   private pendingTopic: string | null = null;
+  /** The question the last tool put in the box. */
+  private asked = "";
   private abortController?: AbortController; // aborts the in-flight stream on /stop
 
   @query("input[data-attach-input]") private fileInput?: HTMLInputElement;
@@ -230,7 +232,7 @@ export class ChatComposer extends TailwindElement {
   // surah); otherwise it starts a new one, with a link back for the rare miss.
   // Where his talk with Mana is one running conversation, it goes there.
   private onQuoteRequest = (e: Event): void => {
-    const detail = (e as CustomEvent<{ text?: string; from?: string; topic?: string }>).detail;
+    const detail = (e as CustomEvent<{ text?: string; from?: string; topic?: string; ask?: string }>).detail;
     const text = detail?.text?.trim().slice(0, 4000);
     if (!text) return;
     const topic = detail.topic || undefined;
@@ -243,7 +245,11 @@ export class ChatComposer extends TailwindElement {
       void manaStore.getState().selectThread(null);
     }
     this.quote = { text, from: detail.from || "the open tool", range: null, topic };
-    void this.updateComplete.then(() => this.textarea?.focus());
+    // A question left from the last tool gives way to this one; what he typed himself stays.
+    if (this.text === this.asked || !this.text.trim()) this.text = "";
+    this.asked = detail.ask ?? "";
+    if (this.asked && !this.text) this.insertText(this.asked);
+    else void this.updateComplete.then(() => this.textarea?.focus());
   };
 
   private continuePrevious = (): void => {

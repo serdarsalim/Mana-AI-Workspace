@@ -18,8 +18,9 @@ import { OWNER } from "./owner";
 import type { NotificationAction } from "../types";
 
 export type JobCadence = "daily" | "weekly";
-/** `why`: what the owner loses while the job is down, finishing "…, so <why>." */
-export interface JobSpec { name: string; title: string; cadence: JobCadence; host: string; log: string; why: string }
+/** `why`: what the owner loses while the job is down, finishing "…, so <why>." `check`: what to look at when it hasn't
+ *  run, finishing "Check that … on the <host>.", for a job that launchd doesn't start. */
+export interface JobSpec { name: string; title: string; cadence: JobCadence; host: string; log: string; why: string; check?: string }
 
 // A daily job may slip an hour or two (launchd catch-up after sleep, DST)
 // before it counts as overdue; a weekly one gets a day.
@@ -35,6 +36,8 @@ export const JOBS: JobSpec[] = [
   { name: "memory-eval", title: "Memory recall eval", cadence: "daily", host: "pro", log: "dashboard/memory-eval.log", why: "nobody is checking that recall still finds the right memories" },
   { name: "gardener", title: "Weekly memory consolidation", cadence: "weekly", host: "pro", log: "dashboard/gardener.log", why: "duplicate and outdated memories pile up" },
   { name: "usage-report", title: "Weekly usage report", cadence: "weekly", host: "laptop", log: "~/Library/Logs/mana-usage-report.log on the laptop", why: "this week's usage report and its note in Notes didn't arrive" },
+  // It pulls on every day he writes to Claude, so a day without isn't a missed one: weekly.
+  { name: "circle-whatsapp", title: "Circles from the laptop's WhatsApp", cadence: "weekly", host: "laptop", log: "~/Library/Logs/mana-circle-whatsapp.log on the laptop", why: "Circles doesn't see who you talk to outside the watched chats", check: "the hook that starts it with the first message to Claude each day is still in ~/.claude/settings.json (tools/circle/laptop/install.sh puts it there)" },
   { name: "pro-backup-pull", title: "Second backup copy on the M3", cadence: "daily", host: "laptop", log: "~/backups/pro-postgres/pull.log on the laptop", why: "the Pro's backups have no copy off its own disk" },
   { name: "character-sleep", title: "Character sleep", cadence: "daily", host: "pro", log: "dashboard/character-sleep.log", why: "the companion isn't taking in the day's conversations" },
 ];
@@ -161,7 +164,7 @@ export function checkOverdueJobs(ownerLogin: string, now = nowSeconds()): string
       action: outageBrief(spec, [
         `No successful run ${j.lastSuccessAt ? `in ${Math.floor(j.hoursSinceSuccess ?? 0)} hours` : "yet"}; it should succeed ${j.cadence}.`,
         lastRun,
-        `Check that its launchd job is loaded on the ${j.host}.`,
+        `Check that ${spec.check ?? "its launchd job is loaded"} on the ${j.host}.`,
       ]),
       dedupKey: outageKey(j.name, lastSuccess),
     }));

@@ -45,6 +45,7 @@ const { OWNER } = await import("./owner");
 const db = await import("./db");
 await import("./tools"); // makes the tools' tables (grocery, Learn, the circle), as the server does on start
 const { SEALED_FLAGS } = await import("./ai");
+const { DEFAULT_MENTOR_MODEL } = await import("./models");
 const { tidyPrompt, tidyText } = await import("./tidy-text");
 const { suggestTitle, TITLE_MODEL } = await import("./chat-title");
 const { fileUnassignedCommitment } = await import("./goal-filer");
@@ -141,22 +142,22 @@ try {
   const hisQuest = asOwner(() => db.createLearnSkill({ topic: "Welding" }));
   scheduleLearnPathFill(theirQuest, SAM);
   s = await start("QUEST: Sourdough", "a member's quest");
-  sealed(s, ["-p", ...SEALED, "--max-budget-usd", "0.50"], "a member's quest");
+  sealed(s, ["-p", ...SEALED, "--model", DEFAULT_MENTOR_MODEL, "--max-budget-usd", "0.50"], "a member's quest");
   const theirStep = asSam(() => db.createLearnLesson({ skillId: theirQuest, title: `Bake one loaf ${THEIRS}`, exercise: "Bake it", bar: "A photo of the crumb" }))!;
   scheduleLearnJudge(theirStep, SAM);
-  sealed(await start("You judge whether", "the judge of a member's proof"), ["-p", ...SEALED, "--max-budget-usd", "0.50"], "the judge of a member's proof");
+  sealed(await start("You judge whether", "the judge of a member's proof"), ["-p", ...SEALED, "--model", DEFAULT_MENTOR_MODEL, "--max-budget-usd", "0.50"], "the judge of a member's proof");
   scheduleLearnScroll(theirStep, SAM);
-  sealed(await start("Write a scroll", "a member's scroll"), ["-p", ...SEALED, "--max-budget-usd", "0.50"], "a member's scroll");
+  sealed(await start("Write a scroll", "a member's scroll"), ["-p", ...SEALED, "--model", DEFAULT_MENTOR_MODEL, "--max-budget-usd", "0.50"], "a member's scroll");
   scheduleLearnPathFill(hisQuest, OWNER.login);
-  his(await start("QUEST: Welding", "the owner's quest"), ["-p", "--max-budget-usd", "0.50"], HERE, "the owner's quest");
+  his(await start("QUEST: Welding", "the owner's quest"), ["-p", "--model", DEFAULT_MENTOR_MODEL, "--max-budget-usd", "0.50"], HERE, "the owner's quest");
   await asSam(() => startPractice({ topic: `Tree bark ${THEIRS}`, mode: "understand" }));
   sealed(await start("Tree bark", "a member's practice"), ["-p", "--output-format", "json", ...SEALED, "--model", "haiku", "--max-budget-usd", "0.12"], "a member's practice");
   await asOwner(() => startPractice({ topic: "Bird song", mode: "understand" }));
   his(await start("Bird song", "the owner's practice"), ["-p", "--output-format", "json", "--model", "haiku", "--max-budget-usd", "0.12", "--tools", "", "--setting-sources", ""], HERE, "the owner's practice");
 
   // The grocery fills, started by the owner above with a member's item on the list.
-  sealed(await start("single emoji", "the grocery emoji fill"), ["-p", ...SEALED, "--max-budget-usd", "0.10"], "the grocery emoji fill");
-  sealed(await start("shelf life", "the shelf life estimate"), ["-p", ...SEALED, "--max-budget-usd", "0.10"], "the shelf life estimate");
+  sealed(await start("single emoji", "the grocery emoji fill"), ["-p", ...SEALED, "--model", TITLE_MODEL, "--max-budget-usd", "0.10"], "the grocery emoji fill");
+  sealed(await start("shelf life", "the shelf life estimate"), ["-p", ...SEALED, "--model", TITLE_MODEL, "--max-budget-usd", "0.10"], "the shelf life estimate");
 
   // The nightly scripts, run the way launchd runs them, on a member's chats and files.
   const thread = asSam(() => db.createThread({ persona: "house" }));
@@ -185,14 +186,14 @@ try {
   }
   ran = script("circle-harvest", "--user", SAM);
   assert.equal(ran.status, 0, ran.said.slice(-400));
-  sealed(await start("I met Dana at the gym", "a member's circle harvest"), ["-p", ...SEALED, "--max-budget-usd", "0.30"], "a member's circle harvest");
+  sealed(await start("I met Dana at the gym", "a member's circle harvest"), ["-p", "--output-format", "json", ...SEALED, "--model", "claude-sonnet-5-6", "--max-budget-usd", "0.30"], "a member's circle harvest");
   ran = script("circle-harvest", "--user", OWNER.login);
   assert.equal(ran.status, 0, ran.said.slice(-400));
-  his(await start("I met Robin at the conference", "the owner's circle harvest"), ["-p", "--max-budget-usd", "0.30"], vault, "the owner's circle harvest");
+  sealed(await start("I met Robin at the conference", "the owner's circle harvest"), ["-p", "--output-format", "json", ...SEALED, "--model", "claude-sonnet-5-6", "--max-budget-usd", "0.30"], "the owner's circle harvest");
 
   const all = fs.readFileSync(path.join(tmp, "starts.jsonl"), "utf8").split("\n").filter(Boolean).length;
   assert.equal(all, seen.size, "every model call that was started is one this test looked at");
-  console.log(`One-shot calls: ${seen.size} starts read from a stand-in. A member's fix, title, task, quest, proof, scroll, practice, nightly distill, gardener and circle harvest are sealed, and so are the household's grocery fills and a task from a WhatsApp chat; the owner's own start as the code wrote them.`);
+  console.log(`One-shot calls: ${seen.size} starts read from a stand-in. A member's fix, title, task, quest, proof, scroll, practice, nightly distill, gardener and circle harvest are sealed, and so are the owner's circle harvest, the household's grocery fills and a task from a WhatsApp chat; the owner's own start as the code wrote them.`);
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });
 }

@@ -31,8 +31,8 @@ mana-desktop { display: contents; }
 .mana-win.is-front { box-shadow: 0 0 0 .5px rgb(0 0 0 / .26), 0 0 3px rgb(0 0 0 / .1), 0 18px 40px rgb(0 0 0 / .4); }
 html[data-theme="dark"] .mana-win { box-shadow: 0 0 0 .5px rgb(0 0 0 / .8), 0 8px 20px rgb(0 0 0 / .4); }
 html[data-theme="dark"] .mana-win.is-front { box-shadow: 0 0 0 .5px rgb(0 0 0 / .9), 0 0 3px rgb(0 0 0 / .3), 0 18px 40px rgb(0 0 0 / .6); }
-/* The light catching a dark window's edge. */
-html[data-theme="dark"] .mana-win::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .13); pointer-events: none; }
+/* The light catching a dark window's edge, over the bar too: what fades behind the buttons would cover its corner. */
+html[data-theme="dark"] .mana-win::after { content: ""; position: absolute; z-index: 3; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .13); pointer-events: none; }
 html[data-theme="dark"] .mana-win.is-front::after { box-shadow: inset 0 0 0 1px rgb(255 255 255 / .2); }
 .mana-win.is-new { animation: mana-win-in 150ms cubic-bezier(.2, .8, .2, 1); }
 @keyframes mana-win-in { from { opacity: 0; transform: scale(.965); } }
@@ -79,6 +79,8 @@ mana-desktop[data-moving] .mana-win-body { pointer-events: none; }
 }
 .mana-win:is([data-win="newsroom"], [data-win="lapbook"]) .mana-win-bar::before { content: none; }
 .mana-win:has(client-detail[alone], project-detail[alone]) { --win-ground: var(--bg); }
+/* A screen that is a picture up to the edge (it says so with data-picture): only the blur, no paper. */
+.mana-win:has([data-picture]) { --win-ground: transparent; }
 mana-desktop[data-moving] { user-select: none; -webkit-user-select: none; }
 /* A page's sm:, md:, lg: ask how wide this is (styles/main.css). The chat isn't a page: its own rules ask the screen. */
 .mana-win-body[data-pane] { container: win / inline-size; }
@@ -172,27 +174,27 @@ html[data-desktop] .mana-nav-tooltip { padding: 4px 10px; border-radius: 9px; ba
 /* ── The top bar ── */
 mana-menubar { position: fixed; z-index: 30; left: 0; right: 0; top: var(--desk-strip, 0px); }
 .mana-menubar {
-  display: flex; align-items: center; height: 30px; padding: 0 8px; color: var(--glass-ink); font-size: 13px; font-weight: 500; line-height: 22px; white-space: nowrap;
+  display: flex; align-items: center; height: 34px; padding: 0 8px; color: var(--glass-ink); font-size: 14px; font-weight: 500; line-height: 22px; white-space: nowrap;
   background: var(--glass); box-shadow: 0 .5px 0 rgb(0 0 0 / .12); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); user-select: none; -webkit-user-select: none;
 }
-.mana-menubar-item { display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border-radius: 7px; cursor: default; font-variant-numeric: tabular-nums; }
+.mana-menubar-item { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 9px; border-radius: 7px; cursor: default; font-variant-numeric: tabular-nums; }
 .mana-menubar-item:hover, .mana-menubar-item.is-on, .mana-menubar-item[aria-expanded="true"] { background: var(--glass-soft); }
 .mana-menubar-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
-.mana-menubar-item sc-icon { width: 15px; height: 15px; --sc-icon-stroke-width: 2.1; }
-.mana-menubar .mana-avatar { width: 20px; height: 20px; font-size: 9px; }
+.mana-menubar-item sc-icon { width: 17px; height: 17px; --sc-icon-stroke-width: 2.1; }
+.mana-menubar .mana-avatar { width: 22px; height: 22px; font-size: 10px; }
 .mana-menubar-app { padding: 0 8px 0 4px; font-weight: 700; }
-.mana-menubar .mana-dev-pill { margin: 0; }
+.mana-menubar .mana-dev-pill { margin: 0; font-size: 11px; }
 .mana-menubar-gap { flex: 1; }
-.mana-menubar-count { font-size: 12px; font-weight: 600; }
+.mana-menubar-count { font-size: 13px; font-weight: 600; }
 .mana-times { gap: 12px; }
 .mana-times .is-city { font-weight: 400; } .mana-times b { font-weight: 600; }
-quran-now-playing.is-bar .qnp { height: 24px; margin: 0 4px 0 0; padding: 0 2px 0 8px; border: 0; border-radius: 7px; background: var(--glass-soft); }
-quran-now-playing.is-bar .qnp-label { max-width: 220px; font-size: 12px; color: inherit; }
-quran-now-playing.is-bar .qnp-button { width: 24px; height: 22px; color: inherit; }
-quran-now-playing.is-bar .qnp-button sc-icon { width: 13px; height: 13px; }
+quran-now-playing.is-bar .qnp { height: 28px; margin: 0 4px 0 0; padding: 0 2px 0 8px; border: 0; border-radius: 7px; background: var(--glass-soft); }
+quran-now-playing.is-bar .qnp-label { max-width: 220px; font-size: 13px; color: inherit; }
+quran-now-playing.is-bar .qnp-button { width: 26px; height: 26px; color: inherit; }
+quran-now-playing.is-bar .qnp-button sc-icon { width: 15px; height: 15px; }
 
 .mana-calendar {
-  position: absolute; right: 8px; top: 38px; width: 292px; padding: 14px; border-radius: 16px; color: var(--ink); font-size: 13px;
+  position: absolute; right: 8px; top: 42px; width: 292px; padding: 14px; border-radius: 16px; color: var(--ink); font-size: 13px;
   background: var(--popover); box-shadow: var(--popover-shadow); animation: mana-fade-in 120ms ease-out;
 }
 .mana-calendar button { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 8px; color: var(--muted); cursor: pointer; }

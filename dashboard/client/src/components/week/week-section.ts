@@ -58,6 +58,7 @@ export class WeekSection extends TailwindElement {
   @property({ attribute: false }) taskQuery = "";
   @state() private collapsed = false;
   @state() private hideDone = true;
+  @state() private failed = false; // the week couldn't be read: its list shows anyway, so a task can still be added
 
   @state() private editingTitle = false;
   @state() private titleValue = DEFAULT_WEEK_TITLE;
@@ -98,7 +99,7 @@ export class WeekSection extends TailwindElement {
     // Initial load — fetch goals (group headings) + this week's commitments.
     const s = manaStore.getState();
     if (!s.goals.length) void s.loadGoals().catch(() => undefined);
-    if (s.currentWeek == null) void s.loadCommitments().catch(() => undefined);
+    if (s.currentWeek == null) void s.loadCommitments().catch(() => { this.failed = true; });
   }
   override disconnectedCallback(): void {
     super.disconnectedCallback();
@@ -231,7 +232,8 @@ export class WeekSection extends TailwindElement {
     const doneCount = matches.filter((c) => c.done).length;
     const totalCount = matches.length;
     const closedStuck = filter ? [] : this.closedStuck();
-    const showBody = this.tabbed || !this.collapsed;
+    // Drawn once the week is in: before that it's an empty list its own tasks, and the alert above them, would push down.
+    const showBody = (this.tabbed || !this.collapsed) && (currentWeek != null || this.failed);
     return html`
       <section class="group/section-header flex flex-col gap-1">
         ${this.tabbed

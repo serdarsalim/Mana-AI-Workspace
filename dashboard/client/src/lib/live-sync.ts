@@ -25,7 +25,7 @@ import type { IsoWeek, OpsAction, OpsAddedKind } from "@shared/types";
 type LiveRef = { kind: OpsAddedKind; id: number };
 type LiveView = "goals" | "week" | "ideas";
 type LiveEvent =
-  | { type: "change"; scope: LiveView | "notifications" | "publisher" | "notes" | "projects" | "chat" | "settings"; origin: string | null; file?: string }
+  | { type: "change"; scope: LiveView | "notifications" | "publisher" | "notes" | "projects" | "chat" | "settings" | "circle"; origin: string | null; file?: string }
   | { type: "open"; href: string }
   | { type: "ui"; id: string; req: UiRequest }
   | { type: "agent"; view: LiveView; note: string; week?: IsoWeek; changed: LiveRef[]; added?: LiveRef; removed?: Array<LiveRef & { title: string }>; stay?: boolean };
@@ -110,6 +110,11 @@ function onMessage(e: MessageEvent<string>): void {
   // Chat's article pass rewrote a note: the open note reloads now, not at the next poll.
   if (ev.type === "change" && ev.scope === "notes") {
     window.dispatchEvent(new CustomEvent("mana:note-changed", { detail: { file: ev.file } }));
+    return;
+  }
+  // WhatsApp brought somebody in Circles a new day: an open Circles reads again.
+  if (ev.type === "change" && ev.scope === "circle") {
+    document.dispatchEvent(new CustomEvent("circle-live"));
     return;
   }
   if (ev.type === "change" && ev.scope === "projects") {

@@ -1,4 +1,7 @@
-// How Circles writes people and dates. Pure, so it has a test (circle-format.test.ts).
+// How Circles writes people and dates, and finds somebody by a few letters. Pure, so it has a test (circle-format.test.ts).
+
+import type { Contact, Reason } from "@shared/lib/circle-model";
+import { fold } from "../../lib/chat-mentions";
 
 /** What they do, on one line. A role that already names the company doesn't repeat it: "Product Leader, Nartio". */
 export function roleLine(p: { title: string | null; company: string | null }): string {
@@ -30,6 +33,25 @@ export function Ago(sec: number, nowSec: number): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
+/** "every few days", "every 3 weeks", "every month": how often, as he'd say it. */
+export function every(days: number): string {
+  if (days < 6) return "every few days";
+  const [n, unit] = days < 25 ? [Math.round(days / 7), "week"] : days < 320 ? [Math.round(days / 30.4), "month"] : [1, "year"];
+  return n === 1 ? `every ${unit}` : `every ${n} ${unit}s`;
+}
+
+/** "Talked 3 weeks ago", or "Met" when that was the last time. For somebody whose last time is known. */
+export function lastText(p: Pick<Contact, "last_talked_at" | "last_met_at">, nowSec: number): string {
+  const talked = p.last_talked_at ?? 0, met = p.last_met_at ?? 0;
+  return `${met > talked ? "Met" : "Talked"} ${ago(Math.max(talked, met), nowSec)}`;
+}
+
+/** Why he'd reach out to somebody now, on one line. wants: the rhythm he wants with them, as its label says it. */
+export function reasonText(p: Contact, reason: Reason, wants: string, nowSec: number): string {
+  if (reason.why === "planned") return `You planned to catch up ${reason.day === ymd(nowSec) ? "today" : `on ${dayText(reason.day, nowSec)}`}`;
+  return `${lastText(p, nowSec)}, ${reason.why === "usual" ? `usually ${every(p.usual_days!)}` : `you want ${wants.toLowerCase()}`}`;
+}
+
 /** "30 June", with the year when it isn't this one. iso: yyyy-mm-dd. */
 export function dayText(iso: string, nowSec: number, weekday = false): string {
   const d = new Date(`${iso}T12:00:00`);
@@ -53,8 +75,16 @@ export function nameColor(name: string): string {
 
 /** The WhatsApp names to offer for somebody: the ones with their first name first, and never one that's taken. */
 export function offered(name: string, names: string[], taken: ReadonlySet<string>): string[] {
-  const plain = (s: string) => s.toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "");
-  const first = plain(name).split(/\s+/)[0] ?? "";
-  const like = (n: string) => (first && plain(n).split(/\s+/).includes(first) ? 0 : 1);
+  const first = fold(name).split(/\s+/)[0] ?? "";
+  const like = (n: string) => (first && fold(n).split(/\s+/).includes(first) ? 0 : 1);
   return names.filter((n) => !taken.has(n)).sort((a, b) => like(a) - like(b) || a.localeCompare(b));
+}
+
+/** Who he means by a few letters, typed on any keyboard: everybody with each of the words in their name or in what's
+ *  known about them (about), the names first. */
+export function findPeople<P extends { name: string }>(people: readonly P[], query: string, about: (p: P) => ReadonlyArray<string | null>): P[] {
+  const words = fold(query).split(/\s+/).filter(Boolean);
+  const has = (text: string) => words.every((w) => text.includes(w));
+  const found = people.map((p) => ({ p, name: has(fold(p.name)), any: has(fold([p.name, ...about(p)].join(" "))) })).filter((x) => x.any);
+  return [...found.filter((x) => x.name), ...found.filter((x) => !x.name)].map((x) => x.p);
 }

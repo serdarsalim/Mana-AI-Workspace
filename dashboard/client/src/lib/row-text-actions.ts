@@ -17,10 +17,11 @@ export function commitQuoteSource(goalTitle?: string | null): string {
 }
 
 /** `topic` names the thing asked about ("task:12"): the chat continues the open
- * chat only when that chat was started from the same thing, else starts a new one. */
-export function quoteInChat(text: string, from: string, topic?: string): void {
+ * chat only when that chat was started from the same thing, else starts a new one.
+ * `ask` is a question put in the box, ready to send or change. */
+export function quoteInChat(text: string, from: string, topic?: string, ask?: string): void {
   document.dispatchEvent(new CustomEvent("mana-reveal-chat"));
-  const detail = { text, from, topic };
+  const detail = { text, from, topic, ask };
   requestAnimationFrame(() => document.dispatchEvent(new CustomEvent("mana-chat-quote", { detail })));
 }
 

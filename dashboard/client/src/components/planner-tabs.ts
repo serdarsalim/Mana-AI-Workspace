@@ -11,7 +11,7 @@
 // the sections themselves render header-less in `tabbed` mode.
 
 import { openGoalsSheet } from "@/components/goals/goals-sheet";
-import { html, nothing } from "lit";
+import { html, nothing, type PropertyValues } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { api } from "@/api/client";
 import { customElement, property, state } from "lit/decorators.js";
@@ -46,6 +46,8 @@ function tabOrder(raw: string | undefined | null): TabKey[] {
 }
 
 const ACTIVE_KEY = "mana.cockpit.plannerTab";
+// The badges as this browser last had them: in the first paint, so no tab moves when the lists answer.
+const COUNTS_KEY = "mana.cockpit.plannerCounts";
 // How long the "what just changed" note stays beside the tabs.
 const NOTE_MS = 6000;
 
@@ -77,10 +79,10 @@ export class PlannerTabs extends TailwindElement {
     ideas: TITLE_CFG.ideas.def,
     goals: TITLE_CFG.goals.def,
   };
-  @state() private ideasCount = 0;
-  // Badges for the other two tabs: active goals, and open tasks this week.
-  @state() private goalsCount = 0;
-  @state() private weekCount = 0;
+  // The tabs' badges: parked ideas, active goals, and open tasks this week. Null until one is known.
+  @state() private ideasCount: number | null = null;
+  @state() private goalsCount: number | null = null;
+  @state() private weekCount: number | null = null;
   private unsubCounts?: () => void;
   @state() private editing: TabKey | null = null;
   // Drag-onto-tab: what's being dragged (from the mounted list), and which tab
@@ -105,6 +107,12 @@ export class PlannerTabs extends TailwindElement {
       if (v) seeded[k] = v;
     }
     this.titles = seeded;
+    try {
+      const last = JSON.parse(localStorage.getItem(COUNTS_KEY) ?? "{}") as Partial<Record<TabKey, number | null>>;
+      this.weekCount = last.week ?? null;
+      this.ideasCount = last.ideas ?? null;
+      this.goalsCount = last.goals ?? null;
+    } catch { /* they come with the lists */ }
 
     void fetch("/api/settings")
       .then((r) => r.json())
@@ -145,6 +153,11 @@ export class PlannerTabs extends TailwindElement {
     // Outcomes of list moves (lib/planner-moves.ts), wherever they were dropped.
     document.addEventListener("mana-planner-note", this.onPlannerNote);
     document.addEventListener("keydown", this.onHistoryKey);
+  }
+
+  protected override updated(changed: PropertyValues): void {
+    if (!["weekCount", "ideasCount", "goalsCount"].some((k) => changed.has(k))) return;
+    try { localStorage.setItem(COUNTS_KEY, JSON.stringify({ week: this.weekCount, ideas: this.ideasCount, goals: this.goalsCount })); } catch { /* private mode */ }
   }
 
   private onHistoryKey = (e: KeyboardEvent): void => { if (hearsKeys(this)) onPlannerHistoryKey(e); };
@@ -442,6 +455,7 @@ export class PlannerTabs extends TailwindElement {
     const isActive = this.active === k;
     const armed = this.isDropTarget(k);
     const over = this.dragOverTab === k;
+    const count = this.countFor(k);
     // A segmented control: the open tab is a raised segment. A drag that can
     // land on a tab tints it (styled in main.css by data-drop).
     return html`<button
@@ -464,17 +478,17 @@ export class PlannerTabs extends TailwindElement {
       ${this.reorderOver === k && this.reorderKey !== k
         ? html`<span aria-hidden="true" style="position:absolute;top:2px;bottom:2px;width:2px;border-radius:2px;background:var(--accent);${this.reorderAfter ? "right:0;" : "left:0;"}"></span>` : nothing}
       <span class="tab-label" data-label=${this.titles[k]}>${this.titles[k]}</span>
-      ${this.countFor(k) > 0
-        ? html`<span
-            class="tab-count text-[11px] font-normal text-muted px-1.5 py-0.5 rounded-full leading-none"
+      ${count === 0
+        ? nothing
+        : html`<span
+            class="tab-count text-[11px] font-normal text-muted px-1.5 py-0.5 rounded-full leading-none ${count == null ? "invisible" : ""}"
             style="background:color-mix(in srgb, var(--color-muted) 13%, transparent);"
-            >${this.countFor(k)}</span
-          >`
-        : nothing}
+            >${count ?? 0}</span
+          >`}
     </button>`;
   }
 
-  private countFor(k: TabKey): number {
+  private countFor(k: TabKey): number | null {
     return k === "ideas" ? this.ideasCount : k === "goals" ? this.goalsCount : this.weekCount;
   }
 

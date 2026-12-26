@@ -1,0 +1,29 @@
+#!/bin/bash
+# Circles' daily pull from the WhatsApp app on this Mac. install.sh puts it in ~/bin and into Claude Code's settings as
+# a hook on each of the owner's messages, and the first message of the day starts the pull. It's Claude that starts it
+# because macOS lets the Claude app read WhatsApp's files and refuses a launchd job.
+# (why: docs/decisions/0098-claude-starts-the-daily-whatsapp-pull.md)
+#
+# The hook returns at once and prints nothing: what it prints would land in the chat. A pull that can't work yet, or
+# fails, is tried again with a message an hour or more later. To pull right away: ~/bin/mana-circle-whatsapp --now
+JOBS="$HOME/.cache/mana-jobs"
+DONE="$JOBS/circle-whatsapp.day"    # the day of the last pull that went through
+TRIED="$JOBS/circle-whatsapp.tried" # touched when one starts
+TODAY="$(date +%F)"
+
+if [ "$1" != "--now" ]; then
+  [ "$CLAUDE_CODE_ENTRYPOINT" = claude-desktop ] || exit 0 # from any other app macOS would ask the owner, or refuse
+  [ "$(cat "$DONE" 2>/dev/null)" = "$TODAY" ] && exit 0
+  [ -n "$(find "$TRIED" -mmin -60 2>/dev/null)" ] && exit 0
+  mkdir -p "$JOBS" "$HOME/Library/Logs" && touch "$TRIED"
+  nohup "$0" --now >> "$HOME/Library/Logs/mana-circle-whatsapp.log" 2>&1 < /dev/null &
+  exit 0
+fi
+
+export PATH="/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin"
+[ -f "$HOME/.mana/env" ] && set -a && . "$HOME/.mana/env" && set +a
+: "${MANA_COCKPIT_URL:?set MANA_COCKPIT_URL in ~/.mana/env}"
+export MANA_JOB_TIMEOUT="${MANA_JOB_TIMEOUT:-240}"
+PULL=(node --disable-warning=ExperimentalWarning "$HOME/bin/mana-circle-whatsapp.mjs")
+"${PULL[@]}" --ready || exit 0 # not a failed run: nothing is reported, and nobody gets a card
+"$HOME/bin/mana-run-job" circle-whatsapp "${PULL[@]}" && echo "$TODAY" > "$DONE"

@@ -20,7 +20,7 @@ export const dockGrow = (settings: Record<string, string> | null) => DOCK_GROW.f
 export const CHAT = "chat";
 
 /** The top bar's height, and the strip on the left the Dock floats in. */
-export const BAR_H = 30;
+export const BAR_H = 34;
 export const DOCK_W = 84;
 
 const WINDOWS_KEY = "mana.desktop.windows";
@@ -98,6 +98,7 @@ const OPENINGS: Record<string, Opening> = {
   books: { size: { w: 1120, h: 820 } },
   lapbook: { size: { w: 980, h: 760 } },
   newsroom: { size: { w: 1280, h: 840 }, min: { w: 520, h: 360 } },
+  town: { size: { w: 1280, h: 840 }, min: { w: 380, h: 420 } },
   "been-to": { size: { w: 1160, h: 760 } },
   finance: { size: { w: 1120, h: 780 } },
   grocery: { size: { w: 760, h: 760 } },

@@ -22,7 +22,7 @@ import { clientKey, type ProjectsList } from "./projects-list";
 import "./projects-list";
 import "./project-detail";
 import "./client-detail";
-import type { ProjectDetailView } from "./project-detail";
+import { hasCatalog, readCatalog, type ProjectDetailView } from "./project-detail";
 import { pageHash } from "@/lib/desktop";
 import { onScreenName, sayOnScreen } from "@/store/on-screen";
 
@@ -40,6 +40,7 @@ export class OfficeSection extends TailwindElement {
   @state() private clientId: number | null = null;
   @state() private projects?: ProjectSummary[] | null; // the list's; null when it couldn't read them
   @state() private beside = false;
+  @state() private catalogIn = hasCatalog(); // the catalog was read, or couldn't be
   private asked: number | null = null; // the project the address names, until the list has it
   private rereading = false; // the list is being read again from the server, for a project the saved copy doesn't have
   private finding = false; // the client the address names is still being looked for
@@ -61,6 +62,7 @@ export class OfficeSection extends TailwindElement {
     this.resize.observe(this);
     this.read(pageHash(this));
     if (!this.finding) void loadClients();
+    void readCatalog().then(() => { this.catalogIn = true; });
   }
 
   override disconnectedCallback(): void {
@@ -105,6 +107,13 @@ export class OfficeSection extends TailwindElement {
     const client = clients.find((c) => clientKey(c.id) === last);
     const project = client ? null : this.projects.find((p) => p.key === last) ?? firstProject(this.projects);
     if (client || project) this.show(project, client?.id ?? null);
+  }
+
+  /** What the layout of a project's page hangs on is in, or couldn't be read: its client (a card beside the work, a line
+   *  in the header) and its catalog entry (the header's buttons). Drawn before that, it would move as they came in. */
+  private get ready(): boolean {
+    const { loaded, failed } = clientsStore.getState();
+    return this.catalogIn && (loaded || failed);
   }
 
   private get selected(): string | null {
@@ -166,21 +175,20 @@ export class OfficeSection extends TailwindElement {
     const staleDays = this.list?.staleDays ?? 14;
     const { beside, open, clientId } = this;
     const page = open != null || clientId != null;
+    // One place for whatever is open: the last one is gone before the next measures how wide it is, which decides its columns.
     return html`
       <div class="flex min-h-0 flex-1">
         <projects-list class="${beside ? "flex w-64 shrink-0 border-r border-line" : page ? "hidden" : "flex min-w-0 flex-1"} h-full flex-col bg-surface"
           .beside=${beside} .selected=${this.selected}
           @projects-read=${(e: CustomEvent<ProjectSummary[] | null>) => this.onRead(e.detail)}
           @open-project=${onProject} @open-client=${onClient}></projects-list>
-        ${open
+        ${open && this.ready
           ? keyed(open.key, html`<project-detail class="flex h-full min-w-0 flex-1 flex-col" .project=${open} .staleDays=${staleDays} .alone=${!beside}
               @open-client=${onClient} @close-project=${() => this.onClose()} @project-saved=${() => void this.list.reload(true)}></project-detail>`)
-          : nothing}
-        ${clientId != null
+          : clientId != null
           ? keyed(clientId, html`<client-detail class="flex h-full min-w-0 flex-1 flex-col" .client=${this.client} .projects=${this.projects} .staleDays=${staleDays} .alone=${!beside}
               @open-project=${onProject} @close-client=${() => this.onClose()} @reload=${() => this.reload()}></client-detail>`)
-          : nothing}
-        ${beside && !page ? html`<div class="flex-1 bg-bg"></div>` : nothing}
+          : beside || page ? html`<div class="flex-1 bg-bg"></div>` : nothing}
       </div>
     `;
   }
