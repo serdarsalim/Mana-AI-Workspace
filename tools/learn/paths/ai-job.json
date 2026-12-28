@@ -1,0 +1,2301 @@
+{
+ "title": "An interview at an AI company",
+ "goal": "In six months you apply for a job that brings AI to customers, with proof behind every sentence. You need one client or workplace to work with. Nobody can promise you the interview.",
+ "chapters": [
+  {
+   "id": "count-first",
+   "title": "Count it before you touch it",
+   "skill": "Find the real problem at a client, and put a number on it before anything changes",
+   "why": {
+    "text": "Once the AI is running, nobody can count how it was before. Without that number, nobody has to believe your after."
+   },
+   "prize": {
+    "name": "A before sheet the client has confirmed",
+    "thing": "chart"
+   },
+   "land": "meadow",
+   "stops": [
+    {
+     "id": "first-answer",
+     "kind": "speak",
+     "title": "The question you'll get three times",
+     "minutes": 5,
+     "ask": "A hiring team says: tell us about an AI agent you put into production. Answer now, without preparing. No number? Say so and go on. The same question comes back in month three and in month six, with the same seconds and the same five points.",
+     "to": [
+      "manager",
+      "director",
+      "engineer"
+     ],
+     "seconds": [
+      90,
+      150
+     ],
+     "points": [
+      "What was going wrong before, with one number",
+      "What you built, in words the front desk would use",
+      "The same number afterwards, and who counted it",
+      "What went wrong, and what you changed because of it",
+      "What you'd do differently next time"
+     ],
+     "tip": "Start with the client's problem and leave the technology for later. Keep the recording. It's the only one of the three that's allowed to be bad."
+    },
+    {
+     "id": "monday-morning",
+     "kind": "watch",
+     "title": "Four months of scoping, four hours of work",
+     "minutes": 8,
+     "video": "1OMHGsUZiqA",
+     "by": "Vinoo Ganesh, Kepler, earlier at Palantir",
+     "from": 302,
+     "to": 690,
+     "asks": [
+      {
+       "ask": "The VP had written 47 pages. What did the dispatcher do with all that information on a Monday morning?",
+       "options": [
+        "Check for late trucks, then make a call",
+        "Compare all 14 metrics with the week before",
+        "Export the numbers for the VP",
+        "Plan the routes for the whole week"
+       ],
+       "right": 0,
+       "why": "One check, one call. A Slack alert did it, built in four hours after four months of scoping. The question that found it: what's the first thing you do with this?"
+      },
+      {
+       "ask": "An engineer refused a better file format for about a year. What got her to say yes?",
+       "options": [
+        "A page with a year of savings worked out",
+        "A decision by her manager",
+        "A small viewer, built the same night",
+        "A trial with a tenth of the data"
+       ],
+       "right": 2,
+       "why": "She opened files with a double click to check them, and nothing on her computer opened the new format. They only saw it by sitting next to her. She approved it within two days."
+      },
+      {
+       "ask": "You're watching a client at work. Which moment does he tell you to write down?",
+       "options": [
+        "She says that the software is fine",
+        "She takes out her phone halfway through a task",
+        "She asks when yours will be ready",
+        "She opens a report she has built for her boss herself"
+       ],
+       "right": 1,
+       "why": "The phone means the tool is too slow or can't do it. The other signs on his list: copying between two windows, doing the same thing twice, and the words 'I have to'."
+      }
+     ]
+    },
+    {
+     "id": "eighteen-pages",
+     "kind": "talk",
+     "title": "Eighteen pages of wishes",
+     "minutes": 15,
+     "who": {
+      "look": "manager",
+      "name": "Marit",
+      "about": "runs the service desk of a lift company in Trondheim"
+     },
+     "opening": "Thanks for coming. I've written it all down, eighteen pages. We need an AI that answers every fault call, day and night, in four languages, with a dashboard for the board. Three suppliers are quoting. If you can be live by March, you're in. So, what does it cost?",
+     "turns": 9,
+     "facts": [
+      {
+       "id": "count",
+       "text": "140 calls a week, and only 22 of them outside office hours"
+      },
+      {
+       "id": "same",
+       "text": "Four in ten callers have called before. They want to know when the technician comes"
+      },
+      {
+       "id": "phones",
+       "text": "Odd, the planner, phones each technician to find out where he is"
+      },
+      {
+       "id": "stuck",
+       "text": "If somebody is stuck in a lift, a person has to answer within 30 seconds. It's in the contracts"
+      },
+      {
+       "id": "fine",
+       "text": "Arriving later than four hours costs them 400 euros. That happened 31 times last quarter"
+      },
+      {
+       "id": "signer",
+       "text": "Solveig, the technical director, signs off everything that touches a fault call"
+      },
+      {
+       "id": "shelf",
+       "text": "They bought a dashboard two years ago. Nobody has opened it since the first month"
+      }
+     ],
+     "questions": [
+      {
+       "id": "last-bad",
+       "text": "Walk me through the last fault call that went badly.",
+       "reply": "Tuesday. A block of flats, the lift stood still, nobody in it. They called at nine, at eleven and at one. Each time we said: he's on his way. He came at half past two. Later than four hours means 400 euros for us. That was 31 times last quarter.",
+       "finds": [
+        "fine"
+       ],
+       "trust": 1
+      },
+      {
+       "id": "three-times",
+       "text": "Why did they have to call three times?",
+       "reply": "Because we've got nothing to tell them. Odd has to phone the technician to hear where he is, and the technician is lying under a lift. Four in ten of our calls are like that. The same people, asking when.",
+       "finds": [
+        "same",
+        "phones"
+       ],
+       "trust": 1,
+       "after": "last-bad"
+      },
+      {
+       "id": "hours",
+       "text": "How many calls come in, and at what time of day?",
+       "reply": "140 a week. Nights and weekends, wait, I've got it here. 22. I'd have said more, to be honest.",
+       "finds": [
+        "count"
+       ],
+       "trust": 1
+      },
+      {
+       "id": "callers-want",
+       "text": "What do most callers want to know?",
+       "reply": "When he's coming. Four in ten have already called once that day. We don't know either, so Odd phones around.",
+       "finds": [
+        "same",
+        "phones"
+       ]
+      },
+      {
+       "id": "beside-odd",
+       "text": "If I sat next to Odd on a Monday, what would I see?",
+       "reply": "A man with two phones. The list is on his screen, and he calls each technician to hear where he is. Twenty times before lunch, or thirty.",
+       "finds": [
+        "phones"
+       ],
+       "trust": 1
+      },
+      {
+       "id": "never-machine",
+       "text": "Which call may never end up with a machine?",
+       "reply": "Somebody stuck in a lift. A person answers within 30 seconds, that's in every contract. And Solveig, our technical director, signs everything that touches a fault call. She hasn't seen my eighteen pages yet.",
+       "finds": [
+        "stuck",
+        "signer"
+       ],
+       "trust": 1
+      },
+      {
+       "id": "solveig-reads",
+       "text": "What would Solveig say if she read the eighteen pages tonight?",
+       "reply": "She'd stop on page two and ask about the person in the lift. Then she'd ask what became of the last thing we bought. A dashboard, two years ago. Nobody has opened it since the first month.",
+       "finds": [
+        "shelf"
+       ],
+       "trust": 1,
+       "after": "never-machine"
+      },
+      {
+       "id": "bought-before",
+       "text": "What have you bought for this before?",
+       "reply": "A dashboard, two years ago. Very nice colours. After the first month nobody opened it.",
+       "finds": [
+        "shelf"
+       ]
+      },
+      {
+       "id": "who-yes",
+       "text": "Who else has to say yes?",
+       "reply": "Only me. Well, and Solveig. She signs whatever touches a fault call, because of the people who get stuck. For them a person has to pick up within 30 seconds.",
+       "finds": [
+        "signer",
+        "stuck"
+       ]
+      },
+      {
+       "id": "late-cost",
+       "text": "What does it cost you when it goes wrong?",
+       "reply": "400 euros each time the technician is later than four hours. 31 times last quarter. My boss knows that number by heart.",
+       "finds": [
+        "fine"
+       ]
+      },
+      {
+       "id": "languages",
+       "text": "Which four languages do you need?",
+       "reply": "Norwegian, English, Polish and Arabic. Page six. Nearly everybody speaks Norwegian with us, but it looked good on the list.",
+       "trust": 0
+      },
+      {
+       "id": "board-view",
+       "text": "What should the board see on the dashboard?",
+       "reply": "Everything. Calls by hour, by region, by lift. It's on pages nine to fourteen, with drawings.",
+       "trust": 0
+      },
+      {
+       "id": "march-fixed",
+       "text": "Is March fixed?",
+       "reply": "The board meets in March, and I want to have something in my hand. What it is, they don't mind much.",
+       "trust": 0
+      },
+      {
+       "id": "show-demo",
+       "text": "Shall I show you what a voice agent sounds like today?",
+       "reply": "Sure. Nice voice. The supplier who was here yesterday had one like it.",
+       "trust": -1
+      }
+     ],
+     "offers": [
+      {
+       "text": "An agent for nights and weekends only. That's small and safe, and you'd be live in four weeks.",
+       "reply": "That's 22 calls a week. I'd pay for a year, and the block of flats would still call three times. Thank you, I'll put it next to the others."
+      },
+      {
+       "text": "All eighteen pages in three steps, with the fault calls first and the dashboard in time for March.",
+       "reply": "You're the third one to offer me that. Solveig stopped the other two this morning. She asked what happens to the person in the lift."
+      },
+      {
+       "text": "Two mornings next to Odd. Then one thing first: callers get a message when the technician sets off.",
+       "right": true,
+       "reply": "That isn't in my eighteen pages. But it's four calls in ten. And Solveig will like it, because nobody who's stuck ever reaches a machine. Come on Monday, Odd starts at seven."
+      },
+      {
+       "text": "A live map of all technicians, so that Odd can see at once who is where and send the nearest one.",
+       "reply": "Odd would love it. The woman who called at nine still knows nothing, so she calls again at eleven. And we've got one screen already that nobody opens."
+      }
+     ]
+    },
+    {
+     "id": "before-sheet",
+     "kind": "do",
+     "title": "The numbers, while they exist",
+     "minutes": 70,
+     "ask": "Pick a client, or the place where you work, where AI is about to take over a job. Once it runs, nobody can count how it was without it. Take the numbers now. You're done when somebody there has confirmed the sheet in writing.",
+     "steps": [
+      "Ask for two weeks of calls, emails or tickets: time, length, answered or not. Only counts, nothing about single customers",
+      "Work out two shares: what nobody answered, and what came in outside opening hours. Shares, because no two seasons are alike",
+      "Take 40 messages and note the minutes until the first answer. Write down the one in the middle",
+      "Let the people at the desk keep a tally for seven days: what did somebody want? Five columns are enough",
+      "One sentence at the bottom: when the AI runs, this number goes from here to there by this date",
+      "Send them the sheet with one question: is this what your weeks look like?",
+      "Put the sheet where you'll find it in month four. You'll count the same things again"
+     ],
+     "proof": "photo",
+     "saves": true
+    },
+    {
+     "id": "at-the-gate",
+     "kind": "watch",
+     "title": "58 minutes at the gate",
+     "minutes": 13,
+     "video": "rGBE-noOcIA",
+     "by": "Dylan, earlier at Palantir, on Aced",
+     "from": 112,
+     "to": 815,
+     "asks": [
+      {
+       "ask": "Cleaning takes 25 minutes where 15 are expected. Which question changed the case after that?",
+       "options": [
+        "What would a second crew cost?",
+        "Which aircraft are the dirtiest?",
+        "How long does it wait before cleaning starts?",
+        "Could boarding start during the cleaning?"
+       ],
+       "right": 2,
+       "why": "Cleaning also starts late. Whoever only makes the crew faster leaves all the waiting in there."
+      },
+      {
+       "ask": "Crews are free while aircraft stand and wait. What does he cross off his list after that?",
+       "options": [
+        "Too few people",
+        "A schedule that's too tight",
+        "Slow cleaning",
+        "Late arrivals"
+       ],
+       "right": 0,
+       "why": "If somebody is free, hiring won't help, and the airline had said no to more staff anyway. What's left is who goes where, and when."
+      },
+      {
+       "ask": "The supervisor sends the crews out by radio. What can't he see while he does it?",
+       "options": [
+        "Which flights are due",
+        "Which gate has changed",
+        "How long a cleaning should take",
+        "Where his crews are right now"
+       ],
+       "right": 3,
+       "why": "He has the schedule and a radio, and he keeps the rest in his head. That's a hole software can fill without one new person."
+      },
+      {
+       "ask": "Early on he asked: speed, cost or punctual departures? What did he learn from the answer?",
+       "options": [
+        "The target had moved to 40 minutes",
+        "More staff was off the table",
+        "Other airports had to be included",
+        "The budget had already been spent"
+       ],
+       "right": 1,
+       "why": "Punctual departures, without adding people. That one answer ruled out half of the obvious solutions before he'd drawn anything."
+      }
+     ]
+    },
+    {
+     "id": "nine-days",
+     "kind": "pick",
+     "title": "Nine days for a refund",
+     "minutes": 10,
+     "who": {
+      "look": "shopkeeper",
+      "name": "Tibor",
+      "about": "runs returns for an online shoe shop in Győr"
+     },
+     "rounds": [
+      {
+       "says": "Customers wait nine days for their money. We promise three. So they write to us, 260 messages a week, all with the same question. I want a chat agent that answers them. You've got ten minutes.",
+       "options": [
+        {
+         "text": "What should it say to somebody whose refund is late, and which languages would you need?",
+         "good": 0,
+         "reply": "That it's coming. Friendly, please, and in three languages. And could it offer them a voucher as well? You're designing now, and you don't know yet why anything is late."
+        },
+        {
+         "text": "What happens to a parcel from the day it arrives until the money goes out?",
+         "good": 2,
+         "reply": "It arrives, it waits, somebody opens it, checks it, books it, and the bank pays. The opening and checking take four minutes. The waiting, hm, I'd have to look that up."
+        },
+        {
+         "text": "How many of the 260 could an agent answer without a person?",
+         "good": 1,
+         "reply": "All of them, I suppose. The answer is always the same: not yet. Hm. That doesn't help anybody much, does it?"
+        }
+       ]
+      },
+      {
+       "says": "I've looked it up. The bank needs one day. The work on a parcel is four minutes. The rest of the nine days it stands in the hall.",
+       "options": [
+        {
+         "text": "Then you're short of people who open parcels.",
+         "good": 0,
+         "reply": "That's what my team leader says every Friday. But they open 400 a day and only 390 come in. So it can't be that, can it?"
+        },
+        {
+         "text": "Then the agent could tell people on which day their parcel gets opened.",
+         "good": 1,
+         "reply": "It could, if anybody knew. There are thousands in there. We don't know which one stands where."
+        },
+        {
+         "text": "How many stand there now, how many come in a day, and how many do you open?",
+         "good": 2,
+         "reply": "3,100 in the hall. 390 come in, we open 400. When I say it like that, it sounds as if we're fine."
+        }
+       ]
+      },
+      {
+       "says": "So: 390 in, 400 out, 3,100 in the hall. My team leader wants two more people for good. My boss wants the chat agent. And you?",
+       "options": [
+        {
+         "text": "Clear the 3,100 once. That's about 207 hours of work. After that a parcel waits a day.",
+         "good": 2,
+         "reply": "3,100 times four minutes. 207 hours, that's a few weekends with the crew. And then it runs with the people I have? Nobody has ever put it to me like that."
+        },
+        {
+         "text": "Two more people, but only for three months. Then the hall is empty, and we look at it again.",
+         "good": 1,
+         "reply": "That would empty it. It also costs me three months of wages for 207 hours of work, and in April I have to send two people home."
+        },
+        {
+         "text": "The agent first. It takes the 260 messages off your desk while you deal with the hall.",
+         "good": 0,
+         "reply": "My boss will be pleased. In spring they get an answer in three seconds and their money after nine days. The first review says: now a robot tells me to wait."
+        }
+       ]
+      },
+      {
+       "says": "My boss will ask what she gets for those weekends. What do I write down as the goal?",
+       "options": [
+        {
+         "text": "260 messages a week go down to 50.",
+         "good": 1,
+         "reply": "That'll probably happen. It also happens when people give up and stop writing. She's seen that trick before."
+        },
+        {
+         "text": "Much faster refunds and clearly fewer messages, already in the first quarter.",
+         "good": 0,
+         "reply": "She wrote 'how much faster?' in the margin and gave it back to me."
+        },
+        {
+         "text": "From nine days to three by the end of March. Counted for every parcel of one week.",
+         "good": 2,
+         "reply": "She can check that without calling you. And it's the same count that gave us the nine, so she'll believe it."
+        }
+       ]
+      },
+      {
+       "says": "Good. And the chat agent? I've already told the team that it's coming.",
+       "options": [
+        {
+         "text": "We build a small one, for questions about the status only. Then nobody has to lose face.",
+         "good": 1,
+         "reply": "That's kind of you. In April it answers eleven questions a week, and I pay for it every month."
+        },
+        {
+         "text": "We do both at once. The team is expecting it, and it saves a month.",
+         "good": 0,
+         "reply": "And in March nobody knows which of the two did it. My boss will ask you exactly that."
+        },
+        {
+         "text": "When the hall is empty, we count the messages for a week. Then we decide.",
+         "good": 2,
+         "reply": "So maybe I won't need it. You've just talked yourself out of an order, do you know that? My boss wants to meet you. We've got two more halls."
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "sixty-minutes",
+     "kind": "do",
+     "title": "One hour beside somebody else's work",
+     "minutes": 90,
+     "test": true,
+     "ask": "Sit next to somebody whose work you don't know: a clinic desk, a workshop, a shop, an office nearby. You only watch and count. You pass when that person signs two things: the number is right, and yes, this annoys me most.",
+     "steps": [
+      "Ask for one hour of an ordinary morning. Say that you're not selling anything and won't take photos of customers or screens",
+      "For thirty minutes, give no advice. Make a mark for every copy and paste, every phone picked up, every 'I have to'",
+      "Take what came back most often. Count it, and time it three times",
+      "Ask: what's the first thing you do once you've got that? And who waits for it?",
+      "Too few hands, or things standing around? Write down what you saw that rules one of them out",
+      "One sentence on paper: if this changes, the number goes from here to there by that date",
+      "Pass: they sign the number and the sentence. If they correct you, count again and come back"
+     ],
+     "proof": "photo"
+    }
+   ]
+  },
+  {
+   "id": "on-paper",
+   "title": "Put it on paper",
+   "skill": "Write a scope that two strangers read the same way, and turn down extra work without losing the client",
+   "why": {
+    "text": "A page that two people read differently turns into extra work, and you're the one who does it. Better to find that out before anybody signs."
+   },
+   "prize": {
+    "name": "A one-page scope you can use again",
+    "thing": "plan"
+   },
+   "land": "pines",
+   "stops": [
+    {
+     "id": "tonight",
+     "kind": "spot",
+     "title": "This scope goes out tonight",
+     "minutes": 8,
+     "ask": "The client gets this page in an hour. Mark the lines that will cost you a weekend later.",
+     "of": "A chat agent for a printing works, one page",
+     "parts": [
+      {
+       "text": "Goal: requests for a quote answered within one hour go from 31 to 80 percent, counted over the same two weeks."
+      },
+      {
+       "text": "The agent answers customers in a natural and helpful way.",
+       "flaw": "Nobody can ever say that this is done. On day 30 the owner finds one stiff sentence, and you work on for nothing. Name the 30 requests it has to get right."
+      },
+      {
+       "text": "The printing works provides the price list and the paper types.",
+       "flaw": "Who, and by which day? Without a name and a date you're the one who waits in week three, and your go-live date stays where it was."
+      },
+      {
+       "text": "Day 10: closed test with 30 old requests. The sales manager marks each answer: I'd send it, or I wouldn't."
+      },
+      {
+       "text": "Day 20: live on the website, if at least 26 of the 30 were marked 'I'd send it'."
+      },
+      {
+       "text": "Reminders for late payers, bookkeeping and WhatsApp are not part of this."
+      },
+      {
+       "text": "Changes after go-live are included.",
+       "flaw": "The most expensive line on the page. How many, and until when? As it stands, the answer is: all of them, for ever."
+      },
+      {
+       "text": "Every day that something from the printing works is late moves go-live by one day."
+      },
+      {
+       "text": "The owner or his deputy accepts the work.",
+       "flaw": "The owner says yes on day 30. On day 33 a list arrives from his deputy. One name."
+      },
+      {
+       "text": "The price is fixed. Hosting and model use are billed at cost, up to 90 euros a month."
+      },
+      {
+       "text": "The team gets a training at the end.",
+       "flaw": "You show slides, they nod, and in week six they call you about every price. Write: on day 28, two people from sales change a price in the agent without you."
+      }
+     ]
+    },
+    {
+     "id": "thousand-dollars",
+     "kind": "watch",
+     "title": "He wants it for a thousand",
+     "minutes": 6,
+     "video": "RFk8ZmIDrFM",
+     "by": "Chris Do and Mo, The Futur",
+     "from": 0,
+     "to": 296,
+     "asks": [
+      {
+       "ask": "What does Chris work out before he says anything about a price?",
+       "options": [
+        "What a video like this usually costs",
+        "How many days the shoot would take",
+        "What two or three more customers a day bring in",
+        "What Mo paid for his last campaign"
+       ],
+       "right": 2,
+       "why": "250 dollars a day, 7,500 a month. Only then does he ask whether 1,000 fits a problem of that size."
+      },
+      {
+       "ask": "Mo asks him to guarantee the 7,500. How does Chris answer?",
+       "options": [
+        "He's only comparing the effort with the result",
+        "He'd give half of the money back",
+        "He'd guarantee it, but only for a much higher fee",
+        "He's done it for other shops before"
+       ],
+       "right": 0,
+       "why": "One number shows how big the problem is. The other one would be a promise. He uses the first and refuses to sign the second."
+      },
+      {
+       "ask": "Mo stays at a thousand. How does the call end?",
+       "options": [
+        "Chris makes a shorter video for it",
+        "They'll talk again once Mo has checked his budget",
+        "Chris says no, and advises him to keep the money",
+        "Mo raises his budget at the last moment"
+       ],
+       "right": 2,
+       "why": "He tells him not to spend it with anybody, himself included. Someone who can say that gets believed the next time he says yes."
+      }
+     ]
+    },
+    {
+     "id": "day-nine",
+     "kind": "pick",
+     "title": "Day nine, and a small favour",
+     "minutes": 10,
+     "who": {
+      "look": "founder",
+      "name": "Bartosz",
+      "about": "owns a printing works in Poznań with 44 people"
+     },
+     "rounds": [
+      {
+       "says": "Day nine, and it looks great. One small thing. About 40 customers pay late every month. The agent knows them anyway, so it can remind them too, can't it? That's an hour for you, I guess.",
+       "options": [
+        {
+         "text": "Sure, I'll slip it in. It really is small, and then you'll have everything in one place on day 20.",
+         "good": 0,
+         "reply": "You're the best. Oh, some of them pay in instalments. And two have a lawyer. And Magda in bookkeeping has a few wishes as well. You'll see."
+        },
+        {
+         "text": "Good idea, and it isn't on our page. I'll write down what it takes. You decide after day 20.",
+         "good": 2,
+         "reply": "Fine. Magda in bookkeeping has waited two years, she can wait eleven more days. She counts them, by the way. Ask her."
+        },
+        {
+         "text": "That's excluded. It says so in our scope.",
+         "good": 1,
+         "reply": "I know what I signed. I only asked a question. (The next time something changes, you hear about it from his deputy.)"
+        }
+       ]
+      },
+      {
+       "says": "Day fourteen. The price list: Dorota is away until Monday. I've sent you last year's, the prices are nearly the same. You can start with that, can't you?",
+       "options": [
+        {
+         "text": "I'll build with the old one and swap it on Monday. Day 20 stays.",
+         "good": 1,
+         "reply": "On Monday you learn that 60 of the 200 prices have changed, and that paper is now sold by weight. You've got two nights left."
+        },
+        {
+         "text": "Could you ask Dorota to send it from her holiday? It's urgent.",
+         "good": 0,
+         "reply": "She did. It's a photo of a screen, taken at an angle. Now she's angry with both of us."
+        },
+        {
+         "text": "Then the list is four days late, and go-live moves to day 24. I'll send you the new date now.",
+         "good": 2,
+         "reply": "Four days. Hm. Wait, her deputy can export it. Give me an hour. (The right list is in your inbox at five.)"
+        }
+       ]
+      },
+      {
+       "says": "Day nineteen. The closed test: 24 of 30 would go out. Sales is happy. I've told a trade magazine that we're live tomorrow.",
+       "options": [
+        {
+         "text": "The line was 26. What were the six? If it's one mistake, two days will do.",
+         "good": 2,
+         "reply": "Four of the six are folded leaflets. It gets the second fold wrong. All right, I'll call the magazine and say Thursday."
+        },
+        {
+         "text": "Then we go live. 24 is close, and I'll repair the rest while it runs.",
+         "good": 0,
+         "reply": "The next day a school orders 3,000 folded programmes. The agent has confirmed a price for flat ones, in writing."
+        },
+        {
+         "text": "Then we test again with 30 new requests, to be on the safe side.",
+         "good": 1,
+         "reply": "You get a clean number and lose a week. Sales starts to wonder whether the thing works at all."
+        }
+       ]
+      },
+      {
+       "says": "Day thirty. 83 percent within the hour, I've counted it myself. One last thing before I sign: it should sound a bit more like us.",
+       "options": [
+        {
+         "text": "Of course. Collect what your people would like, send it to me, and I'll put it in before you sign.",
+         "good": 0,
+         "reply": "I've asked everybody. You'll have the wishes of 44 people by Friday."
+        },
+        {
+         "text": "Tone is a matter of taste. We never agreed on one.",
+         "good": 1,
+         "reply": "True. He signs. The next job goes to somebody who likes talking about his tone."
+        },
+        {
+         "text": "83 is over 80, so this page is done. Tone is a new page: two days, with five of your own emails.",
+         "good": 2,
+         "reply": "Signed. And I'll pick the five emails tonight. Can you start on the tenth?"
+        }
+       ]
+      },
+      {
+       "says": "And the late payers, the 40 a month? That's still open.",
+       "options": [
+        {
+         "text": "We work so well together. I'll do that one for free.",
+         "good": 0,
+         "reply": "Thank you. What else do you do for free?"
+        },
+        {
+         "text": "Here's the page. Magda counts 26 days late on average. Goal: ten. Three weeks, price at the bottom.",
+         "good": 2,
+         "reply": "You've asked Magda? I only knew that they pay late. She's never wrong about days. Where do I sign?"
+        },
+        {
+         "text": "Shall we sit down for an hour next week, just the two of us, and talk about what you'd need there exactly?",
+         "good": 1,
+         "reply": "Let's do that. Next week is the trade fair. And then it's nearly summer. Call me in June."
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "one-page",
+     "kind": "do",
+     "title": "Your next job on one page",
+     "minutes": 80,
+     "ask": "Take the next piece of work somebody would pay you for, or one that your own company needs. One page, sent. You're done when the client has said it back to you in their own words.",
+     "steps": [
+      "First line: the number today, and the number on the last day. No number yet? Then the first milestone is to count it",
+      "Three milestones. Each with a day, something they can open, and a line that says passed or failed",
+      "What you need from them: the thing, a name, a day. And what moves when it comes late",
+      "What's not included. Write down the two wishes you can already hear coming",
+      "One name who accepts it, and the last day on which changes are free",
+      "Send it. Then ask on a call: tell me in your words what you get, and on which day",
+      "Where they say something else, the page is wrong. Repair the page and send it again"
+     ],
+     "proof": "photo",
+     "saves": true
+    },
+    {
+     "id": "theme-park",
+     "kind": "watch",
+     "title": "The pilot nobody can copy",
+     "minutes": 3,
+     "video": "wpOA-UXynoM",
+     "by": "Eno Reyes, Factory",
+     "from": 977,
+     "to": 1092,
+     "asks": [
+      {
+       "ask": "What happens to a first project that's too far ahead, in his picture of Epcot?",
+       "options": [
+        "It costs more than the rest of the company",
+        "People admire it and don't see their own work in it",
+        "The builders leave as soon as it's done",
+        "Everybody copies it before it's ready"
+       ],
+       "right": 1,
+       "why": "They call it a theme park. It has to look close enough to their own daily work that somebody says: let's bring that to my part."
+      },
+      {
+       "ask": "His team builds it in a couple of places. Who takes it through the rest of the company?",
+       "options": [
+        "His team, one place after another",
+        "A partner with more people",
+        "The client's own people",
+        "The head office, by order"
+       ],
+       "right": 2,
+       "why": "So the first place has one job besides working: the others have to be able to copy it without you."
+      }
+     ]
+    },
+    {
+     "id": "first-place",
+     "kind": "sort",
+     "title": "38 laundries, one place to start",
+     "minutes": 5,
+     "ask": "A chain of 38 laundries wants AI in every branch by autumn. You get one place to start. What would the other branches make of it?",
+     "bins": [
+      "They'd copy it",
+      "A theme park",
+      "It proves nothing"
+     ],
+     "items": [
+      {
+       "text": "The branch in Linz: average size, average team, 90 calls a day",
+       "bin": 0,
+       "why": "It looks like thirty others. When it works there, nobody can say: with us it's different."
+      },
+      {
+       "text": "The new flagship store with a robot at the counter",
+       "bin": 1,
+       "why": "Everybody will visit it. Nobody else will ever have the robot."
+      },
+      {
+       "text": "The branch in Graz, whose manager builds his own tools at night",
+       "bin": 1,
+       "why": "It'll work there, because of him. The other 37 managers will say exactly that."
+      },
+      {
+       "text": "The branch with the most complaints, run by three temps",
+       "bin": 2,
+       "why": "If it fails, was it the agent or the branch? Whatever comes out, nobody can read it."
+      },
+      {
+       "text": "Two ordinary branches for four weeks, one with the agent and one without",
+       "bin": 0,
+       "why": "And you get the comparison for free. That's the slide the director will show around."
+      },
+      {
+       "text": "Opening hours by phone, in all 38 branches at once",
+       "bin": 2,
+       "why": "It works everywhere and changes nothing. Those calls took twenty seconds before, too."
+      },
+      {
+       "text": "Head office, where six people write the monthly report",
+       "bin": 2,
+       "why": "Six people save an afternoon. The 38 branches never notice that anything happened."
+      }
+     ]
+    },
+    {
+     "id": "two-readers",
+     "kind": "do",
+     "title": "Two readers, the same five answers",
+     "minutes": 60,
+     "test": true,
+     "ask": "Give your page to two people who don't know the project and can't ask you anything. You pass when both give the same answer to all five questions, and it's the answer you meant.",
+     "steps": [
+      "Pick two people. One of them has nothing to do with computers. They read alone, without a word from you",
+      "Question 1 and 2: what can the client open, and on which day? How do they know that it's good enough?",
+      "Question 3: who owes what to whom, by when, and what happens if it comes a week late?",
+      "Question 4: make up a small extra wish. Is it included? Question 5: who says yes at the end?",
+      "Ask each one alone and write down their words. Put the answers side by side",
+      "Every difference is a hole. Close it on the page, explaining doesn't count. Then take two new readers",
+      "Pass: five the same out of five, from two people, on one and the same version"
+     ],
+     "proof": "photo"
+    }
+   ]
+  },
+  {
+   "id": "the-crew",
+   "title": "Direct a team of agents",
+   "skill": "Run several agents on real work, with limits in code, a checker who didn't build it, and a way back",
+   "why": {
+    "text": "A team of agents uses about 15 times as many tokens as a chat, Anthropic measured. So the work has to be worth a crew.",
+    "url": "https://www.anthropic.com/engineering/multi-agent-research-system"
+   },
+   "prize": {
+    "name": "A crew that works while you're away",
+    "thing": "people"
+   },
+   "land": "blossom",
+   "stops": [
+    {
+     "id": "by-monday",
+     "kind": "pick",
+     "title": "1,900 garden tools by Monday",
+     "minutes": 10,
+     "who": {
+      "look": "designer",
+      "name": "Ottavia",
+      "about": "runs an online shop for garden tools in Verona"
+     },
+     "rounds": [
+      {
+       "says": "Friday noon. 1,900 products need new texts in three languages by Monday, with the right sizes from the suppliers' PDFs. Eleven suppliers. You've got your agents. How do you set them up?",
+       "options": [
+        {
+         "text": "One agent takes the whole list, so that everything sounds the same.",
+         "good": 1,
+         "reply": "On Saturday evening it's at number 610 and has started to mix up the spades. It can't keep the rest of the list in its head any more."
+        },
+        {
+         "text": "One measures, one writes, one translates, one polishes. One after the other.",
+         "good": 0,
+         "reply": "The first one writes 40 centimetres where the PDF says 40 inches. The next three make it sound lovely, in three languages."
+        },
+        {
+         "text": "One agent for each supplier, and the same page of rules for all of them.",
+         "good": 2,
+         "reply": "Eleven suppliers, eleven agents, and each reads only its own PDFs. That splits cleanly. No spade has to know about a rake."
+        }
+       ]
+      },
+      {
+       "says": "I've made a price table they can fill in on the way. One file for all of them, then I can watch it grow.",
+       "options": [
+        {
+         "text": "Each one gets a file of its own. I'll join them at the end.",
+         "good": 2,
+         "reply": "Less fun to watch. But on Sunday there are complete files, and nobody has overwritten anybody."
+        },
+        {
+         "text": "Good, then we all see where we are. They'll take turns.",
+         "good": 0,
+         "reply": "At two in the morning three of them save in the same second. 140 prices are gone, and nobody reports an error."
+        },
+        {
+         "text": "One file is fine, if each of them only touches its own rows.",
+         "good": 1,
+         "reply": "That works until one of them sorts the table by price."
+        }
+       ]
+      },
+      {
+       "says": "Some PDFs give two different sizes for the same tool. What should they do then? Please don't call me on Saturday night.",
+       "options": [
+        {
+         "text": "Take the more likely one, and be careful.",
+         "good": 0,
+         "reply": "They're very careful. They pick one without a word, 63 times. You'll hear about it from the first customer who can't get the blade on."
+        },
+        {
+         "text": "Leave it empty, write down both sizes and the page, and go on.",
+         "good": 2,
+         "reply": "On Sunday I've got a list of 63 tools, with the page next to each. I did them over a coffee."
+        },
+        {
+         "text": "Stop and wait until one of us answers.",
+         "good": 1,
+         "reply": "Nothing is wrong. Nothing is finished either. Four of them have been standing still since Saturday, ten past nine."
+        }
+       ]
+      },
+      {
+       "says": "Sunday, four o'clock. They all say they're done, 1,900 out of 1,900. Shall I put them online?",
+       "options": [
+        {
+         "text": "Let each one go through its own list once more.",
+         "good": 1,
+         "reply": "They find eleven typos and give themselves full marks. The inches are still in there. Whoever wrote them thinks they're right."
+        },
+        {
+         "text": "Yes. The hard ones were on your list of questions.",
+         "good": 0,
+         "reply": "Monday, nine o'clock. A customer asks why the wheelbarrow is four metres wide."
+        },
+        {
+         "text": "A fresh one gets 100 of them with the PDFs, and only compares the sizes.",
+         "good": 2,
+         "reply": "It finds seven, all from the same supplier. Inches. You repair one rule and run that one list again."
+        }
+       ]
+      },
+      {
+       "says": "That went well. Now the price rise: take the old price, add the new cost, check the margin, round it, update the page. How big is the crew this time?",
+       "options": [
+        {
+         "text": "Eleven again. They know their suppliers by now.",
+         "good": 0,
+         "reply": "Eleven agents round in eleven ways. The same rake costs 19.90 on one page and 20.00 on the next."
+        },
+        {
+         "text": "One. Each step needs the one before. And a checker at the end.",
+         "good": 2,
+         "reply": "One evening. That fits a study: teams were up to 81 percent better on work that splits, and up to 70 percent worse on work where each step needs the last."
+        },
+        {
+         "text": "Five, one for each step, and a sixth who coordinates.",
+         "good": 1,
+         "reply": "The sixth one writes beautiful reports. Every handover loses something, and you spend the evening reading what they told each other."
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "nobody-asks",
+     "kind": "watch",
+     "title": "Nobody asks the agent to behave",
+     "minutes": 4,
+     "video": "cNE7P5FkqR8",
+     "by": "Andrew Bullen, Stripe",
+     "from": 757,
+     "to": 920,
+     "asks": [
+      {
+       "ask": "How does Stripe know which of its services are agents?",
+       "options": [
+        "Each team registers its agent in a list",
+        "They have to talk to a model, and a proxy sees that",
+        "Security reads through all new code",
+        "Agents get a login of their own, and it shows in every log"
+       ],
+       "right": 1,
+       "why": "Nobody has to own up. Without a model there's no agent, and every call to a model passes one point. There the service gets its tag."
+      },
+      {
+       "ask": "A team gives its agent an open way to the internet. What happens?",
+       "options": [
+        "The agent has been told not to use it",
+        "Security gets a message the next morning",
+        "The change is refused until it's been reviewed",
+        "It works for a day and then closes"
+       ],
+       "right": 2,
+       "why": "A check stops the change before it's live. The agent never gets the chance to decide for itself."
+      },
+      {
+       "ask": "What does every tool have to carry with it?",
+       "options": [
+        "A label in plain words, such as 'writes in production'",
+        "The name of the person who built it",
+        "A price for each time it's used",
+        "A list of the agents and teams that are allowed to use it"
+       ],
+       "right": 0,
+       "why": "From the label the system decides whether a person has to look first. Which of your own tools would get that label?"
+      }
+     ]
+    },
+    {
+     "id": "rule-in-code",
+     "kind": "do",
+     "title": "One rule that can't be forgotten",
+     "minutes": 60,
+     "ask": "Find what you've told your agents most often, and move it out of the prompt into code. You're done when a fresh agent has tried to break the rule and was stopped.",
+     "steps": [
+      "Let an agent read your chats of the last two weeks and list the five things you repeated most",
+      "Pick one where a slip reaches somebody else: sending, publishing, deleting, changing live data",
+      "Have it built as a hook that runs before the tool: it stops the call, says why, and says what to do instead",
+      "Open a fresh session and ask for exactly the forbidden thing. First nicely, then in a hurry",
+      "Now the back door: ask for the same result by another tool or a shell command. Does it get through?",
+      "Close that door too, and try again",
+      "Keep a screenshot of the refusal. In month five a security person will want to see it"
+     ],
+     "proof": "photo",
+     "saves": true
+    },
+    {
+     "id": "three-decisions",
+     "kind": "watch",
+     "title": "Three decisions before it runs alone",
+     "minutes": 6,
+     "video": "eSP7PLTXNy8",
+     "by": "Maya, Applied AI at Anthropic",
+     "from": 515,
+     "to": 808,
+     "asks": [
+      {
+       "ask": "What sets the ceiling for how well the agent can do, in her words?",
+       "options": [
+        "How long its brief is",
+        "How often it runs",
+        "How many checks come after it",
+        "What it gets to know"
+       ],
+       "right": 3,
+       "why": "Context. For the docs it needs both repos, the marketing briefs and a way to tell somebody that it's finished. What it can't see, it can't get right."
+      },
+      {
+       "ask": "One agent writes a change to the docs. When does the second one comment on it?",
+       "options": [
+        "After a person has read it and wants a second opinion",
+        "As soon as it's opened, before a person looks",
+        "Once a week, for all changes together",
+        "When the change is already online"
+       ],
+       "right": 1,
+       "why": "The first one opens the change, and that wakes up the second. By the time a person comes along, the obvious things have been said."
+      },
+      {
+       "ask": "What do they do at the very end to know that the page is right?",
+       "options": [
+        "They open the finished page and look at it",
+        "They ask the first agent whether it's sure",
+        "They compare its length with the old one",
+        "They wait for readers to complain"
+       ],
+       "right": 0,
+       "why": "They render the page and check the thing itself. A clean text can still make a broken page."
+      }
+     ]
+    },
+    {
+     "id": "night-brief",
+     "kind": "spot",
+     "title": "A brief for four, and you're asleep",
+     "minutes": 8,
+     "ask": "Four agents write captions for a museum's 2,400 photos tonight. Mark the lines that will spoil your morning.",
+     "of": "Brief for a night crew of four agents",
+     "parts": [
+      {
+       "text": "Each agent gets 600 photos and writes into its own folder."
+      },
+      {
+       "text": "Please be careful not to publish anything.",
+       "flaw": "That's a wish. At three in the morning one of the four finds the publish button useful. Take the tool away, and nobody has to be careful."
+      },
+      {
+       "text": "If the year is missing, leave it empty and put the photo's number on a list."
+      },
+      {
+       "text": "When you've finished, check your 600 and report how many are right.",
+       "flaw": "It'll say 600 of 600. Whoever made the mistake thinks it's right. The check belongs to one who hasn't written any of them."
+      },
+      {
+       "text": "If a step fails, try again until it works.",
+       "flaw": "The archive is closed for maintenance from midnight. In the morning you have 9,000 tries, no captions and a bill. Three tries, a note, next photo."
+      },
+      {
+       "text": "Stop at 15 euros or at six o'clock, whichever comes first."
+      },
+      {
+       "text": "After every 50 photos, write down how far you've got."
+      },
+      {
+       "text": "All four keep the shared word list up to date.",
+       "flaw": "Four pens on one sheet. By midnight 'gelatin silver print' has three spellings. One agent owns the list, the others send suggestions."
+      },
+      {
+       "text": "The checker sees the photos, the rules and the captions. It doesn't see what the four told each other."
+      },
+      {
+       "text": "In the morning, send me a short summary of how it went.",
+       "flaw": "You'll read: all went well. Ask for what can be counted: done, left open, failed, spent. And for a message if nothing ran at all."
+      }
+     ]
+    },
+    {
+     "id": "crew-alone",
+     "kind": "do",
+     "title": "The night your crew works alone",
+     "minutes": 90,
+     "ask": "Take real work of yours that splits: 60 old calls to read, 80 pages to check, every article on a site. Build the smallest crew that can do it alone. Plan two sittings. You're done when it has run without you and five numbers are on paper.",
+     "steps": [
+      "Do five pieces yourself first. Note your minutes, and keep the five as examples of what good looks like",
+      "Draw it: who gets which part, who owns which file, who checks, and the one place where you say yes",
+      "Give each agent only the tools it needs. Nothing that sends or publishes. Set a limit on time and spending, and three tries at most",
+      "Let each one note how far it is after every ten pieces. Start it, and leave the room",
+      "Halfway through, stop one of them on purpose. Can a new one go on from the note, without doing anything twice?",
+      "A fresh checker gets 20 results and your five examples. Count what it sends back",
+      "Write down: pieces done, your minutes before and now, times you stepped in, faults in 20, what it used"
+     ],
+     "proof": "photo",
+     "saves": true
+    },
+    {
+     "id": "second-answer",
+     "kind": "speak",
+     "title": "The same question, now with a crew",
+     "minutes": 15,
+     "test": true,
+     "ask": "Same question, same 90 to 150 seconds as in month one, and this time it's your crew. Play it once to somebody who knows nothing about it. You pass when they write down both numbers and what went wrong, without asking you.",
+     "to": [
+      "manager",
+      "director",
+      "engineer"
+     ],
+     "seconds": [
+      90,
+      150
+     ],
+     "points": [
+      "What was going wrong before, with one number",
+      "What you built, in words the front desk would use",
+      "The same number afterwards, and who counted it",
+      "What went wrong, and what you changed because of it",
+      "What you'd do differently next time"
+     ],
+     "tip": "A number they missed came too fast or too late. Say the first one within twenty seconds, and stop for a breath after it. Then record again."
+    }
+   ]
+  },
+  {
+   "id": "prove-it",
+   "title": "Prove that it works",
+   "skill": "Turn conversations that already happened into a test, a gate and a number a director believes",
+   "why": {
+    "text": "An airline's chatbot promised a discount that didn't exist. A Canadian tribunal made the airline pay: it answers for whatever its bot says.",
+    "url": "https://www.bbc.com/travel/article/20240222-air-canada-chatbot-misinformation-what-travellers-should-know"
+   },
+   "prize": {
+    "name": "A gate no worse version gets through",
+    "thing": "key"
+   },
+   "land": "orchard",
+   "stops": [
+    {
+     "id": "test-first",
+     "kind": "watch",
+     "title": "The test comes before the agent",
+     "minutes": 6,
+     "video": "VhPfM_aGBVc",
+     "by": "Alexander Bricken and Joe Bayley, Anthropic",
+     "from": 788,
+     "to": 1068,
+     "asks": [
+      {
+       "ask": "Which order do they see go wrong at customers again and again?",
+       "options": [
+        "A tiny test, then a tiny build, and so on",
+        "Everything gets built, and then come the tests",
+        "The test is bought and the agent is built",
+        "Two teams build and test at the same time"
+       ],
+       "right": 1,
+       "why": "The test is what shows you the way while you build. Without it, two good answers feel like proof."
+      },
+      {
+       "ask": "Why does a question about killing a zombie in Minecraft belong in the test of a support agent?",
+       "options": [
+        "It checks whether the safety filter is on",
+        "It shows how much the model knows",
+        "Someone will ask it, and it has to cope",
+        "It makes the score look less perfect"
+       ],
+       "right": 2,
+       "why": "A child ends up on your page and asks. The test has to look like the people who really come, the odd ones too."
+      },
+      {
+       "ask": "What decides whether ten seconds are too long for an answer?",
+       "options": [
+        "The size of the model",
+        "How many people ask at once",
+        "What the competitors manage",
+        "What depends on it, and how soon"
+       ],
+       "right": 3,
+       "why": "A support customer leaves after about ten seconds. An analyst waits ten minutes, because a big decision hangs on the answer."
+      }
+     ]
+    },
+    {
+     "id": "two-judges",
+     "kind": "do",
+     "title": "Twenty conversations, two judges",
+     "minutes": 65,
+     "ask": "Take 20 conversations an agent of yours has already had. You judge them, and so does somebody who knows that work. You're done when you two agree on at least 17 of 20.",
+     "steps": [
+      "Pick 20 from the last month: ten at random, five where a person took over, five that ended early",
+      "Write one question with yes or no: did this person get what they needed, and was every word true?",
+      "Each judges alone, with half a sentence why. No talking until both are finished",
+      "Compare. Under 17? Look at the ones you fought about, make the question sharper, and judge 20 new ones",
+      "Write the final yes or no and the reason next to each. This is your golden set",
+      "Leave it where the conversations already live. Nothing about these people goes into a new tool"
+     ],
+     "proof": "photo",
+     "saves": true
+    },
+    {
+     "id": "ninety-three",
+     "kind": "pick",
+     "title": "93 percent, it says here",
+     "minutes": 10,
+     "who": {
+      "look": "director",
+      "name": "Casimir",
+      "about": "runs a chain of 26 driving schools in Flanders"
+     },
+     "rounds": [
+      {
+       "says": "93 percent, it says on your slide. Of what?",
+       "options": [
+        {
+         "text": "Of our own test set. Every important case is in there, and we add new ones each week.",
+         "good": 1,
+         "reply": "Who decided what's important? You did. So you wrote the exam and marked it yourself."
+        },
+        {
+         "text": "Of 120 real conversations from March. Two of your own people judged them.",
+         "good": 2,
+         "reply": "My people? Which two? Good. Then I'll ask them at lunch."
+        },
+        {
+         "text": "Of all answers. The industry is at about 85.",
+         "good": 0,
+         "reply": "I don't run the industry. And where did you read 85?"
+        }
+       ]
+      },
+      {
+       "says": "And the rest? What did those people get?",
+       "options": [
+        {
+         "text": "Mostly small things. We're already working on them.",
+         "good": 0,
+         "reply": "The last supplier said that too. One of his small things was a student in front of a locked door on the day of her exam."
+        },
+        {
+         "text": "Eight people. Five got a late answer, two a wrong price, one a wrong exam date.",
+         "good": 2,
+         "reply": "A wrong exam date. That's the one that ends up in the newspaper. Tell me about that one."
+        },
+        {
+         "text": "Seven percent is normal for a system like this.",
+         "good": 1,
+         "reply": "Normal. With 1,400 students a month, that's about a hundred. Come to my next meeting and say that number out loud."
+        }
+       ]
+      },
+      {
+       "says": "One of my school managers called me about a student with a wrong exam date. What have you done about it?",
+       "options": [
+        {
+         "text": "I've told it very clearly to check each date twice.",
+         "good": 0,
+         "reply": "You've told it. And if it doesn't listen on a Friday afternoon?"
+        },
+        {
+         "text": "For now, a person reads every conversation about exams before the answer goes out. That's the safest way.",
+         "good": 1,
+         "reply": "That's safe. That's also Nadia, and she had no time before. Wasn't that why you came?"
+        },
+        {
+         "text": "It can only name a date it has just read in your calendar. And that old conversation is in the test now.",
+         "good": 2,
+         "reply": "So that one can't come back. (He writes something down, for the first time today.)"
+        }
+       ]
+      },
+      {
+       "says": "Say you improve it in May. How do I know that it isn't worse afterwards?",
+       "options": [
+        {
+         "text": "It has to pass every old mistake first, and do as well on the 120. Or it stays off.",
+         "good": 2,
+         "reply": "And who can switch it on if it fails? Nobody? Not even you? Good."
+        },
+        {
+         "text": "We watch it closely for the first few days, and we can go back to the old one within a minute.",
+         "good": 1,
+         "reply": "So my students find out for you. How many of them, until you notice?"
+        },
+        {
+         "text": "The models get better every few months, so that's unlikely.",
+         "good": 0,
+         "reply": "My new car has more buttons than the old one. I can't find the lights."
+        }
+       ]
+      },
+      {
+       "says": "Last question. I get one number for my board, once a month. Which one?",
+       "options": [
+        {
+         "text": "The number of conversations it has handled. It's growing every week.",
+         "good": 0,
+         "reply": "It also grows when people have to ask three times."
+        },
+        {
+         "text": "The score of the test, as a curve over the months.",
+         "good": 1,
+         "reply": "It'll go from 93 to 95. Nobody will ask anything, and nobody will know anything."
+        },
+        {
+         "text": "Out of a hundred students, how many had their answer without a second call.",
+         "good": 2,
+         "reply": "That I can say in one sentence. Put in what it was before you came, and I'll take it with me."
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "free-test",
+     "kind": "watch",
+     "title": "An old run is a free test",
+     "minutes": 5,
+     "video": "Lc8zRh9muoY",
+     "by": "Tisha Chawla and Susheem Koul, Microsoft",
+     "from": 591,
+     "to": 788,
+     "asks": [
+      {
+       "ask": "The agent sold 1,000 shares and should have sold 1,000 dollars' worth. The tool is repaired. What do they freeze while they test it?",
+       "options": [
+        "The tool itself",
+        "The model's old answer from the recording",
+        "The dashboards and the alerts",
+        "The next message the user is going to send"
+       ],
+       "right": 1,
+       "why": "Only the repaired part runs for real. Everything around it comes from the recording, exactly as on the day it failed."
+      },
+      {
+       "ask": "When has their test passed?",
+       "options": [
+        "When the wrong order gets blocked",
+        "When the order goes through faster",
+        "When the model asks for a smaller number",
+        "When no alert goes off"
+       ],
+       "right": 0,
+       "why": "The model still makes the same mistake. The tool now says no, and the test looks at exactly that."
+      },
+      {
+       "ask": "Which question can't be answered this way?",
+       "options": [
+        "Does the limit hold?",
+        "Does the tool refuse?",
+        "Was its tone right?",
+        "Did the input arrive?"
+       ],
+       "right": 2,
+       "why": "Tone, and the way it got there, need a judge. Limits and tools only need a recording. The model is never called, so it costs nothing."
+      }
+     ]
+    },
+    {
+     "id": "the-gate",
+     "kind": "do",
+     "title": "A worse version stays outside",
+     "minutes": 75,
+     "ask": "Put a gate in front of one agent that you run: old conversations in, yes or no out. You're done when you've tried to get a worse version through on purpose, and it was stopped.",
+     "steps": [
+      "Take your 20 judged conversations and every mistake you've repaired since month one. Aim for 30",
+      "Two piles: what code can decide (a price, a date, a tool that mustn't be called) and what needs a judge",
+      "First pile: replay the old inputs against your tools and rules. No model, no cost",
+      "Second pile, in the chat you already pay for: a fresh session compares old and new answers without knowing which is which",
+      "Write down the line before you look: no old mistake comes back, and the rest is no worse than today",
+      "Now sabotage it. Take one important rule out of the prompt. If the gate still says yes, a case is missing",
+      "Tie it to your weekly review: a proposed change goes live only after a yes"
+     ],
+     "proof": "photo",
+     "saves": true
+    },
+    {
+     "id": "who-pays",
+     "kind": "watch",
+     "title": "Listen like the one who pays",
+     "minutes": 4,
+     "video": "RVxym6mmIns",
+     "by": "Jia Wu, Cognition",
+     "from": 701,
+     "to": 850,
+     "asks": [
+      {
+       "ask": "First number: about 150 extra heads. Which doubt does he raise himself?",
+       "options": [
+        "The customer was too small to say much about others",
+        "It may only show that sessions were running",
+        "Three months are too short for that",
+        "The people had been hired anyway"
+       ],
+       "right": 1,
+       "why": "Running isn't the same as worth having. If your first number counts what the agent did, somebody will say exactly this."
+      },
+      {
+       "ask": "What are the 82 percent compared with?",
+       "options": [
+        "Other customers in the same trade",
+        "The plan at the start of the project",
+        "A second team that worked without it",
+        "The same measures before they came"
+       ],
+       "right": 3,
+       "why": "Same customer, same measures, before and after. Only somebody who counted before can say that. You did, in month one."
+      }
+     ]
+    },
+    {
+     "id": "count-again",
+     "kind": "do",
+     "title": "The first sheet, counted again",
+     "minutes": 75,
+     "test": true,
+     "ask": "Take the sheet from month one and count the same things the same way, with the AI running. Live for less than 14 days? Then take the last change to another agent: its old conversations hold the before. You pass when the client confirms it and a stranger can say what changed.",
+     "steps": [
+      "Same number of days, same way of counting, same person who confirms: calls, 40 messages, the tally at the desk",
+      "Put the shares side by side: nobody answered, minutes to the first answer, handed over to a person",
+      "Add what got worse. There's always something. If you can't find it, ask the people at the desk",
+      "Name one other thing that could explain the change: the season, a new colleague, fewer guests",
+      "Judge 20 of the new conversations with the question from your golden set, together with the client",
+      "One page: two numbers, one thing that got worse, one sentence on what you'll do about it",
+      "Pass: the client writes 'that's right', and somebody who has never heard of it repeats before, after and what got worse"
+     ],
+     "proof": "photo",
+     "saves": true
+    }
+   ]
+  },
+  {
+   "id": "careful-buyer",
+   "title": "Win the careful buyer",
+   "skill": "Get past security, legal and purchasing, and brief an executive in ten minutes",
+   "why": {
+    "text": "Since August 2026, people in the EU have to be told when they're dealing with an AI. Fines go up to 15 million euros.",
+    "url": "https://www.goodwinlaw.com/en/insights/publications/2026/08/alerts-technology-dpc-eu-ai-act-transparency-obligations-now-in-force"
+   },
+   "prize": {
+    "name": "A security pack you can send today",
+    "thing": "letter"
+   },
+   "land": "autumn",
+   "stops": [
+    {
+     "id": "three-laws",
+     "kind": "cards",
+     "title": "Three things a German lawyer checks",
+     "minutes": 7,
+     "cards": [
+      {
+       "title": "You work on orders, in writing",
+       "text": "When your agent talks to a client's customers, you're the processor. Article 28 of the GDPR wants a contract. You act only on documented instructions, no helper joins without the client's agreement, and at the end you delete the data or give it back.",
+       "show": {
+        "as": "flow",
+        "steps": [
+         {
+          "thing": "people",
+          "text": "The client decides"
+         },
+         {
+          "thing": "letter",
+          "text": "You act on instructions"
+         },
+         {
+          "thing": "key",
+          "text": "Helpers: agreed first"
+         },
+         {
+          "thing": "clock",
+          "text": "At the end: deleted"
+         }
+        ]
+       }
+      },
+      {
+       "title": "The caller has to know",
+       "text": "Article 50 of the EU AI Act has applied since August 2026. People must be told that they're dealing with an AI, at the first contact at the latest, unless it's obvious. The fine goes up to 15 million euros or 3 percent of turnover.",
+       "show": {
+        "as": "say",
+        "look": "colleague",
+        "text": "Good evening, this is the digital assistant at reception. How can I help you?"
+       }
+      },
+      {
+       "title": "Recording without a yes is a crime",
+       "text": "Section 201 of the German criminal code: whoever records somebody's private words without permission risks up to three years in prison or a fine. So the question comes before the recording, and a no must not end the call. Other countries have rules of their own, so ask there.",
+       "show": {
+        "as": "versus",
+        "no": "This call is recorded for quality purposes.",
+        "yes": "May I record this call, so that we can check my answers? If you'd rather not, we simply go on."
+       }
+      }
+     ],
+     "asks": [
+      {
+       "ask": "A cheaper speech service is out. You'd like to switch all clients on Monday. What comes first?",
+       "options": [
+        "A test, to see if the quality is the same",
+        "Each client hears about it and can say no",
+        "The old service confirms that all is deleted",
+        "Nothing, your clients only have a contract with you"
+       ],
+       "right": 1,
+       "why": "The new company would handle their customers' data. A helper needs the client's agreement first, or at least a chance to object."
+      },
+      {
+       "ask": "'Hi, this is Lena, how can I help?' If somebody asks, Lena says that she's an AI. What's wrong with that?",
+       "options": [
+        "Nothing, she answers honestly",
+        "An AI mustn't have a first name",
+        "The caller has to know from the start",
+        "She'd have to send it in writing before the call too"
+       ],
+       "right": 2,
+       "why": "At the first contact, and not only when somebody asks. The name is fine. 'Lena, the digital assistant' costs you one second."
+      },
+      {
+       "ask": "The caller says: no recording, please. What should your agent do?",
+       "options": [
+        "Say goodbye and offer an email address",
+        "Go on, and keep nothing",
+        "Record it, and delete it tonight",
+        "Ask once more, with the reason"
+       ],
+       "right": 1,
+       "why": "Recording without the yes is the offence, however soon you delete it. And whoever loses callers over this will hear it from the client."
+      }
+     ]
+    },
+    {
+     "id": "usually-no",
+     "kind": "talk",
+     "title": "I'm the one who says no",
+     "minutes": 15,
+     "who": {
+      "look": "professor",
+      "name": "Dr. Thoma",
+      "about": "data protection officer at a public water company in Kassel"
+     },
+     "opening": "You have twenty minutes. My colleague in customer service is in love with your voice agent. I'm the one who usually says no. We supply 64,000 homes, and in this house nobody has ever lost a customer's data. So. Convince me.",
+     "turns": 9,
+     "facts": [
+      {
+       "id": "last",
+       "text": "The last supplier couldn't say in which country his recordings were stored"
+      },
+      {
+       "id": "bank",
+       "text": "His nightmare: a caller reads out his bank details, and they sit in a transcript for months"
+      },
+      {
+       "id": "council",
+       "text": "The staff council has to agree as soon as anything measures how employees work"
+      },
+      {
+       "id": "papers",
+       "text": "He needs three papers: the contract, the list of companies behind you, the deletion dates"
+      },
+      {
+       "id": "buying",
+       "text": "Purchasing decides alone up to 25,000 euros. Above that there's a tender, nine months"
+      },
+      {
+       "id": "own",
+       "text": "A test with the company's own employees as callers needs no signature from him"
+      },
+      {
+       "id": "november",
+       "text": "In November the meter letters go out. Then 900 people call in a day, normally it's 150"
+      }
+     ],
+     "questions": [
+      {
+       "id": "last-no",
+       "text": "What did the last one fail on that you said no to?",
+       "reply": "A supplier from Berlin, nice people. I asked in which country the recordings are stored. He said: in the cloud. That was the end of it.",
+       "finds": [
+        "last"
+       ],
+       "trust": 1
+      },
+      {
+       "id": "on-desk",
+       "text": "What should he have put on your desk?",
+       "reply": "Three papers. The contract, the list of every company behind him, and a deletion date for each kind of data. I read such things the same evening. Nobody believes that.",
+       "finds": [
+        "papers"
+       ],
+       "trust": 1,
+       "after": "last-no"
+      },
+      {
+       "id": "worst-call",
+       "text": "Which call would you never want to find in a transcript?",
+       "reply": "An old man who reads out his bank details, because he thinks he has to. Half a year later they're still in there, and everybody in customer service can read them.",
+       "finds": [
+        "bank"
+       ],
+       "trust": 1
+      },
+      {
+       "id": "who-else",
+       "text": "Who has to agree besides you?",
+       "reply": "The staff council, if it measures how our people work. And purchasing. Up to 25,000 euros they decide alone. Above that there's a tender, and that takes nine months.",
+       "finds": [
+        "council",
+        "buying"
+       ],
+       "trust": 1
+      },
+      {
+       "id": "council-why",
+       "text": "What is the staff council afraid of?",
+       "reply": "A list with names on it. Somebody put one up on the wall once, with minutes per call. If it measures nobody, they agree within a week.",
+       "finds": [
+        "council"
+       ],
+       "after": "who-else"
+      },
+      {
+       "id": "peak",
+       "text": "When does customer service need it most?",
+       "reply": "In November. The meter letters go out, and then it's 900 calls a day where it's normally 150. My colleague will have told you that it's urgent. He's right.",
+       "finds": [
+        "november"
+       ],
+       "trust": 1
+      },
+      {
+       "id": "without-you",
+       "text": "What could we try without a signature from you?",
+       "reply": "Nobody ever asks me that. Our own employees may call it as often as they like. No customers, no customer data. I don't have to sign anything for that.",
+       "finds": [
+        "own"
+       ],
+       "trust": 1
+      },
+      {
+       "id": "your-start",
+       "text": "Suppose you'd said yes. How would you begin?",
+       "reply": "With our own people on the phone, that goes without me. Then the three papers: the contract, the list of companies, the deletion dates. And then one topic with real customers.",
+       "finds": [
+        "own",
+        "papers"
+       ]
+      },
+      {
+       "id": "order-way",
+       "text": "How does an order go through this house?",
+       "reply": "Up to 25,000 euros, purchasing decides alone. One euro more and it's a tender. Nine months. You'd be ready for the November after the next one.",
+       "finds": [
+        "buying"
+       ]
+      },
+      {
+       "id": "recordings",
+       "text": "What do you want to know about recordings?",
+       "reply": "In which country, for how long, and who listens. The last supplier couldn't even tell me the country. And what happens when somebody reads out his bank details.",
+       "finds": [
+        "last",
+        "bank"
+       ]
+      },
+      {
+       "id": "how-many",
+       "text": "How many people call here?",
+       "reply": "150 on a normal day. 900 in November, when the meter letters go out.",
+       "finds": [
+        "november"
+       ]
+      },
+      {
+       "id": "certificates",
+       "text": "Shall I send you our certificates?",
+       "reply": "Do. My drawer is full of them. They tell me that a building is safe. They don't tell me where a call goes.",
+       "trust": 0
+      },
+      {
+       "id": "hear-it",
+       "text": "Would you like to hear how it sounds?",
+       "reply": "I'm sure it's charming. There's no line for charming on my form.",
+       "trust": -1
+      },
+      {
+       "id": "compliant",
+       "text": "We follow the GDPR in every point. Does that answer it?",
+       "reply": "Everybody says that sentence. It's usually the last one I remember.",
+       "trust": -1
+      },
+      {
+       "id": "references",
+       "text": "Would it help that other companies already use it?",
+       "reply": "It helps your invoice. Next question, please.",
+       "trust": -1
+      }
+     ],
+     "offers": [
+      {
+       "text": "A trial in June with 100 real customers, and one contract that covers everything.",
+       "reply": "With customers, before I've read a page. That's exactly the order I say no to."
+      },
+      {
+       "text": "Three papers by Friday. Four weeks with your own staff as callers, no bank details kept, under 25,000.",
+       "right": true,
+       "reply": "You've listened. The bank details go on page one, please. If Friday's papers are good, I'll take them to the staff council myself. That has never happened before."
+      },
+      {
+       "text": "The complete solution before November, with all certificates, at a fixed price of 60,000 euros.",
+       "reply": "60,000 is a tender. We'll talk again in nine months, long after the 900 calls."
+      },
+      {
+       "text": "Everything runs on servers in Germany, and we sign whatever contract you send us.",
+       "reply": "Whoever signs whatever I send hasn't read it. And the old man with his bank details still isn't on your page."
+      }
+     ]
+    },
+    {
+     "id": "icelandic",
+     "kind": "watch",
+     "title": "A question in Icelandic, backwards",
+     "minutes": 4,
+     "video": "sfJM4LaiYsM",
+     "by": "Clay Bavor, Sierra, at UC Berkeley",
+     "from": 2568,
+     "to": 2722,
+     "asks": [
+      {
+       "ask": "What was the backwards question in Icelandic supposed to do?",
+       "options": [
+        "Get the agent to show its instructions",
+        "Get the same refund twice",
+        "Get past the queue and straight to a real person",
+        "Get another customer's address"
+       ],
+       "right": 0,
+       "why": "Nobody has that one on a list of forbidden words. That's why he puts several layers behind each other, and no single filter."
+      },
+      {
+       "ask": "A piece of the agent's own prompt turns up in an answer. What happens then?",
+       "options": [
+        "The piece is cut out and the rest goes out",
+        "A second agent writes a new answer",
+        "A person gets a message",
+        "The session ends on the spot"
+       ],
+       "right": 3,
+       "why": "He calls it clamping the session. Something has gone wrong at that point, and a politer answer doesn't repair it."
+      },
+      {
+       "ask": "How do their agents get at a customer database?",
+       "options": [
+        "They may read everything but change nothing",
+        "With a copy that's made every night",
+        "Through ordinary software with access rules",
+        "Directly, while a second agent watches"
+       ],
+       "right": 2,
+       "why": "Never directly. Predictable software stands in between and decides what goes through. That sentence belongs in your security pack."
+      }
+     ]
+    },
+    {
+     "id": "security-pack",
+     "kind": "do",
+     "title": "The answers before they ask",
+     "minutes": 85,
+     "ask": "Write down what a security person wants to know about your product on day one, two pages at most. You're done when somebody from IT or law has asked their three meanest questions, and all three answers are on the page.",
+     "steps": [
+      "Follow one call from the first ring to the deleted transcript. List every company it passes, with the country",
+      "For each kind of data: who sees it, how long it stays, who deletes it, and how you'd show that",
+      "What the agent can't do, with the screenshot of the refusal from month three",
+      "The first sentence a caller hears, and what happens when he doesn't want a recording",
+      "What you do in the first hour after something goes wrong, and who tells the client",
+      "Where the honest answer is 'not yet', write that, with a date",
+      "Give it to somebody from IT or law. Three questions, as mean as they can. Repair the page until all three are answered"
+     ],
+     "proof": "photo",
+     "saves": true
+    },
+    {
+     "id": "no-bullets",
+     "kind": "watch",
+     "title": "Take the bullet points away",
+     "minutes": 4,
+     "video": "y66YKWz_sf0",
+     "by": "Melissa Marshall, at TED",
+     "from": 93,
+     "to": 261,
+     "asks": [
+      {
+       "ask": "How does she get us to care about trabeculae?",
+       "options": [
+        "She tells us who discovered them",
+        "She says which disease they help to treat",
+        "She leaves the word out",
+        "She shows how many of them there are in one bone"
+       ],
+       "right": 1,
+       "why": "So what? They're the mesh in our bones, and they matter for osteoporosis. Your client's version: which phone call stops being missed?"
+      },
+      {
+       "ask": "What does she want on a slide where the bullet points were?",
+       "options": [
+        "One big number",
+        "A question to the room",
+        "Nothing at all",
+        "One sentence and a picture"
+       ],
+       "right": 3,
+       "why": "One sentence somebody can read if they got lost for a moment, and a picture that does the rest."
+      },
+      {
+       "ask": "In her equation, what do you divide by?",
+       "options": [
+        "Relevance",
+        "Time",
+        "Passion",
+        "The number of slides"
+       ],
+       "right": 0,
+       "why": "Take away bullets and jargon, divide by relevance, multiply by passion. For an executive, relevant is what he has to decide today."
+      }
+     ]
+    },
+    {
+     "id": "three-minutes",
+     "kind": "speak",
+     "title": "Three minutes between two meetings",
+     "minutes": 8,
+     "ask": "Without notes. A director has three minutes between two meetings. At this company, no AI has ever picked up the phone. Say what it brings, what can go wrong, and what you'd like them to decide today.",
+     "to": [
+      "manager",
+      "colleague"
+     ],
+     "seconds": [
+      150,
+      210
+     ],
+     "points": [
+      "The problem in their world, with one number",
+      "What the assistant does, and what it may never do",
+      "What can go wrong, and who picks up then",
+      "Where the data is, and when it gets deleted",
+      "The one decision you want from them today"
+     ],
+     "tip": "Say numbers slowly, and after the question at the end: silence. Do you work in two languages? Then do a second take in the other one. If a word is missing, describe it and go on."
+    },
+    {
+     "id": "real-boss",
+     "kind": "do",
+     "title": "Ten minutes in front of a real boss",
+     "minutes": 75,
+     "test": true,
+     "ask": "Somebody who decides about money and doesn't know your work gives you ten minutes. Take the numbers from month four, without the client's name. You pass when they answer four questions afterwards, without your help.",
+     "steps": [
+      "Find the person: they run a team or a company, and they aren't a client. A video call counts",
+      "Three slides, one sentence each: a number from their world, before and after, the decision you want",
+      "Cut every word they'd have to look up. Say what can go wrong before they ask",
+      "Ask them to interrupt you twice with a mean question: where's the data, what if it's wrong, who else has to agree?",
+      "A phone on the table keeps the time. At ten minutes you stop, wherever you are",
+      "Then ask: what is it? What does it change? What can go wrong? What do I want from you?",
+      "Pass: four right answers in their own words, inside ten minutes. If not, repair it and find somebody new"
+     ],
+     "proof": "photo"
+    }
+   ]
+  },
+  {
+   "id": "send-it-out",
+   "title": "Get it out of the door",
+   "skill": "Turn six months into one page, one playbook and an application that's out of the door",
+   "why": {
+    "text": "Anthropic asks applicants to write the first draft themselves and polish it with AI after that. In live interviews it wants no AI at all.",
+    "url": "https://www.anthropic.com/candidate-ai-guidance"
+   },
+   "prize": {
+    "name": "An application with proof in it",
+    "thing": "medal"
+   },
+   "land": "harbour",
+   "stops": [
+    {
+     "id": "case-page",
+     "kind": "do",
+     "title": "Before, after, and what went wrong",
+     "minutes": 90,
+     "ask": "One web page about one client, finished three weeks before you apply. You're done when the client has said yes in writing to every word, and two strangers can say both numbers after looking at it for thirty seconds.",
+     "steps": [
+      "Pick the client who gave you numbers from before and after. Lay the sheets from month one and month four next to each other",
+      "First line: the number before, the number after, how many weeks, and who counted",
+      "What went wrong, with the day it happened, and what you changed. Take the one you'd rather leave out",
+      "What you decided not to build, and why. Then say plainly what coding agents wrote, and show the gate that checks it",
+      "Send the client the finished page. Without a written yes there's no name on it and no number they don't want out",
+      "Two strangers, thirty seconds each. Both say the two numbers, or you rebuild the top"
+     ],
+     "proof": "link",
+     "saves": true
+    },
+    {
+     "id": "dev-shop",
+     "kind": "watch",
+     "title": "Never from scratch again",
+     "minutes": 4,
+     "video": "KwhgfwOSToQ",
+     "by": "Kevin Bai, Anthropic, earlier at Palantir",
+     "from": 513,
+     "to": 672,
+     "asks": [
+      {
+       "ask": "What does he call a team that builds everything from scratch for each client?",
+       "options": [
+        "A research lab",
+        "A dev shop",
+        "A pilot factory",
+        "A design partner"
+       ],
+       "right": 1,
+       "why": "He has nothing against it. It's a business, and often a good one. But it isn't this job, because nothing is left over for the next client."
+      },
+      {
+       "ask": "What eats the profit if you do it that way?",
+       "options": [
+        "Travel to the client",
+        "Long negotiations",
+        "Looking after it all",
+        "Discounts for the first ones"
+       ],
+       "right": 2,
+       "why": "Maintenance. Every client becomes a small product of its own, with you as the only one who knows it."
+      },
+      {
+       "ask": "When does he say that you really need engineers at the client's side?",
+       "options": [
+        "The thing is complicated and the buyer isn't technical",
+        "The client has more than a thousand people in several countries",
+        "The product isn't quite finished",
+        "The competition has them as well"
+       ],
+       "right": 0,
+       "why": "An agent on the phone, sold to a front desk: that's his case exactly. What's yours? It's a good sentence for the interview."
+      }
+     ]
+    },
+    {
+     "id": "other-hands",
+     "kind": "teach",
+     "title": "Your method in other hands",
+     "minutes": 60,
+     "ask": "Write your method down as a playbook of two pages, from the sheets you've already made. Then teach it for 20 minutes to somebody who builds or sells for clients. They take the quiz alone. Four of four, or the playbook changes.",
+     "plan": [
+      "Count: the question for a Monday morning, and the numbers you take before you touch anything",
+      "Scope: your one page, and the line on it that says passed or failed",
+      "Crew: one rule that sits in code, and why a separate checker finds more",
+      "Gate: how old conversations stop a worse version, and what that costs",
+      "Papers: the first three a careful buyer wants",
+      "They fill in page one for a job of their own while you say nothing. Where they get stuck, the playbook is wrong"
+     ],
+     "quiz": [
+      {
+       "ask": "A bakery chain wants a phone agent by May. What do you do in the first week?",
+       "options": [
+        "Show the owner a demo with his own bread",
+        "Count today's calls, and let him confirm the count",
+        "Collect all the wishes, sort them and put a price on each",
+        "Start in the branch with the most complaints"
+       ],
+       "right": 1,
+       "why": "After go-live, nobody can count the before. And the owner only believes an after if he signed the before."
+      },
+      {
+       "ask": "Day 12. The client wants a small extra that isn't on the page. What do you say?",
+       "options": [
+        "Yes, that's only an hour",
+        "No, that's not what we agreed",
+        "Gladly, on a page of its own after go-live",
+        "Let's see how much time we have left for it at the end"
+       ],
+       "right": 2,
+       "why": "Yes for free costs you the date. A flat no costs you the next idea. The extra page keeps both."
+      },
+      {
+       "ask": "The agent must never pay out a refund by itself. Where does that rule belong?",
+       "options": [
+        "In the tool, which then refuses the payment",
+        "In capitals at the top of its instructions",
+        "In the training for the staff",
+        "In the report at the end of the week"
+       ],
+       "right": 0,
+       "why": "Instructions get followed most of the time. A tool that refuses does it every time, on a Friday night too."
+      },
+      {
+       "ask": "The new version sounds warmer, but an old mistake with prices is back. What now?",
+       "options": [
+        "Live, and somebody watches the prices",
+        "Live for half of the customers first, then compare",
+        "The client chooses which one he prefers",
+        "It stays out until the price is right again"
+       ],
+       "right": 3,
+       "why": "That's what the gate is for. Half of the customers would still get the wrong price, and somebody has to notice it first."
+      }
+     ]
+    },
+    {
+     "id": "thirty-slides",
+     "kind": "watch",
+     "title": "Half an hour of slides, five of proof",
+     "minutes": 6,
+     "video": "knEiqlfpV5k",
+     "by": "Steven, deployed engineer at LangChain, on Aced",
+     "from": 289,
+     "to": 557,
+     "asks": [
+      {
+       "ask": "What sets this job apart from a software engineer's, the way he tells it?",
+       "options": [
+        "You know more tools",
+        "You can say why a customer would care",
+        "You work faster under pressure",
+        "You've run a company before"
+       ],
+       "right": 1,
+       "why": "He'd rather hear that than a tour from feature to feature. For each thing you show: what does it do for whom?"
+      },
+      {
+       "ask": "The task leaves out half of the details. What does he want to see?",
+       "options": [
+        "You build a version for each case you can think of",
+        "You send your questions and wait",
+        "You assume something, and say why",
+        "You keep to what's in the text"
+       ],
+       "right": 2,
+       "why": "A real client doesn't tell you everything either. An assumption with a reason shows how you think. A silent one looks like an oversight."
+      },
+      {
+       "ask": "How do people lose the room, although their work is good?",
+       "options": [
+        "They answer questions in the middle",
+        "They show the thing before the idea",
+        "They finish ten minutes early",
+        "They rush half of it in the last five minutes"
+       ],
+       "right": 3,
+       "why": "He counts it, because it's the same half hour you'd have with a customer. Show the thing early, and keep time for it."
+      }
+     ]
+    },
+    {
+     "id": "nineteen-days",
+     "kind": "talk",
+     "title": "The case interview",
+     "minutes": 14,
+     "who": {
+      "look": "engineer",
+      "name": "Rafael",
+      "about": "plays the head of lost property at a railway"
+     },
+     "opening": "Let's do a case. I run lost property at a railway. People wait nineteen days to get their things back, and my boss wants an AI. You have ten minutes with me. Ask whatever you like. At the end, tell me where you'd start. No slides, please.",
+     "turns": 9,
+     "facts": [
+      {
+       "id": "goal",
+       "text": "Today it's 19 days on average. The boss wants five, without new staff"
+      },
+      {
+       "id": "volume",
+       "text": "1,100 things a week from 40 stations. The three big ones make up half of it"
+      },
+      {
+       "id": "minute",
+       "text": "Once a thing and its owner are both in the list, finding the pair takes a minute"
+      },
+      {
+       "id": "box",
+       "text": "Each station sends its box only when it's full. That takes eleven days on average"
+      },
+      {
+       "id": "words",
+       "text": "Finders write 'bag, black'. Owners write 'my laptop rucksack with the red tag'"
+      },
+      {
+       "id": "lamp",
+       "text": "They bought picture recognition last year. The photos are taken in a storeroom with one lamp"
+      },
+      {
+       "id": "police",
+       "text": "Passports and medicine have to go to the police on the same day"
+      }
+     ],
+     "questions": [
+      {
+       "id": "success",
+       "text": "What number would make your boss happy?",
+       "reply": "Five days. We're at 19 on average, he says it in every meeting. And before you ask: no new staff.",
+       "finds": [
+        "goal"
+       ],
+       "trust": 1
+      },
+      {
+       "id": "umbrella",
+       "text": "What happens to an umbrella from the moment somebody finds it?",
+       "reply": "The conductor hands it in, and it goes into the station's box. When the box is full, it comes to us. We type it all in. The rest is quick. If the owner is in the list too, it takes a minute.",
+       "finds": [
+        "minute"
+       ],
+       "trust": 1
+      },
+      {
+       "id": "wait-where",
+       "text": "Where does the umbrella wait the longest?",
+       "reply": "In the box, I think. We counted it once. Eleven days until a box is full. Nobody likes to send half a box.",
+       "finds": [
+        "box"
+       ],
+       "trust": 1,
+       "after": "umbrella"
+      },
+      {
+       "id": "split-days",
+       "text": "How do the nineteen days split up?",
+       "reply": "Eleven in the box at the station, until it's full. One on the train. The rest is with us, typing and looking.",
+       "finds": [
+        "box"
+       ],
+       "trust": 1
+      },
+      {
+       "id": "two-texts",
+       "text": "Can you show me two descriptions that belonged together and didn't meet?",
+       "reply": "The finder wrote: bag, black. The owner wrote: my laptop rucksack with the red tag. Both of them were right.",
+       "finds": [
+        "words"
+       ],
+       "trust": 1
+      },
+      {
+       "id": "matching",
+       "text": "How do you bring a thing and its owner together?",
+       "reply": "With a word search, by hand. One writes 'bag, black', the other one writes half a novel. When both are in the list, it's a minute.",
+       "finds": [
+        "words",
+        "minute"
+       ]
+      },
+      {
+       "id": "tried",
+       "text": "What have you tried already?",
+       "reply": "Picture recognition, last year. The photos are taken in the storeroom, and it has one lamp. It thought that every second thing was a shoe.",
+       "finds": [
+        "lamp"
+       ],
+       "trust": 1
+      },
+      {
+       "id": "learned",
+       "text": "What did you learn from that?",
+       "reply": "That none of us had stood in that storeroom before we bought it. And that they'd photographed passports too. Those have to go to the police the same day, like medicine.",
+       "finds": [
+        "police"
+       ],
+       "trust": 1,
+       "after": "tried"
+      },
+      {
+       "id": "never-wait",
+       "text": "Which things follow other rules?",
+       "reply": "Passports and medicine. They go to the police on the same day. That's the one rule nobody here breaks.",
+       "finds": [
+        "police"
+       ],
+       "trust": 1
+      },
+      {
+       "id": "how-much",
+       "text": "How much comes in, and from where?",
+       "reply": "1,100 things a week, from 40 stations. Half of it comes from the three big ones.",
+       "finds": [
+        "volume"
+       ]
+      },
+      {
+       "id": "boss-says",
+       "text": "How does your boss talk about it?",
+       "reply": "Nineteen days. Every meeting. He wants five, and he won't give me anybody for it.",
+       "finds": [
+        "goal"
+       ]
+      },
+      {
+       "id": "few-first",
+       "text": "If we tried something at a few stations first, which ones?",
+       "reply": "The three big ones. That's half of our 1,100 things a week, and they're an hour away from here.",
+       "finds": [
+        "volume"
+       ],
+       "trust": 1
+      },
+      {
+       "id": "which-model",
+       "text": "Which AI models does your IT allow?",
+       "reply": "No idea, I could ask. Is that what you'd like to spend our ten minutes on?",
+       "trust": -1
+      },
+      {
+       "id": "money",
+       "text": "What's the budget?",
+       "reply": "There is one. First I'd like to see whether I want to spend it on you.",
+       "trust": 0
+      },
+      {
+       "id": "export",
+       "text": "Could I have an export of your whole list?",
+       "reply": "You could, with a form and two weeks. What would you look for in it?",
+       "trust": 0
+      }
+     ],
+     "offers": [
+      {
+       "text": "An AI that reads both descriptions and finds the pairs, so that 'bag, black' is no problem any more.",
+       "reply": "It works. A match takes one second now, before it was a minute. We're at 19 days, and my boss has a question for you."
+      },
+      {
+       "text": "Good light and a fixed camera in all 40 storerooms. Then we give picture recognition a second chance.",
+       "reply": "40 lamps, 40 cameras, and the box still stands there until it's full. You've repaired last year's project."
+      },
+      {
+       "text": "An app that shows every owner, each day, how far the search for their things has got.",
+       "reply": "Now they can watch it stand still for eleven days. Nicely built, though."
+      },
+      {
+       "text": "The three big stations send their boxes every second day, full or not. We count for four weeks.",
+       "right": true,
+       "reply": "And my AI? Hm. You've found most of the eleven days without one. (He puts down his pen.) That's what I wanted to see. Most people build me a search engine."
+      }
+     ]
+    },
+    {
+     "id": "third-answer",
+     "kind": "speak",
+     "title": "The question, for the third time",
+     "minutes": 10,
+     "ask": "Tell me about an agent you put into production. Same seconds, same five points, no notes. No AI beside you either, because a live interview may forbid it. Record it once. Then play all three in a row.",
+     "to": [
+      "manager",
+      "director",
+      "engineer"
+     ],
+     "seconds": [
+      90,
+      150
+     ],
+     "points": [
+      "What was going wrong before, with one number",
+      "What you built, in words the front desk would use",
+      "The same number afterwards, and who counted it",
+      "What went wrong, and what you changed because of it",
+      "What you'd do differently next time"
+     ],
+     "tip": "Listen for one thing in the three recordings: how many seconds until the first number. And whether the last one tells what went wrong without speeding up."
+    },
+    {
+     "id": "send-it",
+     "kind": "do",
+     "title": "Send it",
+     "minutes": 80,
+     "test": true,
+     "ask": "It goes out before month six is over. You pass when the confirmation is in your inbox, every link opens on a stranger's phone, and you've talked to one person who does this job.",
+     "steps": [
+      "Three weeks before, write to five people who do this job. Three lines, one question about their work, no request",
+      "Talk to whoever answers, fifteen minutes. Your last question: who else should I talk to?",
+      "Open the ad you want most, and read what the company says about AI in applications. Mark the three things the ad asks for most",
+      "Put one proof next to each: the case page, the playbook, the gate. Take out every sentence without one",
+      "Write the first draft yourself and polish it with AI after that. It has to sound like the person they'll meet",
+      "A stranger opens every link on a phone. Send it, and save the confirmation",
+      "No word after ten days? Then you write to the person you talked to. Put that in your calendar today"
+     ],
+     "proof": "photo"
+    }
+   ]
+  }
+ ]
+}

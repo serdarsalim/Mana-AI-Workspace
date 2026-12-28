@@ -1,0 +1,1945 @@
+{
+ "title": "Be understood, get an answer",
+ "goal": "Say one thing clearly, hear what people really need, give them hard news well, and hold a room so that they can repeat your message the next day.",
+ "chapters": [
+  {
+   "id": "one-thing",
+   "land": "meadow",
+   "title": "One thing, first",
+   "skill": "Say the one thing that matters first, in words the listener already has.",
+   "why": {
+    "text": "Adults who read texts full of expert terms were less interested afterwards, even when every term was explained. 650 took part.",
+    "url": "https://news.osu.edu/the-use-of-jargon-kills-peoples-interest-in-science-politics/"
+   },
+   "prize": {
+    "name": "A message a stranger can repeat",
+    "thing": "key"
+   },
+   "stops": [
+    {
+     "id": "ninety-seconds",
+     "kind": "speak",
+     "title": "Your ninety seconds, today",
+     "minutes": 3,
+     "ask": "Three people could open a door for the project you're working on: money, time or a contact. You have 90 seconds. Say what it is and what you want from them. Go now, without notes. At the end of the path you get the same 90 seconds again.",
+     "to": [
+      "manager",
+      "founder",
+      "elder"
+     ],
+     "seconds": [
+      60,
+      100
+     ],
+     "points": [
+      "What you're working on",
+      "Who needs it",
+      "What you want from these three"
+     ],
+     "tip": "Don't start over when it goes wrong. The last take is measured against this one, so it should be honest."
+    },
+    {
+     "id": "seven-year-olds",
+     "kind": "watch",
+     "title": "Quantum physics for seven-year-olds",
+     "minutes": 5,
+     "video": "ARWBdfWpDyc",
+     "by": "Dominic Walliman, TEDxEastVan",
+     "from": 655,
+     "to": 868,
+     "asks": [
+      {
+       "ask": "How does he find out where an explanation should start?",
+       "options": [
+        "He starts at the very beginning, to be safe",
+        "He asks people what they already know",
+        "He watches the room for puzzled faces"
+       ],
+       "right": 1,
+       "why": "Leave a gap and they can't follow. With a full room he asks for a show of hands, and guesses low: people don't mind hearing something they already know."
+      },
+      {
+       "ask": "What does he admit about his picture of spinning particles?",
+       "options": [
+        "It isn't quite right, and he uses it anyway",
+        "He took it from another physicist",
+        "It only works with children"
+       ],
+       "right": 0,
+       "why": "Clarity beats accuracy, he says. A good picture gets people moving, and whoever wants more can have the details later."
+      },
+      {
+       "ask": "You know ten good things about your subject. How many would he have you explain?",
+       "options": [
+        "All ten, as long as you're quick",
+        "Only the very best one",
+        "About three"
+       ],
+       "right": 2,
+       "why": "Three that stay are worth more than ten that push each other out. He calls the rest the rabbit hole."
+      }
+     ]
+    },
+    {
+     "id": "no-bread",
+     "kind": "spot",
+     "title": "Three shops without bread",
+     "minutes": 3,
+     "ask": "Friday, 9:40. Ms Okafor runs eleven bakeries, and your software failed last night. Tap every sentence that hides the one thing she has to know.",
+     "of": "A message to the head of a bakery chain",
+     "parts": [
+      {
+       "text": "Last night's job between the tills and the ordering database ran into a time zone mismatch.",
+       "flaw": "The cause comes before the damage, in words from your world. She doesn't know yet that anything is wrong with her Saturday."
+      },
+      {
+       "text": "Three of your shops have no order in for tomorrow."
+      },
+      {
+       "text": "The webhook retried five times with exponential backoff.",
+       "flaw": "True, and of no use to her. It belongs in your own notes."
+      },
+      {
+       "text": "If nobody phones the bakery before 11, those three open tomorrow without bread."
+      },
+      {
+       "text": "Please ring Piotr there. The three lists are attached, ready to read out."
+      },
+      {
+       "text": "In a way this is a known limitation of the architecture.",
+       "flaw": "She hears: they knew. That's a talk for next week, and you should start it yourself."
+      },
+      {
+       "text": "From tonight somebody here checks at ten that every order is in."
+      },
+      {
+       "text": "There are also a few other points I'd like to raise at some stage.",
+       "flaw": "A second subject. Now she wonders what else is broken, and Piotr's phone isn't ringing."
+      }
+     ]
+    },
+    {
+     "id": "board-night",
+     "kind": "pick",
+     "title": "Five minutes before the vote",
+     "minutes": 4,
+     "who": {
+      "look": "manager",
+      "name": "Ilse",
+      "about": "sits on the board of a housing cooperative with 400 flats"
+     },
+     "rounds": [
+      {
+       "says": "The vote is in five minutes and I haven't read a page. What is this about?",
+       "options": [
+        {
+         "text": "I'll go through how repairs are reported today, then our three options, and then what each of them costs.",
+         "good": 1,
+         "reply": "That's the document. I asked what it's about."
+        },
+        {
+         "text": "Repairs get lost. Last winter 31 reports never reached a plumber. I'd like your yes to a fix.",
+         "good": 2,
+         "reply": "Thirty-one? One of those was my sister's boiler. Go on."
+        },
+        {
+         "text": "It's about bringing all our maintenance processes together on one modern, future-proof platform.",
+         "good": 0,
+         "reply": "We voted on a platform two years ago. Is it the same one?"
+        }
+       ]
+      },
+      {
+       "says": "It says here you're building an interface. I have no idea what that is.",
+       "options": [
+        {
+         "text": "A hatch between kitchen and dining room. Yours is nailed shut, so people carry the plates round.",
+         "good": 2,
+         "reply": "And you take out the nails. All right."
+        },
+        {
+         "text": "An interface is a defined way for two systems to exchange data with each other.",
+         "good": 0,
+         "reply": "Now there are two things I don't know."
+        },
+        {
+         "text": "That's a technical detail, you don't need to worry about that part at all.",
+         "good": 1,
+         "reply": "I'm signing for it. I'd like to worry a little."
+        }
+       ]
+      },
+      {
+       "says": "So the computer decides whose heating gets fixed first?",
+       "options": [
+        {
+         "text": "Strictly speaking it's a set of rules with weighted priorities that can be adjusted at any time.",
+         "good": 0,
+         "reply": "Was that a yes?"
+        },
+        {
+         "text": "Roughly, yes. You can picture it like that.",
+         "good": 1,
+         "reply": "Then I'm voting no. Mr Brandt knows who has a baby at home."
+        },
+        {
+         "text": "No. It puts the note on Mr Brandt's desk. He still decides.",
+         "good": 2,
+         "reply": "Good. He'd have given notice otherwise."
+        }
+       ]
+      },
+      {
+       "says": "My neighbour will ask me tomorrow what we voted on. What do I tell her?",
+       "options": [
+        {
+         "text": "That we're making the cooperative's maintenance fit for the future.",
+         "good": 0,
+         "reply": "She'll ask me when her tap gets fixed."
+        },
+        {
+         "text": "From March no report gets lost. If one does, she hears it from us within a day.",
+         "good": 2,
+         "reply": "No report gets lost. That I can say on the stairs."
+        },
+        {
+         "text": "I'll send you the summary tonight, two pages, everything important is in there.",
+         "good": 1,
+         "reply": "She's going to ask me at seven in the morning."
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "say-it-back",
+     "kind": "do",
+     "title": "The say-it-back test",
+     "minutes": 25,
+     "test": true,
+     "ask": "Pick one thing you need from somebody this week. Try your message on a person outside your trade first, and find out what's left of it ten minutes later.",
+     "steps": [
+      "Write it in one sentence of 20 words or fewer, with what you want in it",
+      "Swap every word you'd have to explain for one you wouldn't. A definition doesn't count",
+      "Say it to somebody outside your trade, then talk about something else for ten minutes",
+      "Ask them to write down what you said, in their own words",
+      "If the main thing is missing, change your sentence and try a second person",
+      "Send the version that came back whole to the person it's for"
+     ],
+     "proof": "photo"
+    }
+   ]
+  },
+  {
+   "id": "hear-the-need",
+   "land": "orchard",
+   "title": "Hear what they mean",
+   "skill": "Get people to tell you what's behind their request, and say it back until they agree.",
+   "why": {
+    "text": "In 40 recorded visits the doctor asked what was wrong. In 27 the patient was cut off, typically after 11 seconds. Left alone, they took 6.",
+    "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC6318197/"
+   },
+   "prize": {
+    "name": "A summary your client said yes to",
+    "thing": "people"
+   },
+   "stops": [
+    {
+     "id": "why-five",
+     "kind": "watch",
+     "title": "How a doctor gets a yes without pushing",
+     "minutes": 7,
+     "video": "URiKA7CKtfc",
+     "by": "MerloLab",
+     "from": 11,
+     "to": 316,
+     "asks": [
+      {
+       "ask": "The mother ticked a box: somebody smokes at home. How does the doctor begin?",
+       "options": [
+        "She asks how many cigarettes a day it is",
+        "She explains what smoke does to small ears",
+        "She asks her to say a little more about it"
+       ],
+       "right": 2,
+       "why": "One open question, and the mother brings up the stress, the job and the pregnancy herself. Nobody had to dig."
+      },
+      {
+       "ask": "The mother gives herself a 5 out of 10. What does the doctor ask next?",
+       "options": [
+        "Why it's a 5, and not a 2 or a 3",
+        "What it would take to get to an 8",
+        "What makes it so hard for her"
+       ],
+       "right": 0,
+       "why": "Ask why it's so low and you get a list of obstacles. Ask why it isn't lower, and she lists her own reasons to quit."
+      },
+      {
+       "ask": "Support groups sound nice, but the mother has no time. What does the doctor do?",
+       "options": [
+        "She shows her why it's worth the time",
+        "She agrees, and looks for something that fits",
+        "She suggests medicine instead"
+       ],
+       "right": 1,
+       "why": "Agreeing keeps the mother in the conversation. It ends with a second appointment, and she wants it."
+      }
+     ]
+    },
+    {
+     "id": "say-more",
+     "kind": "sort",
+     "title": "Does she say more, or close up?",
+     "minutes": 3,
+     "ask": "Lucía runs a garden centre with 40 people. She says: \"We had a system once. My people hated it.\" What does each of these do to her?",
+     "bins": [
+      "She says more",
+      "She closes up"
+     ],
+     "items": [
+      {
+       "text": "\"They hated it.\"",
+       "bin": 0,
+       "why": "Her own last words, said back. It feels silly to you. She takes it as: go on."
+      },
+      {
+       "text": "\"Which one was it? I know most of them.\"",
+       "bin": 1,
+       "why": "Now you're talking about products, and about what you know."
+      },
+      {
+       "text": "You look at her and say nothing for four seconds.",
+       "bin": 0,
+       "why": "Somebody has to fill the silence. Let it be her, she's the one who was there."
+      },
+      {
+       "text": "\"Ours is really easy to learn.\"",
+       "bin": 1,
+       "why": "An answer to a question she hasn't asked. She'll be polite from here on."
+      },
+      {
+       "text": "\"What did they complain about first?\"",
+       "bin": 0,
+       "why": "It happened, so she can tell it. And the first complaint is usually the real one."
+      },
+      {
+       "text": "\"That happens a lot. Change is hard for people.\"",
+       "bin": 1,
+       "why": "You've filed her under \"a lot\". Her story is over before it began."
+      },
+      {
+       "text": "\"Sounds like it cost you more than the money.\"",
+       "bin": 0,
+       "why": "A guess at what she felt. If it's wrong she'll correct you, and that tells you just as much."
+      },
+      {
+       "text": "\"Did you train them properly?\"",
+       "bin": 1,
+       "why": "Blame dressed up as a question. Now she has to defend herself."
+      }
+     ]
+    },
+    {
+     "id": "removals",
+     "kind": "talk",
+     "title": "The mover who wants a calculator",
+     "minutes": 7,
+     "who": {
+      "look": "founder",
+      "name": "Tobias",
+      "about": "runs a removals company with three vans and nine people"
+     },
+     "opening": "Thanks for coming by. We need a price calculator for the website. People want a number right away these days. Can you do that before Easter?",
+     "turns": 9,
+     "facts": [
+      {
+       "id": "third",
+       "text": "On every third job there is more to carry than the customer said"
+      },
+      {
+       "id": "hours",
+       "text": "The extra hours are his: the customer pays the agreed price"
+      },
+      {
+       "id": "quit",
+       "text": "Two of his best people left in spring because of the late evenings"
+      },
+      {
+       "id": "forget",
+       "text": "Customers forget the same things: the cellar, the attic, the piano"
+      },
+      {
+       "id": "petra",
+       "text": "His wife Petra takes down the enquiries in the evening, at the kitchen table"
+      },
+      {
+       "id": "looked",
+       "text": "When he still looked at every flat himself, his prices were right"
+      },
+      {
+       "id": "film",
+       "text": "One customer filmed her flat. That price was right to the minute"
+      }
+     ],
+     "questions": [
+      {
+       "id": "why-now",
+       "text": "What happened that made you think of a calculator now?",
+       "reply": "Last Thursday. A two-room flat, they said. Nobody mentioned the cellar, and it was full to the ceiling. That's every third job.",
+       "finds": [
+        "third"
+       ],
+       "trust": 1
+      },
+      {
+       "id": "fields",
+       "text": "What should customers be able to enter?",
+       "reply": "Rooms, floor, kilometres. What the others have.",
+       "trust": 0
+      },
+      {
+       "id": "today",
+       "text": "What happens today when somebody wants a price?",
+       "reply": "They ring. Petra, my wife, writes it down in the evening, at the kitchen table. Then we guess the hours from what they told her.",
+       "finds": [
+        "petra"
+       ],
+       "trust": 1
+      },
+      {
+       "id": "losing",
+       "text": "Don't you think you lose customers without a price on the website?",
+       "reply": "We're booked out until June.",
+       "trust": -1
+      },
+      {
+       "id": "one-van",
+       "text": "How did you set your prices when you had only one van?",
+       "reply": "I went and looked at every flat myself. I was never off by more than half an hour. With three vans I can't be everywhere.",
+       "finds": [
+        "looked"
+       ],
+       "trust": 1
+      },
+      {
+       "id": "budget",
+       "text": "What budget do you have in mind?",
+       "reply": "You're the one with the prices. I only have the vans.",
+       "trust": -1
+      },
+      {
+       "id": "right-price",
+       "text": "Tell me about a job where the price was exactly right.",
+       "reply": "In March. The lady was abroad, so she filmed the whole flat on her phone. Cellar, attic, everything. We were done to the minute.",
+       "finds": [
+        "film"
+       ],
+       "trust": 1
+      },
+      {
+       "id": "example",
+       "text": "Shall I show you a calculator we built for somebody else?",
+       "reply": "Pretty. Where do I put in the cellar?",
+       "trust": 0
+      },
+      {
+       "id": "cost",
+       "text": "What did that Thursday cost you?",
+       "reply": "Three hours for four people. The customer pays what we agreed, so the rest is mine. Every time.",
+       "finds": [
+        "hours"
+       ],
+       "trust": 1,
+       "after": "why-now"
+      },
+      {
+       "id": "crew",
+       "text": "Who else feels it when a job runs over?",
+       "reply": "The crew. They get home at nine instead of six. Two of my best left in spring, and both said it was the evenings.",
+       "finds": [
+        "quit"
+       ],
+       "trust": 1,
+       "after": "why-now"
+      },
+      {
+       "id": "what-forgotten",
+       "text": "What do people leave out when they describe their flat?",
+       "reply": "The cellar. The attic. Once a piano. They don't lie to us, they just don't think of it until we're at the door.",
+       "finds": [
+        "forget"
+       ],
+       "trust": 1,
+       "after": "why-now"
+      },
+      {
+       "id": "slip",
+       "text": "What does Petra ask them on the phone?",
+       "reply": "Rooms, floor, lift. She has a slip of paper for it. The cellar isn't on it, now that you ask. Or the attic.",
+       "finds": [
+        "forget"
+       ],
+       "trust": 1,
+       "after": "today"
+      },
+      {
+       "id": "ai",
+       "text": "Have you looked into what AI could do for you?",
+       "reply": "My brother-in-law sends me articles.",
+       "trust": 0
+      },
+      {
+       "id": "pretty",
+       "text": "Would you like a whole new website while we're at it?",
+       "reply": "It has our phone number on it. It does what it should.",
+       "trust": 0
+      }
+     ],
+     "offers": [
+      {
+       "text": "A calculator with rooms, floor, lift and kilometres that shows a price at once, on your website before Easter.",
+       "reply": "Good, that's what I ordered. And next Thursday I'm standing in front of a full cellar again."
+      },
+      {
+       "text": "A phone assistant that takes down every enquiry, day and night, so that Petra has her evenings back.",
+       "reply": "She'd like that. And then the machine writes down \"two rooms\", and nobody asks about the cellar."
+      },
+      {
+       "text": "Customers film the flat, with a list that asks for cellar and attic. You price it from the film. One van tries it for a month.",
+       "right": true,
+       "reply": "So I look at every flat again, without driving there. And the boys are home at six. When do we start?"
+      },
+      {
+       "text": "Planning software that adds two spare hours to every job, so that nobody comes home late.",
+       "reply": "Then I'm too expensive for two out of three. And the third one still has a cellar."
+      }
+     ]
+    },
+    {
+     "id": "play-it-back",
+     "kind": "speak",
+     "title": "Say it back to Tobias",
+     "minutes": 3,
+     "ask": "Tobias sits opposite you. Tell him what you've understood, in his own words, and ask what you got wrong. No solution yet, not even a hint.",
+     "to": [
+      "founder"
+     ],
+     "seconds": [
+      25,
+      55
+     ],
+     "points": [
+      "What he asked you for",
+      "What happens on every third job",
+      "What it has cost him so far",
+      "What did I get wrong?"
+     ],
+     "tip": "After your question, stay quiet for three full seconds. He'll fill them, and that's the part you came for."
+    },
+    {
+     "id": "exactly",
+     "kind": "do",
+     "title": "Get one \"exactly\"",
+     "minutes": 30,
+     "test": true,
+     "ask": "Somebody has asked you for something: a feature, a report, a favour. Before you do it, find out what's behind it, and have them confirm it in writing.",
+     "steps": [
+      "Ask for 15 minutes about the request, and say you're coming without a solution",
+      "Open with: what happened that made you ask?",
+      "After every answer, count to four in your head before you speak",
+      "Ask what it has cost so far, in hours, in money or in nerves",
+      "Say back what you heard in two sentences, and ask what's wrong with it",
+      "Send those two sentences the same day, and keep the answer"
+     ],
+     "proof": "photo"
+    }
+   ]
+  },
+  {
+   "id": "voice-camera",
+   "land": "blossom",
+   "title": "Voice and camera",
+   "skill": "Hold people with pace, pauses and melody, in a room and on a call, even when you're nervous.",
+   "why": {
+    "text": "Nervous speakers think everybody can tell. The audience notices less than they fear, and speakers who were told so gave better speeches.",
+    "url": "https://web.archive.org/web/20120313180510id_/http://www.psych.cornell.edu/sec/pubPeople/tdg1/Savitsky%26Gilovich.03.pdf"
+   },
+   "prize": {
+    "name": "A one-minute video message, sent",
+    "thing": "film"
+   },
+   "stops": [
+    {
+     "id": "useless-slowly",
+     "kind": "watch",
+     "title": "The useless part wins",
+     "minutes": 5,
+     "video": "K0pxo-dS9Hc",
+     "by": "David JP Phillips, TEDxZagreb",
+     "from": 493,
+     "to": 726,
+     "asks": [
+      {
+       "ask": "He announces something you'll never need, and the room wants more of it. How does he do that?",
+       "options": [
+        "He says it slowly",
+        "He says it with a smile",
+        "He says it in a whisper"
+       ],
+       "right": 0,
+       "why": "He rattled off the important part and took his time over the useless one. People believed the pace and ignored the words."
+      },
+      {
+       "ask": "What do all the ums at some conferences remind him of?",
+       "options": [
+        "An engine that won't start",
+        "A dripping tap",
+        "A flock of sheep"
+       ],
+       "right": 2,
+       "why": "He calls um a compromise: you wanted to pause and didn't dare to. It costs you more trust than the silence would."
+      },
+      {
+       "ask": "He says one sentence twice. What's different the second time?",
+       "options": [
+        "It's a good deal louder",
+        "It has pauses in it",
+        "It's half as long"
+       ],
+       "right": 1,
+       "why": "Every word is the same, and now you wait for the last one. He adds a third version with ums, so that you hear the price."
+      }
+     ]
+    },
+    {
+     "id": "life-jackets",
+     "kind": "speak",
+     "title": "The safety talk nobody hears",
+     "minutes": 3,
+     "ask": "A small ferry, six passengers, all of them looking at their phones. Tell them where the life jackets are and what to do first if something happens. You have nothing but pace and pauses to make them look up.",
+     "to": [
+      "student",
+      "mother",
+      "guest",
+      "elder",
+      "designer",
+      "colleague"
+     ],
+     "seconds": [
+      35,
+      70
+     ],
+     "points": [
+      "Welcome and where you're going, quickly",
+      "Where the life jackets are, slowly",
+      "Stop for a full second",
+      "The one thing to do first",
+      "What nobody should do"
+     ],
+     "tip": "Two speeds are enough. If the slow one feels ridiculous to you, it's about right."
+    },
+    {
+     "id": "cowboy",
+     "kind": "watch",
+     "title": "Read it like a cowboy",
+     "minutes": 5,
+     "video": "cSTqKi7Wuq4",
+     "by": "Jessica Hansen, NPR Training",
+     "from": 358,
+     "to": 545,
+     "asks": [
+      {
+       "ask": "What should you have in mind, so that it doesn't sound read out?",
+       "options": [
+        "The most important word in each sentence",
+        "One person you're telling it to",
+        "How the last sentence is going to sound"
+       ],
+       "right": 1,
+       "why": "The reporter pictures his wife, or his eight-year-old son. You talk to one person differently than to everybody."
+      },
+      {
+       "ask": "He has a dry text about a tax tool. What does she make him do with it?",
+       "options": [
+        "Tell it in his own words, without the page",
+        "Read it at half speed, then at double",
+        "Read it as a cowboy, a toddler and a singer"
+       ],
+       "right": 2,
+       "why": "He finds it embarrassing. That's why it works better at home than in the office."
+      },
+      {
+       "ask": "What does she praise when he's done?",
+       "options": [
+        "His voice moved up and down",
+        "He got through it without a mistake",
+        "He stayed serious the whole time"
+       ],
+       "right": 0,
+       "why": "That's the melody your takes are measured on. His was there all along, it took an opera to let it out."
+      }
+     ]
+    },
+    {
+     "id": "six-faces",
+     "kind": "pick",
+     "title": "Six faces and a lens",
+     "minutes": 4,
+     "who": {
+      "look": "colleague",
+      "name": "Mateo",
+      "about": "sits next to the camera and looks after your video calls"
+     },
+     "rounds": [
+      {
+       "says": "Two minutes to go. Your hands are shaking. Can they see that?",
+       "options": [
+        {
+         "text": "Less than I think. I'll say my first sentence once out loud.",
+         "good": 2,
+         "reply": "From here I can't see a thing. First sentence, good. One minute."
+        },
+        {
+         "text": "I'll tell them right at the start that I'm nervous, then it's out in the open.",
+         "good": 1,
+         "reply": "Then they'll spend ten minutes looking for it."
+        },
+        {
+         "text": "I'd rather leave my camera off this time.",
+         "good": 0,
+         "reply": "Then they'll look at their email instead of you."
+        }
+       ]
+      },
+      {
+       "says": "Where are you going to look? There are six faces down there.",
+       "options": [
+        {
+         "text": "At the faces. I want to see how each of them takes it while I'm talking.",
+         "good": 1,
+         "reply": "Of course you do. On their side you're studying the table."
+        },
+        {
+         "text": "At my own picture, so that I notice when something's wrong.",
+         "good": 0,
+         "reply": "They can tell, you know. It looks like somebody checking a mirror."
+        },
+        {
+         "text": "Into the lens when it counts. At the faces when they talk.",
+         "good": 2,
+         "reply": "Good. In the lens you're looking at all six of them."
+        }
+       ]
+      },
+      {
+       "says": "You've made your proposal. Nobody moves. Nobody says anything.",
+       "options": [
+        {
+         "text": "\"Does anybody have questions about this?\"",
+         "good": 1,
+         "reply": "Six people are waiting for one of the other five."
+        },
+        {
+         "text": "\"Aylin, what would that change in the warehouse?\"",
+         "good": 2,
+         "reply": "She's unmuting. You were about to explain it all again, weren't you?"
+        },
+        {
+         "text": "\"Great, then we all agree and I'll get started.\"",
+         "good": 0,
+         "reply": "Two of them don't agree. You'll read about it on Friday."
+        }
+       ]
+      },
+      {
+       "says": "The slide has been up for four minutes. You're the size of a stamp.",
+       "options": [
+        {
+         "text": "Then I'll go through the remaining slides a bit faster.",
+         "good": 0,
+         "reply": "Now they read faster, and you're still a stamp."
+        },
+        {
+         "text": "I'll leave it, so that they have something to look at.",
+         "good": 1,
+         "reply": "They've read it twice. You're the radio in the background."
+        },
+        {
+         "text": "I'll stop sharing. The next sentence needs my face.",
+         "good": 2,
+         "reply": "There you are again. Somebody just sat up."
+        }
+       ]
+      },
+      {
+       "says": "You've stopped. You've lost your thread, haven't you?",
+       "options": [
+        {
+         "text": "A sip of water. \"The one thing I need from you today is this.\"",
+         "good": 2,
+         "reply": "Nobody noticed. It looked as if you'd planned it."
+        },
+        {
+         "text": "\"Sorry, I've lost my thread, just give me a second, it's right here.\"",
+         "good": 1,
+         "reply": "They'll forgive you. They'll also remember it."
+        },
+        {
+         "text": "Keep talking until it comes back.",
+         "good": 0,
+         "reply": "That was a long forty seconds, for all of us."
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "video-message",
+     "kind": "speak",
+     "title": "One minute for somebody far away",
+     "minutes": 8,
+     "test": true,
+     "ask": "A client abroad knows you only from emails. Give her one minute: why you're getting in touch, what happens next, what you need from her. When it's good here, film it on your phone and send it to a client of your own.",
+     "to": [
+      "designer"
+     ],
+     "seconds": [
+      45,
+      75
+     ],
+     "points": [
+      "Her name, and why you're sending this",
+      "What happens next",
+      "The one thing you need from her",
+      "Stop. Then goodbye"
+     ],
+     "tip": "Picture one person you like talking to, the way the reporter does. Your melody comes back when you talk to somebody."
+    }
+   ]
+  },
+  {
+   "id": "stories",
+   "land": "autumn",
+   "title": "Stories and demos",
+   "skill": "Turn a fact into a moment people can see, and let a demo prove it.",
+   "why": {
+    "text": "After one day, numbers had lost 73 percent of their effect on what people believed. Stories had lost 32 percent.",
+    "url": "https://econpapers.repec.org/RePEc:oup:qjecon:v:139:y:2024:i:4:p:2181-2225."
+   },
+   "prize": {
+    "name": "A two-minute story from your own work",
+    "thing": "lamp"
+   },
+   "stops": [
+    {
+     "id": "rainbow-pencil",
+     "kind": "watch",
+     "title": "The case of the rainbow pencil",
+     "minutes": 10,
+     "video": "qxAfBFnb0xY",
+     "by": "Matthew Dicks, Moth GrandSLAM winner",
+     "from": 0,
+     "to": 516,
+     "asks": [
+      {
+       "ask": "How does Christian give himself away?",
+       "options": [
+        "A classmate saw him at the desk",
+        "He says what he stole instead",
+        "The pencil turns up in his locker"
+       ],
+       "right": 1,
+       "why": "He was after the calculator. You understand it a moment before he does, and Dicks gives you nine seconds to enjoy that."
+      },
+      {
+       "ask": "What punishment does Maya choose?",
+       "options": [
+        "None. The trial was enough",
+        "A new pencil, from his own money",
+        "A week as the class cleaner"
+       ],
+       "right": 0,
+       "why": "It comes from the girl who didn't want to be judge. He told you that at the start, so now it counts."
+      },
+      {
+       "ask": "What's different for the teacher at the end?",
+       "options": [
+        "He knows who has the pencil",
+        "He'll never hold a trial in class again",
+        "He can't wait to see what these kids do"
+       ],
+       "right": 2,
+       "why": "At the start he was losing hope for the future because of these 23. That change is the story. The pencil only gets him there."
+      }
+     ]
+    },
+    {
+     "id": "forty-trucks",
+     "kind": "spot",
+     "title": "Forty trucks at the gate",
+     "minutes": 3,
+     "ask": "You're telling this at a trade evening. Tap every sentence that lets the air out of the story.",
+     "of": "A story about a morning that went wrong",
+     "parts": [
+      {
+       "text": "It's 5:40 in the morning, and forty trucks are standing at the gate."
+      },
+      {
+       "text": "Before I go on, a few words about how the port is organised.",
+       "flaw": "Forty trucks are waiting, and so is the room. What they need to know fits into half a sentence, later."
+      },
+      {
+       "text": "Our screen is white. Gül, the dispatcher, has the list on paper."
+      },
+      {
+       "text": "It was an extremely stressful situation for everybody involved.",
+       "flaw": "You're telling them what to feel. The forty trucks did that already."
+      },
+      {
+       "text": "She reads out number plates, and I type them in with two fingers."
+      },
+      {
+       "text": "Technically, the message queue had run full because of a missing index.",
+       "flaw": "Half the room has just left the gate and is sitting in a lecture. Keep it for whoever asks."
+      },
+      {
+       "text": "At 8:10 the last truck leaves. Gül gives me the paper and says: keep it."
+      },
+      {
+       "text": "What we can learn from this is how important resilience and teamwork are.",
+       "flaw": "The paper said it better. Trust them to get it."
+      },
+      {
+       "text": "Since then, everything I build prints its list at five in the morning."
+      }
+     ]
+    },
+    {
+     "id": "on-the-line",
+     "kind": "watch",
+     "title": "How to say forty dollars a day",
+     "minutes": 6,
+     "video": "BZoKfap4g4w",
+     "by": "Hans Rosling, TED",
+     "from": 15,
+     "to": 282,
+     "asks": [
+      {
+       "ask": "The machine has arrived. Who gets to push the button?",
+       "options": [
+        "His mother, who saved up for it",
+        "Little Hans, who is four",
+        "His grandmother"
+       ],
+       "right": 2,
+       "why": "She had washed by hand for seven children. Then she takes a chair and watches the whole programme."
+      },
+      {
+       "ask": "How does he divide seven billion people so that you can remember it?",
+       "options": [
+        "By who can fly and who can wash by machine",
+        "By continent, from poor to rich",
+        "By ten steps of income, in dollars"
+       ],
+       "right": 0,
+       "why": "There are dollars behind both lines. You forget those and keep the plane and the washing machine."
+      },
+      {
+       "ask": "Some students are proud to live without a car. What does he ask them then?",
+       "options": [
+        "Who has never been on a plane",
+        "Who washes their jeans and sheets by hand",
+        "Who would pay more for clean power"
+       ],
+       "right": 1,
+       "why": "No hand goes up. One question about their own laundry does more than the chart."
+      }
+     ]
+    },
+    {
+     "id": "lost-property",
+     "kind": "pick",
+     "title": "A demo at the lost property office",
+     "minutes": 4,
+     "who": {
+      "look": "neighbour",
+      "name": "Nurcan",
+      "about": "runs a railway's lost property office, about 40 items a day"
+     },
+     "rounds": [
+      {
+       "says": "I've got ten minutes, and there's a queue. What are you showing me?",
+       "options": [
+        {
+         "text": "A short film first, it shows everything the system can do.",
+         "good": 0,
+         "reply": "I've seen films. I've got a queue."
+        },
+        {
+         "text": "A grey umbrella. A woman rang about it this morning. Let's look for it.",
+         "good": 2,
+         "reply": "Mrs Aydın. She rings every day. Go on, then."
+        },
+        {
+         "text": "The start page, and then I'll take you through the menu step by step.",
+         "good": 1,
+         "reply": "I don't have a problem with menus. I have a problem with umbrellas."
+        }
+       ]
+      },
+      {
+       "says": "It says here it's right in 90 percent of cases. Is that good?",
+       "options": [
+        {
+         "text": "Of your 40 items a day, about 4 land on your desk. The rest are matched.",
+         "good": 2,
+         "reply": "Four. I can do four before my coffee."
+        },
+        {
+         "text": "For this kind of image search, 90 percent is an excellent value.",
+         "good": 1,
+         "reply": "You'd know. What does it mean for me?"
+        },
+        {
+         "text": "It's going to get much better as soon as it has more data to learn from.",
+         "good": 0,
+         "reply": "So it isn't good."
+        }
+       ]
+      },
+      {
+       "says": "It's showing me a black one. She said grey.",
+       "options": [
+        {
+         "text": "Strange, it worked perfectly this morning when I tried it.",
+         "good": 0,
+         "reply": "It always worked in the morning. With everybody."
+        },
+        {
+         "text": "The photo is probably a bit dark, that can happen in this light.",
+         "good": 1,
+         "reply": "All my photos are dark. It's a cellar."
+        },
+        {
+         "text": "That one's wrong. Press \"not this one\" and watch.",
+         "good": 2,
+         "reply": "Not this one. Oh. Now it's asking me about the handle."
+        }
+       ]
+      },
+      {
+       "says": "Wait. Grey, wooden handle, a scratch. That's hers. That's really hers.",
+       "options": [
+        {
+         "text": "You say nothing and let her look.",
+         "good": 2,
+         "reply": "Eleven days she's been ringing. I'll call her myself."
+        },
+        {
+         "text": "\"And that took four seconds. By hand you'd need twenty minutes.\"",
+         "good": 1,
+         "reply": "Yes, yes. Let me look at it for a moment."
+        },
+        {
+         "text": "\"And that's only the start. Now I'll show you the statistics.\"",
+         "good": 0,
+         "reply": "What? Oh. Yes. Statistics."
+        }
+       ]
+      },
+      {
+       "says": "All right. And now?",
+       "options": [
+        {
+         "text": "Now I'd put together an offer for you, with everything we've talked about.",
+         "good": 1,
+         "reply": "Do that. I'll put it with the others."
+        },
+        {
+         "text": "Do you have any more questions about how it works?",
+         "good": 0,
+         "reply": "No. Next, please."
+        },
+        {
+         "text": "Now you find the next five without me. I'll stand over there.",
+         "good": 2,
+         "reply": "Give it here. The child's shoe first."
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "it-met-a-person",
+     "kind": "speak",
+     "title": "The day somebody used it",
+     "minutes": 6,
+     "test": true,
+     "ask": "Tell five people about one moment when a real person used, broke or refused something you made. One place, one person, one number.",
+     "to": [
+      "engineer",
+      "mother",
+      "director",
+      "student",
+      "neighbour"
+     ],
+     "seconds": [
+      90,
+      150
+     ],
+     "points": [
+      "Where you are, and what time it is",
+      "What you believed until then",
+      "What the person did",
+      "The number, as something they can picture",
+      "What you do differently since"
+     ],
+     "tip": "Begin at the last possible moment before it happens. Whatever comes earlier can go."
+    }
+   ]
+  },
+  {
+   "id": "writing",
+   "land": "harbour",
+   "title": "Writing that gets an answer",
+   "skill": "Write so that a busy reader knows in two lines what you want, and answers.",
+   "why": {
+    "text": "The same request went to 7,002 school board members. In 49 words, 4.8 percent answered. In 127 words it was 2.7 percent.",
+    "url": "https://behavioralscientist.org/when-writing-for-busy-readers-less-is-more/"
+   },
+   "prize": {
+    "name": "Three short messages that got answers",
+    "thing": "letter"
+   },
+   "stops": [
+    {
+     "id": "paid-to-read",
+     "kind": "watch",
+     "title": "Nobody is paid to read you",
+     "minutes": 9,
+     "video": "vtIzMaLkCaM",
+     "by": "Larry McEnerney, University of Chicago",
+     "from": 483,
+     "to": 913,
+     "asks": [
+      {
+       "ask": "A text is hard to read. What does the reader do first?",
+       "options": [
+        "Stops in the middle of it",
+        "Gets annoyed with the writer",
+        "Slows down and reads it again"
+       ],
+       "right": 2,
+       "why": "Then they misunderstand, then they get annoyed, then they stop. At work nobody tells you which of the four it was."
+      },
+      {
+       "ask": "Why did your teachers always read to the end?",
+       "options": [
+        "They were paid to",
+        "They were curious about you",
+        "They wanted to be fair"
+       ],
+       "right": 0,
+       "why": "School taught you to write for people who had to read it. The people you write to now can stop at any line."
+      },
+      {
+       "ask": "Texts get turned down, and the writers sit in his office. What's missing most of the time?",
+       "options": [
+        "A clear structure",
+        "Value for the reader",
+        "Convincing arguments"
+       ],
+       "right": 1,
+       "why": "Clear and useless is still useless, he says. Before you polish a sentence, ask what the reader gets out of it."
+      }
+     ]
+    },
+    {
+     "id": "one-page",
+     "kind": "order",
+     "title": "A proposal on one page",
+     "minutes": 3,
+     "ask": "Mr Haddad owns five opticians and reads this standing up, between two customers. Put the page in the order that gets you a yes or a no.",
+     "items": [
+      "Shall we start in the station branch on 14 April? A yes by Friday is enough.",
+      "You told me that one Saturday customer in four leaves without an appointment.",
+      "By June every one of them goes home with a date.",
+      "How we do it: three weeks, one branch, then the next.",
+      "What I need from you: Inês, for two hours a week.",
+      "What it costs, what's included and what isn't."
+     ],
+     "why": "Your question goes on top, so he reads the rest as reasons. Then his problem in his words, what changes, how, his part, and the price once he knows what for. Most proposals keep the question for the last line, which he never reaches."
+    },
+    {
+     "id": "rotterdam-osaka",
+     "kind": "spot",
+     "title": "Lost between Izmir and Osaka",
+     "minutes": 4,
+     "ask": "Three companies, three languages, and everybody writes in English. Tap every sentence that can be read in two ways.",
+     "of": "An email from Rotterdam to Izmir and Osaka",
+     "parts": [
+      {
+       "text": "We can't deliver on 5 May. We can deliver on 12 May."
+      },
+      {
+       "text": "Our next call is next Friday at 3.",
+       "flaw": "Which Friday, and whose 3 o'clock? Write the date, then 15:00 in Rotterdam, 16:00 in Izmir, 22:00 in Osaka."
+      },
+      {
+       "text": "The new label isn't bad at all.",
+       "flaw": "High praise in one country, a polite complaint in the next. Say what should happen: print it, or change it."
+      },
+      {
+       "text": "Mr Sato, please send us the test results by 6 May."
+      },
+      {
+       "text": "We should maybe think about a different supplier at some point.",
+       "flaw": "A decision, a wish or a warning? Write: I suggest we change the supplier in June. Do you agree?"
+      },
+      {
+       "text": "The boxes are 40 cm high this year, 4 cm more than last year."
+      },
+      {
+       "text": "From June you'll get the numbers biweekly.",
+       "flaw": "Twice a week, or every two weeks? The word means both, even to native speakers. Write: every second Monday."
+      },
+      {
+       "text": "If I don't hear from you, I'll assume that's fine.",
+       "flaw": "Silence can mean yes, no, or the spam folder. Ask for one word back."
+      }
+     ]
+    },
+    {
+     "id": "fix-one-mail",
+     "kind": "teach",
+     "title": "Fix one email together",
+     "minutes": 15,
+     "ask": "Somebody you work with writes long emails and waits for answers. Take one of theirs and shorten it together, their hands on the keyboard. Then hand over your phone: they answer, you keep quiet.",
+     "plan": [
+      "Ask which email has been waiting longest for an answer",
+      "Find the sentence that says what they want, and move it to the top",
+      "Put one name and one day next to it",
+      "Cut whatever the reader doesn't need for a yes or a no",
+      "Read it aloud, count the words, send it"
+     ],
+     "quiz": [
+      {
+       "ask": "What belongs in the first two lines?",
+       "options": [
+        "Who you are and how you got the address",
+        "What you want, and by which day",
+        "A friendly sentence to warm up"
+       ],
+       "right": 1,
+       "why": "That's where the reader decides whether to go on. The rest can follow."
+      },
+      {
+       "ask": "You cut an email from 130 words to 50. What happens to the answers?",
+       "options": [
+        "You get more of them",
+        "You get fewer, it looks careless",
+        "Nothing changes"
+       ],
+       "right": 0,
+       "why": "In a test with 7,002 people the short version got nearly twice as many answers."
+      },
+      {
+       "ask": "Three people have to agree on something. What do you write?",
+       "options": [
+        "\"It would be great to hear what all of you think\"",
+        "\"Please talk it over and get back to me soon\"",
+        "\"Ana, please decide by Thursday, the others can object\""
+       ],
+       "right": 2,
+       "why": "A question to everybody is answered by nobody. One name, one day."
+      },
+      {
+       "ask": "No answer after four days. What do you send?",
+       "options": [
+        "The same email again, marked as urgent",
+        "A question that takes ten seconds to answer",
+        "\"Just checking whether you got my email\""
+       ],
+       "right": 1,
+       "why": "If they didn't answer, it was too much work. Make it something they can answer standing in a lift."
+      }
+     ]
+    },
+    {
+     "id": "three-answers",
+     "kind": "do",
+     "title": "Three messages, two days",
+     "minutes": 40,
+     "test": true,
+     "ask": "Send three messages you really have to send this week, and count how many get an answer within two days.",
+     "steps": [
+      "Pick three: one you've put off, one to a busy person, one to somebody with another first language",
+      "First line: what you want, from whom, by which day",
+      "Cut each one to 60 words or fewer. The rest goes into an attachment, or away",
+      "Replace every date, time and word that can be read in two ways",
+      "Send them, and write down when",
+      "After two days count the answers. Where none came, send one simpler question"
+     ],
+     "proof": "photo"
+    }
+   ]
+  },
+  {
+   "id": "hard-talks",
+   "land": "pines",
+   "title": "Hard conversations",
+   "skill": "Say bad news, a no and a price in plain words, and stay in the conversation afterwards.",
+   "why": {
+    "text": "145 people compared ways of being told bad news. Most wanted it straight, with one short sentence of warning at most.",
+    "url": "https://news.byu.edu/news/delivering-bad-news-dont-beat-around-bush"
+   },
+   "prize": {
+    "name": "A hard conversation behind you",
+    "thing": "bridge"
+   },
+   "stops": [
+    {
+     "id": "plain-word",
+     "kind": "watch",
+     "title": "How a doctor says the worst",
+     "minutes": 7,
+     "video": "MKnWkrPLGOs",
+     "by": "Geeky Medics",
+     "from": 48,
+     "to": 364,
+     "asks": [
+      {
+       "ask": "What does she find out before she gives the result?",
+       "options": [
+        "What Sandra has been told so far",
+        "Whether cancer runs in the family",
+        "What Sandra is most afraid of"
+       ],
+       "right": 0,
+       "why": "She also asks whether somebody should be there, and how much detail Sandra wants. Now she knows where to begin."
+      },
+      {
+       "ask": "How does she say it?",
+       "options": [
+        "\"There's something on the scan we need to look at\"",
+        "\"The lump in your breast is cancer\"",
+        "\"I'm afraid you're seriously ill\""
+       ],
+       "right": 1,
+       "why": "One sentence to warn her, then the word itself. After that she stops, and the silence belongs to Sandra."
+      },
+      {
+       "ask": "Sandra thinks the results were mixed up. What does the doctor do?",
+       "options": [
+        "She offers to have everything checked again",
+        "She goes straight on to the treatment",
+        "She says they're certain, and that it isn't Sandra's fault"
+       ],
+       "right": 2,
+       "why": "She doesn't argue, and she gives no false hope. A kind \"maybe\" would only move the worst moment to another day."
+      }
+     ]
+    },
+    {
+     "id": "nine-days-late",
+     "kind": "speak",
+     "title": "Nine days late",
+     "minutes": 3,
+     "ask": "Finn opens his second bike shop on Monday. The booking system you've built for it isn't ready and needs nine more days. Ring him now, before he hears it from somebody else.",
+     "to": [
+      "student"
+     ],
+     "seconds": [
+      25,
+      55
+     ],
+     "points": [
+      "One sentence that warns him",
+      "The news, with the new date",
+      "Stop, and let him react",
+      "What works on Monday all the same"
+     ],
+     "tip": "The news and the date belong in the first fifteen seconds. Then two seconds of nothing. Keep your reasons until he asks."
+    },
+    {
+     "id": "a-clear-no",
+     "kind": "spot",
+     "title": "The no that sounds like maybe",
+     "minutes": 3,
+     "ask": "Finn also wants loyalty cards, ready for the opening. You've decided: no. Tap every sentence that makes your no weaker.",
+     "of": "An answer to Finn",
+     "parts": [
+      {
+       "text": "Loyalty cards by Monday, that's going to be a bit difficult.",
+       "flaw": "Difficult means possible. He'll order the cards tonight."
+      },
+      {
+       "text": "We won't add them before the opening."
+      },
+      {
+       "text": "If we did, nobody would have tested the till when your first customers walk in."
+      },
+      {
+       "text": "I could check with the others whether we can squeeze it in somehow.",
+       "flaw": "Now somebody else has to say no, and he waits for it over the weekend."
+      },
+      {
+       "text": "They can come in the week of the 18th. Shall I put them down for then?"
+      },
+      {
+       "text": "I feel terrible about this, I know I'm letting you down.",
+       "flaw": "Now he has to comfort you. One \"I know you were counting on it\" is enough."
+      },
+      {
+       "text": "But if it's really important to you, just give me a ring.",
+       "flaw": "It is really important to him. He'll ring in four minutes."
+      }
+     ]
+    },
+    {
+     "id": "too-expensive",
+     "kind": "pick",
+     "title": "Nine thousand is a lot of money",
+     "minutes": 5,
+     "who": {
+      "look": "shopkeeper",
+      "name": "Cem",
+      "about": "has four greengrocer's shops and a nephew who codes"
+     },
+     "rounds": [
+      {
+       "says": "Nine thousand? My nephew does it for two.",
+       "options": [
+        {
+         "text": "Quality has its price, I'm afraid.",
+         "good": 0,
+         "reply": "My tomatoes have a price too. I can tell you why."
+        },
+        {
+         "text": "It is a lot. What made you call me and not him?",
+         "good": 2,
+         "reply": "Hm. He's in the middle of his exams. He's always in the middle of something."
+        },
+        {
+         "text": "For you I could go down to seven and a half.",
+         "good": 1,
+         "reply": "That was quick. What's it really worth, then?"
+        }
+       ]
+      },
+      {
+       "says": "The last one cost me four. After a year nobody picked up the phone any more.",
+       "options": [
+        {
+         "text": "With us you get twelve months of support, that's all in the contract, on page three.",
+         "good": 1,
+         "reply": "He had a page three as well."
+        },
+        {
+         "text": "That can't happen to you with us.",
+         "good": 0,
+         "reply": "He said that too. The same words."
+        },
+        {
+         "text": "So the nine is fine. What you don't want is to be left alone with it.",
+         "good": 2,
+         "reply": "Exactly. I stood in the shop and couldn't print a price."
+        }
+       ]
+      },
+      {
+       "says": "And how do I know that you'll still be there?",
+       "options": [
+        {
+         "text": "Ring Ms Lindner. I built hers three years ago. I'll go and get us some tea.",
+         "good": 2,
+         "reply": "You're letting me talk to her alone? Give me the number."
+        },
+        {
+         "text": "I can show you our figures: last year we answered 97 percent of all calls on the same day.",
+         "good": 1,
+         "reply": "And I'd be the other three."
+        },
+        {
+         "text": "You have my word on it, Cem. I've never left anybody alone.",
+         "good": 0,
+         "reply": "I have a drawer full of those."
+        }
+       ]
+      },
+      {
+       "says": "Leave out the deliveries and make it six.",
+       "options": [
+        {
+         "text": "All right, six, and because it's you I'll leave the deliveries in.",
+         "good": 0,
+         "reply": "So it was six all along."
+        },
+        {
+         "text": "Six isn't possible, I'm sorry, the price is calculated very tightly already.",
+         "good": 1,
+         "reply": "Then we're both sorry."
+        },
+        {
+         "text": "Six without deliveries works. Then you go on writing those lists by hand. Is that all right?",
+         "good": 2,
+         "reply": "Every evening until ten? No. No, it isn't."
+        }
+       ]
+      },
+      {
+       "says": "I have to sleep on it.",
+       "options": [
+        {
+         "text": "Of course, take all the time you need, and I'll give you a ring some time next week.",
+         "good": 1,
+         "reply": "Do that. Next week is the asparagus."
+        },
+        {
+         "text": "Do. What do you still need, so that tomorrow it's a yes or a no?",
+         "good": 2,
+         "reply": "My wife has to see it. Come at eight, she'll be in the shop."
+        },
+        {
+         "text": "I can only hold this price for you until Friday.",
+         "good": 0,
+         "reply": "Then sell it to somebody on Friday."
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "the-laundry",
+     "kind": "talk",
+     "title": "The client who is leaving",
+     "minutes": 7,
+     "who": {
+      "look": "mother",
+      "name": "Samira",
+      "about": "runs a laundry for restaurants, founded by her father"
+     },
+     "opening": "I'll make it short. We're cancelling at the end of the month. It's nothing personal. I only need to know how we get our data out of your system.",
+     "turns": 9,
+     "facts": [
+      {
+       "id": "wedding",
+       "text": "On Saturday a restaurant got the wrong tablecloths, hours before a wedding"
+      },
+      {
+       "id": "told",
+       "text": "The system knew at noon. She heard it from the angry chef"
+      },
+      {
+       "id": "ticket",
+       "text": "She reported the same mix-up twice in October and got a ticket number each time"
+      },
+      {
+       "id": "name",
+       "text": "She spoke to five people and doesn't know one name to call"
+      },
+      {
+       "id": "day",
+       "text": "The day shift likes the system and won't go back to paper"
+      },
+      {
+       "id": "night",
+       "text": "The night shift types the numbers by hand, because the scanner is too slow"
+      },
+      {
+       "id": "father",
+       "text": "Her father never wanted the system, and tells her so every evening"
+      }
+     ],
+     "questions": [
+      {
+       "id": "happened",
+       "text": "What happened that made you decide this?",
+       "reply": "Saturday. The Bellini had a wedding, 180 guests. Four hours before it they open our bags, and it's somebody else's tablecloths.",
+       "finds": [
+        "wedding"
+       ],
+       "trust": 1
+      },
+      {
+       "id": "contract",
+       "text": "Have you looked at the notice period in the contract?",
+       "reply": "My lawyer has.",
+       "trust": -1
+      },
+      {
+       "id": "like-for-you",
+       "text": "I'm sorry. What was Saturday like for you?",
+       "reply": "I drove the right ones over myself. In my good dress. I was a guest at that wedding, and they'd got another restaurant's tablecloths from me.",
+       "finds": [
+        "wedding"
+       ],
+       "trust": 1
+      },
+      {
+       "id": "cheaper",
+       "text": "What if we came down on the price?",
+       "reply": "Then I'd pay less for the wrong tablecloths.",
+       "trust": -1
+      },
+      {
+       "id": "floor",
+       "text": "How do your people get on with the system?",
+       "reply": "The day shift likes it. If I brought back the paper lists, they'd hide them from me. The night is another story.",
+       "finds": [
+        "day"
+       ],
+       "trust": 1
+      },
+      {
+       "id": "explain",
+       "text": "Can I explain what went wrong technically?",
+       "reply": "You can. The Bellini won't care, and neither will I.",
+       "trust": -1
+      },
+      {
+       "id": "who-else",
+       "text": "Who else has a say in this?",
+       "reply": "My father. He never wanted it. Since Saturday I hear about it every evening. He built this place with a pencil behind his ear.",
+       "finds": [
+        "father"
+       ],
+       "trust": 1
+      },
+      {
+       "id": "before",
+       "text": "What have you already tried with us?",
+       "reply": "I reported it twice in October. The same mix-up. Both times I got a ticket number. I've kept them, if you want to see them.",
+       "finds": [
+        "ticket"
+       ],
+       "trust": 1
+      },
+      {
+       "id": "satisfied",
+       "text": "Apart from that, were you satisfied with us?",
+       "reply": "What do you want to hear?",
+       "trust": 0
+      },
+      {
+       "id": "format",
+       "text": "Which format do you need your data in?",
+       "reply": "Any. Something my father can print.",
+       "trust": 0
+      },
+      {
+       "id": "found-out",
+       "text": "How did you find out on Saturday?",
+       "reply": "The chef rang me, on my own phone, shouting. Later I saw it: your system had known since noon that the bags didn't match. It told nobody.",
+       "finds": [
+        "told"
+       ],
+       "trust": 1,
+       "after": "happened"
+      },
+      {
+       "id": "noon",
+       "text": "When could somebody have noticed it?",
+       "reply": "At noon. It was there in the system, a red line on a screen nobody looks at on a Saturday. I heard it from the chef at two.",
+       "finds": [
+        "told"
+       ],
+       "trust": 1,
+       "after": "like-for-you"
+      },
+      {
+       "id": "at-night",
+       "text": "What's different at night?",
+       "reply": "They're fast. The scanner takes two seconds a bag, so they type the numbers in by hand. At three in the morning a 6 looks like an 8.",
+       "finds": [
+        "night"
+       ],
+       "trust": 1,
+       "after": "floor"
+      },
+      {
+       "id": "who-answered",
+       "text": "Who took care of it in October?",
+       "reply": "Five different people. All of them friendly, and each one started from the beginning. I don't have a single name I could call.",
+       "finds": [
+        "name"
+       ],
+       "trust": 1,
+       "after": "before"
+      },
+      {
+       "id": "rival",
+       "text": "Are you going to one of our competitors?",
+       "reply": "That's my business, isn't it?",
+       "trust": 0
+      }
+     ],
+     "offers": [
+      {
+       "text": "Half price for the next six months, a letter of apology to the restaurant, and flowers for the couple.",
+       "reply": "The couple is on their honeymoon. And the chef doesn't want a letter, he wants his tablecloths."
+      },
+      {
+       "text": "New, faster scanners for both shifts, a training day for everybody, and a report every month.",
+       "reply": "The scanners, maybe. And who rings me when it happens again?"
+      },
+      {
+       "text": "All your data by Friday, complete, and a clean handover to whoever comes next.",
+       "reply": "Thank you. That was easy. My father will be pleased."
+      },
+      {
+       "text": "You get my number, and I ring you before a customer does. On Thursday I join your night shift. On the 31st you decide.",
+       "right": true,
+       "reply": "At three in the morning? My father will want to see that. All right. Until the 31st."
+      }
+     ]
+    },
+    {
+     "id": "put-off",
+     "kind": "do",
+     "title": "The one you've been putting off",
+     "minutes": 30,
+     "test": true,
+     "ask": "There's a conversation you've been avoiding: feedback, bad news or a no. Have it this week, face to face or on the phone.",
+     "steps": [
+      "Write two sentences: what happened, and what it led to. Facts only, no adjectives",
+      "Say both out loud, and cut every \"maybe\", \"a bit\" and \"actually\"",
+      "Ask for ten minutes, and say what it's about",
+      "Say your two sentences, then ask: how do you see it?",
+      "Count to five. Say back what you heard before you answer",
+      "Agree on one thing and a day, and send it to them within the hour"
+     ],
+     "proof": "none"
+    }
+   ]
+  },
+  {
+   "id": "hold-the-room",
+   "land": "meadow",
+   "title": "Hold the room",
+   "skill": "Give a ten-minute talk, take the hard questions, and be quoted correctly the next day.",
+   "why": {
+    "text": "Listeners can miss it when a speaker dodges a question. Once they look for it, they think less of the speaker, a Harvard study found.",
+    "url": "https://www.hks.harvard.edu/publications/artful-dodger-answering-wrong-question-right-way"
+   },
+   "prize": {
+    "name": "A recorded talk, questions included",
+    "thing": "mic"
+   },
+   "stops": [
+    {
+     "id": "the-insult",
+     "kind": "watch",
+     "title": "What Steve Jobs did with an insult",
+     "minutes": 7,
+     "video": "oeqPrUmVz-o",
+     "by": "Steve Jobs, Apple developer conference",
+     "from": 1,
+     "to": 315,
+     "asks": [
+      {
+       "ask": "After a long silence, what does he say about the man who insulted him?",
+       "options": [
+        "That he should come on stage",
+        "That he hasn't understood the question",
+        "That he's right in some areas"
+       ],
+       "right": 2,
+       "why": "An attack is looking for a fight. He grants the part that's true, and from then on the room listens to the rest."
+      },
+      {
+       "ask": "What does he say about his own mistakes?",
+       "options": [
+        "He's made this one more than anybody in the room",
+        "He'd do everything the same way again",
+        "He'd rather talk about those in private"
+       ],
+       "right": 0,
+       "why": "He says he has the scar tissue to prove it. A weakness you've put on the table yourself can't be used against you."
+      },
+      {
+       "ask": "Which moment does he describe to make his point?",
+       "options": [
+        "The day he came back to Apple",
+        "The first page out of a laser printer",
+        "A customer who asked for his money back"
+       ],
+       "right": 1,
+       "why": "You didn't have to know what was in the box. They held up the page and asked: do you want this?"
+      }
+     ]
+    },
+    {
+     "id": "row-two",
+     "kind": "pick",
+     "title": "The man in the second row",
+     "minutes": 5,
+     "who": {
+      "look": "professor",
+      "name": "Anand",
+      "about": "has been waiting for question time since your first slide"
+     },
+     "rounds": [
+      {
+       "says": "Nice talk. But it makes mistakes, it costs jobs, and who's liable for all that?",
+       "options": [
+        {
+         "text": "That's a very good question, and I'm glad somebody has brought it up tonight.",
+         "good": 1,
+         "reply": "I know it's good. What's the answer?"
+        },
+        {
+         "text": "Three questions. Mistakes first: 4 in 100, and a person sees every one.",
+         "good": 2,
+         "reply": "Four. I'd have guessed more. And the jobs?"
+        },
+        {
+         "text": "I think you've misunderstood what the software actually does.",
+         "good": 0,
+         "reply": "So now I'm stupid as well."
+        }
+       ]
+      },
+      {
+       "says": "The jobs. You were about to skip that one.",
+       "options": [
+        {
+         "text": "Experience shows that technology always creates new jobs somewhere else.",
+         "good": 1,
+         "reply": "Where is somewhere else?"
+        },
+        {
+         "text": "As I said, this is about taking the load off people.",
+         "good": 0,
+         "reply": "You didn't say that. You're saying it now."
+        },
+        {
+         "text": "Two people did this work. One has retired, the other runs the counter now.",
+         "good": 2,
+         "reply": "That's an answer. I don't have to like it."
+        }
+       ]
+      },
+      {
+       "says": "At my old company this was a complete disaster.",
+       "options": [
+        {
+         "text": "What went wrong there?",
+         "good": 2,
+         "reply": "Nobody had asked the people who had to work with it. Hm. That was your second point, wasn't it."
+        },
+        {
+         "text": "Then it was probably badly set up.",
+         "good": 1,
+         "reply": "I set it up."
+        },
+        {
+         "text": "Fortunately, that can't happen with our approach.",
+         "good": 0,
+         "reply": "That's word for word what I said at the time."
+        }
+       ]
+      },
+      {
+       "says": "(He's been talking for two minutes now. There was no question in it so far.)",
+       "options": [
+        {
+         "text": "Let him finish, however long it takes. Interrupting an older man would be rude.",
+         "good": 0,
+         "reply": "Thirty people look at the clock, and then at you."
+        },
+        {
+         "text": "\"And what exactly is your question?\"",
+         "good": 1,
+         "reply": "I was getting there, if you'd let me."
+        },
+        {
+         "text": "\"May I pick out one thing? You want to know who answers for it. I do.\"",
+         "good": 2,
+         "reply": "That's what I was asking. Yes."
+        }
+       ]
+      },
+      {
+       "says": "One last thing. Can it read handwriting?",
+       "options": [
+        {
+         "text": "In principle that should be possible, yes, with a few adjustments.",
+         "good": 1,
+         "reply": "In principle. So, no."
+        },
+        {
+         "text": "I don't know. I'll test it on Tuesday and write to you.",
+         "good": 2,
+         "reply": "Somebody who says \"I don't know\". Here's my card."
+        },
+        {
+         "text": "Of course, that's no problem at all for the system.",
+         "good": 0,
+         "reply": "Wonderful. I've got a letter from my grandmother with me."
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "rehearse",
+     "kind": "do",
+     "title": "Rehearse it on three people",
+     "minutes": 45,
+     "ask": "Give your talk out loud to three people, one at a time. In a Harvard study a smooth answer to a similar question was rated better than a clumsy one to the question asked. So practise your honest answers until they're smooth.",
+     "steps": [
+      "Write down the one sentence they should repeat tomorrow, and the story that carries it",
+      "Give the talk to the first person, standing up, with a clock",
+      "Ask what it was about. If your sentence doesn't come back, cut something else",
+      "Ask the second person for their three nastiest questions, and answer them out loud",
+      "Say \"I don't know\" once, and what you'll do about it",
+      "Give the third person the whole talk, and cut the part where they looked away. Stop when it runs under ten minutes"
+     ],
+     "proof": "none"
+    },
+    {
+     "id": "same-ninety",
+     "kind": "speak",
+     "title": "The same ninety seconds",
+     "minutes": 5,
+     "ask": "Your first task again. Three people could open a door for the project you're working on: money, time or a contact. You have 90 seconds. Say what it is and what you want from them. Then listen to your first take and this one.",
+     "to": [
+      "manager",
+      "founder",
+      "elder"
+     ],
+     "seconds": [
+      60,
+      100
+     ],
+     "points": [
+      "What you want from them",
+      "One person, in one moment",
+      "The number, so that they can see it",
+      "Stop. Then what you want, once more"
+     ],
+     "tip": "Listen to the first ten seconds of both takes. Would you have stayed for the first one?"
+    },
+    {
+     "id": "the-talk",
+     "kind": "do",
+     "title": "Ten minutes, eight people",
+     "minutes": 60,
+     "test": true,
+     "ask": "Give a real talk to eight people or more: a trade evening, a client's team, a club. Ten minutes from you, ten minutes of questions. The next day you find out what's left of it.",
+     "steps": [
+      "Set the date and the place, and invite eight people or more",
+      "Put your phone on record. Open with what they should know or do afterwards",
+      "Tell one story with a person, a place and a number in it",
+      "Stop for two full seconds after the sentence that matters",
+      "Start the questions yourself: ask one person by name for the hardest one",
+      "The next day ask three of them what it was about, and write down their words",
+      "Put their three sentences under yours, with the link to the recording"
+     ],
+     "proof": "link"
+    }
+   ]
+  }
+ ]
+}

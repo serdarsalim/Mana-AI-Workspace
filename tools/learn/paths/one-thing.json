@@ -1,0 +1,2042 @@
+{
+ "title": "One thing, a thousand people",
+ "goal": "In six months, one thing you made helps 1,000 people a month and takes you less than a day. Both numbers stand on a page that anybody can open.",
+ "chapters": [
+  {
+   "id": "whole-board",
+   "title": "See the whole board",
+   "skill": "Say where your hours go, who got something out of them, and how sure you are of your next guess.",
+   "why": {
+    "text": "Financial executives gave ranges they were 80% sure of. The market landed inside them only 36% of the time.",
+    "url": "https://ideas.repec.org/a/oup/qjecon/v128y2013i4p1547-1584.html"
+   },
+   "prize": {
+    "name": "One page with every project and its real numbers",
+    "thing": "plan"
+   },
+   "land": "meadow",
+   "stops": [
+    {
+     "id": "the-sheet",
+     "kind": "do",
+     "title": "Four numbers for every project",
+     "minutes": 15,
+     "ask": "One line for each project, four numbers from last week. Let an agent count, and don't polish. You're done when no box is empty. The same sheet comes back in month three and in month six.",
+     "steps": [
+      "List everything that got an hour of yours last week: the job, each client, the side project, the site, the club, the favour for a friend",
+      "Hours: let an agent estimate them from your calendar, your messages and your files. Correct it where you know better",
+      "People: how many got what they came for? A visit, a like or a commit doesn't count",
+      "Days: how long would it go on helping people if you touched nothing at all?",
+      "Divide people by hours. The finish line in month six is 125: 1,000 people for one working day of 8 hours",
+      "Take a photo with today's date on it"
+     ],
+     "proof": "photo"
+    },
+    {
+     "id": "work-or-help",
+     "kind": "sort",
+     "title": "Work, or help?",
+     "minutes": 4,
+     "ask": "Ten lines that could stand on your sheet. Did somebody get something, were you just busy, or can't you tell yet?",
+     "bins": [
+      "Somebody got something",
+      "You were busy",
+      "Can't tell yet"
+     ],
+     "items": [
+      {
+       "text": "640 commits in 30 days",
+       "bin": 1,
+       "why": "That's what it cost. Nobody outside has ever wished for a commit."
+      },
+      {
+       "text": "140 people visited the site in 30 days",
+       "bin": 2,
+       "why": "They came. Whether one of them got something, no counter has told you."
+      },
+      {
+       "text": "5 of the 140 came back in the same month",
+       "bin": 0,
+       "why": "Hardly anybody comes back to a page that gave them nothing. It's the smallest number here, and the one to grow."
+      },
+      {
+       "text": "A caller books a table at 23:40, and no person had to pick up",
+       "bin": 0,
+       "why": "It has a time, a person and a thing she got. Count it, even though you slept."
+      },
+      {
+       "text": "Your agents finished 41 tasks this week",
+       "bin": 1,
+       "why": "41 things are done. For whom? If you can't name anybody, they kept you company."
+      },
+      {
+       "text": "300 people gave your code a star",
+       "bin": 2,
+       "why": "A star costs one tap. How many of them ever started it? That's the number you're missing."
+      },
+      {
+       "text": "A stranger writes that your code runs on her laptop, and asks about a second one",
+       "bin": 0,
+       "why": "She got through without you and wants more. One of her says more than 300 stars."
+      },
+      {
+       "text": "A client says after the demo: this is brilliant",
+       "bin": 2,
+       "why": "Praise is free, and you were in the room. It counts when he uses it on a day you're not there."
+      },
+      {
+       "text": "You rebuilt a page that nobody has opened since October",
+       "bin": 1,
+       "why": "It's better now. The same nobody will enjoy it."
+      }
+     ]
+    },
+    {
+     "id": "wall-of-clocks",
+     "kind": "watch",
+     "title": "The clocks in Fred Brooks's office",
+     "minutes": 5,
+     "video": "oTugjssqOT0",
+     "by": "Randy Pausch, University of Virginia",
+     "from": 2941,
+     "to": 3128,
+     "asks": [
+      {
+       "ask": "You walk into Fred Brooks's office to talk to him. What does he do first?",
+       "options": [
+        "He starts a clock that gives you ten minutes, counting down",
+        "He asks what kind of meeting it is, and flips a switch",
+        "He writes your name and the time into his journal"
+       ],
+       "right": 1,
+       "why": "Each kind of work has its own clock. At the end of the week he knows where the time went. Everybody else has a feeling."
+      },
+      {
+       "ask": "The hour between two classes is made to be wasted. What does he tell his students to do with it?",
+       "options": [
+        "Pretend it's a class too, with a fixed place to go to",
+        "Fill it with small tasks that take ten minutes each",
+        "Take it off, so that the next class goes better"
+       ],
+       "right": 0,
+       "why": "A gap gets eaten by whoever comes past. A class has a place and a time, even one you made up."
+      },
+      {
+       "ask": "You hold a week of real numbers in your hand. Which question comes first on his list?",
+       "options": [
+        "What could I do faster than I do it now?",
+        "Whose fault is it that I lose so much time?",
+        "What am I doing that nobody needs?"
+       ],
+       "right": 2,
+       "why": "Faster comes third on his list, after 'could somebody else do it'. Most people start with faster, and get very quick at something nobody needed."
+      }
+     ]
+    },
+    {
+     "id": "self-writing-journal",
+     "kind": "do",
+     "title": "The journal that writes itself",
+     "minutes": 40,
+     "ask": "Pausch hoped that time journals would write themselves one day. Yours can. Build it this evening, let it run for seven days, then hold it against your guess. You're done when both columns are full.",
+     "steps": [
+      "Write your guess first: how many hours will each project get in the next seven days?",
+      "Let an agent build a small nightly job. It reads your calendar, your messages and your files, and writes one line for each project",
+      "Give it two rules: 30 quiet minutes end a block, and what it can't place goes under 'unknown'",
+      "On day two, repair what's plainly wrong. Then leave it alone until day seven",
+      "Put guess and count side by side, and circle the project where you were furthest off",
+      "Put the counted hours into your sheet. The job keeps running until month six"
+     ],
+     "proof": "photo"
+    },
+    {
+     "id": "never-sorry",
+     "kind": "watch",
+     "title": "Never having to say sorry",
+     "minutes": 5,
+     "video": "xBXDTQdmNyw",
+     "by": "Philip Tetlock, who led the Good Judgment Project",
+     "from": 1042,
+     "to": 1229,
+     "asks": [
+      {
+       "ask": "An expert says there's a 'real possibility'. What chance do his readers hear?",
+       "options": [
+        "Anything from 22% to 89%",
+        "Somewhere between 40% and 60%",
+        "About 70%, and nearly everybody agrees"
+       ],
+       "right": 0,
+       "why": "One phrase, and people hear anything from 'hardly' to 'almost certainly'. Try it with the last 'should work' you sent somebody."
+      },
+      {
+       "ask": "Why is 'it could happen' such a comfortable forecast?",
+       "options": [
+        "It sounds modest, so people ask you again next year",
+        "It's the only honest thing to say about the future",
+        "You were right if it happens, and right if it doesn't"
+       ],
+       "right": 2,
+       "why": "I told you it could. I only said it could. With a sentence like that you never lose, so you never get better either."
+      },
+      {
+       "ask": "Somebody says 50% every single day. What happens to their score?",
+       "options": [
+        "It gets better, the longer they keep it up",
+        "It never gets really good, whatever the weather does",
+        "It wins in the end, since they're never far off"
+       ],
+       "right": 1,
+       "why": "You win with high numbers for things that happen, and by getting there before the others. 50% is a way of not playing."
+      }
+     ]
+    },
+    {
+     "id": "ten-ranges",
+     "kind": "do",
+     "title": "Ten ranges and one bet",
+     "minutes": 25,
+     "ask": "Ten numbers about your own projects that you don't know by heart. Give each a range that you're 80% sure of, then look. Eight hits out of ten is honest. After that, write your first bet.",
+     "steps": [
+      "Let an agent write ten questions that have a number as the answer, such as 'How long was the average call last week?', and hide the answers",
+      "Write a low and a high number for each. Make the range so wide that eight of ten should fall inside",
+      "Open the answers and count your hits. Six or fewer: your 'I'm sure' is worth less than it feels",
+      "Write one bet for the end of the month, with a percentage: 'By then, 20 people have used this: 70%'",
+      "Add what counts as a yes, so that you can't argue with yourself next month",
+      "Put the bet into your calendar on that date"
+     ],
+     "proof": "photo"
+    },
+    {
+     "id": "eight-things",
+     "kind": "talk",
+     "title": "Eight projects, one head",
+     "minutes": 10,
+     "test": true,
+     "who": {
+      "look": "designer",
+      "name": "Amina",
+      "about": "potter in Tunis, runs eight things at once"
+     },
+     "opening": "You build tools, right? I need one. I have a studio, a web shop, a course, a market stall, a blog, a glaze calculator, two cafés that take my cups, and a head like a sieve. I want one app that shows me all of it, in colours. How long does that take?",
+     "turns": 9,
+     "facts": [
+      {
+       "id": "calc",
+       "text": "A small glaze calculator on her site helped about 2,300 people last month"
+      },
+      {
+       "id": "alone",
+       "text": "She hasn't touched the calculator since August, and it runs"
+      },
+      {
+       "id": "shop",
+       "text": "The web shop takes 22 hours a week, and it brought nine orders last month"
+      },
+      {
+       "id": "stoneware",
+       "text": "Strangers keep asking whether the calculator can do stoneware. It's one more table"
+      },
+      {
+       "id": "sixty",
+       "text": "She keeps the shop because of one big order, six years ago"
+      },
+      {
+       "id": "apps",
+       "text": "She has tried three planning apps and dropped each one within two weeks"
+      },
+      {
+       "id": "kiln",
+       "text": "Her one kiln is full every week, so she couldn't make more even if she sold more"
+      }
+     ],
+     "questions": [
+      {
+       "id": "week",
+       "text": "Where did your hours go last week?",
+       "reply": "Oof. Into the shop. Photos, parcels, the payment thing. I counted once, because my brother didn't believe me: 22 hours a week. And then he asked how many orders. Nine. In the whole month.",
+       "finds": [
+        "shop"
+       ],
+       "trust": 1
+      },
+      {
+       "id": "who",
+       "text": "Who got something from you last month, and how many were they?",
+       "reply": "Nine people got plates. Twelve were in the course. And the calculator, if that counts. You type in what you have, it tells you your glaze. The counter says 2,300 for the month. But that's only a little page, that isn't work.",
+       "finds": [
+        "calc"
+       ],
+       "trust": 1
+      },
+      {
+       "id": "touched",
+       "text": "When did you last work on that little page?",
+       "reply": "In August. It was too hot for the kiln, so I sat in the shade and did that. Since then it just stands there. It never asks me for anything.",
+       "finds": [
+        "alone"
+       ],
+       "trust": 1,
+       "after": "who"
+      },
+      {
+       "id": "month-off",
+       "text": "What would still be running if you were away for a month?",
+       "reply": "Not the shop, that falls over on day one. The course, no. Hm. The calculator. I haven't opened that since August, and people are still in there every night.",
+       "finds": [
+        "alone"
+       ]
+      },
+      {
+       "id": "numbers",
+       "text": "Which of the eight has the highest number next to it?",
+       "reply": "The glaze page, but that's silly. 2,300 people last month. I thought the counter was broken, so I had a friend look at it. It isn't.",
+       "finds": [
+        "calc"
+       ]
+      },
+      {
+       "id": "mail",
+       "text": "What do strangers write to you about?",
+       "reply": "Always the same thing. Can your calculator do stoneware? It can't. I'd only have to type in one more table, it hangs right here on my wall. I answer them all by hand.",
+       "finds": [
+        "stoneware"
+       ],
+       "trust": 1
+      },
+      {
+       "id": "missing",
+       "text": "What do people ask you for that you don't have yet?",
+       "reply": "Stoneware, in the calculator. Every week somebody asks. It's one table, an evening maybe. But first I have to get the parcels out.",
+       "finds": [
+        "stoneware"
+       ]
+      },
+      {
+       "id": "why-shop",
+       "text": "What made you keep the shop until today?",
+       "reply": "Lisbon. Sixty plates, in one order, through the shop. Six years ago. That's how all of this started. You don't throw something like that away.",
+       "finds": [
+        "sixty"
+       ],
+       "trust": 1
+      },
+      {
+       "id": "shop-shut",
+       "text": "What would happen if the shop closed for four weeks?",
+       "reply": "To the money? Not much. To me? I'd feel like a traitor. Sixty plates to Lisbon, six years ago, through that shop. I still have the photo.",
+       "finds": [
+        "sixty"
+       ],
+       "after": "week"
+      },
+      {
+       "id": "tried",
+       "text": "What have you used so far to keep the eight together?",
+       "reply": "Three apps. One had a cat in it. I fill everything in, it's beautiful, and two weeks later I'm back to paper on the wall. Every time.",
+       "finds": [
+        "apps"
+       ],
+       "trust": 1
+      },
+      {
+       "id": "last-plan",
+       "text": "How long did your last plan survive?",
+       "reply": "Two weeks. The one before that as well. I've had three of these apps now. The cat was the nicest one.",
+       "finds": [
+        "apps"
+       ]
+      },
+      {
+       "id": "double",
+       "text": "If orders doubled tomorrow, what would happen?",
+       "reply": "A disaster. I have one kiln. It fires once a week, and it's full. I'd have to write to people that their plates come in summer.",
+       "finds": [
+        "kiln"
+       ],
+       "trust": 1
+      },
+      {
+       "id": "slowest",
+       "text": "What do you wait for most in a normal week?",
+       "reply": "The kiln. One firing a week, and it's always full to the top. If I sold more, I'd only have more people waiting.",
+       "finds": [
+        "kiln"
+       ]
+      },
+      {
+       "id": "colours",
+       "text": "Which colours should the eight projects have?",
+       "reply": "Oh, I've thought about that. Clay for the studio, blue for the shop. Shall I send you a drawing?",
+       "trust": 0
+      },
+      {
+       "id": "phone",
+       "text": "Do you need it on your phone, or on a laptop?",
+       "reply": "Phone. No, both. My hands are full of clay anyway.",
+       "trust": 0
+      },
+      {
+       "id": "less",
+       "text": "Have you thought about simply doing less?",
+       "reply": "You sound like my brother.",
+       "trust": -1
+      },
+      {
+       "id": "budget",
+       "text": "What can you spend on an app like that?",
+       "reply": "That depends on whether it helps, doesn't it?",
+       "trust": -1
+      }
+     ],
+     "offers": [
+      {
+       "text": "One page with all eight in colour, fed by your calendar, so nothing has to be typed in. You see every morning what's waiting. Ready in two weeks.",
+       "reply": "Oh, lovely. Like the cat. I give it until the twentieth."
+      },
+      {
+       "text": "The shop deserves better: new photos, a newsletter, faster payment. With 22 hours a week behind it, nine orders can become thirty.",
+       "reply": "Thirty? My kiln is full with nine. Where do I put the other twenty-one?"
+      },
+      {
+       "text": "No app. Close the shop for four weeks, and give the calculator its stoneware table. My bet: 3,000 people in that month, 70%.",
+       "right": true,
+       "reply": "Close the shop. You're the first who dares to say it. And nobody ever told me that the little page is the big one. All right, four weeks. And then we'll talk about your 70%."
+      },
+      {
+       "text": "Sell the calculator: two euros a month from 2,300 people. After that, the shop can take as many hours as it likes.",
+       "reply": "Most of them are students with one bowl. And when they can't log in, who do they write to? Me. By hand."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "the-one-step",
+   "title": "Find the one thing in the way",
+   "skill": "Find the step that holds up all the others, and prove it within a week against a number you wrote down first.",
+   "why": {
+    "text": "At Microsoft, only about a third of well-designed experiments improved the number they were built to improve.",
+    "url": "https://exp-platform.com/Documents/ExP_DMCaseStudies.pdf"
+   },
+   "prize": {
+    "name": "A seven-day test that gave you a clear yes or no",
+    "thing": "key"
+   },
+   "land": "pines",
+   "stops": [
+    {
+     "id": "cans-of-corn",
+     "kind": "watch",
+     "title": "Fifteen feet for two cans of corn",
+     "minutes": 6,
+     "video": "EedMmMedj3M",
+     "by": "Toyota engineers at the Food Bank, New York",
+     "from": 62,
+     "to": 309,
+     "asks": [
+      {
+       "ask": "Packing one box took about three minutes. And after the change?",
+       "options": [
+        "About a minute and a half",
+        "About 40 seconds",
+        "About 11 seconds"
+       ],
+       "right": 2,
+       "why": "The cans came to the people, and the box got smaller. The yard in the next stop has the same illness, only with bikes."
+      },
+      {
+       "ask": "Why did they want a smaller box?",
+       "options": [
+        "Families had asked for one that fits on a bus",
+        "The big one was partly air, and air takes up room on the truck",
+        "It cost less, and the savings went into more food"
+       ],
+       "right": 1,
+       "why": "More meals on each truck, and easier to carry. They looked at what the truck was really full of."
+      },
+      {
+       "ask": "What made packing so slow in the beginning?",
+       "options": [
+        "Long walks with heavy loads, and people in each other's way",
+        "Too few volunteers for the number of families in the line",
+        "Nobody had explained what belongs into a box and what doesn't"
+       ],
+       "right": 0,
+       "why": "With more volunteers there would have been more people around the same table. Follow one box before you ask for more hands."
+      }
+     ]
+    },
+    {
+     "id": "sixty-bikes",
+     "kind": "pick",
+     "title": "Sixty bikes in the yard",
+     "minutes": 6,
+     "who": {
+      "look": "engineer",
+      "name": "Rafael",
+      "about": "repairs bikes in Porto, has no room left"
+     },
+     "rounds": [
+      {
+       "says": "Sixty bikes in the yard. People wait more than two weeks for theirs. And a repair takes me 40 minutes. So I need a second mechanic. Do you know one?",
+       "options": [
+        {
+         "text": "A month on trial, I'd say. With two of you, the sixty will be gone in three weeks.",
+         "good": 0,
+         "reply": "He's here. Now two of us stand in a yard full of bikes that we aren't allowed to touch yet."
+        },
+        {
+         "text": "Take any bike out there. What has it been waiting for, day by day?",
+         "good": 2,
+         "reply": "This one. Came on a Monday, I looked at it on Monday. Then it waited nine days, until the owner said yes to the price. Nine days. For 40 minutes of work."
+        },
+        {
+         "text": "How many come in each week, and how many go out again?",
+         "good": 1,
+         "reply": "About 25 in and 25 out. So I'm fast enough? Then what are they all doing in my yard?"
+        }
+       ]
+      },
+      {
+       "says": "Nine days, just for a yes to the price. I call at noon, nobody picks up. I call again. Maybe I should call in the evening?",
+       "options": [
+        {
+         "text": "Yes, between six and eight. That's when people are home and pick up.",
+         "good": 1,
+         "reply": "Better. Six days, not nine. And I've had cold dinners all week."
+        },
+        {
+         "text": "Let a reminder go out every morning, until they've given you an answer.",
+         "good": 0,
+         "reply": "They answer now. With questions. I write until eleven, and the bikes stand there and watch."
+        },
+        {
+         "text": "Get the yes at the counter: 'Up to 60 euros, may I just do it?'",
+         "good": 2,
+         "reply": "Of my last fifty, forty were under 60. They'd have said yes with the helmet still on."
+        }
+       ]
+      },
+      {
+       "says": "I've asked at the counter all week, and they all say yes. But now twelve bikes hang in the workshop, half taken apart. That never happened before. Did I break something?",
+       "options": [
+        {
+         "text": "The jam has moved on. What are the twelve waiting for?",
+         "good": 2,
+         "reply": "Parts. Eight of them for the same brake pad. I order on Fridays, because I've always ordered on Fridays."
+        },
+        {
+         "text": "No, you got faster. Now there's really work for a second mechanic.",
+         "good": 1,
+         "reply": "He'd stand next to me and wait for the same little bag. Look. It's always the same bag that's missing."
+        },
+        {
+         "text": "Go back to calling until the twelve are done. One problem at a time.",
+         "good": 0,
+         "reply": "The twelve are done. And outside, thirty new ones are waiting for a yes."
+        }
+       ]
+      },
+      {
+       "says": "Pads, chains, tubes. My nephew could build me a proper stock system. With an app. Or what would you do?",
+       "options": [
+        {
+         "text": "Order twice a week. That's free, and you'll see at once if it helps.",
+         "good": 1,
+         "reply": "It helps. Three days, not seven. And on Tuesday I'm out of pads again."
+        },
+        {
+         "text": "Do it. Once you know your stock, you'll never have this problem again.",
+         "good": 0,
+         "reply": "He's started. He wants to know which category a tube is. The twelve are still hanging there."
+        },
+        {
+         "text": "Put 30 of that one pad on the shelf, and count the hanging bikes in two weeks.",
+         "good": 2,
+         "reply": "Three. Three bikes, not twelve. For one box of pads that costs less than my phone bill."
+        }
+       ]
+      },
+      {
+       "says": "Four days now, from the door to the door. I'm so happy that I want to fix everything: the till, the opening hours, the website. Where do I start?",
+       "options": [
+        {
+         "text": "With the website. You're fast now, so more people should hear about it.",
+         "good": 0,
+         "reply": "They heard. Ninety bikes in one week. Come and have a look at the yard."
+        },
+        {
+         "text": "Follow one bike again, from door to door. Where does it stand now?",
+         "good": 2,
+         "reply": "It waits for me. It's finished at ten in the morning, and I call the owner at six. Oh. That's an easy one."
+        },
+        {
+         "text": "With whatever annoys you most. You've earned it.",
+         "good": 1,
+         "reply": "The till. A beautiful new till. The bikes haven't noticed."
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "flat-line",
+     "kind": "watch",
+     "title": "The line that has to go flat",
+     "minutes": 6,
+     "video": "n_yHZ_vKjno",
+     "by": "Alex Schultz, from Facebook's growth team, at Stanford",
+     "from": 147,
+     "to": 388,
+     "asks": [
+      {
+       "ask": "The students say a great product matters most for growth. Which word does he want to hear?",
+       "options": [
+        "Reach: how many new people hear about it every day",
+        "Retention: whether the people who came are still there",
+        "Virality: how many friends each of them brings along"
+       ],
+       "right": 1,
+       "why": "He keeps asking until somebody says it. Then he draws one line: of the people who joined, how many are still around on day 31, 32, 33?"
+      },
+      {
+       "ask": "A young company's line keeps falling until it hits the bottom. What does he tell them?",
+       "options": [
+        "Leave growth tricks alone until people stay",
+        "Hire somebody who does nothing but growth",
+        "Wait for more users, the line is still too noisy"
+       ],
+       "right": 0,
+       "why": "New people don't repair it. They fall through the same hole, only more of them."
+      },
+      {
+       "ask": "What does he call the number one problem of the startups he has advised?",
+       "options": [
+        "They have something people want, and can't reach enough of them",
+        "They measure so many things that nobody looks at the right one",
+        "They think people want it, and people don't"
+       ],
+       "right": 2,
+       "why": "From the inside it looks like a reach problem. That's why your next stop has a fourth box: came back."
+      }
+     ]
+    },
+    {
+     "id": "four-boxes",
+     "kind": "do",
+     "title": "Heard, came, got it, came back",
+     "minutes": 30,
+     "ask": "Take the project that might carry the thousand. Follow 30 days of people through it, the way they followed one box of cans. You're done when one arrow is circled and has a number.",
+     "steps": [
+      "Pick one line from your sheet. You may still change your mind next month",
+      "Draw four boxes: heard of it, came, got what they came for, came back",
+      "Let an agent fill in the last 30 days. Where nobody counted, write a question mark",
+      "A question mark in the middle gets repaired tonight: add one count, such as 'finished' or 'asked a second time'",
+      "Doubling any arrow doubles the end, so look for one that can double. At 80% it can't. At 4% it can",
+      "Circle that arrow. Next to it, write its number and two guesses why people stop there"
+     ],
+     "proof": "photo"
+    },
+    {
+     "id": "cant-fail",
+     "kind": "spot",
+     "title": "A test that can't fail",
+     "minutes": 4,
+     "of": "The test plan",
+     "ask": "A music school thinks its slow replies keep new pupils away. This is the plan for a seven-day test. Tap every line that lets them be right whatever happens.",
+     "parts": [
+      {
+       "text": "For seven days, everybody who writes to us gets an answer within ten minutes, from 9 to 21."
+      },
+      {
+       "text": "Then we'll see whether more people sign up.",
+       "flaw": "More than what? Two extra would be a party, and it could be luck. Write it down first: last month 4 of 30 signed up, and 8 of 30 is a yes."
+      },
+      {
+       "text": "Nele answers by hand, from her phone. We don't build anything this week."
+      },
+      {
+       "text": "The first lesson is half price that week, so that it's worth the effort.",
+       "flaw": "Eight people sign up. Was it the answer or the price? They'll never find out, and they'll keep both."
+      },
+      {
+       "text": "If it doesn't work, we'll let it run a little longer.",
+       "flaw": "Every test works if it may run until it does. Say which day it ends, and what a no looks like."
+      },
+      {
+       "text": "On day eight at 18:00 all four of us sit down and count."
+      },
+      {
+       "text": "We'll compare it with the week in August when we had so few.",
+       "flaw": "In August half the town was away. Give every second person the old, slow answer, and compare those two."
+      },
+      {
+       "text": "If it's a no, we leave the replies alone and test the timetable next."
+      }
+     ]
+    },
+    {
+     "id": "jack-edits",
+     "kind": "watch",
+     "title": "Jack, on a thousand ideas",
+     "minutes": 5,
+     "video": "fs0R-UvZ-hQ",
+     "by": "Jack Dorsey, founder of Twitter and Square, at Stanford",
+     "from": 2,
+     "to": 239,
+     "asks": [
+      {
+       "ask": "He calls himself the chief editor. What does he edit?",
+       "options": [
+        "What the team has made, until every sentence and button is right",
+        "A thousand things they could do, down to one or two",
+        "The story about the company, before the press gets it"
+       ],
+       "right": 1,
+       "why": "Ideas come in from users, engineers and support all day long. Most of them are good. That's the problem."
+      },
+      {
+       "ask": "What should the outside world hear about, if he can choose?",
+       "options": [
+        "How people use it in their daily lives",
+        "Who founded the company, and what drives them",
+        "What the company plans for the next twelve months"
+       ],
+       "right": 0,
+       "why": "He says that's the strongest story they have. Your count page in month six tells the same one: how many people got something."
+      },
+      {
+       "ask": "Every detail has to be perfect. How is that possible in a company that grows fast?",
+       "options": [
+        "Everybody checks the work of somebody else",
+        "The big things come first, the details later",
+        "There are only a few details"
+       ],
+       "right": 2,
+       "why": "That's his opinion. Nobody has measured it. The next stop is a cheap way to find out whether it holds for you."
+      }
+     ]
+    },
+    {
+     "id": "seven-days",
+     "kind": "do",
+     "title": "Seven days, by hand",
+     "minutes": 75,
+     "test": true,
+     "ask": "Test the circled arrow with real people before you build anything. It takes a week. You pass when a number you wrote on day one says yes or no on day eight. A no passes too.",
+     "steps": [
+      "List everything you could do about this arrow. Cross out all but one, the way Jack does",
+      "Write the line before you start: 'Today 4 of 20 get through. 10 of 20 is a yes.' Send it to somebody who will ask you about it",
+      "Do it by hand for at least 20 people or cases: answer them yourself, or sit next to them. No new code",
+      "Change nothing else there during the seven days",
+      "On day eight, count. Write yes or no, and two things that somebody said and you didn't expect",
+      "A yes gets built next. After a no, circle another arrow. You've just saved yourself the weeks of building it",
+      "Check last month's bet, yes or no. Write the next one, with a percentage and a date"
+     ],
+     "proof": "photo"
+    }
+   ]
+  },
+  {
+   "id": "stop-something",
+   "title": "Stop something you like",
+   "skill": "Quit on a date and a number that you wrote down while you were still calm.",
+   "why": {
+    "text": "In a large experiment, a coin decided for people who couldn't. Those it told to change were happier six months later than those told to stay.",
+    "url": "https://econpapers.repec.org/RePEc:oup:restud:v:88:y:2021:i:1:p:378-405."
+   },
+   "prize": {
+    "name": "A stop rule for everything you run",
+    "thing": "letter"
+   },
+   "land": "blossom",
+   "stops": [
+    {
+     "id": "the-mats",
+     "kind": "watch",
+     "title": "What are these mats for?",
+     "minutes": 5,
+     "video": "t705r8ICkRw",
+     "by": "Elon Musk, on a factory tour with Everyday Astronaut",
+     "from": 1290,
+     "to": 1486,
+     "asks": [
+      {
+       "ask": "A robot that glues mats onto batteries holds up the whole line. What did he do first?",
+       "options": [
+        "Ask three teams what the mats were for",
+        "Make the robot better and faster",
+        "Take the mats out and see what happens"
+       ],
+       "right": 1,
+       "why": "Better robot, shorter path, less glue. He solved it beautifully, in exactly the wrong order. He says that he has done it several times."
+      },
+      {
+       "ask": "Who knew what the mats were for?",
+       "options": [
+        "The battery team: they protect against fire",
+        "The noise team: they stop the car from rattling",
+        "Nobody. Each team thought the other one needed them"
+       ],
+       "right": 2,
+       "why": "The battery team said noise. The noise team said fire. If you only ask 'do we need this', you get a yes from both."
+      },
+      {
+       "ask": "How did they find out whether the mats did anything?",
+       "options": [
+        "Two cars, one with mats and one without, and a microphone in each",
+        "They asked a hundred drivers whether anything felt different",
+        "They left them out and waited for the first complaints"
+       ],
+       "right": 0,
+       "why": "Nobody could tell which recording was which. The robot cell had cost two million dollars."
+      }
+     ]
+    },
+    {
+     "id": "who-asked",
+     "kind": "do",
+     "title": "Who asked for this?",
+     "minutes": 45,
+     "saves": true,
+     "ask": "Reports, checks, reminders, agents: things that happen every week because you built them once. Find a person behind each one. What has no name goes off for seven days.",
+     "steps": [
+      "Let an agent list everything that runs on a schedule, and everything you do each week by hand",
+      "Write a person next to each one. 'The system needs it' isn't a person",
+      "Switch off what has no name. Delete nothing yet, and leave out anything a client relies on",
+      "Don't announce it. Write down who notices, and on which day",
+      "After seven days, delete what nobody missed",
+      "Did nothing have to come back? Then you were too careful. Take three more",
+      "Fill in the minutes a week you've got back"
+     ],
+     "proof": "photo"
+    },
+    {
+     "id": "fourteen-months",
+     "kind": "pick",
+     "title": "Fourteen months of weekends",
+     "minutes": 6,
+     "who": {
+      "look": "manager",
+      "name": "Ingrid",
+      "about": "building an app for beekeepers, next to her job"
+     },
+     "rounds": [
+      {
+       "says": "Fourteen months, every weekend. 340 beekeepers have signed up, and 11 use it each week. It only needs the weather forecast, then it takes off. Three more months. What do you think?",
+       "options": [
+        {
+         "text": "11 out of 340 is a no. I'd stop it today and enjoy the weekends.",
+         "good": 1,
+         "reply": "You've known it for one minute. I've known it for fourteen months. So, no."
+        },
+        {
+         "text": "If somebody offered it to you today, finished as it is: would you take it on?",
+         "good": 2,
+         "reply": "With 11 users? No. But I didn't get it offered, I built it. That's... not a reason, is it?"
+        },
+        {
+         "text": "After fourteen months you don't stop a metre before the finish.",
+         "good": 0,
+         "reply": "Thank you. That's what I needed. I've ordered the weather data, it's 90 a month."
+        }
+       ]
+      },
+      {
+       "says": "Suppose I carry on until spring. How would I notice that it isn't working? I know myself. I always find a reason.",
+       "options": [
+        {
+         "text": "Write it down today: '40 people a week by 30 April, or I stop.' And give it to me.",
+         "good": 2,
+         "reply": "40. That's frightening. All right. Here, with my name under it."
+        },
+        {
+         "text": "Set yourself a date, and then look at it very honestly.",
+         "good": 1,
+         "reply": "Honestly. In April I'll find, quite honestly, that the winter was too long."
+        },
+        {
+         "text": "You'll feel it. Nobody knows this app better than you do.",
+         "good": 0,
+         "reply": "I can feel it already. I feel that it takes off in May."
+        }
+       ]
+      },
+      {
+       "says": "It's 30 April. 26 people a week. But the bees were late this year, and a magazine is writing about us. 26 is nearly 40. Two more months?",
+       "options": [
+        {
+         "text": "The magazine does change things. Two months are fair, with a new number.",
+         "good": 0,
+         "reply": "And in July it's the holidays, and in autumn it's the wasps. You know me by now."
+        },
+        {
+         "text": "26 isn't 40. We had a deal, and a deal is a deal.",
+         "good": 1,
+         "reply": "You're right. And I hate you a little. I'm not going to ask you what to tell the 26."
+        },
+        {
+         "text": "Read me what you wrote in winter. Is there anything about late bees?",
+         "good": 2,
+         "reply": "'40, or I stop.' No bees. She was strict, the woman who wrote that. Okay. Then that's it."
+        }
+       ]
+      },
+      {
+       "says": "So I stop. But I can't just switch it off for those 26. I'll let it run quietly. It hardly needs me.",
+       "options": [
+        {
+         "text": "Good idea. It costs you nothing, and it's kind to the people who trusted you.",
+         "good": 0,
+         "reply": "Four hours on Saturday. Somebody couldn't log in. It hardly needs me, every weekend."
+        },
+        {
+         "text": "What do the 26 really open? Can they have just that, without you?",
+         "good": 2,
+         "reply": "The calendar. Which week you open the hive. That's... one sheet of paper. For the whole year."
+        },
+        {
+         "text": "Tell them today that it ends in four weeks, and let them take their notes along.",
+         "good": 1,
+         "reply": "They were nice about it. Three asked where the calendar goes. I had no answer."
+        }
+       ]
+      },
+      {
+       "says": "The sheet is out, 600 people have printed it. And my weekends are free. My neighbour has an idea for an app for anglers. I've already drawn the first screen. Look.",
+       "options": [
+        {
+         "text": "Take a break first. You've only just finished something.",
+         "good": 1,
+         "reply": "Two weeks. Then I drew the second screen anyway."
+        },
+        {
+         "text": "You've earned it. And this time you know how it's done.",
+         "good": 0,
+         "reply": "Exactly. I have 30 screens now. I only have to find some anglers."
+        },
+        {
+         "text": "Before the second screen: what has to be true by when, or you stop?",
+         "good": 2,
+         "reply": "Ten anglers who ask for it twice, by 15 June. If not, I go fishing."
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "kill-it-today",
+     "kind": "watch",
+     "title": "How do we kill it today?",
+     "minutes": 6,
+     "video": "2t13Rq4oc7A",
+     "by": "Astro Teller, head of X, Google's moonshot lab, at TED",
+     "from": 115,
+     "to": 409,
+     "asks": [
+      {
+       "ask": "The indoor farm needed ten times less water. Why did they stop it?",
+       "options": [
+        "The electricity for the lamps cost more than the water they saved",
+        "Lettuce grew. Rice and grain didn't, and those feed people",
+        "It was too complicated to harvest without any people"
+       ],
+       "right": 1,
+       "why": "Harvesting and lighting went well. They could have shown those for years. The question was whether it feeds people."
+      },
+      {
+       "ask": "The cargo airship would have been cheap to build in numbers. What killed it?",
+       "options": [
+        "The first one alone would have cost close to 200 million dollars",
+        "Every country on the route would have had to give its permission",
+        "It would have been too slow for most of what people ship"
+       ],
+       "right": 0,
+       "why": "200 million for the first piece of data. They wanted to know on day one where it breaks. One project he still praises later in this talk, balloons with internet, was closed in 2021."
+      },
+      {
+       "ask": "Drivers of the test cars stopped paying attention. What did X give up?",
+       "options": [
+        "The whole project, until the law caught up with it",
+        "Tests with people who worked for the company",
+        "The plan that a person takes over in an emergency"
+       ],
+       "right": 2,
+       "why": "They kept the goal and dropped the plan: a car in which you're only a passenger. You can stop a plan without stopping the thing."
+      }
+     ]
+    },
+    {
+     "id": "arguable-rules",
+     "kind": "spot",
+     "title": "Rules you can argue with",
+     "minutes": 4,
+     "of": "Her stop rules",
+     "ask": "A florist tries a subscription, one bunch every Friday. She has written down when she'd stop. Tap every rule that she'll talk her way out of.",
+     "parts": [
+      {
+       "text": "If fewer than 30 people are paying on 31 May, it ends on 1 June."
+      },
+      {
+       "text": "If it really isn't working, I'll stop.",
+       "flaw": "'Really' is the back door. In May it's not working, but it isn't really not working."
+      },
+      {
+       "text": "It may cost me six hours a week. After three weeks above six, it ends as well."
+      },
+      {
+       "text": "If customers aren't happy, I'll think about it again.",
+       "flaw": "Somebody is always happy. Count something: fewer than half pay for a second month."
+      },
+      {
+       "text": "If May is bad, June counts too, because of the holidays.",
+       "flaw": "There's a June behind every May. This excuse is ready before the test has started."
+      },
+      {
+       "text": "Milena has this list. She asks me on 31 May, and I owe her an answer the same day."
+      },
+      {
+       "text": "I've ordered 200 vases, so it has to run until autumn at least.",
+       "flaw": "The vases are paid for either way. The question is whether the next hour is worth it."
+      },
+      {
+       "text": "If it ends, everybody gets a last bunch and the rest of their money back."
+      }
+     ]
+    },
+    {
+     "id": "say-its-over",
+     "kind": "speak",
+     "title": "Tell somebody that it's over",
+     "minutes": 10,
+     "ask": "Something you like ends this month. Tell the person who'll mind most, in under a minute. Record it, listen once, then send it or say it to them today.",
+     "to": [
+      "colleague"
+     ],
+     "seconds": [
+      30,
+      60
+     ],
+     "points": [
+      "What ends, and on which day",
+      "The number that decided it, and the one you had hoped for",
+      "What stays for the people who used it",
+      "Where your hours go from now on"
+     ],
+     "tip": "Put the end into the first sentence. If you begin with the history, they'll start defending it, and you'll join in."
+    },
+    {
+     "id": "sheet-again",
+     "kind": "do",
+     "title": "The same sheet, again",
+     "minutes": 45,
+     "test": true,
+     "ask": "The sheet from month one again, the same four numbers. You pass if one thing you like stands at zero hours, somebody has heard that it's over, and your best line helps twice as many people per hour as the first time.",
+     "steps": [
+      "Fill it in for last week without looking at the first one. The journal knows the hours",
+      "Put the two next to each other. What has moved, and what did only feel like it?",
+      "Take one thing you like to zero. Write down the day it ends, and what its users keep",
+      "Give everything that goes on a stop rule: a number, a date, who'll ask you, and what could kill it first",
+      "Let somebody read the rules and find one you could argue with. Rewrite that one",
+      "Choose the one thing that will carry the thousand. Write one line for each of the others: why not this one",
+      "Check last month's bet, and write the next one"
+     ],
+     "proof": "photo"
+    }
+   ]
+  },
+  {
+   "id": "borrow-reach",
+   "title": "Borrow somebody's audience",
+   "skill": "Find who already has your people, make them look good, and stay on the right side of the law.",
+   "why": {
+    "text": "In seven online services, 73% to 95% of new things stopped with the first person who picked them up. Hardly anything spreads by itself.",
+    "url": "https://5harad.com/papers/diffusion.pdf"
+   },
+   "prize": {
+    "name": "One partner who sends you people",
+    "thing": "bridge"
+   },
+   "land": "autumn",
+   "stops": [
+    {
+     "id": "nothing-viral",
+     "kind": "watch",
+     "title": "Nothing goes viral",
+     "minutes": 6,
+     "video": "l9KW3GtWm30",
+     "by": "Derek Thompson, writer at The Atlantic, at Google",
+     "from": 218,
+     "to": 499,
+     "asks": [
+      {
+       "ask": "Two friends send him his own article, so it feels as if it goes viral. Where had they really found it?",
+       "options": [
+        "In a chat group, where it had been passed on for days",
+        "On one big site that millions of people read",
+        "In a search, because the headline fitted so well"
+       ],
+       "right": 1,
+       "why": "He only sees the two friends. The big site that made it happen stays invisible to him."
+      },
+      {
+       "ask": "What do the studies of tweets and videos show?",
+       "options": [
+        "Millions of small moments, in which one person tells the next one",
+        "Small groups that grow for weeks until they touch each other",
+        "A few moments in which one source reaches very many at once"
+       ],
+       "right": 2,
+       "why": "One to a million, a handful of times. So the question isn't how to make it catching. It's who has the million."
+      },
+      {
+       "ask": "What does he think counts for more than the content itself?",
+       "options": [
+        "Which places bring it out, and who carries it",
+        "Strong feelings, like a tiger that hugs its keeper",
+        "That it reminds people of something they know"
+       ],
+       "right": 0,
+       "why": "Feelings and familiar things help. He says they aren't enough. Look at your sheet: how many hours went into making things, and how many into who carries them?"
+      }
+     ]
+    },
+    {
+     "id": "fifteen-hosts",
+     "kind": "do",
+     "title": "Fifteen who already have them",
+     "minutes": 35,
+     "ask": "Your thousand people already read, watch or belong to something. Find 15 such places, and pick the three that would look better with your thing in their hands.",
+     "steps": [
+      "Write one line: who are the thousand, and what do they come to you for?",
+      "Let an agent find 15 places that have them: newsletters, communities, marketplaces, channels, clubs, suppliers",
+      "Next to each: how many people, who decides, whom they last showed to their people",
+      "Mark everybody you know, or who knows somebody you know. That's where the first yes comes from most easily",
+      "Cross out every place where you'd only be one more advert",
+      "For the best three, finish this sentence: 'With this, you can finally give your people ...'"
+     ],
+     "proof": "photo"
+    },
+    {
+     "id": "close-it",
+     "kind": "spot",
+     "title": "He reads it standing up",
+     "minutes": 4,
+     "of": "The message to Davide",
+     "ask": "Davide sends a newsletter to 9,000 choir singers. A man he met at a concert has made a free page for sheet music. Tap every line that makes Davide put the phone away.",
+     "parts": [
+      {
+       "text": "Davide, after the concert you told me that half of your readers can't sing the new songbook, because it's too high for them."
+      },
+      {
+       "text": "I've built a platform that changes the way people work with music.",
+       "flaw": "He still has no idea what it does. The next line says it in ten seconds, so this one only costs him time."
+      },
+      {
+       "text": "This page moves any song down into your key in ten seconds. It's free, and nobody has to sign up."
+      },
+      {
+       "text": "It would be great if you could share it with your community.",
+       "flaw": "Now he has homework: test it, write something, find a day. Ask for one thing: 'Would this fit into Thursday's issue?'"
+      },
+      {
+       "text": "Below are 60 words for Thursday's issue. Change whatever you like."
+      },
+      {
+       "text": "It would really help us, because we need more users this spring.",
+       "flaw": "True, and it's your problem. What will his 9,000 readers say to him on Friday?"
+      },
+      {
+       "text": "The five highest songs from the book are already on a page with your newsletter's name on it."
+      },
+      {
+       "text": "Let me know if you have any questions, or if you'd like a call.",
+       "flaw": "That puts it onto his pile, and there are 80 others. Say what happens next: 'If Thursday is full, I'll ask you again in May.'"
+      }
+     ]
+    },
+    {
+     "id": "may-it-go-out",
+     "kind": "sort",
+     "title": "May it go out?",
+     "minutes": 5,
+     "ask": "Germany and Austria. You want people to hear about your thing. What may go out as it is, what needs their yes first, and what's never allowed?",
+     "bins": [
+      "May go out",
+      "Needs their yes first",
+      "Never"
+     ],
+     "items": [
+      {
+       "text": "An email about your service to 200 shops in Munich, with the addresses from their websites",
+       "bin": 1,
+       "why": "Advertising by email needs a clear yes beforehand. German law makes no exception for companies."
+      },
+      {
+       "text": "An AI voice calls a shop in Cologne to introduce your service",
+       "bin": 1,
+       "why": "Automatic calling machines need a clear yes, from companies as well. Treat a talking AI as one, and ask a lawyer before a real campaign."
+      },
+      {
+       "text": "A partner writes about you in her own newsletter",
+       "bin": 0,
+       "why": "Her readers said yes to her. She sends it, and you never hold a single address. Do ask what exactly they signed up for."
+      },
+      {
+       "text": "You call a company in Vienna for the first time, by hand, to offer your service",
+       "bin": 1,
+       "why": "In Austria even the first advertising call needs a yes beforehand, and that includes companies."
+      },
+      {
+       "text": "An advert by email without your name, so that it looks private",
+       "bin": 2,
+       "why": "Hiding who's behind it is forbidden, whoever gets it."
+      },
+      {
+       "text": "An email about a similar product to your buyers. They gave the address when they bought, and know they can say no",
+       "bin": 0,
+       "why": "The one exception for email. Every single mail has to say again that they can stop it."
+      },
+      {
+       "text": "A printed letter to 40 workshops in Stuttgart",
+       "bin": 0,
+       "why": "Paper isn't on the list of things that need a yes. If somebody doesn't want any, stop."
+      },
+      {
+       "text": "A text message with an offer to somebody in Graz who once asked you a question",
+       "bin": 1,
+       "why": "Text messages follow the same rule as email there. Asking something isn't the same as wanting offers."
+      },
+      {
+       "text": "An automatic call to a customer who agreed to such calls in writing",
+       "bin": 0,
+       "why": "A clear yes, given beforehand. Keep it where you'll find it in two years."
+      }
+     ]
+    },
+    {
+     "id": "hotmail-line",
+     "kind": "watch",
+     "title": "One line under every email",
+     "minutes": 5,
+     "video": "n_yHZ_vKjno",
+     "by": "Alex Schultz, from Facebook's growth team, at Stanford",
+     "from": 1718,
+     "to": 1937,
+     "asks": [
+      {
+       "ask": "The others bought television and billboards. Hotmail had less money. What did it do?",
+       "options": [
+        "It put a line with a link under every email that people sent",
+        "It paid ten dollars to everybody who brought a friend along with them",
+        "It bought the best place on the front page of Yahoo"
+       ],
+       "right": 0,
+       "why": "The ten dollars were PayPal. Hotmail's users did the advertising, just by writing to their friends."
+      },
+      {
+       "ask": "Such an email reaches one person, not a thousand. Why did it work anyway?",
+       "options": [
+        "People forwarded the funny ones to everybody they knew",
+        "Each new user wrote to all of their contacts on day one",
+        "The same friends saw the line day after day, and wanted it"
+       ],
+       "right": 2,
+       "why": "Few at a time, but very often, and nearly everybody was tired of an address that hung on their internet provider."
+      },
+      {
+       "ask": "Where did PayPal find its people?",
+       "options": [
+        "At banks that didn't have a website of their own yet",
+        "On eBay, where sellers were already waiting for money",
+        "In emails that friends had sent to one another"
+       ],
+       "right": 1,
+       "why": "'I'm about to send you money' is hard to turn down. It borrowed the one place where people said that all day."
+      }
+     ]
+    },
+    {
+     "id": "riddle-man",
+     "kind": "talk",
+     "title": "Everybody wants to be in his letter",
+     "minutes": 10,
+     "who": {
+      "look": "professor",
+      "name": "Anselm",
+      "about": "runs a club for 6,000 hobby historians"
+     },
+     "opening": "Ah, the man with the little stories from history. Nice, nice. You know, I get ten of these a week. Everybody wants to be in my letter. Send me a text, and I'll see whether there's room. In the summer, perhaps.",
+     "turns": 9,
+     "facts": [
+      {
+       "id": "opens",
+       "text": "The letter goes to 6,000 members, and only about 900 still open it"
+      },
+      {
+       "id": "riddle",
+       "text": "What they open it for is the riddle at the end, and he has two riddles left"
+      },
+      {
+       "id": "sunday",
+       "text": "He writes it alone on Sunday night, and it goes out on Monday at seven"
+      },
+      {
+       "id": "young",
+       "text": "The club wants 200 members under 40 this year, and has 31"
+      },
+      {
+       "id": "burned",
+       "text": "The last partner sent an advert dressed up as an article. 70 members complained"
+      },
+      {
+       "id": "thursday",
+       "text": "Anything with a link needs Mrs Ebersbach's yes, and she decides on Thursdays"
+      },
+      {
+       "id": "maps",
+       "text": "He owns 400 old railway maps, and nobody has ever asked to see them"
+      }
+     ],
+     "questions": [
+      {
+       "id": "open-it",
+       "text": "How many of the 6,000 still open the letter?",
+       "reply": "Open it? Well. Since spring I can see that. About 900. It used to be half of them. Please don't tell anybody.",
+       "finds": [
+        "opens"
+       ],
+       "trust": 1
+      },
+      {
+       "id": "changed",
+       "text": "What has changed about the letter over the years?",
+       "reply": "The number that opens it. 6,000 get it, 900 open it. I write more and more, and they read less and less.",
+       "finds": [
+        "opens"
+       ]
+      },
+      {
+       "id": "write-back",
+       "text": "Which part do people write back to you about?",
+       "reply": "The riddle. Right at the end. They scroll past three pages of mine to get to it. I've made 211 of them, and between you and me, I have two left.",
+       "finds": [
+        "riddle"
+       ],
+       "trust": 1
+      },
+      {
+       "id": "making",
+       "text": "How does a letter get made, from the first line to the last?",
+       "reply": "By me. On Sunday night, when the house is quiet. At seven on Monday it goes out. Last week I was done at half past one.",
+       "finds": [
+        "sunday"
+       ],
+       "trust": 1
+      },
+      {
+       "id": "hardest",
+       "text": "What's the hardest part of that night?",
+       "reply": "The riddle. It's always the riddle. Two more, and then I'll have to start inventing kings.",
+       "finds": [
+        "riddle"
+       ],
+       "after": "making"
+      },
+      {
+       "id": "late",
+       "text": "What happens when you're ill on a Sunday?",
+       "reply": "Then nothing goes out. There's only me. I wrote one with a fever, at two in the morning, for Monday at seven. You could tell.",
+       "finds": [
+        "sunday"
+       ]
+      },
+      {
+       "id": "this-year",
+       "text": "What does the club want to have reached by December?",
+       "reply": "Young people. 200 members under 40, that's what we decided. We have 31. And two of those are my students.",
+       "finds": [
+        "young"
+       ],
+       "trust": 1
+      },
+      {
+       "id": "board",
+       "text": "What does the board ask you about in every meeting?",
+       "reply": "The young ones. Always the young ones. 200 under 40 by the end of the year. I say 31, and then somebody coughs.",
+       "finds": [
+        "young"
+       ]
+      },
+      {
+       "id": "last-partner",
+       "text": "What happened with the last partner you let into the letter?",
+       "reply": "Oh, him. He sent me an article, and it was an advert with a beard glued on. 70 members complained. I answered each of them by hand.",
+       "finds": [
+        "burned"
+       ],
+       "trust": 1
+      },
+      {
+       "id": "angry",
+       "text": "What makes your members angry?",
+       "reply": "When somebody tries to sell them something and calls it history. That happened last year, with a partner. 70 letters. By post, some of them.",
+       "finds": [
+        "burned"
+       ]
+      },
+      {
+       "id": "who-else",
+       "text": "If you like something, who else has to say yes?",
+       "reply": "Mrs Ebersbach. Everything with a link goes across her desk. On Thursdays. She's thorough, and she's usually right.",
+       "finds": [
+        "thursday"
+       ],
+       "trust": 1
+      },
+      {
+       "id": "how-long",
+       "text": "How long does it take from your yes until it's in the letter?",
+       "reply": "That depends on the Thursday. Mrs Ebersbach checks everything with a link in it, and she does that on Thursdays. Miss it, and it's another week.",
+       "finds": [
+        "thursday"
+       ]
+      },
+      {
+       "id": "collect",
+       "text": "What do you collect yourself?",
+       "reply": "Me? Railway maps. 400 of them, the oldest is from 1846. They're in the cellar, in flat drawers. You're the first one who asks.",
+       "finds": [
+        "maps"
+       ],
+       "trust": 1
+      },
+      {
+       "id": "own-page",
+       "text": "If one page of the letter were only for you, what would be on it?",
+       "reply": "My railway maps. 400 of them, down in the cellar. But who wants to see that? Nobody's ever asked.",
+       "finds": [
+        "maps"
+       ]
+      },
+      {
+       "id": "price",
+       "text": "What does a mention cost?",
+       "reply": "Cost? We're a club.",
+       "trust": -1
+      },
+      {
+       "id": "text-tomorrow",
+       "text": "Can I send you my text tomorrow?",
+       "reply": "Of course. Put it on top of the other ten.",
+       "trust": -1
+      },
+      {
+       "id": "my-stories",
+       "text": "How do you like my stories?",
+       "reply": "Nice, nice. Short.",
+       "trust": 0
+      }
+     ],
+     "offers": [
+      {
+       "text": "A finished article about my site, 800 words with three pictures and a link. You only have to paste it in on Sunday night.",
+       "reply": "That's how the last one began. 70 letters. I still know some of them by heart."
+      },
+      {
+       "text": "I'll mention the club on my site, and you mention my site in the letter. That's fair for both sides, and it's free.",
+       "reply": "How many visitors do you have? ... I see. And for that I give you my 6,000."
+      },
+      {
+       "text": "I'll pay for a banner at the top for four weeks. Then your Sunday nights finally bring something in for the club.",
+       "reply": "A banner. For the 900 who open it. You'd be disappointed, and Mrs Ebersbach would be right again."
+      },
+      {
+       "text": "Every Wednesday you get one riddle, ready to print. The first four are made from your railway maps, with your name on them.",
+       "right": true,
+       "reply": "From my maps? ... On Wednesday, so Mrs Ebersbach has it on Thursday. And on Sunday I'd be in bed by ten. Send me the first one. No, wait. Come and look at the maps."
+      }
+     ]
+    },
+    {
+     "id": "somebody-presses-send",
+     "kind": "do",
+     "title": "Somebody else presses send",
+     "minutes": 90,
+     "test": true,
+     "ask": "A partner shows your thing to their people. Plan two weeks for it. You pass when 50 people have come through their link and 10 of them got what they came for.",
+     "steps": [
+      "Take the best of your three. Ask them what you asked Anselm: what's hard, who else decides, what went wrong last time",
+      "Make their part completely: the words, the picture, a page with their name on it",
+      "Give them a link you can count, and a line under the result that travels along when somebody passes it on",
+      "Ask for one thing, with a date. They send it to their people. You don't write to anybody who hasn't said yes",
+      "If it's a no, ask the next one on the same day. That's why you have three",
+      "After two weeks, send them their numbers and one sentence from a user, before you ask for anything new",
+      "Check last month's bet, and write the next one"
+     ],
+     "proof": "link"
+    }
+   ]
+  },
+  {
+   "id": "make-it-once",
+   "title": "Make it once",
+   "skill": "Turn something you explain again and again into something that works while you're out of the room.",
+   "why": {
+    "text": "A checklist of 19 lines went into eight hospitals. Deaths after surgery fell from 1.5% to 0.8%.",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/19144931/"
+   },
+   "prize": {
+    "name": "One thing that explains itself to strangers",
+    "thing": "tools"
+   },
+   "land": "orchard",
+   "stops": [
+    {
+     "id": "cousins",
+     "kind": "watch",
+     "title": "They liked the video better than him",
+     "minutes": 6,
+     "video": "nTFEUsudhfs",
+     "by": "Sal Khan, founder of Khan Academy, at TED",
+     "from": 97,
+     "to": 352,
+     "asks": [
+      {
+       "ask": "His cousins liked him better on YouTube than live. Which reason does he call the least noticed one?",
+       "options": [
+        "They could stop it, go back and hear the hard part again",
+        "Nobody sits there asking 'Do you understand this?'",
+        "They could skip whatever they knew already"
+       ],
+       "right": 1,
+       "why": "The first time you try to get something into your head, somebody watching you is the last thing you need. Think of your own demos."
+      },
+      {
+       "ask": "Why could strangers find the videos at all?",
+       "options": [
+        "He saw no reason to make them private",
+        "A teacher had asked him to share them",
+        "He wanted to test them on other people"
+       ],
+       "right": 0,
+       "why": "Made for his cousins, and left open. What have you made for one client that a hundred others could use tonight?"
+      },
+      {
+       "ask": "What does he want to say with Isaac Newton?",
+       "options": [
+        "Even the oldest ideas need a new face from time to time",
+        "Being a genius doesn't make you good at explaining",
+        "It doesn't get old: done once, and nobody has to do it again"
+       ],
+       "right": 2,
+       "why": "If Newton had filmed it, he says, he wouldn't have to. It'll work for the grandchildren of the people who write to him today."
+      }
+     ]
+    },
+    {
+     "id": "three-times",
+     "kind": "do",
+     "title": "Explained three times",
+     "minutes": 45,
+     "saves": true,
+     "ask": "In the last 60 days you explained one thing at least three times. Find it, and make it once, so that it works without you. You're done when somebody has used it and hasn't come back with a question.",
+     "steps": [
+      "Let an agent search 60 days of your chats, emails and notes for answers you gave three times or more",
+      "Take the one that most people will ask next month, even if another one annoys you more",
+      "Choose the form that fits the moment they ask: a screen recording, three steps on a page, an answer your agent gives",
+      "Start with the words people really use when they ask. Stay under two minutes",
+      "Send it to the next person who asks. Add nothing, and wait",
+      "Write down how many minutes a week it took you, before and now"
+     ],
+     "proof": "link"
+    },
+    {
+     "id": "nineteen-lines",
+     "kind": "watch",
+     "title": "Nineteen lines, two minutes",
+     "minutes": 5,
+     "video": "L3QkaS249Bc",
+     "by": "Atul Gawande, surgeon and writer, at TED",
+     "from": 784,
+     "to": 993,
+     "asks": [
+      {
+       "ask": "Who was the checklist for?",
+       "options": [
+        "The youngest in the room, because they forget most",
+        "Hospitals that can't find enough specialists",
+        "The whole team, and the surgeons as well"
+       ],
+       "right": 2,
+       "why": "It makes experts better. Your clients are experts too, in everything except your software."
+      },
+      {
+       "ask": "A pilot's checklist leaves something out on purpose. What?",
+       "options": [
+        "How to fly the plane",
+        "What the co-pilot has to do",
+        "Dangers that hardly ever happen"
+       ],
+       "right": 0,
+       "why": "It only holds what gets forgotten and then hurts. Everything else would make people stop reading it."
+      },
+      {
+       "ask": "Why do they all say their names in the morning?",
+       "options": [
+        "The patient is still awake, and should know who's who",
+        "It may be the first time that they work together",
+        "If something goes wrong, it's clear who was there"
+       ],
+       "right": 1,
+       "why": "Half a dozen people, a team since breakfast. Next to the reminders there's a line that gets them talking to each other."
+      }
+     ]
+    },
+    {
+     "id": "hundred-one",
+     "kind": "cards",
+     "title": "The same sheet, 101 hospitals",
+     "minutes": 4,
+     "cards": [
+      {
+       "title": "Eight hospitals",
+       "text": "Gawande's checklist, before and after. Deaths after surgery, out of 10,000 patients. That was the talk.",
+       "show": {
+        "as": "bars",
+        "unit": "deaths per 10,000",
+        "rows": [
+         {
+          "text": "Before the checklist",
+          "value": 150
+         },
+         {
+          "text": "With the checklist",
+          "value": 80
+         }
+        ]
+       }
+      },
+      {
+       "title": "101 hospitals",
+       "text": "Then Ontario encouraged all of its hospitals to use one. 101 of them sent in their numbers, and the difference was so small that it can be chance. The talk couldn't know that yet.",
+       "show": {
+        "as": "bars",
+        "unit": "deaths per 10,000",
+        "rows": [
+         {
+          "text": "Before the checklist",
+          "value": 71
+         },
+         {
+          "text": "With the checklist",
+          "value": 65
+         }
+        ]
+       }
+      },
+      {
+       "title": "What that means for your page",
+       "text": "Researchers still argue about the reason. But 'we have it' and 'people use it' are two different numbers, and you need the second one.",
+       "show": {
+        "as": "versus",
+        "no": "400 people have opened the page.",
+        "yes": "61 people got to the end without asking anybody."
+       }
+      }
+     ],
+     "asks": [
+      {
+       "ask": "40 people opened your setup page, 6 got it running. You have one free evening. What do you do?",
+       "options": [
+        "Write the page again, shorter and with better pictures",
+        "Watch two people try it, and note the line where they stop",
+        "Find 400 people more, because 6 of 40 isn't a bad start"
+       ],
+       "right": 1,
+       "why": "With a new page you'd be guessing again. Two people cost you 20 minutes, and they'll show you a spot that you'd never have found."
+      },
+      {
+       "ask": "A partner says: I'll tell all 60 branches to use it from Monday. What do you ask for?",
+       "options": [
+        "Three branches that want it, and an hour next to each",
+        "One call with all 60, so that everybody starts the same",
+        "A clear rule from the top that it isn't optional"
+       ],
+       "right": 0,
+       "why": "Being told to use it isn't using it. The three show you what the other 57 would have stumbled over."
+      }
+     ]
+    },
+    {
+     "id": "hands-under",
+     "kind": "teach",
+     "title": "They run it, you sit on your hands",
+     "minutes": 30,
+     "ask": "Somebody who'll look after it while you're away gets your page, and nothing else from you. They do it, you keep quiet. Every time you have to say something, the page is missing a line.",
+     "plan": [
+      "They say in one sentence what it's there for",
+      "They change one thing, and test it the way a stranger would",
+      "They find the last person who used it, and say whether it went well",
+      "They switch it off at a quiet hour, and on again",
+      "One case that belongs to a person: who gets it, and how fast?"
+     ],
+     "quiz": [
+      {
+       "ask": "It told somebody the wrong closing time. What do you do first?",
+       "options": [
+        "Write to the person who built it, they know how it works",
+        "Switch it off until somebody has had a look at it",
+        "Look at what it really said, and correct that one place"
+       ],
+       "right": 2,
+       "why": "It takes two minutes, and you don't need anybody for it. The next person asks in an hour."
+      },
+      {
+       "ask": "One in the morning. Somebody is stuck, and your page doesn't cover it. What should they see?",
+       "options": [
+        "Who will answer, and by when",
+        "An apology, and the advice to try again tomorrow",
+        "The same step, explained once more"
+       ],
+       "right": 0,
+       "why": "A name and a time cost you one line. Without them, people write three times or never come back."
+      },
+      {
+       "ask": "From Monday, one fact on it changes. What do you have to do?",
+       "options": [
+        "Nothing. If it matters, somebody will complain",
+        "Change one line in one place, then try it like a stranger",
+        "Go through every spot where it comes up, one by one"
+       ],
+       "right": 1,
+       "why": "Change it once, then use it yourself. If you have to look for it in five places, tell the person who built it."
+      }
+     ]
+    },
+    {
+     "id": "first-screen",
+     "kind": "spot",
+     "title": "The first screen, with nobody there",
+     "minutes": 4,
+     "of": "The start page",
+     "ask": "A free page helps tenants to check their heating bill, 1,000 of them a month. Tap every line where a stranger gets stuck, or where the work comes back to you.",
+     "parts": [
+      {
+       "text": "Welcome. We're so glad you're here.",
+       "flaw": "She has a bill for 840 euros in her hand. Tell her what she'll know in three minutes."
+      },
+      {
+       "text": "You need the last page of your bill. No bill here? Try it with ours."
+      },
+      {
+       "text": "Enter your consumption, the base share and the factor.",
+       "flaw": "Those are the three words she didn't understand. That's why she came. Show a photo of a bill with three red circles."
+      },
+      {
+       "text": "The three mistakes that people make most often are marked in red."
+      },
+      {
+       "text": "Create an account so that we can save your result.",
+       "flaw": "She doesn't know yet whether it's any use. Show her the result, and ask after that."
+      },
+      {
+       "text": "You pay about 90 euros more than flats like yours. Here are three sentences for your landlord."
+      },
+      {
+       "text": "Questions? Write to us, we answer everybody.",
+       "flaw": "At 1,000 people a month that's your whole week. Put the five most common questions here, with answers."
+      },
+      {
+       "text": "If your bill isn't from Germany, this page can't help you."
+      }
+     ]
+    },
+    {
+     "id": "five-strangers",
+     "kind": "do",
+     "title": "Five strangers, and you say nothing",
+     "minutes": 90,
+     "test": true,
+     "ask": "Five people you've never met use your one thing while you watch in silence. Plan two weeks for it. You pass when four of the five get to the end without asking you anything.",
+     "steps": [
+      "Put it online so that a stranger can start alone: an example to try, one first step, the five usual questions",
+      "Find five strangers through your partner. Ask them to share their screen and to think aloud",
+      "Say one sentence: 'Please get this done.' Then nothing for ten minutes. Note where they stop",
+      "Fewer than four made it? Repair the spot where most of them stopped, and take five new people",
+      "Put a public page online with two numbers: people who got what they came for in 30 days, and your hours",
+      "Go back to last month's 15, and do for three more of them what you did for the first",
+      "Check last month's bet, and write the next one"
+     ],
+     "proof": "link"
+    }
+   ]
+  },
+  {
+   "id": "hands-off",
+   "title": "Take your hands off it",
+   "skill": "Leave for two weeks, and come back to something that went on helping people.",
+   "why": {
+    "text": "In 1995 the US bank regulator backed two weeks away in a row for bank staff, while others did their work. It called that a safeguard against fraud.",
+    "url": "https://www.fdic.gov/news/inactive-financial-institution-letters/1995/fil9552.html"
+   },
+   "prize": {
+    "name": "1,000 people and one day, on one page",
+    "thing": "medal"
+   },
+   "land": "harbour",
+   "stops": [
+    {
+     "id": "ten-thousand-users",
+     "kind": "watch",
+     "title": "10 users or 10,000",
+     "minutes": 4,
+     "video": "5wLKnN3To-k",
+     "by": "Nadia Eghbal, on people who give their code away",
+     "from": 303,
+     "to": 476,
+     "asks": [
+      {
+       "ask": "Another copy of a program costs nothing, says the theory. What does its maker notice at 10,000 users?",
+       "options": [
+        "Nothing much, a copy really is just a copy",
+        "More questions, more bug reports, more suggestions to read",
+        "More people who help, so the work gets shared by many"
+       ],
+       "right": 1,
+       "why": "And there's still only one of you. Your thousand people will arrive with their questions in their hands."
+      },
+      {
+       "ask": "Over a thousand people have contributed to Bootstrap. Who wrote most of the changes?",
+       "options": [
+        "Three people wrote about three quarters",
+        "About a hundred, with a little from each",
+        "Half of them, the rest came only once"
+       ],
+       "right": 0,
+       "why": "Most of them came exactly once. So don't build your last month on helpers who might turn up."
+      },
+      {
+       "ask": "What does she say about answering users' questions?",
+       "options": [
+        "It gets less when a project grows up",
+        "It's how users turn into contributors",
+        "Pretty much nobody wants to do it"
+       ],
+       "right": 2,
+       "why": "It's the part that grows with every new user. The cheapest answer is a question that never comes up. That's your next stop."
+      }
+     ]
+    },
+    {
+     "id": "it-needed-you",
+     "kind": "do",
+     "title": "Every time it needed you",
+     "minutes": 60,
+     "saves": true,
+     "ask": "For 14 days, collect every time your one thing needed you. Then make the reasons disappear, one after the other. For 'before', take the minutes from month three.",
+     "steps": [
+      "Let the journal note each time: what it was, how long it took, who asked",
+      "Sort by reason, and start with the one that came up most",
+      "Ask in this order: can it go? Can it happen by itself? Can somebody else do it?",
+      "For what's left, write one page that somebody else can follow at eleven at night",
+      "Set three alarms that reach a person: it's down, nobody has finished today, half as many as last week",
+      "Break it once on purpose. Who notices, and after how many minutes?",
+      "Fill in the minutes per week, before and now"
+     ],
+     "proof": "photo"
+    },
+    {
+     "id": "day-four",
+     "kind": "pick",
+     "title": "Day four, and it beeps",
+     "minutes": 6,
+     "who": {
+      "look": "student",
+      "name": "Mateus",
+      "about": "looks after your page while you're away"
+     },
+     "rounds": [
+      {
+       "says": "Day four. Sorry to disturb you. Some people get an error, others don't. Can you have a quick look? It won't take you two minutes.",
+       "options": [
+        {
+         "text": "Go back to the version from Monday. It's the blue button, top right.",
+         "good": 1,
+         "reply": "Done, it works. Good that you were there. I'll just write to you when there's something."
+        },
+        {
+         "text": "Two minutes, I'll open the laptop.",
+         "good": 0,
+         "reply": "Fixed already? Wow. Then I'll send you the other messages as well, you're faster than me."
+        },
+        {
+         "text": "What does the page I gave you say about errors?",
+         "good": 2,
+         "reply": "Wait. 'Some people see an error: go back to the last version.' There's a button for it. ... It's gone. I didn't need you at all."
+        }
+       ]
+      },
+      {
+       "says": "Day six. A teacher wants to use it on Monday, with 120 pupils at the same time. Is that all right? I don't dare to decide that.",
+       "options": [
+        {
+         "text": "What's the worst that can happen, and could you undo it?",
+         "good": 2,
+         "reply": "It's slow for an hour. And she could split them into two groups. So I'll say yes."
+        },
+        {
+         "text": "Ask her to wait until I'm back. Then I'll look at it properly.",
+         "good": 0,
+         "reply": "She's taken something else now. 120 pupils."
+        },
+        {
+         "text": "Tell her yes, in two groups, with ten minutes between them.",
+         "good": 1,
+         "reply": "I've told her. And when the next one asks, I'll ask you again, I think."
+        }
+       ]
+      },
+      {
+       "says": "Day nine. There's one man who writes every day, with a new wish each time. Twelve emails so far. He's nice, but he takes me an hour a day.",
+       "options": [
+        {
+         "text": "Send him over to me. I'll write him something friendly.",
+         "good": 0,
+         "reply": "He's delighted. He's got your address now."
+        },
+        {
+         "text": "Does anybody else want the same? If not, send him the page that says what it doesn't do.",
+         "good": 2,
+         "reply": "Nobody else wants it. I've sent him the page. He wrote 'fair enough', and that was all."
+        },
+        {
+         "text": "Keep your answers short. One line a day is enough for him.",
+         "good": 1,
+         "reply": "One line from me, two pages from him."
+        }
+       ]
+      },
+      {
+       "says": "Day eleven. Only 9 people today, normally it's 35. No alarm about errors, and nothing's broken. Should I worry?",
+       "options": [
+        {
+         "text": "Click through the whole thing yourself once.",
+         "good": 1,
+         "reply": "Works perfectly. The nine think so too."
+        },
+        {
+         "text": "One bad day. Let's look at it when I'm back.",
+         "good": 0,
+         "reply": "You were back on day fifteen. By then it had been nine a day for five days."
+        },
+        {
+         "text": "Where do people usually come from? Which of those is missing?",
+         "good": 2,
+         "reply": "The club's letter. It didn't go out, they're on holiday. So 26 of our 35 hang on one single letter? I'd never have thought that."
+        }
+       ]
+      },
+      {
+       "says": "Day fifteen, welcome back. I've written down everything that came up, 23 things. Where do you want to start?",
+       "options": [
+        {
+         "text": "Thank you, great work. I'll take over again from here.",
+         "good": 0,
+         "reply": "All right. Then I'll go home. It was nice to decide things."
+        },
+        {
+         "text": "Let's go through all 23, so that nothing gets lost.",
+         "good": 1,
+         "reply": "An hour later we're at number six. You explain, I nod."
+        },
+        {
+         "text": "With the ones where you were stuck. How many were there?",
+         "good": 2,
+         "reply": "Four. The other 19 I solved myself. I only wrote them down to show off a little."
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "friday-noon",
+     "kind": "watch",
+     "title": "Friday, from noon",
+     "minutes": 4,
+     "video": "a1zDuOPkMSw",
+     "by": "Richard Hamming, Naval Postgraduate School",
+     "from": 1676,
+     "to": 1809,
+     "asks": [
+      {
+       "ask": "The hardest worker doesn't win, he says. What counts?",
+       "options": [
+        "The right problem, at the right time, the right way",
+        "To stay with one problem longer than anybody else",
+        "To be good at two subjects that don't belong together"
+       ],
+       "right": 0,
+       "why": "He says that nothing else counts. It's one man's view of his own life, and nobody has measured it. Your sheet is the same thought, with numbers."
+      },
+      {
+       "ask": "What did he do every Friday from noon?",
+       "options": [
+        "He read what the others had written that week",
+        "He went from lab to lab and asked what's new",
+        "He asked himself what's important in his field"
+       ],
+       "right": 2,
+       "why": "A tenth of his time, for many years. He answered the phone, and signed what had to be signed. Otherwise he thought."
+      },
+      {
+       "ask": "Why not on Monday morning?",
+       "options": [
+        "His head was still full of the weekend",
+        "By ten there's a meeting, and it falls apart",
+        "Nobody was there yet to talk it over with"
+       ],
+       "right": 1,
+       "why": "And from Friday, some of it goes on working in your head over the weekend."
+      }
+     ]
+    },
+    {
+     "id": "before-you-go",
+     "kind": "order",
+     "title": "Before you close the laptop",
+     "minutes": 3,
+     "ask": "Two weeks away from something that helps a thousand people. Put the week before that in an order that finds the holes while you're still there.",
+     "items": [
+      "Break it on purpose, and see whether the alarm reaches somebody",
+      "Your stand-in repairs it with your page, and you say nothing",
+      "Add the lines to the page that were missing",
+      "One whole day unreachable, as a rehearsal",
+      "Settle the one reason for which your stand-in may call you",
+      "Log out of everything"
+     ],
+     "why": "First the alarm: a page helps nobody who doesn't know that something's broken. Then the page, with somebody else's hands. The rehearsal shows you which reason to call is real, so you settle that one after it."
+    },
+    {
+     "id": "two-weeks",
+     "kind": "do",
+     "title": "Two weeks without you",
+     "minutes": 60,
+     "test": true,
+     "ask": "Leave it alone for 14 days. Then the sheet, for the third time. You pass with 1,000 people helped in 30 days, under 8 hours of yours, and a count page that a stranger has opened.",
+     "steps": [
+      "Hand over on a Monday, two weeks before the end of the month at the latest. Log out, and make a mark each time you want to look",
+      "Your stand-in may call for one reason. Every other call goes on a list of things to repair",
+      "On day 15: what held, what broke, and how long did it take until somebody noticed?",
+      "Fill in the sheet: hours, people, days without you, people per hour. The line is 125",
+      "Put all three sheets side by side. Send the count page to somebody who doesn't know you",
+      "Check the last bet, then add up the percentages of all five. 3.4 expected and 3 came true is good. 3.4 and 1 means you're too sure",
+      "Next Friday at noon, an hour with one question: what's the one thing for the next six months?"
+     ],
+     "proof": "link"
+    }
+   ]
+  }
+ ]
+}

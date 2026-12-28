@@ -126,9 +126,9 @@ learn-section { position: relative; min-width: 0; }
 .ln-opt.wrong i { background: var(--ln-red); color: #fff; }
 .ln-opt.dim { opacity: .55; }
 .ln-opt.ready { padding: 12px 14px 15px; }
-.ln-opt.ready > div { display: grid; flex: 1; }
-.ln-opt.ready div div { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
-.ln-opt.ready div div span { margin-left: auto; }
+.ln-opt.ready > div { display: grid; flex: 1; min-width: 0; }
+.ln-opt.ready div div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 8px; }
+.ln-opt.ready div div span { margin-left: auto; white-space: nowrap; }
 .ln-opt.ready b { font: 650 17px/1.25 var(--font-sans, system-ui, sans-serif); }
 .ln-opt.ready div span { color: var(--ln-soft); font-size: 14px; }
 .ln-why { padding: 11px 14px 12px !important; border-radius: 14px; animation: ln-up .25s backwards; }

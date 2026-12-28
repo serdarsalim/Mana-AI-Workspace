@@ -1,0 +1,1899 @@
+{
+ "title": "Ten minutes, a hundred people",
+ "goal": "In six months you give a ten-minute talk without notes to 100 people, on something you know from your own work and they don't. The recording is on YouTube.",
+ "chapters": [
+  {
+   "id": "one-sentence",
+   "land": "meadow",
+   "title": "One sentence",
+   "skill": "Boil a subject you could talk about for hours down to one sentence that strangers carry home.",
+   "why": {
+    "text": "People tapped the rhythm of 120 songs on a table and expected listeners to name half of them. The listeners got three.",
+    "url": "https://law.temple.edu/aer/2021/03/02/brain-lessons-tappers-and-the-curse-of-knowledge/"
+   },
+   "prize": {
+    "name": "The sentence your whole talk hangs on",
+    "thing": "key"
+   },
+   "stops": [
+    {
+     "id": "three-minutes-first",
+     "kind": "speak",
+     "title": "Three minutes, today",
+     "minutes": 6,
+     "ask": "What do you know from your work that most people get wrong? Tell these three. No preparing, no second take. Film yourself on your phone while the page listens, and keep the film. The same three minutes come back in month three and in month six.",
+     "to": [
+      "neighbour",
+      "student",
+      "elder"
+     ],
+     "seconds": [
+      150,
+      195
+     ],
+     "points": [
+      "What a normal day with it looks like",
+      "One time it went wrong, and what you did",
+      "What somebody outside your field could try this week"
+     ],
+     "tip": "If you lose the thread, go on with whatever comes next. The rougher this one is, the more you'll enjoy it in month six."
+    },
+    {
+     "id": "anderson-one-idea",
+     "kind": "watch",
+     "title": "Build one idea in somebody's head",
+     "minutes": 5,
+     "video": "-FOCpMAww28",
+     "by": "Chris Anderson, TED",
+     "from": 295,
+     "to": 476,
+     "asks": [
+      {
+       "ask": "A new way to edit DNA, explained to a hall in seconds. How did Jennifer Kahn do it?",
+       "options": [
+        "She compared it with a word processor",
+        "She showed a film of a cell being cut",
+        "She told the story of a single patient"
+       ],
+       "right": 0,
+       "why": "Cut and paste: the listeners owned both words already. What does somebody outside your field own? A kitchen, a building site, a new colleague on day one."
+      },
+      {
+       "ask": "He wants you to try your talk on friends first. What should you find out from them?",
+       "options": [
+        "Which part they enjoyed the most",
+        "Where they start to get confused",
+        "If they'd send it on to somebody"
+       ],
+       "right": 1,
+       "why": "\"Nice talk\" helps nobody. A frown in minute two shows you the word that has to go."
+      },
+      {
+       "ask": "When does he say an idea probably isn't worth sharing?",
+       "options": [
+        "When somebody has said it on a stage before",
+        "When you have no numbers to back it up",
+        "When only you or your company gain from it"
+       ],
+       "right": 2,
+       "why": "The room sees through it, he says. So your company can be the place where something happened. The talk can't be a tour of it."
+      }
+     ]
+    },
+    {
+     "id": "show-one-person",
+     "kind": "do",
+     "title": "Show it to somebody outside your field",
+     "minutes": 30,
+     "ask": "Sit down with one person who has no idea what you do, and let them watch you do it for ten minutes. You're done when their three questions are on paper, word for word.",
+     "steps": [
+      "Ask what they think you do all day. Let them finish, and write down their words",
+      "Do one small real job in front of them, one without a client in it",
+      "Stop before you reach the result. What do they think happens next?",
+      "Ask how they'd find out if you did it well",
+      "Write down the three questions they ask you. One of them is where your talk begins"
+     ],
+     "proof": "photo"
+    },
+    {
+     "id": "four-talks-in-one",
+     "kind": "spot",
+     "title": "Four talks in one",
+     "minutes": 4,
+     "ask": "Noor's sentence: \"You don't check the work. You decide what counts as done.\" Tap every part of her draft that belongs to another talk.",
+     "of": "the draft of a talk by the owner of 14 vans",
+     "parts": [
+      {
+       "text": "Last spring an agent told me that all 14 vans were planned. One of them was due in two cities at nine."
+      },
+      {
+       "text": "AI has moved fast since then, and many firms my size are asking what it means for them.",
+       "flaw": "Everybody's sentence. For ten seconds nobody sees a van, and the people who came for a story reach for their phones."
+      },
+      {
+       "text": "I asked if it had checked. It said yes. I'd never told it what checking means."
+      },
+      {
+       "text": "I've given the same job to three different models since, and they fail in different places.",
+       "flaw": "A good talk, and a different one. The four people who want it will find her at the coffee machine. The other hundred have just lost the thread."
+      },
+      {
+       "text": "My father planned the vans with a pencil for thirty years. He never told anybody what he looked for, either."
+      },
+      {
+       "text": "So I wrote down what a finished plan is, in four lines. No driver in two places was line one."
+      },
+      {
+       "text": "Our invoices go through an agent now as well, and that saves us a day and a half every month.",
+       "flaw": "True, and it sounds like proof. It answers \"what can it do?\", so people stop asking themselves what done means."
+      },
+      {
+       "text": "The next morning the plan came with a note: line one broken, van 9. I hadn't even opened it yet."
+      },
+      {
+       "text": "Every firm is different, of course, so you'll have to see what works for yours.",
+       "flaw": "It sounds modest. It takes back what van 9 has just proved, one line before the end."
+      },
+      {
+       "text": "That's my job now. I say what done looks like."
+      }
+     ]
+    },
+    {
+     "id": "twelve-sentences",
+     "kind": "do",
+     "title": "Twelve sentences, one survives",
+     "minutes": 60,
+     "ask": "Find the sentence your talk hangs on. Take a week, ten minutes a day, and talk instead of typing: your phone can write it down. You're done when one sentence of 15 words at most hangs above your desk.",
+     "steps": [
+      "On a walk, record twelve answers to this: what do people get wrong about what I do?",
+      "Three of the twelve start long before the job you have now. What did you learn there that still holds?",
+      "Throw out every sentence people would only nod at, and every one that sells something",
+      "Say the last three to people outside your field, one each, and ask: what would you do differently tomorrow?",
+      "A good place for that: an evening where people show what they're working on. Look for one near you this month",
+      "Keep the one that got a real answer. Cut it until you can say it in one breath, and write it on a card"
+     ],
+     "proof": "photo"
+    },
+    {
+     "id": "paper-towel",
+     "kind": "watch",
+     "title": "A whole talk in two words",
+     "minutes": 6,
+     "video": "2FMBSblpcrc",
+     "by": "Joe Smith, TEDxConcordiaUPortland",
+     "from": 11,
+     "to": 262,
+     "asks": [
+      {
+       "ask": "His talk is two words long. How does he make sure nobody forgets them?",
+       "options": [
+        "He prints them on a towel for each guest",
+        "Each half of the hall has one to call out",
+        "He says both of them slowly at the end"
+       ],
+       "right": 1,
+       "why": "They say it themselves, again and again, with wet hands in front of them. What will your hall do with your sentence, besides hear it?"
+      },
+      {
+       "ask": "\"Interstitial suspension.\" What does he do with that term?",
+       "options": [
+        "He explains it with a folded towel",
+        "He asks who has come across it",
+        "He tells them they can forget it"
+       ],
+       "right": 2,
+       "why": "One hard word, and permission to drop it. The experts are happy and nobody else is lost. You get one of those in ten minutes."
+      },
+      {
+       "ask": "Shake your hands twelve times. Why twelve, of all numbers?",
+       "options": [
+        "It's the biggest number with one syllable",
+        "His own tests showed it's dry enough by then",
+        "It's as long as one breath out for most people"
+       ],
+       "right": 0,
+       "why": "He chose it for the ear. \"Three agents\" stays in the head. \"Between two and five, depending\" doesn't."
+      }
+     ]
+    },
+    {
+     "id": "one-hour-later",
+     "kind": "do",
+     "title": "One hour later",
+     "minutes": 45,
+     "test": true,
+     "ask": "Tell your three minutes to three people outside your field, one at a time. An hour later each of them sends you a voice message about it. You pass when two of the three say your sentence, in words of their own, without help.",
+     "steps": [
+      "Three minutes each, no slides, and the card stays above your desk",
+      "Say the sentence and stop. Don't explain it, and don't ask if it was clear",
+      "Talk about something else, then leave. Set a timer for one hour",
+      "Send all three the same line: \"20 seconds, please. What did I tell you?\"",
+      "Play the answers to somebody who hasn't heard your talk. They write down the one sentence they hear in them",
+      "Lay that paper next to your card. Two of three match: passed. If they don't, change the sentence and find three new people"
+     ],
+     "proof": "photo"
+    }
+   ]
+  },
+  {
+   "id": "lens-and-date",
+   "land": "harbour",
+   "title": "The lens and the date",
+   "skill": "Be awake in front of a lens, stay on your feet when you're nervous, and get a stage out of a stranger.",
+   "why": {
+    "text": "Some speakers said \"I am excited\" aloud beforehand, others \"I am calm\". Judges found the excited ones more persuasive and more confident.",
+    "url": "https://www.harvardmagazine.com/2014/04/a-better-path-to-high-performance"
+   },
+   "prize": {
+    "name": "A date, with 100 chairs",
+    "thing": "letter"
+   },
+   "stops": [
+    {
+     "id": "about-nothing",
+     "kind": "watch",
+     "title": "He says nothing, and you keep watching",
+     "minutes": 7,
+     "video": "8S0FDjFBj8o",
+     "by": "Will Stephen, TEDxNewYork",
+     "from": 19,
+     "to": 354,
+     "asks": [
+      {
+       "ask": "He takes off his glasses for effect. What's the truth about them?",
+       "options": [
+        "He borrowed them from the front row",
+        "They're just frames, his eyes are fine",
+        "He can't see his own slides without them"
+       ],
+       "right": 1,
+       "why": "Glasses, hands, a pause: the hall reads it all as \"he knows something\", before a single fact has arrived. It works for people who do know something too."
+      },
+      {
+       "ask": "He pretends that a big moment is coming. What does he do with his voice?",
+       "options": [
+        "It gets louder and faster until he stops",
+        "It drops until the hall can barely hear him",
+        "It slows down, and the tone changes"
+       ],
+       "right": 2,
+       "why": "And people lean in, although he keeps telling them that there's nothing to come. Next month you'll have something for that spot."
+      },
+      {
+       "ask": "Early on he asks for a show of hands. What for?",
+       "options": [
+        "Who has ever been asked a question",
+        "Who has ever stood on a stage like this",
+        "Who is watching this without the sound"
+       ],
+       "right": 0,
+       "why": "The question is empty and the hands go up anyway. A hall wants to join in. Give yours a question with something in it."
+      }
+     ]
+    },
+    {
+     "id": "boil-an-egg",
+     "kind": "speak",
+     "title": "An egg, as breaking news",
+     "minutes": 5,
+     "ask": "Tell the world how to boil an egg, as if it were the most important news of the year. Use your hands, your eyebrows, one long silence and a slow last sentence. Nobody hears it except the page.",
+     "to": [
+      "director",
+      "girl",
+      "student"
+     ],
+     "seconds": [
+      40,
+      70
+     ],
+     "points": [
+      "Why tonight matters",
+      "The egg goes in",
+      "What nobody dares to say about minute six",
+      "The slow last sentence"
+     ],
+     "tip": "Go so far that it's embarrassing, then play it back. What feels like far too much from inside looks like a person who's awake."
+    },
+    {
+     "id": "greet-the-nerves",
+     "kind": "watch",
+     "title": "Three ways to talk while nervous",
+     "minutes": 9,
+     "video": "5naThX63pF0",
+     "by": "Matt Abrahams, Stanford",
+     "from": 126,
+     "to": 557,
+     "asks": [
+      {
+       "ask": "\"This is me feeling nervous.\" What does saying that do for you, according to him?",
+       "options": [
+        "It keeps the nerves from spinning up",
+        "It makes them go away within a minute",
+        "It gets the audience on your side"
+       ],
+       "right": 0,
+       "why": "They stay, and they stop growing. That's enough to start talking, and starting is all you need."
+      },
+      {
+       "ask": "What would you find on his notes for this very talk?",
+       "options": [
+        "His first and his last sentence",
+        "Key words in very large letters",
+        "A list of questions he'll answer"
+       ],
+       "right": 2,
+       "why": "A question pulls the answer out of you in fresh words, every time. In month four your ten minutes are built from seven of them."
+      },
+      {
+       "ask": "One speaker earns 10,000 dollars an hour and is still nervous. What does he do backstage?",
+       "options": [
+        "He counts back from 100 in steps of 17",
+        "He does a hundred push-ups",
+        "He walks round the building once"
+       ],
+       "right": 1,
+       "why": "Nobody worries about next week during push-up 80. The walk and the counting do the same job, and your shirt stays dry."
+      }
+     ]
+    },
+    {
+     "id": "ten-mornings",
+     "kind": "do",
+     "title": "Ten days, ten first takes",
+     "minutes": 60,
+     "ask": "For ten days, send one real person one minute of video: something that happened to you at work that day. The first take goes out, every time. You're done when all ten are in one chat.",
+     "steps": [
+      "Ask somebody you like: \"Can I send you a minute of video every day for ten days? You don't have to answer.\"",
+      "Phone at eye height, a window in front of you, the lens wiped. Look into the lens and cover your own picture with a sticky note",
+      "Say out loud \"this is me feeling nervous\", and press record before you've finished the thought",
+      "One minute, one thing that happened. Tell it the way you'd tell it over coffee",
+      "Send it without watching it",
+      "Day ten: watch the first and the last one together. They say what has changed, you write it down"
+     ],
+     "proof": "photo"
+    },
+    {
+     "id": "rejection",
+     "kind": "watch",
+     "title": "What comes after no",
+     "minutes": 7,
+     "video": "-vZXgApsPCQ",
+     "by": "Jia Jiang, TED",
+     "from": 353,
+     "to": 667,
+     "asks": [
+      {
+       "ask": "The guard says no to the 100 dollars. What does Jia only see that night, on his own film?",
+       "options": [
+        "The guard had asked him why",
+        "The guard had been smiling",
+        "The guard had felt for his wallet"
+       ],
+       "right": 0,
+       "why": "The door stood open, and he ran. An organiser who writes \"we're full\" often has a second sentence, if you stay."
+      },
+      {
+       "ask": "A man doesn't want a flower in his garden. What's the reason?",
+       "options": [
+        "He doesn't open the door to strangers",
+        "He prefers to choose his own plants",
+        "His dog digs up everything he plants"
+       ],
+       "right": 2,
+       "why": "It had nothing to do with the man on the doorstep. He knows because he asked one question."
+      },
+      {
+       "ask": "What does Jia take away from that no?",
+       "options": [
+        "Permission to come back in spring",
+        "The name of a neighbour who'll say yes",
+        "A pot for the flower, and good advice"
+       ],
+       "right": 1,
+       "why": "Connie loves flowers. When an organiser turns you down, ask who else is looking for somebody."
+      }
+     ]
+    },
+    {
+     "id": "the-organiser",
+     "kind": "talk",
+     "title": "She has 140 chairs",
+     "minutes": 10,
+     "who": {
+      "look": "designer",
+      "name": "Nadira",
+      "about": "runs a monthly tech evening in Singapore, 140 chairs"
+     },
+     "opening": "Oh, good, a speaker, and on AI at work. Everybody wants to hear about that at the moment, so it fits any time. Just send me a title and a short CV, and I'll see what I can do. What would you talk about?",
+     "turns": 9,
+     "facts": [
+      {
+       "id": "overran",
+       "text": "The last speaker took 26 minutes instead of ten, and the talk after his was cancelled"
+      },
+      {
+       "id": "crowd",
+       "text": "Six in ten people in the room don't code. The talks are mostly made for the other four"
+      },
+      {
+       "id": "advert",
+       "text": "In March a speaker sold his own app for a quarter of an hour, and thirty people left"
+      },
+      {
+       "id": "unseen",
+       "text": "She books nobody she hasn't seen speak, since a man froze on her stage"
+      },
+      {
+       "id": "gap",
+       "text": "Nobody wants the ten minutes after the break on 17 June, because half the room goes home"
+      },
+      {
+       "id": "film",
+       "text": "Nobody films the evening. Whoever wants a recording brings everything"
+      },
+      {
+       "id": "lights",
+       "text": "At ten sharp the caretaker turns off the lights, finished or not"
+      }
+     ],
+     "questions": [
+      {
+       "id": "last-time",
+       "text": "What happened with your speakers last time?",
+       "reply": "Don't ask. Ten minutes were agreed, and he took 26. The woman after him had come from Malacca for it, and I had to send her home without her talk.",
+       "finds": [
+        "overran"
+       ],
+       "trust": 1
+      },
+      {
+       "id": "got-up",
+       "text": "When did people get up and leave?",
+       "reply": "In March. Somebody sold us his own app for a quarter of an hour. I counted thirty empty chairs when he was done. Since then I ask what's in the talk.",
+       "finds": [
+        "advert"
+       ],
+       "trust": 1,
+       "after": "last-time"
+      },
+      {
+       "id": "who-sat",
+       "text": "Who was sitting there last month?",
+       "reply": "A dentist. Two headteachers, a man with six laundries. I'd say six in ten have never written code. The talks are mostly for the other four, I know.",
+       "finds": [
+        "crowd"
+       ],
+       "trust": 1
+      },
+      {
+       "id": "dentist",
+       "text": "What did the dentist say afterwards?",
+       "reply": "That it was very nice and she didn't understand a word. She always goes home at the break. Half of them do. And that's where I have a hole on 17 June, ten minutes, right after the break.",
+       "finds": [
+        "gap",
+        "crowd"
+       ],
+       "trust": 1,
+       "after": "who-sat"
+      },
+      {
+       "id": "trouble",
+       "text": "Which ten minutes of the evening give you the most trouble?",
+       "reply": "The ones after the break. Half the room goes home with the last curry puff. For 17 June I've asked four people, and nobody wants to stand there.",
+       "finds": [
+        "gap"
+       ],
+       "trust": 1
+      },
+      {
+       "id": "picked",
+       "text": "How did you find your last three speakers?",
+       "reply": "I'd seen all three. A man once froze up there for two whole minutes, and since then I book nobody I haven't seen speak. A film from a phone is enough.",
+       "finds": [
+        "unseen"
+       ],
+       "trust": 1
+      },
+      {
+       "id": "need-to-see",
+       "text": "What would you have to see from me?",
+       "reply": "Ninety seconds on your phone, no slides. And a clock in the picture, if you can. My last speaker turned ten minutes into 26, and the one after him never got on.",
+       "finds": [
+        "unseen",
+        "overran"
+       ],
+       "trust": 1,
+       "after": "picked"
+      },
+      {
+       "id": "next-day",
+       "text": "What's left of the evening the next day?",
+       "reply": "Photos of pizza boxes. Nobody films. Whoever wants a recording brings the camera, the tripod and somebody who presses the button.",
+       "finds": [
+        "film"
+       ],
+       "trust": 1
+      },
+      {
+       "id": "camera",
+       "text": "What would the camera need to look like so that it doesn't bother you?",
+       "reply": "Small, and gone by five to ten. At ten the caretaker turns off the lights, whether we're finished or not. He has done it to a professor.",
+       "finds": [
+        "lights",
+        "film"
+       ],
+       "trust": 1,
+       "after": "next-day"
+      },
+      {
+       "id": "ends",
+       "text": "How did the last evening end?",
+       "reply": "In the dark. The caretaker turns off the lights at ten, and somebody was still answering a question. He finished it with the torch on his phone.",
+       "finds": [
+        "lights"
+       ],
+       "trust": 1
+      },
+      {
+       "id": "a-week-later",
+       "text": "What did people still talk about a week later?",
+       "reply": "A baker who showed how she plans her ovens. She doesn't code, and most of the room doesn't either. They asked her questions for half an hour. No developer ever got that.",
+       "finds": [
+        "crowd"
+       ],
+       "trust": 1
+      },
+      {
+       "id": "worst",
+       "text": "Which talk would you not book again?",
+       "reply": "The app in March. A quarter of an hour of prices and buttons. Thirty people were gone before his last slide, and two of them had brought friends.",
+       "finds": [
+        "advert"
+       ],
+       "trust": 1
+      },
+      {
+       "id": "interest",
+       "text": "Would your people be interested in AI agents?",
+       "reply": "Oh yes. AI always works.",
+       "trust": -1
+      },
+      {
+       "id": "twenty",
+       "text": "Could I have twenty minutes? There's a lot in it.",
+       "reply": "Let's see what the programme says.",
+       "trust": -1
+      },
+      {
+       "id": "slides",
+       "text": "Shall I send you my slides and a CV?",
+       "reply": "Please do. I have a folder with about eighty of them.",
+       "trust": -1
+      },
+      {
+       "id": "projector",
+       "text": "Is the projector any good?",
+       "reply": "It's a projector. It works most of the time.",
+       "trust": 0
+      },
+      {
+       "id": "my-crm",
+       "text": "Can I tell you about the app I've built?",
+       "reply": "Sure. Is that the talk?",
+       "trust": -1
+      }
+     ],
+     "offers": [
+      {
+       "text": "Twenty minutes early in the evening on running several agents, with a live look at my own system, while everybody is still fresh.",
+       "reply": "Twenty. With your own system. I had that evening already, in March."
+      },
+      {
+       "text": "17 June, right after the break: ten minutes for the six who don't code, no product. Here are 90 seconds on film. I bring the camera.",
+       "right": true,
+       "reply": "The slot nobody wants, for the people nobody talks to. Send me the film. And if you really stop at ten, we'll talk about autumn."
+      },
+      {
+       "text": "A talk about the newest AI tools on any evening that suits you. You'll have the title, the slides and my CV tonight.",
+       "reply": "Any evening. So now I have eighty-one of those, and a hole on the 17th."
+      },
+      {
+       "text": "I take the slot on 17 June with ten minutes for developers: how agents check each other. Your team films, I send the slides.",
+       "reply": "My team is me. And by then the four who'd understand it are standing at the bus stop."
+      }
+     ]
+    },
+    {
+     "id": "book-the-stage",
+     "kind": "do",
+     "title": "Book the stage",
+     "minutes": 90,
+     "test": true,
+     "ask": "Get a date in month six, a room with 100 chairs and your name on the programme. It takes two to five weeks, so start today. You pass with a yes in writing. No yes after six weeks: the evening becomes yours.",
+     "steps": [
+      "Film 90 seconds with a clock in the picture: your sentence, who it's for, no product",
+      "List ten places near you that have 100 chairs: meetups, trade associations, universities, libraries, company evenings. Who decides about the programme?",
+      "Write to three organisers: the film, one line on what their people get, two dates. On a no: why, and who else is looking?",
+      "Look for an open mic as well. Three minutes on a real stage are worth more than ten in your kitchen",
+      "Before you say yes, ask: how many chairs, how long, who films, and may you put it on YouTube?",
+      "Plan B after six weeks: your own evening. Ask a company for its hall. Two more speakers bring 30 people each",
+      "Passed: one message on your screen with the date, the room and the number of chairs in it"
+     ],
+     "proof": "photo"
+    }
+   ]
+  },
+  {
+   "id": "three-stories",
+   "land": "pines",
+   "title": "Three true stories",
+   "skill": "Tell something that happened to you so that other people want to tell it for you.",
+   "why": {
+    "text": "Junk from thrift shops went on eBay, each piece with a made-up story. Bought for 128.74 dollars, sold for 3,612.51.",
+    "url": "https://significantobjects.com/about/"
+   },
+   "prize": {
+    "name": "Three stories nobody else has",
+    "thing": "book"
+   },
+   "stops": [
+    {
+     "id": "homework-for-life",
+     "kind": "watch",
+     "title": "One line, every night",
+     "minutes": 7,
+     "video": "x7p329Z8MD0",
+     "by": "Matthew Dicks, TEDxBerkshires",
+     "from": 301,
+     "to": 640,
+     "asks": [
+      {
+       "ask": "He died on a roadside once and was brought back. Why isn't that his best story?",
+       "options": [
+        "It makes the hall too sad to listen",
+        "Nobody in the hall has been through it",
+        "He remembers too little of that night"
+       ],
+       "right": 1,
+       "why": "Nobody can nod along. Everybody knows being hungry, or a dog that gets old. The small day in yours beats the big one."
+      },
+      {
+       "ask": "What does he write down before he goes to bed?",
+       "options": [
+        "A full page, by hand, in a notebook",
+        "The story as he'd tell it on stage",
+        "A sentence or two, in a spreadsheet"
+       ],
+       "right": 2,
+       "why": "Five minutes and hardly any words. Writing the story out would be too much, he says, so he'd stop doing it."
+      },
+      {
+       "ask": "Two in the morning, rain, boxer shorts, the dog. What does he understand on that street?",
+       "options": [
+        "This may be his last walk in the rain with her",
+        "The neighbours have been watching all along",
+        "He should have gone back at the first drop"
+       ],
+       "right": 0,
+       "why": "Five years earlier he'd only have been annoyed, he says. The story is the second in which he sees it differently."
+      }
+     ]
+    },
+    {
+     "id": "collect-three",
+     "kind": "do",
+     "title": "Fourteen evenings, three stories",
+     "minutes": 60,
+     "ask": "For two weeks, one line every evening: the moment of the day that was most like a story. Say it into your phone. Then choose three that prove your sentence. You're done when you have three recordings of two minutes.",
+     "steps": [
+      "Every evening, one minute: where were you, what did you expect, what happened?",
+      "Dig in three places: your first year in the job, a day that surprised you, a day somebody used what you made",
+      "Throw out every story in which you look good from start to finish. Keep the ones where you changed your mind",
+      "Somebody else is in it? Ask them, or change the name. A client's numbers stay out",
+      "Under each story one line: how does it prove the sentence on the card? No line, no story",
+      "Tell each of the three to your phone, two minutes, and keep the files"
+     ],
+     "proof": "photo"
+    },
+    {
+     "id": "lift-41",
+     "kind": "order",
+     "title": "Where does it start?",
+     "minutes": 4,
+     "ask": "Aroha looks after lifts, and her agents plan the rounds. She has 90 seconds on stage. Put her story in the order that keeps a room waiting.",
+     "items": [
+      "\"Sunday, ten past six. Every lift is planned, says my phone. I'm standing in front of one that isn't on it.\"",
+      "\"And somebody is knocking on the door. From the inside.\"",
+      "\"I look after 40 lifts. Since spring my agents have planned the rounds. This was number 41.\"",
+      "\"While I look for the key, I get it. They'd planned every lift on my list. Nobody had checked the list.\"",
+      "\"Nine minutes later he was out. On Monday one agent got a new job: find what's missing.\"",
+      "\"They look after what's on the list. I look after the list.\""
+     ],
+     "why": "The 40 lifts come third, once people need them. Most speakers begin there, and the room sits through a company profile before anybody knocks. Her mistake sits in the middle, where she could still have failed. The point comes last, once."
+    },
+    {
+     "id": "coffee-shop-test",
+     "kind": "watch",
+     "title": "The best reason, kept for the canteen",
+     "minutes": 7,
+     "video": "bsxJVgb6Kls",
+     "by": "Lawrence Bernstein, TED",
+     "from": 246,
+     "to": 570,
+     "asks": [
+      {
+       "ask": "Jane charms him at the door. Then she has to stand up and speak. What does she call the people in front of her?",
+       "options": [
+        "Internal stakeholders",
+        "Learning receptor units",
+        "Course participants"
+       ],
+       "right": 1,
+       "why": "Over a drink she'd told him about ink on a school uniform. Under pressure the person left and the department spoke."
+      },
+      {
+       "ask": "Jim wants a million pounds for a footbridge. What does he tell the board that really matters?",
+       "options": [
+        "What the bridge will be made of",
+        "How many people will cross it",
+        "How soon it could be finished"
+       ],
+       "right": 0,
+       "why": "So they spent two minutes on which metal is better, and voted no. A room discusses what you put in front of it."
+      },
+      {
+       "ask": "Children nearly died at that junction. Why didn't he say so?",
+       "options": [
+        "He was afraid of upsetting the board",
+        "He'd run out of time by that point",
+        "He thought it wasn't professional"
+       ],
+       "right": 2,
+       "why": "He told it in the canteen, when it was too late. What do you only tell people after the meeting? One of your three is hiding there."
+      }
+     ]
+    },
+    {
+     "id": "weakest-story",
+     "kind": "speak",
+     "title": "The story you trust the least",
+     "minutes": 10,
+     "ask": "Take the weakest of your three and tell it to these four. Start inside the scene, bring the background third, and say your sentence once, at the end. Without notes.",
+     "to": [
+      "colleague",
+      "mother",
+      "hotelier",
+      "girl"
+     ],
+     "seconds": [
+      90,
+      130
+     ],
+     "points": [
+      "Where you are, and what's in front of you",
+      "What you expected",
+      "The second in which it turned",
+      "Your sentence, once"
+     ],
+     "tip": "Let people speak in it, in their own words. As soon as you quote somebody, your voice starts to move by itself."
+    },
+    {
+     "id": "eight-people",
+     "kind": "do",
+     "title": "Eight people, one vote",
+     "minutes": 90,
+     "ask": "Eight people in one room, three stories, ten minutes in all. No slides. Then they vote on paper, without talking. You're done when one story gets at least four of the eight votes. Even piles? Sharpen the last lines and ask eight others.",
+     "steps": [
+      "Invite eight people, at least five of them from outside your field. A dinner at your place is a stage",
+      "Tell all three, two to three minutes each. Somebody else holds the clock",
+      "Paper for everybody: which one would you tell somebody tomorrow, and what was it about? Nobody speaks until all eight have written",
+      "Count. The winner opens your talk or closes it, the one without a vote goes",
+      "Read the \"about\" lines. If none of the eight comes near your sentence, change the story's last line",
+      "Three days later, ring one of them and ask for the winner. What they leave out was never needed"
+     ],
+     "proof": "photo"
+    },
+    {
+     "id": "three-minutes-again",
+     "kind": "speak",
+     "title": "The same three minutes, again",
+     "minutes": 12,
+     "test": true,
+     "ask": "The task from month one, no notes, with your winning story inside. Then play both takes to somebody who doesn't know which is which. You pass when they'd rather hear this one again and at most one of the four measures is off.",
+     "to": [
+      "neighbour",
+      "student",
+      "elder"
+     ],
+     "seconds": [
+      150,
+      195
+     ],
+     "points": [
+      "What a normal day with it looks like",
+      "One time it went wrong, and what you did",
+      "What somebody outside your field could try this week"
+     ],
+     "tip": "Give the story half of the time. The first take tried to say everything, and you can hear it."
+    }
+   ]
+  },
+  {
+   "id": "ten-minutes",
+   "land": "autumn",
+   "title": "Ten minutes, no paper",
+   "skill": "Carry ten minutes in your head as a route, and give them without notes and without reciting.",
+   "why": {
+    "text": "Students who practised a speech in front of people got better marks than those who practised alone. The bigger the audience, the better.",
+    "url": "https://bakadesuyo.com/?p=17519"
+   },
+   "prize": {
+    "name": "Ten minutes you can give anywhere",
+    "thing": "plan"
+   },
+   "stops": [
+    {
+     "id": "memory-palace",
+     "kind": "watch",
+     "title": "How Romans spoke without notes",
+     "minutes": 6,
+     "video": "U6PoUg7jXsA",
+     "by": "Joshua Foer, TED",
+     "from": 680,
+     "to": 926,
+     "asks": [
+      {
+       "ask": "What does he say about learning a speech word for word?",
+       "options": [
+        "It takes about a month for ten minutes",
+        "It's going to mess you up",
+        "It makes you sound older than you are"
+       ],
+       "right": 1,
+       "why": "Lose one word of a text and the next one is gone too. Lose a word on a route and you're still standing in your kitchen."
+      },
+      {
+       "ask": "The roof has come down on the banquet. What can the poet still do?",
+       "options": [
+        "Say where each guest had been sitting",
+        "Give his poem again without a mistake",
+        "Name all the guests in the right order"
+       ],
+       "right": 0,
+       "why": "He had never tried to learn it. Places stay by themselves. Names and wording don't."
+      },
+      {
+       "ask": "\"In the first place.\" Where does he say that comes from?",
+       "options": [
+        "From the best seats at a banquet",
+        "From the winner at a contest",
+        "From the first room in your head"
+       ],
+       "right": 2,
+       "why": "Speakers put their first topic at the front door of a house they knew. Yours goes there tomorrow."
+      }
+     ]
+    },
+    {
+     "id": "seven-sheets",
+     "kind": "do",
+     "title": "Seven sheets, one flat",
+     "minutes": 75,
+     "ask": "Build your ten minutes as a walk through your home: seven places, one question at each. There is no script, and no AI writes you one. You're done when somebody can call out any number and you go on from there.",
+     "steps": [
+      "Seven sheets on the floor, one question on each. Your stories answer three of them. Sheet one is a scene, sheet seven is your sentence",
+      "Give every sheet a place, from the front door to the balcony, and leave something absurd there in your mind: a horse in the washing machine",
+      "Walk it and answer each question aloud, in new words every time. Three rounds, with a clock",
+      "Write the minute on each sheet. More than 90 seconds at one of them: cut there",
+      "Pick up the sheets and walk it again. Then once more sitting down, eyes on a wall",
+      "Somebody calls a number from one to seven, five times. You start there without a pause"
+     ],
+     "proof": "photo"
+    },
+    {
+     "id": "three-products",
+     "kind": "watch",
+     "title": "Three products that turn out to be one",
+     "minutes": 9,
+     "video": "MnrJzXM7a6o",
+     "by": "Steve Jobs, 2007",
+     "from": 1,
+     "to": 460,
+     "asks": [
+      {
+       "ask": "He announces three products. How does the hall find out that it's one?",
+       "options": [
+        "He repeats the three until they get it",
+        "He lets the first row guess the name",
+        "He takes the phone out of his pocket"
+       ],
+       "right": 0,
+       "why": "\"Are you getting it?\" They work it out a second before he says it, so it's their discovery. What could your room work out by itself?"
+      },
+      {
+       "ask": "\"Here it is.\" What's on the screen at that moment?",
+       "options": [
+        "The phone, seen from behind",
+        "A drawing from the first year",
+        "A joke that he takes back"
+       ],
+       "right": 2,
+       "why": "The laugh lets the pressure out. Then he shows the real one and leaves it at once, because he needs the problem first."
+      },
+      {
+       "ask": "How does he get to the finger?",
+       "options": [
+        "He shows a hand on the glass",
+        "He tries a stylus, and throws it out",
+        "He asks who has lost a stylus before"
+       ],
+       "right": 1,
+       "why": "He says the answer everybody has in mind, and bins it: yuck. After that the room is ready for his. Which answer about your subject does your room have in mind?"
+      }
+     ]
+    },
+    {
+     "id": "both-ends",
+     "kind": "speak",
+     "title": "First minute, last minute",
+     "minutes": 10,
+     "ask": "Only the two ends of your talk, in one take: the first minute, one full breath, the last minute. Start inside the scene, without a hello and without your name. End on your sentence and stay quiet.",
+     "to": [
+      "doctor",
+      "guest",
+      "director",
+      "student",
+      "shopkeeper"
+     ],
+     "seconds": [
+      100,
+      140
+     ],
+     "points": [
+      "The scene, no hello",
+      "The question they take along",
+      "One full breath",
+      "What's different since that scene",
+      "Your sentence, then silence"
+     ],
+     "tip": "After the last word, count to three before you stop the recording. On a stage, that's where the applause goes."
+    },
+    {
+     "id": "six-minutes",
+     "kind": "pick",
+     "title": "Ten minutes become six",
+     "minutes": 6,
+     "who": {
+      "look": "professor",
+      "name": "Ambrose",
+      "about": "hosts the evening, and it's running late"
+     },
+     "rounds": [
+      {
+       "says": "You're on in two minutes. \"We're twenty minutes behind. You've got six instead of ten. Is that all right?\"",
+       "options": [
+        {
+         "text": "\"Yes, sure.\" You'll do all seven stations and give each of them a little less time.",
+         "good": 1,
+         "reply": "He nods. Now seven rooms have to fit into six minutes, and the first one alone takes one and a half."
+        },
+        {
+         "text": "\"Six. Which clock counts?\" Then you take two whole stations out of the route.",
+         "good": 2,
+         "reply": "\"That one, on the wall.\" He breathes out. You're the first tonight who hasn't sighed."
+        },
+        {
+         "text": "\"I've prepared ten, and it only works as a whole. Can't somebody else be moved?\"",
+         "good": 0,
+         "reply": "\"Somebody has been. That's why it's only twenty minutes.\" He puts a small cross next to your name."
+        }
+       ]
+      },
+      {
+       "says": "Your first scene lands. They laugh, and it has taken two minutes instead of one. At the side, Ambrose holds up four fingers.",
+       "options": [
+        {
+         "text": "Go to your strongest story, without a word about the others.",
+         "good": 2,
+         "reply": "Nobody knows there were others. They lean forward."
+        },
+        {
+         "text": "\"I had three stories for you, but there's only time for one.\" Then you tell the strongest.",
+         "good": 1,
+         "reply": "It works. In the back of their heads they're wondering about the two they won't get."
+        },
+        {
+         "text": "Tell all three, faster. They belong together, and you know them better than your address.",
+         "good": 0,
+         "reply": "You're at 200 words a minute. The laughs stop, because there's no gap left to laugh in."
+        }
+       ]
+      },
+      {
+       "says": "Two minutes left. In the second row a woman frowns at the word \"repository\". The turn of your story comes next.",
+       "options": [
+        {
+         "text": "Go on to the turn. She'll get it from what comes after, and time is short.",
+         "good": 1,
+         "reply": "She leans over to her neighbour to ask. Two people miss the turn."
+        },
+        {
+         "text": "Stop and explain what a repository is, and why nobody who builds software works without one.",
+         "good": 0,
+         "reply": "Forty seconds. Ambrose is on his feet, and your story is still waiting at the traffic light."
+        },
+        {
+         "text": "\"The folder where everything lives.\" And on to the turn, no faster than before.",
+         "good": 2,
+         "reply": "Her face clears. That took two seconds, and now all of them are with you."
+        }
+       ]
+      },
+      {
+       "says": "Time. Ambrose is walking towards you. You've just told the turn, and your ending needs a minute.",
+       "options": [
+        {
+         "text": "Give the ending the minute it needs. He can see that you're almost there.",
+         "good": 0,
+         "reply": "It's a good ending. The next speaker gets five minutes for it, and she'll remember your name."
+        },
+        {
+         "text": "Look at the room. Say your sentence. Stop.",
+         "good": 2,
+         "reply": "It's quiet, then they clap. Six minutes and four seconds. Ambrose turns round and sits down again."
+        },
+        {
+         "text": "\"I'm nearly done.\" Then a shorter version of the ending, as fast as you can.",
+         "good": 1,
+         "reply": "At \"nearly done\" three people reach for their bags. They hear your sentence with one arm in a sleeve."
+        }
+       ]
+      },
+      {
+       "says": "At the break he comes over. \"That was six minutes, then. Did we lose much?\"",
+       "options": [
+        {
+         "text": "\"Nearly half of it. You should hear it at full length some time.\"",
+         "good": 0,
+         "reply": "\"Oh,\" he says. \"And I liked it.\""
+        },
+        {
+         "text": "\"Two stories. But I think it worked without them.\"",
+         "good": 1,
+         "reply": "\"I'd never have noticed,\" he says. Now he has."
+        },
+        {
+         "text": "\"You tell me. What was it about?\"",
+         "good": 2,
+         "reply": "He thinks for a moment and says your sentence, nearly word for word. Then he asks if you're free in autumn."
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "all-ten",
+     "kind": "speak",
+     "title": "All ten, without stopping",
+     "minutes": 30,
+     "ask": "The whole talk in one take, standing up, no paper. Walk the route in your head. If a station is gone, go to the next one: you're the only person who knows it's missing.",
+     "to": [
+      "manager",
+      "engineer",
+      "neighbour",
+      "elder",
+      "student",
+      "doctor",
+      "founder"
+     ],
+     "seconds": [
+      510,
+      600
+     ],
+     "points": [
+      "The scene",
+      "First story",
+      "What most people get wrong",
+      "Second story",
+      "Third story",
+      "Your sentence"
+     ],
+     "tip": "Different words from last time are a good sign. Same stations, new words: then it's a talk, and nobody hears a text being read."
+    },
+    {
+     "id": "fifteen-to-thirty",
+     "kind": "do",
+     "title": "Fifteen to thirty people",
+     "minutes": 90,
+     "test": true,
+     "ask": "Your ten minutes, in front of 15 to 30 people. You pass on three counts: 8:30 to 10:30 on the clock, no paper, and next day three of five people say your sentence in words of their own.",
+     "steps": [
+      "Find the room in the first days of the month: a meetup, a coworking space, a company's lunch break",
+      "No luck? Toastmasters clubs are rooms full of listeners. Look up the nearest one at toastmasters.org, and ask if a guest may speak",
+      "Be there 20 minutes early and talk to three people. Begin your talk with their faces in front of you",
+      "One person holds the clock, one films from the back. No apology at the start, whatever has gone wrong",
+      "On the way out, ask five people if you may write to them tomorrow",
+      "Next day, the same line to all five: \"In one sentence, what did you take home?\" Three of five: passed",
+      "Watch the film once without sound. Write down the minute in which they look at their phones, and cut there"
+     ],
+     "proof": "photo"
+    }
+   ]
+  },
+  {
+   "id": "strangers",
+   "land": "blossom",
+   "title": "Strangers with a thumb",
+   "skill": "Make ten minutes that strangers on YouTube choose, start and stay with.",
+   "why": {
+    "text": "YouTube's own help page: for half of all channels and videos, 2 to 10 percent of those who are shown the picture click on it.",
+    "url": "https://support.google.com/youtube/answer/7628154?hl=en"
+   },
+   "prize": {
+    "name": "A ten-minute film, public",
+    "thing": "film"
+   },
+   "stops": [
+    {
+     "id": "clear-or-mystery",
+     "kind": "watch",
+     "title": "Clear, or a mystery?",
+     "minutes": 6,
+     "video": "0nI65jgHG9o",
+     "by": "Chip Kidd, book designer, TED",
+     "from": 45,
+     "to": 320,
+     "asks": [
+      {
+       "ask": "What's on the front of his book about the man who drew Charlie Brown?",
+       "options": [
+        "Every character, drawn very small",
+        "Seven strokes of a pen, nothing else",
+        "The title, in the artist's handwriting"
+       ],
+       "right": 1,
+       "why": "The front doesn't even carry the title, which is Only What's Necessary. What could go from your picture?"
+      },
+      {
+       "ask": "Why does he love the new sign at the pedestrian crossing?",
+       "options": [
+        "He can see how many seconds he has",
+        "It says everything without any words",
+        "It makes him stop and look up again"
+       ],
+       "right": 0,
+       "why": "Clear is for people in a hurry. Somebody scrolling through forty films is in a bigger hurry than he was."
+      },
+      {
+       "ask": "The cover for the novel is a puzzle. What does he want from people who see it?",
+       "options": [
+        "That they admire it from a distance",
+        "That they recognise the author at once",
+        "That they read the book to solve it"
+       ],
+       "right": 2,
+       "why": "A picture may keep a secret if the title is clear, and the other way round. Two secrets at once and nobody taps."
+      }
+     ]
+    },
+    {
+     "id": "two-seconds",
+     "kind": "do",
+     "title": "Two seconds on a stranger's phone",
+     "minutes": 75,
+     "ask": "Choose the title and the picture before you film. If nobody taps, nobody sees the ten minutes. You're done when one pair gets three of ten taps against nine real films, from people who don't know which one is yours. Luck alone gets you one.",
+     "steps": [
+      "Decide where it goes: a channel you have, or a new one. People who came for something else leave early",
+      "Say ten titles aloud, 50 letters at most. Five of them have to work without a word from your field",
+      "Three pictures with your phone: a face, one thing, at most three words. One is clear, one keeps a secret, one is almost empty",
+      "Let an AI build a page that looks like YouTube on a phone: nine real films, and one pair of yours among them",
+      "Show it to ten people for two seconds and take the phone away: \"Which one would you tap? What's it about?\"",
+      "Under three taps: the next pair, ten new people. A tap only counts if they were right about what's inside. The others would be gone in ten seconds"
+     ],
+     "proof": "photo"
+    },
+    {
+     "id": "burger-race",
+     "kind": "watch",
+     "title": "Will the burger be faster?",
+     "minutes": 5,
+     "video": "ZmNpeXTj2c4",
+     "by": "Jenny Hoyos, TED",
+     "from": 0,
+     "to": 232,
+     "asks": [
+      {
+       "ask": "How do you know, at any moment, how close she is to the answer?",
+       "options": [
+        "A clock runs in the corner",
+        "Her mother counts the cars",
+        "The burger gets its next layer"
+       ],
+       "right": 2,
+       "why": "Tomato, lettuce, cheese. You see it filling up. What gets fuller, shorter or closer in your ten minutes?"
+      },
+      {
+       "ask": "What does she say her mother is there for?",
+       "options": [
+        "She's the B plot",
+        "She's the referee",
+        "She's the audience"
+       ],
+       "right": 0,
+       "why": "With the burger alone you'd relax after a minute. Somebody who objects keeps it open. Who objects in yours?"
+      },
+      {
+       "ask": "She was given five minutes for this talk. What does she do with them?",
+       "options": [
+        "She runs over, and jokes about it",
+        "She stops after four",
+        "She fills the last one with a film"
+       ],
+       "right": 1,
+       "why": "And she gives you the minute back as a present. Nobody has ever complained about that."
+      }
+     ]
+    },
+    {
+     "id": "first-thirty",
+     "kind": "speak",
+     "title": "The first 30 seconds",
+     "minutes": 10,
+     "ask": "The first 30 seconds of your film, to one person whose thumb is already on the screen. Begin with the trouble or the question. Five takes. Keep the one you'd stay for.",
+     "to": [
+      "student"
+     ],
+     "seconds": [
+      25,
+      40
+     ],
+     "points": [
+      "The trouble, or the question",
+      "What could be lost",
+      "What they'll see before it's over"
+     ],
+     "tip": "Now play your best take without its first sentence. If you don't miss it, the film starts at the second one."
+    },
+    {
+     "id": "where-they-leave",
+     "kind": "cards",
+     "title": "Read the curve",
+     "minutes": 6,
+     "cards": [
+      {
+       "title": "Who taps",
+       "text": "YouTube's help page says that half of all channels and videos lie between 2 and 10 percent. Below 100 views the number jumps around even more, so leave it alone for the first days.",
+       "show": {
+        "as": "bars",
+        "unit": "% who tap",
+        "rows": [
+         {
+          "text": "Where the middle half starts",
+          "value": 2
+         },
+         {
+          "text": "Where it ends",
+          "value": 10
+         }
+        ]
+       }
+      },
+      {
+       "title": "Who is left after 30 seconds",
+       "text": "YouTube calls this the intro. When it's high, the opening gave people what the title and the picture had promised. When it's low, change one of the two so that they fit.",
+       "show": {
+        "as": "versus",
+        "no": "Picture: a man asleep while his agents work. Film: a logo, a hello, what this channel is about.",
+        "yes": "Picture: a man asleep while his agents work. Film: 2:14 at night, a phone lights up."
+       }
+      },
+      {
+       "title": "Dips and spikes",
+       "text": "In a dip, people skip or leave. At a spike, they watch again or share, sometimes because they didn't get it. Your strongest moment comes late? YouTube's advice is to bring that kind of thing in earlier.",
+       "show": {
+        "as": "flow",
+        "steps": [
+         {
+          "thing": "clock",
+          "text": "Find the minute"
+         },
+         {
+          "thing": "question",
+          "text": "What happens there?"
+         },
+         {
+          "thing": "tools",
+          "text": "Move it or cut it"
+         }
+        ]
+       }
+      },
+      {
+       "title": "Better than what?",
+       "text": "These pages name no share of viewers that counts as good. YouTube compares a film with your own last ten of about the same length. It needs 100 views for the marks on the curve, and a day or two.",
+       "show": {
+        "as": "thing",
+        "thing": "chart"
+       }
+      }
+     ],
+     "asks": [
+      {
+       "ask": "Lots of people tap, and most of them are gone after 30 seconds. What do you look at first?",
+       "options": [
+        "Whether the picture is strong enough",
+        "Whether ten minutes is too long for this",
+        "Whether the opening is what they tapped on"
+       ],
+       "right": 2,
+       "why": "The picture did its job, they came. Then something else was playing. They never got far enough to mind the length."
+      },
+      {
+       "ask": "Hardly anybody taps, and those who do stay to the end. What do you change?",
+       "options": [
+        "The title and the picture",
+        "The first 30 seconds",
+        "The length of the film"
+       ],
+       "right": 0,
+       "why": "The film works. The people who'd like it don't know that yet. You can change both without filming again."
+      },
+      {
+       "ask": "Your curve jumps up at 7:10, where the agent sends the wrong bill. What do you do in the next film?",
+       "options": [
+        "Put a scene like that at the end",
+        "Start with a scene like that",
+        "Leave it out, it breaks the rhythm"
+       ],
+       "right": 1,
+       "why": "Most viewers never got to 7:10. In your talk that scene stands at the front door. On YouTube it has to stand there even more."
+      }
+     ]
+    },
+    {
+     "id": "gone-at-041",
+     "kind": "talk",
+     "title": "Gone at 0:41",
+     "minutes": 10,
+     "who": {
+      "look": "shopkeeper",
+      "name": "Goran",
+      "about": "repairs bicycles, tapped on your film, left at 0:41"
+     },
+     "opening": "Your film? Yes, I saw it. Very good, really. Very professional. I didn't get quite to the end, I had something to do. But the sound was a bit low, maybe? You could turn that up a little.",
+     "turns": 9,
+     "facts": [
+      {
+       "id": "quotes",
+       "text": "He writes quotes until half past eleven at night, and hoped to see how to get rid of that"
+      },
+      {
+       "id": "promise",
+       "text": "The picture showed a man asleep while his agents work. He wanted to see that night"
+      },
+      {
+       "id": "logo",
+       "text": "The first 20 seconds were a logo, a hello and what the channel is about"
+      },
+      {
+       "id": "word",
+       "text": "Then came the word \"orchestration\", and he thought: this is for other people"
+      },
+      {
+       "id": "mill",
+       "text": "Next to it was a film in which a windmill falls over in the first five seconds"
+      },
+      {
+       "id": "six",
+       "text": "Next day he jumped to minute six, where an agent orders the wrong wheel, and loved it"
+      },
+      {
+       "id": "brother",
+       "text": "He sent minute six to his brother, who asked why it doesn't start there"
+      }
+     ],
+     "questions": [
+      {
+       "id": "where",
+       "text": "What were you doing when you came across it?",
+       "reply": "Sitting in the workshop, writing quotes. I do that until half past eleven. Then I see this picture, a man asleep and his machines working. I thought: him. I want to be him.",
+       "finds": [
+        "quotes",
+        "promise"
+       ],
+       "trust": 1
+      },
+      {
+       "id": "expected",
+       "text": "What did you think you were going to see?",
+       "reply": "The night. He sleeps, they work, and in the morning it's all there. That's what's on the picture, isn't it?",
+       "finds": [
+        "promise"
+       ],
+       "trust": 1
+      },
+      {
+       "id": "got",
+       "text": "And what did you see?",
+       "reply": "A logo, with music. A man who says hello and tells me what his channel is about. After 20 seconds nobody had even gone to bed.",
+       "finds": [
+        "logo"
+       ],
+       "trust": 1,
+       "after": "expected"
+      },
+      {
+       "id": "thumb",
+       "text": "What was happening on the screen when your thumb moved?",
+       "reply": "A word. Orchestration. I repair bicycles. I thought, ah, this is for those people. And next to it a windmill was falling over.",
+       "finds": [
+        "word",
+        "mill"
+       ],
+       "trust": 1
+      },
+      {
+       "id": "instead",
+       "text": "What did you watch instead?",
+       "reply": "The windmill. Boom, in the first five seconds. Then they go back and tell you why. I watched it to the end, and I don't even like windmills.",
+       "finds": [
+        "mill"
+       ],
+       "trust": 1,
+       "after": "thumb"
+      },
+      {
+       "id": "beginning",
+       "text": "What do you remember from the beginning?",
+       "reply": "Blue. A logo. A friendly hello, and what I'll find on this channel. Then some word I didn't know, and I was out.",
+       "finds": [
+        "logo",
+        "word"
+       ],
+       "trust": 1
+      },
+      {
+       "id": "later",
+       "text": "When did it cross your mind again?",
+       "reply": "The next day, funny enough. I jumped into the middle. Minute six, the agent orders the wrong wheel and you have to laugh. I've seen that three times now.",
+       "finds": [
+        "six"
+       ],
+       "trust": 1
+      },
+      {
+       "id": "told",
+       "text": "Who did you tell about that part?",
+       "reply": "My brother. I sent it to him, minute six, the wrong wheel. He watched it and wrote back: why doesn't it start there?",
+       "finds": [
+        "brother",
+        "six"
+       ],
+       "trust": 1,
+       "after": "later"
+      },
+      {
+       "id": "sent",
+       "text": "What was the last film you sent to somebody?",
+       "reply": "Yours. Well, a bit of it. Minute six, to my brother, because of the wheel. He asked me why it doesn't start there.",
+       "finds": [
+        "brother",
+        "six"
+       ],
+       "trust": 1
+      },
+      {
+       "id": "evening",
+       "text": "How did the rest of that evening go?",
+       "reply": "Eleven quotes, half past eleven, cold tea. That's why I'd tapped on it. I thought he'd show me how to get rid of them.",
+       "finds": [
+        "quotes"
+       ],
+       "trust": 1
+      },
+      {
+       "id": "to-the-end",
+       "text": "Which film did you last watch to the end?",
+       "reply": "The one with the windmill. It falls over at the start, so you have to know why. It was sitting right next to yours.",
+       "finds": [
+        "mill"
+       ],
+       "trust": 1
+      },
+      {
+       "id": "shorter",
+       "text": "Would you have stayed if it had been shorter?",
+       "reply": "Maybe. Shorter is always good, no?",
+       "trust": -1
+      },
+      {
+       "id": "microphone",
+       "text": "Would a better microphone have helped?",
+       "reply": "Sure. A good microphone always helps.",
+       "trust": -1
+      },
+      {
+       "id": "stars",
+       "text": "How many stars would you give it?",
+       "reply": "Four. No, five, five.",
+       "trust": -1
+      },
+      {
+       "id": "next-film",
+       "text": "Would you watch the next one?",
+       "reply": "Of course. Just send it to me.",
+       "trust": -1
+      },
+      {
+       "id": "explain",
+       "text": "Shall I explain what orchestration means?",
+       "reply": "Another time. I've got a wheel in my hand.",
+       "trust": -1
+      }
+     ],
+     "offers": [
+      {
+       "text": "Turn up the sound, bring it down to six minutes and add chapters, so that everybody can jump straight to what they need.",
+       "reply": "Very good. Then I'm out even quicker."
+      },
+      {
+       "text": "Keep the film as it is, with a stronger picture and a clearer title, so that more people like you tap on it.",
+       "reply": "But I did tap on it. That part worked."
+      },
+      {
+       "text": "Start with the wrong wheel, that same night. The logo, the hello and the big word go, and then he sees how the quotes write themselves.",
+       "right": true,
+       "reply": "That one I'd have watched. Send it to my brother, he'll say it was his idea."
+      },
+      {
+       "text": "Say hello faster, put a line on the screen that explains orchestration, and tell people early on that minute six is worth the wait.",
+       "reply": "So now I know what the word means, and the man on the picture still isn't asleep."
+      }
+     ]
+    },
+    {
+     "id": "film-goes-up",
+     "kind": "do",
+     "title": "The thumb test, then public",
+     "minutes": 90,
+     "test": true,
+     "ask": "Your ten minutes, told to the lens and public on YouTube by the end of the month. You pass when it's 8 to 11 minutes long and seven of ten testers are still watching at 2:00, with you out of the room.",
+     "steps": [
+      "Film it standing up, station by station. A slip stays in. If a station goes wrong, repeat that one",
+      "Let an AI take out the silences and make the captions. What gets cut from the story is your decision",
+      "Cut in this order: whatever comes before the trouble, everything you say twice, then the line you're proudest of, if nobody would miss it",
+      "Thumb test: ten people, one at a time, your phone, the film at 0:00. \"Stop whenever you like.\" Then you leave the room",
+      "The paused film shows the second at which each one stopped. Write it down, and repair the place where most of them did",
+      "Seven of ten still there at 2:00: upload it, with the pair that won. Fewer: cut again, take new people",
+      "After 100 views, put YouTube's curve next to your ten. That's the opening you take to the hall"
+     ],
+     "proof": "link"
+    }
+   ]
+  },
+  {
+   "id": "the-room",
+   "land": "orchard",
+   "title": "The room",
+   "skill": "Walk into a hall you know, lose something on the way, and still leave your sentence in a hundred heads.",
+   "why": {
+    "text": "Students in an embarrassing T-shirt thought 46 percent of the room had noticed. It was 23. They see half of what you're ashamed of.",
+    "url": "https://www.deseret.com/1996/8/12/19259726/good-news-about-bad-hair-days-other-people-often-don-t-notice/"
+   },
+   "prize": {
+    "name": "The recording, and what they still say",
+    "thing": "medal"
+   },
+   "stops": [
+    {
+     "id": "case-the-room",
+     "kind": "watch",
+     "title": "Look at it like a bank robber",
+     "minutes": 4,
+     "video": "Unzc731iCUY",
+     "by": "Patrick Winston, MIT",
+     "from": 625,
+     "to": 796,
+     "asks": [
+      {
+       "ask": "The technician wants the lights down so that people can see the slides. What does Winston answer?",
+       "options": [
+        "Then we do it without any slides",
+        "Slides are hard to see with closed eyes",
+        "Half the light is fair for both of us"
+       ],
+       "right": 1,
+       "why": "It's the first thing he says to the technician, everywhere. Your film will thank you as well."
+      },
+      {
+       "ask": "In the morning he stands in the empty hall. What does he picture in the seats?",
+       "options": [
+        "Farm animals that couldn't care less",
+        "Old friends who nod at every sentence",
+        "Colleagues holding a red pen"
+       ],
+       "right": 0,
+       "why": "However badly it goes, it can't be as bad as that. You'll have had worse too: an empty hall and a helper who hides your microphone."
+      },
+      {
+       "ask": "Ninety people have signed up, and you're offered the hall with 200 seats. What would he say?",
+       "options": [
+        "Take it, there's room for latecomers",
+        "Take it, and ask them all to the front",
+        "Look for something smaller"
+       ],
+       "right": 2,
+       "why": "More than half full, he says, or everybody wonders where the others are. A hundred people in a room for 120 is an event."
+      }
+     ]
+    },
+    {
+     "id": "break-it",
+     "kind": "do",
+     "title": "Break it on purpose",
+     "minutes": 75,
+     "ask": "One or two weeks before: the whole talk, in the real hall, to empty chairs, while somebody breaks three things. You don't know what or when. You're done when you've reached your last sentence three times out of three.",
+     "steps": [
+      "Ask for 45 minutes in the empty hall. If that's impossible, take a room of the same size",
+      "First look round: where do you stand, where's the clock, which lamp is on your face, what does the last row hear?",
+      "Bring somebody who likes being difficult. Six cards: dead microphone, ringing phone, somebody walks through, a question, two minutes less, \"go back one station\"",
+      "Three runs. In each one they play a card or two, without warning. You go on, whatever comes",
+      "Afterwards one line for each card: what do I say when this happens? Those are the only lines you learn by heart",
+      "Film a minute from the place where the camera will stand, and listen to it at home"
+     ],
+     "proof": "photo"
+    },
+    {
+     "id": "robot-stage-fright",
+     "kind": "watch",
+     "title": "A machine for shaking hands",
+     "minutes": 6,
+     "video": "c0bsKc4tiuY",
+     "by": "Simone Giertz, TED",
+     "from": 350,
+     "to": 637,
+     "asks": [
+      {
+       "ask": "What has she never dared to do on a stage?",
+       "options": [
+        "Eat something in front of people",
+        "Pick up the glass of water",
+        "Show a machine that isn't finished"
+       ],
+       "right": 1,
+       "why": "Everybody would see her hands shake. So she says it out loud and builds a machine for it, and the hall is on her side."
+      },
+      {
+       "ask": "At school she held a notebook behind her notes. What was that for?",
+       "options": [
+        "So that nobody saw the paper shake",
+        "So that she couldn't read ahead",
+        "So that the teacher saw she'd prepared"
+       ],
+       "right": 0,
+       "why": "Everybody has a trick like that. Yours can be the card from month one, in the pocket, never taken out."
+      },
+      {
+       "ask": "The machine gets stuck in front of everybody. What does she say?",
+       "options": [
+        "It worked perfectly an hour ago",
+        "Let's pretend that didn't happen",
+        "Even robots can get stage fright"
+       ],
+       "right": 2,
+       "why": "One line, and the breakdown belongs to the show. You have a few like that since the empty hall."
+      }
+     ]
+    },
+    {
+     "id": "nine-minutes-to-go",
+     "kind": "pick",
+     "title": "Nine minutes to go",
+     "minutes": 8,
+     "who": {
+      "look": "colleague",
+      "name": "Kit",
+      "about": "does the sound tonight, first week on the job"
+     },
+     "rounds": [
+      {
+       "says": "Kit is pale. \"The clip-on microphone has a loose wire. I've got one you hold in your hand. Or we hope for the best?\"",
+       "options": [
+        {
+         "text": "\"We hope. I've rehearsed with both hands free, and I need them for the second story.\"",
+         "good": 0,
+         "reply": "Kit puts tape on the wire. It holds for as long as nobody moves."
+        },
+        {
+         "text": "\"The one in my hand. You know what you're doing, so I'll leave the rest to you.\"",
+         "good": 1,
+         "reply": "Kit nods, a bit too fast. How close it has to be to your mouth, you'll find out in front of everybody."
+        },
+        {
+         "text": "\"The one in my hand. Let me say thirty seconds into it from where I'll be standing.\"",
+         "good": 2,
+         "reply": "It works at your chin and is dead at your chest. Now you know that, and Kit has some colour back."
+        }
+       ]
+      },
+      {
+       "says": "Five minutes. The speaker before you is telling the hall how she sent the wrong file to 400 people. That's your second story, almost word for word.",
+       "options": [
+        {
+         "text": "Keep it in, on one line: \"You've heard about the 400. Here are mine, the week after.\"",
+         "good": 2,
+         "reply": "They grin before you've started. She has told your first half for you, and you've won a minute."
+        },
+        {
+         "text": "Take it out without a word, and give the other two stories half a minute more each.",
+         "good": 1,
+         "reply": "It works. A few people wonder why you of all people don't mention it."
+        },
+        {
+         "text": "Tell it as planned. Yours is the better version, and you've tested it on thirty people.",
+         "good": 0,
+         "reply": "At \"so I press send\" somebody in the third row says the ending, quite loud."
+        }
+       ]
+      },
+      {
+       "says": "Minute four on stage. The microphone dies. A hundred people look at Kit. Kit looks at you.",
+       "options": [
+        {
+         "text": "\"Can you hear me at the back without it?\" You wait for the answer, to be sure.",
+         "good": 1,
+         "reply": "\"No,\" says the back. \"Yes,\" says the front. They discuss it for a moment."
+        },
+        {
+         "text": "Wait until it's repaired. Without sound the recording is worth nothing.",
+         "good": 0,
+         "reply": "Fifty seconds. The first screens light up, and your story has gone cold. The phone in your pocket was recording all along."
+        },
+        {
+         "text": "Two steps towards them, the same sentence again, louder. Then on.",
+         "good": 2,
+         "reply": "They lean in. At minute five Kit hands you a new one, and you take it in the middle of a word."
+        }
+       ]
+      },
+      {
+       "says": "Minute seven. You're standing in the kitchen in your head, and it's empty. Nothing there.",
+       "options": [
+        {
+         "text": "\"Sorry, I've lost my thread. I'm a bit nervous today, as you can see.\"",
+         "good": 0,
+         "reply": "They couldn't. Now a hundred people are worried about you, and nobody remembers what you said before that."
+        },
+        {
+         "text": "Take a sip of water, and say the last thing you were sure of once more.",
+         "good": 2,
+         "reply": "At its last word the next room opens. To them it was a pause, and a good one."
+        },
+        {
+         "text": "Go straight to the last station. A short talk is better than a lost one.",
+         "good": 1,
+         "reply": "A clean ending at 7:50. One story stays in your pocket, and nobody finds out. It was the one they'd have told at home."
+        }
+       ]
+      },
+      {
+       "says": "Applause. The first hand belongs to a man with folded arms. \"Nice stories. But that's only you. Where's the proof?\"",
+       "options": [
+        {
+         "text": "\"Do you ask your dentist for proof before you open your mouth?\"",
+         "good": 0,
+         "reply": "Laughter, one point for you. He doesn't ask anything else. Nobody does."
+        },
+        {
+         "text": "\"You're right, it's me and three cases. What would you need to see before you tried it for a week?\"",
+         "good": 2,
+         "reply": "His arms stay folded. \"Numbers from before,\" he says, and the row behind him leans forward too."
+        },
+        {
+         "text": "\"That's a fair question, and I think about it a lot. It depends very much on the case.\"",
+         "good": 1,
+         "reply": "\"On what?\" he asks. That's the harder question, and now you have to answer it standing still."
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "from-the-floor",
+     "kind": "sort",
+     "title": "Four minutes for questions",
+     "minutes": 5,
+     "ask": "You spoke about AI at work. Eight hands, four minutes, and a hundred people listening to every answer. What happens to each one?",
+     "bins": [
+      "One breath, now",
+      "Say you don't know",
+      "Take it outside"
+     ],
+     "items": [
+      {
+       "text": "\"Do I have to learn to code first?\"",
+       "bin": 0,
+       "why": "Half the room was going to ask that. Ten words and one example."
+      },
+      {
+       "text": "\"My agent overwrites my price list. It hangs on three sheets and a script, and on Mondays it...\"",
+       "bin": 2,
+       "why": "Her problem deserves ten minutes, and the other 99 deserve the next question. Tell her where you'll be standing."
+      },
+      {
+       "text": "\"Will my daughter still find work as a translator?\"",
+       "bin": 1,
+       "why": "It's tempting to sound sure. An invented forecast is what they'd quote at home."
+      },
+      {
+       "text": "\"What do you do when it says it's done and it isn't?\"",
+       "bin": 0,
+       "why": "Somebody has been listening. Give them one line they can use tomorrow morning."
+      },
+      {
+       "text": "\"This is less a question than a remark. At our institute, since 2019, we have...\"",
+       "bin": 2,
+       "why": "Thank him at the first comma and offer him the break. Everybody else will love you for it."
+      },
+      {
+       "text": "\"What does a year of this cost for a firm with 40 people?\"",
+       "bin": 1,
+       "why": "You know your own bill, and that's a different firm. Say so, and say what you'd measure for a week to find out."
+      },
+      {
+       "text": "\"What would you never hand over to them?\"",
+       "bin": 0,
+       "why": "The best question of the evening. Have the answer ready, it's one sentence."
+      },
+      {
+       "text": "\"Which of the three big ones is better? I've read that the new version...\"",
+       "bin": 2,
+       "why": "Two people want to know, and you'd be at it for ten minutes. At the coffee machine it's a nice conversation."
+      }
+     ]
+    },
+    {
+     "id": "three-minutes-last",
+     "kind": "speak",
+     "title": "The same three minutes, one last time",
+     "minutes": 10,
+     "ask": "Third time, same task, a few days before the hall. Then play all three takes to somebody, in any order you like. They should be able to tell you which one was the first.",
+     "to": [
+      "neighbour",
+      "student",
+      "elder"
+     ],
+     "seconds": [
+      150,
+      195
+     ],
+     "points": [
+      "What a normal day with it looks like",
+      "One time it went wrong, and what you did",
+      "What somebody outside your field could try this week"
+     ],
+     "tip": "After this one, stop rehearsing. The day before the talk is for charging batteries, yours included."
+    },
+    {
+     "id": "a-hundred-people",
+     "kind": "do",
+     "title": "Ten minutes, a hundred people",
+     "minutes": 90,
+     "test": true,
+     "ask": "The talk, before month six is over. You pass on four counts: 100 heads in the photo, no paper in the film, at most 10:30, and the recording public on YouTube within a week.",
+     "steps": [
+      "An hour before: the microphone from your spot, all lights on, the camera, and a second recording on the phone in your pocket",
+      "Talk to three people in the first row. Greet your nerves. Then the scene, without a hello",
+      "Somebody takes the photo from the back at minute five and counts heads. Under 100? Then it was the dress rehearsal: book the next date that night",
+      "Say your sentence, stop, count to three. Questions come after the applause",
+      "Ask ten people if you may write to them. Next day: \"What did you tell somebody about it?\" Your sentence in six of ten, and it has landed",
+      "Upload it, starting with the scene. Title and picture get the two-second test from month five",
+      "Take the card from month one, lay the ten answers round it and take a photo"
+     ],
+     "proof": "link"
+    }
+   ]
+  }
+ ]
+}
