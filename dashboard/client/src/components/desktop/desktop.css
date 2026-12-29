@@ -41,7 +41,9 @@ html[data-theme="dark"] .mana-win.is-front::after { box-shadow: inset 0 0 0 1px 
 .mana-win[data-resting="min"] { visibility: hidden; pointer-events: none; }
 .mana-win[data-resting] .mana-win-body { content-visibility: hidden; }
 mana-desktop[data-moving] .mana-win[data-resting="covered"] .mana-win-body { content-visibility: visible; }
-mana-desktop[data-moving] .mana-win-body { pointer-events: none; }
+/* A pane of glass over the windows while one is moved, so no page under the pointer reacts. Never pointer-events or
+   user-select on the windows for this: pages inherit both, and every open page is styled again as the drag begins. */
+mana-desktop[data-moving] .mana-wins::after { content: ""; position: absolute; inset: 0; z-index: 9999; pointer-events: auto; }
 
 .mana-win-bar {
   position: relative; display: flex; align-items: center; flex: none; height: 48px; padding: 0 12px; border-radius: 16px 16px 0 0;
@@ -81,7 +83,6 @@ mana-desktop[data-moving] .mana-win-body { pointer-events: none; }
 .mana-win:has(client-detail[alone], project-detail[alone]) { --win-ground: var(--bg); }
 /* A screen that is a picture up to the edge (it says so with data-picture): only the blur, no paper. */
 .mana-win:has([data-picture]) { --win-ground: transparent; }
-mana-desktop[data-moving] { user-select: none; -webkit-user-select: none; }
 /* A page's sm:, md:, lg: ask how wide this is (styles/main.css). The chat isn't a page: its own rules ask the screen. */
 .mana-win-body[data-pane] { container: win / inline-size; }
 .mana-win.mana-chat-card { background: var(--surface); }

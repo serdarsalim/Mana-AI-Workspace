@@ -95,6 +95,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
     config.applicationNameForUserAgent = safariUserAgentSuffix()
     config.preferences.javaScriptCanOpenWindowsAutomatically = true
     config.mediaTypesRequiringUserActionForPlayback = []
+    drawAtScreenSpeed(config.preferences)
 
     web = WKWebView(frame: .zero, configuration: config)
     web.navigationDelegate = self
@@ -144,6 +145,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
   }
 
   var bgWatch: NSKeyValueObservation?
+
+  /// WebKit draws a page about 60 times a second even on a 120 Hz screen, so a window dragged inside Mana moved in
+  /// visible steps beside the Mac's own. This is the switch Safari shows in its feature flags; WebKit has no public call
+  /// for it, so it's looked up by name, and on a macOS without it the page stays at 60.
+  func drawAtScreenSpeed(_ preferences: WKPreferences) {
+    let list = NSSelectorFromString("_features"), set = NSSelectorFromString("_setEnabled:forFeature:")
+    let owner = WKPreferences.self as AnyObject
+    guard owner.responds(to: list), preferences.responds(to: set),
+      let features = owner.perform(list)?.takeUnretainedValue() as? [NSObject],
+      let limit = features.first(where: {
+        $0.responds(to: NSSelectorFromString("key")) && $0.value(forKey: "key") as? String == "PreferPageRenderingUpdatesNear60FPSEnabled"
+      })
+    else { return }
+    typealias SetFeature = @convention(c) (NSObject, Selector, Bool, NSObject) -> Void
+    unsafeBitCast(preferences.method(for: set), to: SetFeature.self)(preferences, set, false, limit)
+  }
 
   /// Title bar takes the page's colour; the traffic lights follow light or dark.
   func matchTitleBar(to color: NSColor?) {

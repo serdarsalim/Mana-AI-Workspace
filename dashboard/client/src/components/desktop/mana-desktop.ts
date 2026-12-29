@@ -299,6 +299,7 @@ export class ManaDesktop extends TailwindElement {
       removeEventListener("pointerup", up);
       removeEventListener("pointercancel", cancel);
       removeEventListener("keydown", key, true);
+      removeEventListener("selectstart", noSelection, true);
       this.stopDrag = undefined;
       if (!started) return;
       if (done) draw();
@@ -308,10 +309,13 @@ export class ManaDesktop extends TailwindElement {
     const up = (u: PointerEvent): void => { if (u.pointerId === e.pointerId) { last = u; stop(true); } };
     const cancel = (c: PointerEvent): void => { if (c.pointerId === e.pointerId) stop(false); };
     const key = (k: KeyboardEvent): void => { if (k.key === "Escape") { k.preventDefault(); k.stopPropagation(); stop(false); } };
+    // The drag would mark the text it passes over.
+    const noSelection = (s: Event): void => s.preventDefault();
     addEventListener("pointermove", move);
     addEventListener("pointerup", up);
     addEventListener("pointercancel", cancel);
     addEventListener("keydown", key, true);
+    addEventListener("selectstart", noSelection, true);
     this.stopDrag = () => stop(false);
   }
 

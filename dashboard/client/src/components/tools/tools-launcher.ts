@@ -328,6 +328,12 @@ export class ToolsLauncher extends TailwindElement {
     return [...moves, { label: "Move to a new screen", run: go(pages) }];
   }
 
+  /** An app lifted by a hold: the same touch now carries it, so the browser may no longer scroll with it. */
+  private holdStill = {
+    passive: false,
+    handleEvent: (e: TouchEvent): void => { if ((this.live || Date.now() < this.heldUntil) && e.cancelable) e.preventDefault(); },
+  };
+
   private onIconPress(e: PointerEvent, name: string): void {
     if (this.saving || e.button !== 0 || this.query.trim()) return;
     this.cancelPress?.();
@@ -399,6 +405,7 @@ export class ToolsLauncher extends TailwindElement {
           </div>
           ` : html`
           <div class="mana-launcher-pages ${this.editing ? "is-editing" : ""}" data-tools-grid @scroll=${() => this.onPagesScroll()}
+            @touchmove=${this.holdStill}
             aria-busy=${this.saving}>
             ${Array.from({ length: pages }, (_, p) => html`
             <section class="mana-launcher-page" aria-label=${`Screen ${p + 1} of ${pages}`}>
