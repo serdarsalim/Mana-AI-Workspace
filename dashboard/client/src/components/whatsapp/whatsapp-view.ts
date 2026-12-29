@@ -152,7 +152,7 @@ export function rebase<T extends object>(base: T | null | undefined, mine: T, fr
  *  Mana is in too with its own account, which then does the answering; or a chat on Mana's account. */
 export function repliesLine(replies: "off" | "suggest" | "live", where: "owner" | "shared" | "mana", group: boolean): string {
   if (where === "owner") {
-    return { off: "Mana stays quiet unless you call it.", suggest: "Mana writes a reply, you send it.", live: "Mana answers by itself when someone talks to it." }[replies];
+    return { off: "Mana stays quiet unless you call it.", suggest: "When someone calls Mana, it writes an answer and you send it.", live: "Mana answers by itself when someone talks to it." }[replies];
   }
   if (where === "shared") {
     return {

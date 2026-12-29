@@ -19,7 +19,7 @@ import "./settings-site-assistant";
 import "./settings-whatsapp-claude";
 import { modelEffortPickers, settingsRow } from "./model-effort";
 import { MODE_KEY, type ThemeMode } from "@/theme";
-import { CAN_CHOOSE_BACKGROUND, changeBackground } from "@/lib/tools-background";
+import { changeBackground } from "@/lib/tools-background";
 import { DOCK_GROW, DOCK_GROW_SETTING, desktopOn, dockGrow } from "@/lib/desktop";
 import { PICKED_TEXT } from "@/components/ui/picked-text";
 
@@ -355,11 +355,11 @@ export class SettingsGeneral extends TailwindElement {
             ${DOCK_GROW.map(([key, label]) => html`<button type="button" role="radio" aria-checked=${dockGrow(manaStore.getState().settings)[0] === key}
               @click=${() => void manaStore.getState().setSetting(DOCK_GROW_SETTING, key)}>${label}</button>`)}</div>`
         ) : nothing}
-        ${CAN_CHOOSE_BACKGROUND ? this.renderRow(
+        ${this.renderRow(
           "Background",
           "The picture or colour behind your apps, one for light and one for dark.",
           html`<button type="button" class="inline-flex items-center px-3 py-1.5 rounded border border-line text-sm text-ink cursor-pointer hover:bg-hover" @click=${changeBackground}>Change</button>`,
-        ) : nothing}
+        )}
         ${this.renderRow(
           "Name",
           "What Mana calls you. Shows in the sidebar.",

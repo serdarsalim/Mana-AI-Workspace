@@ -12,9 +12,9 @@ import {
   BACKGROUND_KEYS, BACKGROUND_PICTURES_KEY, BLUR_KEYS, backgroundOf, type Background, type BackgroundTheme,
 } from "@shared/lib/tools-background-model";
 
-/** The public website shows the one it was built with (the owner's own, copied on every ship) and offers no other: it
- *  has no server to save a choice on. */
-export const CAN_CHOOSE_BACKGROUND = !import.meta.env.VITE_DEMO;
+/** On the public website a visitor's choice is kept in their browser. A photo of their own needs the picture library,
+ *  which the website has no server for. */
+export const CAN_USE_OWN_PHOTO = !import.meta.env.VITE_DEMO;
 
 type Settings = Record<string, string | undefined>;
 const COPY_KEY = "mana.tools_background";
@@ -59,7 +59,6 @@ export function toolsBackground(theme: BackgroundTheme): Background | null {
 /** The chat or another device may have changed it. This asks the server itself: the browser's own copy of its answers
  *  (lib/api-cache), which the settings come from on opening, can be from before the change. */
 export async function refreshBackground(): Promise<void> {
-  if (!CAN_CHOOSE_BACKGROUND) return;
   const asked = choices;
   const fresh = await fetch("/api/settings", { cache: "no-store" }).then((res) => (res.ok ? res.json() as Promise<Settings> : null)).catch(() => null);
   if (!fresh || !settingsRead() || choices !== asked) return; // no answer, or something was chosen here meanwhile

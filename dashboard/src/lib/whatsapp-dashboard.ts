@@ -109,7 +109,7 @@ export function tally(ticks: Iterable<Tick>, now: number, tz: string): { today: 
 /** state.json's messages (tools/whatsapp/lib/state.mjs): each one from another person, by when Mana read it, and each
  *  voice note transcribed, by when it was. A chat's history (its first read, history WhatsApp Web loaded late) is
  *  kept but never handled, so it counts for none of it. And the replies, by when each was settled (m.ask and m.mana,
- *  tools/whatsapp/lib/replies.mjs; m.gate, someone new read by lib/gate.mjs): a draft answer once, though it may answer several messages, and what each
+ *  tools/whatsapp/lib/replies.mjs; m.gate, someone new read by lib/gate.mjs): a reply he asked for (m.ask.suggested), a draft answer from before 0106 once, and what each
  *  reply's Claude call cost, kept on its batch's first message. An @mana's answer counts when it's sent
  *  (sentTicks). */
 export function stateTicks(state: unknown): Tick[] {
@@ -130,6 +130,8 @@ export function stateTicks(state: unknown): Tick[] {
         drafted.add(reply.draft);
         out.push({ at, key: "drafted" });
       }
+      const asked = reply === m.ask ? Number(reply.suggested) : 0;
+      if (Number.isInteger(asked) && asked > 0) out.push({ at, key: "drafted", n: asked });
     }
   }
   return out;

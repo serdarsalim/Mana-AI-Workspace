@@ -182,12 +182,10 @@ export function issuesMessage(issues, { chat, cockpitUrl = "" } = {}) {
   return { html: [...blocks, ...(tail ? [esc(tail)] : [])].join("\n\n"), buttons: rows.filter((r) => r.length) };
 }
 
-/** What Mana found out about what was reported (lib/looks.mjs), and a reply the owner can copy. Nothing of it has been sent
- *  to anyone. who: who reported it. */
-export function lookMessage({ chat, project, who = [], text, reply = "", cockpitUrl = "" }) {
-  const said = cutText(text, reply ? 2200 : ROOM - 200).text;
+/** What Mana found out about what was reported (lib/looks.mjs). Nothing of it has been sent to anyone. */
+export function lookMessage({ chat, project, text, cockpitUrl = "" }) {
   return {
-    html: [`${bold(project)}: ${esc(said)}`, reply ? `${bold(`A reply for ${who.length === 1 ? who[0] : chat}`)}\n${esc(cutText(reply, 1200).text)}` : ""].filter(Boolean).join("\n\n"),
+    html: `${bold(project)}: ${esc(cutText(text, ROOM - 200).text)}`,
     buttons: [[button("Open in Mana", chatLink(cockpitUrl, chat))]],
   };
 }

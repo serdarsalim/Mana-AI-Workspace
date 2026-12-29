@@ -116,6 +116,5 @@ export function settings(env = process.env, file = accountEnv()) {
     // A chat's Replies (lib/replies.mjs, README "Replies"): what one Claude call for an @mana answer or a draft answer
     // may cost, and what people call the owner in his chats (a group's message naming him may ask him something).
     replyCapUsd: num("WA_REPLY_CAP_USD", 0.25, 0.05),
-    myNames: get("WA_MY_NAMES", ME).split(",").map((s) => s.trim()).filter(Boolean),
   };
 }

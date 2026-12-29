@@ -6,8 +6,7 @@
 // sheet to go in (issues). What Mana is still looking into (looks, lib/looks.mjs), and the owner's projects as the cockpit
 // last named them (apps). Also the chats the owner paused (paused: since when), the ones resumed whose next read
 // keeps what came in meanwhile as history (rebase: when they were resumed), and since when each chat's reply
-// switches are on (replies, lib/replies.mjs), and the suggested replies the owner sent or discarded (suggested: when,
-// by their id, lib/chats.mjs suggestedReplies). On Mana's own account also the numbers whose chat the owner confirmed as
+// switches are on (replies, lib/replies.mjs). On Mana's own account also the numbers whose chat the owner confirmed as
 // his own (owners, lib/gate.mjs). Plain functions on a plain object, plus the file I/O, so test/state.test.mjs covers it
 // without Chrome.
 import { readFileSync, writeFileSync, renameSync, mkdirSync } from "node:fs";
@@ -32,7 +31,7 @@ export const ANSWER_VERSION = 2;
 export const PAUSED_REASON = "the chat was paused";
 
 export function emptyState() {
-  return { version: 1, messages: [], ids: {}, lastRead: {}, failures: {}, answers: {}, chatIds: {}, renamed: {}, renames: [], issues: {}, paused: {}, rebase: {}, added: {}, replies: {}, gate: {}, owners: {}, avatars: {}, faces: {}, words: {}, looks: {}, suggested: {}, apps: null };
+  return { version: 1, messages: [], ids: {}, lastRead: {}, failures: {}, answers: {}, chatIds: {}, renamed: {}, renames: [], issues: {}, paused: {}, rebase: {}, added: {}, replies: {}, gate: {}, owners: {}, avatars: {}, faces: {}, words: {}, looks: {}, apps: null };
 }
 
 const plain = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
@@ -59,7 +58,6 @@ export function normalizeState(s) {
     renames: (Array.isArray(s.renames) ? s.renames : []).filter((r) => typeof r?.from === "string" && typeof r.to === "string" && Number(r.at) > 0),
     issues: plain(s.issues),
     looks: Object.fromEntries(Object.entries(plain(s.looks)).filter(([, v]) => v && typeof v === "object" && typeof v.chat === "string")),
-    suggested: times(s.suggested),
     // Since when each chat not read yet is on the list (noteAdded).
     added: times(s.added),
     apps: Array.isArray(s.apps?.list) ? { at: Number(s.apps.at) || 0, list: s.apps.list } : null,
@@ -314,8 +312,6 @@ export function prune(state, now, keepMs = KEEP_MS) {
   state.messages = state.messages.filter((m) => !gone.has(m));
   for (const [g, ids] of Object.entries(state.ids)) if (ids.length > KEEP_IDS) state.ids[g] = ids.slice(-KEEP_IDS);
   for (const [g, a] of Object.entries(state.answers)) if (!a || !(now - a.at <= (a.tried ? keepMs : ANSWER_TTL_MS))) delete state.answers[g];
-  // A suggested reply is made after the messages it answers were seen, so they're gone by then and it can't come back.
-  for (const [id, t] of Object.entries(state.suggested)) if (now - t >= keepMs) delete state.suggested[id];
   // An issue goes keepMs after its last update; its chat's count stays, so a number never names two issues.
   for (const book of Object.values(state.issues)) {
     if (book && Array.isArray(book.items)) book.items = book.items.filter((it) => now - (Number(it?.updatedAt) || Number(it?.at) || 0) < keepMs);

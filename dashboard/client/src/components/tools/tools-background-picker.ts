@@ -8,7 +8,7 @@ import { TailwindElement } from "@/base/tailwind-element";
 import { StoreController } from "@/store/lit-binding";
 import { manaStore } from "@/store/mana-store";
 import { deskArea, desktopOn } from "@/lib/desktop";
-import { backgroundStore, chooseBackground, chooseBlur, pageTheme, previewOf, toolsBackground } from "@/lib/tools-background";
+import { backgroundStore, CAN_USE_OWN_PHOTO, chooseBackground, chooseBlur, pageTheme, previewOf, toolsBackground } from "@/lib/tools-background";
 import {
   BACKGROUND_KEYS, GALLERY, photoUrl, photoValue, type Background, type BackgroundTheme, type GalleryPhoto,
 } from "@shared/lib/tools-background-model";
@@ -48,7 +48,7 @@ export class ToolsBackgroundPicker extends TailwindElement {
   override connectedCallback(): void {
     super.connectedCallback();
     window.addEventListener("resize", this.place);
-    library().catch(() => undefined); // so "Choose photo" opens at once
+    if (CAN_USE_OWN_PHOTO) library().catch(() => undefined); // so "Choose photo" opens at once
   }
 
   override disconnectedCallback(): void {
@@ -111,7 +111,7 @@ export class ToolsBackgroundPicker extends TailwindElement {
           <div class="tools-bg-choices" role="radiogroup" aria-label="Background">
             ${this.tile(theme, now, "default", "Default", html`<span class="tools-bg-frame is-${theme}"></span>`)}
             ${this.tile(theme, now, "stars", "Stars", html`<span class="tools-bg-frame"><span class="tools-stars is-${theme}"></span></span>`)}
-            ${this.ownTile(now, pending[BACKGROUND_KEYS[theme]])}
+            ${CAN_USE_OWN_PHOTO ? this.ownTile(now, pending[BACKGROUND_KEYS[theme]]) : nothing}
             ${GALLERY.map((group) => html`<h3>${group.name}</h3>${group.photos.map((p) => this.photoTile(theme, now, p))}`)}
             <h3>Colours</h3>
             <div class="tools-bg-colors">
@@ -129,7 +129,7 @@ export class ToolsBackgroundPicker extends TailwindElement {
         </div>
         ${error ? html`<p role="alert" class="tools-bg-error">${error}</p>` : nothing}
       </dialog>
-      ${this.libraryOpen ? html`
+      ${CAN_USE_OWN_PHOTO && this.libraryOpen ? html`
         <dialog class="tools-bg-library" aria-label="Images" @close=${() => { this.libraryOpen = false; }}
           @keydown=${(e: KeyboardEvent) => { if (e.key === "Escape") e.preventDefault(); /* the library has its own steps back */ }}>
           <notes-media-library large .pickLabel=${"Use"} @close=${() => this.libraryEl?.close()}

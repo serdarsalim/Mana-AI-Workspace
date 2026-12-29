@@ -97,6 +97,8 @@ test("replies: a draft answer counts once, an @mana's answer once it's sent, and
       { id: "q3", group: "Ops", out: false, seenAt: YESTERDAY, ask: { at: YESTERDAY, none: true, costUsd: 0.02 } },
       // Alex answered himself before the draft: no call.
       { id: "q4", group: "Team", out: false, seenAt: NOW - HOUR, ask: { at: NOW - HOUR / 2, answered: true } },
+      // Two replies he asked for with the button, both calls' cost together.
+      { id: "q5", group: "Team", out: false, seenAt: NOW - HOUR, ask: { at: NOW - HOUR / 2, suggested: 2, costUsd: 0.04 } },
       // An @mana answered (its draft is the send, counted from sent.jsonl), and one that wasn't.
       { id: "m1", group: "Ops", out: false, seenAt: NOW - HOUR, mana: { at: NOW - HOUR, draft: "m1aaaaaa", costUsd: 0.03 } },
       { id: "m2", group: "Ops", out: false, seenAt: NOW - HOUR, mana: { at: NOW - HOUR, skipped: "off" } },
@@ -104,11 +106,11 @@ test("replies: a draft answer counts once, an @mana's answer once it's sent, and
     ],
   };
   const c = tally(stateTicks(state), NOW, TZ);
-  assert.equal(c.today.drafted, 1, "one draft for q1 and q2");
-  assert.equal(c.week.drafted, 1);
+  assert.equal(c.today.drafted, 3, "one draft for q1 and q2, and the two he asked for");
+  assert.equal(c.week.drafted, 3);
   assert.equal(c.today.sentMana, 0, "an @mana's answer counts once it's sent");
-  assert.equal(Math.round(c.today.costUsd * 100) / 100, 0.08);
-  assert.equal(Math.round(c.week.costUsd * 100) / 100, 0.1);
+  assert.equal(Math.round(c.today.costUsd * 100) / 100, 0.12);
+  assert.equal(Math.round(c.week.costUsd * 100) / 100, 0.14);
 
   assert.equal(sentKind({ status: "sent", mana: true, auto: true, by: "auto:mana" }), "sentMana", "it goes on its own, and isn't a voice note's");
   const d = buildDashboard({
@@ -120,7 +122,7 @@ test("replies: a draft answer counts once, an @mana's answer once it's sent, and
     ],
     drafts: [],
   }, { now: NOW, tz: TZ });
-  assert.deepEqual(d.counts.today, { ...emptyCounts(), read: 6, rows: 1, drafted: 1, sentMana: 1, sentApproved: 1, costUsd: 0.18 },
+  assert.deepEqual(d.counts.today, { ...emptyCounts(), read: 7, rows: 1, drafted: 3, sentMana: 1, sentApproved: 1, costUsd: 0.22 },
     "the draft answer he sent counts as approved; the triage's cost and the replies' add up");
 });
 

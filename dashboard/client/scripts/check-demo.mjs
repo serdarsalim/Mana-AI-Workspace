@@ -28,7 +28,7 @@ for (const entry of tests) try {
     // Vite's import.meta.glob (the demo's Books bundles its EPUBs this way) has
     // no esbuild equivalent; the contract checks don't need the files, so it
     // finds none here.
-    define: { "import.meta.env.VITE_DEMO": "true", "import.meta.env.BASE_URL": JSON.stringify("/"), "import.meta.glob": "__viteGlob" },
+    define: { "import.meta.env.VITE_DEMO": "true", "import.meta.env.VITE_CHAT_API": '""', "import.meta.env.BASE_URL": JSON.stringify("/"), "import.meta.glob": "__viteGlob" },
     banner: { js: "const __viteGlob = () => ({});" },
     alias: { "@shared": path.resolve(root, "../src"), "@extensions": extensions, "@": path.join(root, "src") },
     loader: { ".webp": "dataurl", ".svg": "dataurl" }, plugins: [rawImports] });

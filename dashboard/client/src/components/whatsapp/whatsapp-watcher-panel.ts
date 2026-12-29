@@ -41,7 +41,7 @@ const HELP_VOICE = "Voice notes Mana turned into text, yours included.";
 const HELP_UPDATED = "Rows already in a sheet that Mana updated, because the issue came up again.";
 const HELP_TASKS = "Tasks Mana added to your week, because something in a chat needed you.";
 const HELP_NOTES = "Plans Mana wrote in Notes for a piece of work someone asked for, or added an update to.";
-const HELP_DRAFTED = "Replies Mana wrote for you when someone asked you something, in chats set to Suggest or Live. None goes out until you send it.";
+const HELP_DRAFTED = "Replies Mana wrote because you asked, with the button beside Send. None goes out until you send it.";
 const HELP_MANA = "Mana's answers when you called it, or when anyone did in a chat set to Live. They go out without your tap. From your account they start with \"Mana:\".";
 const HELP_COST = "What Mana's Claude calls would cost at API prices: sorting the chats into issues, and the replies it drafts or sends. It runs on your Claude subscription, so this isn't billed. Voice-note summaries aren't in it: their cost is only in the log.";
 const HELP_SENT = "Approved: drafts you sent from here, or from an older Telegram message. On chat approval: an agent's message you approved in your chat with it. From voice notes: a note's text posted back into its chat, on its own (Voice notes as text: Everyone in the chat) or from the note's menu. Typed by you: what you wrote in the box under a chat. Answering @mana: Mana's own answer to an @mana, sent without your tap.";
@@ -397,7 +397,7 @@ export class WhatsappWatcherPanel extends TailwindElement {
       ["Tasks added", count(t.tasks), count(w.tasks), infoTip("wa-dash-tasks", HELP_TASKS)],
       ["Notes written", count(t.notes), count(w.notes), infoTip("wa-dash-notes", HELP_NOTES)],
       ["Voice notes", count(t.voice), count(w.voice), infoTip("wa-dash-voice", HELP_VOICE)],
-      ["Drafts suggested", count(t.drafted), count(w.drafted), infoTip("wa-dash-drafted", HELP_DRAFTED)],
+      ["Replies suggested", count(t.drafted), count(w.drafted), infoTip("wa-dash-drafted", HELP_DRAFTED)],
       ["Mana's answers", count(t.sentMana), count(w.sentMana), infoTip("wa-dash-mana", HELP_MANA)],
       ["Claude cost", usd(t.costUsd) || "$0", usd(w.costUsd) || "$0", infoTip("wa-dash-cost", HELP_COST)],
     ];

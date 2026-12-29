@@ -70,7 +70,7 @@
 //                     x-mana-user
 //   POST /resolve     {q, index, name}: opens the result the owner picked and says who it is (jid, phone, type);
 //                     only with the cockpit's x-mana-secret and x-mana-user
-//   POST /suggested   {chat, id}: the owner sent or discarded a reply Mana got ready, so the page drops it (suggestedRoute)
+//   POST /suggest     {chat}: a reply the owner might send, written because he asked (suggestRoute)
 //   POST /sheet, GET /sheets, POST /sheets/decide   the chats' Google Sheets, on the owner's watcher only and with the
 //                     cockpit's x-mana-secret (sheetsRoute, lib/sheet-door.mjs)
 import { ME, TIME_ZONE } from "./lib/owner.mjs";
@@ -111,11 +111,11 @@ import { APPROVE_PAGE, APPROVE_HEADERS } from "./lib/approve-page.mjs";
 import { voiceGate, voiceSwitchedOff, fetchVoiceNotes, nextFetchAt, fixtureVoice, fetchSummary, sweepVoiceFiles, voiceQueue, transcribe, stopWhisper, postBacker, postsBack, summarizer,
   noteSummary, summaryOf, transcriptOf, voiceTold } from "./lib/voice.mjs";
 import { transcriptFixer, peopleIn, typedIn, wordPrompt } from "./lib/voice-words.mjs";
-import { batchIndex, chatList, chatPage, raisedKey, raisedLine, readTail, suggestedReplies, voicePreviewText } from "./lib/chats.mjs";
+import { batchIndex, chatList, chatPage, raisedKey, raisedLine, readTail, foundIn, voicePreviewText } from "./lib/chats.mjs";
 import { sendToList, waTitle, hasIdentity, cleanJid, cleanPhone, identityMatch, chatType, phoneOf } from "./lib/jid.mjs";
 import { openVerified, openProven, openProblem, prove, readProven, identityKey, UNPROVEN } from "./lib/open.mjs";
 import { sameTitle, titleKey } from "./lib/title.mjs";
-import { ownersIds, ownersOwn, repliesReady, noteReplies, sendsItself } from "./lib/replies.mjs";
+import { suggestReply, THREAD, ownersIds, ownersOwn, repliesReady, noteReplies, sendsItself } from "./lib/replies.mjs";
 import { truthy, loopbackOnly, devTelegram, readSnapshot, sendInCopy } from "./lib/snapshot.mjs";
 import { archiveAttachments, captureAttachment, facesDue, noteFace, readAttachment, sweepAttachments } from "./lib/attachments.mjs";
 
@@ -1255,7 +1255,7 @@ const answering = atMost(ANSWERS);
 const replyCtx = {
   state: null, own: OWN,
   fromMana: (m) => !OWN && writtenByMana(m, manaAccount),
-  cfg: { claudeBin: cfg.claudeBin, model: cfg.model, capUsd: cfg.replyCapUsd, names: cfg.myNames },
+  cfg: { claudeBin: cfg.claudeBin, model: cfg.model, capUsd: cfg.replyCapUsd },
   now: () => Date.now(),
   claude: claudeOf,
   run: (opts) => answering(() => runTriage({ ...opts, cwd: WORK })),
@@ -2121,7 +2121,7 @@ function chatsRoute(url) {
   if (!name) return { code: 400, body: { error: "chat is missing" } };
   const n = Number(url.searchParams.get("n"));
   const r = chatPage({
-    gate: gateOf, mana, sorts, log: OWN ? null : shownLog(name), looks: state.looks, suggested: state.suggested, faces: Object.hasOwn(state.faces, name) ? state.faces[name] : {}, name, groups, sendTo, messages: state.messages, fromMana: replyCtx.fromMana, drafts, index: batches, failures: state.failures,
+    gate: gateOf, mana, sorts, log: OWN ? null : shownLog(name), looks: state.looks, faces: Object.hasOwn(state.faces, name) ? state.faces[name] : {}, name, groups, sendTo, messages: state.messages, fromMana: replyCtx.fromMana, drafts, index: batches, failures: state.failures,
     archive: (o) => readArchive(ARCHIVE, name, { renames: state.renames, ...o }),
     quietMs: cfg.quietMs, voiceWaitMs: cfg.voiceWaitMs, now: Date.now(), n: Number.isInteger(n) ? n : undefined, before: url.searchParams.get("before") || "",
   });
@@ -2226,23 +2226,33 @@ function raiseRoute(req, res, body) {
   return send(res, 200, { ok: true });
 }
 
-// A reply Mana got ready for what was reported (lib/looks.mjs), on the owner's watcher only: he sent it, or wants none of
-// it. The page stops showing it, here and on his phone. Nothing goes into a chat, so dev's copy does it too, in its copy.
-//   POST /suggested    { chat, id }: the reply's id, as GET /messages gives it
-function suggestedRoute(req, res, body) {
-  if (OWN) return send(res, 404, { error: "replies are got ready by the owner's watcher" });
+// Suggest a reply on the cockpit's page, on the owner's watcher only: Claude writes what he might send, for his composer.
+// Nothing is queued, kept or sent.
+//   POST /suggest    { chat } → { ok, text }
+const suggesting = new Set();
+async function suggestRoute(req, res, body) {
+  if (OWN) return send(res, 404, { error: "replies in his name are the owner's watcher's" });
   const who = cockpitDoor(req);
-  if (!who.secret || !who.user) return send(res, 403, { error: `only ${ME}, signed in to the cockpit, says what becomes of a suggested reply` });
+  if (!who.secret || !who.user) return send(res, 403, { error: `only ${ME}, signed in to the cockpit, asks for a reply` });
   if (stopping) return send(res, 503, { error: "The watcher is stopping. Try again in a minute." });
   const chat = String(body?.chat ?? "").trim();
-  const id = typeof body?.id === "string" ? body.id : "";
-  // Done with on another screen: that's what he wanted.
-  if (id && Object.hasOwn(state.suggested, id)) return send(res, 200, { ok: true });
-  if (!suggestedReplies({ name: chat, messages: state.messages, index: batches }).some((s) => s.id === id)) return send(res, 404, { error: "Mana doesn't have that reply any more." });
-  state.suggested[id] = Date.now();
-  persist();
-  log(`suggested reply in ${chat}: ${ME} is done with it`);
-  return send(res, 200, { ok: true });
+  loadGroups();
+  const g = groups.find((x) => x.name === chat);
+  if (!g) return send(res, 404, { error: "Mana doesn't watch that chat." });
+  if (g.paused === true) return send(res, 409, { error: "The chat is paused. Resume it first." });
+  if (SNAPSHOT) return send(res, 200, { ok: true, dev: true });
+  if (suggesting.has(chat)) return send(res, 409, { error: "Mana is already writing one." });
+  suggesting.add(chat);
+  try {
+    const found = foundIn({ name: chat, messages: messagesOf(state, chat).slice(-THREAD), index: batches });
+    const r = await suggestReply(settingsOf(g), replyCtx, found);
+    return r.text ? send(res, 200, { ok: true, text: r.text }) : send(res, 502, { error: r.error });
+  } catch (e) {
+    log(`error suggest ${chat}: ${e?.message ?? e}`);
+    return send(res, 502, { error: "Mana couldn't write one. Try again." });
+  } finally {
+    suggesting.delete(chat);
+  }
 }
 
 async function told(res, room, { words, sheet, from }) {
@@ -2354,10 +2364,10 @@ async function handle(req, res) {
     try { body = await readJson(req); } catch (e) { return send(res, e.status || 400, { error: e.message }); }
     return raiseRoute(req, res, body);
   }
-  if (route === "POST /suggested") {
+  if (route === "POST /suggest") {
     let body;
     try { body = await readJson(req); } catch (e) { return send(res, e.status || 400, { error: e.message }); }
-    return suggestedRoute(req, res, body);
+    return suggestRoute(req, res, body);
   }
   if (route === "GET /search") return searchRoute(req, res, url);
   if (route === "POST /resolve") return resolveRoute(req, res);
@@ -2367,7 +2377,7 @@ async function handle(req, res) {
     res.writeHead(200, { ...APPROVE_HEADERS, "content-length": page.length, "cache-control": "no-store", "x-content-type-options": "nosniff" });
     return res.end(page);
   }
-  if (["/status", "/qr.png", "/shot.png", "/poll", "/approve", "/chats", "/messages", "/send", "/access", "/search", "/resolve", "/sheet", "/sheets", "/sheets/decide", "/told", "/places", "/place", "/raise", "/suggested"].includes(url.pathname)) return send(res, 405, { error: "wrong method" });
+  if (["/status", "/qr.png", "/shot.png", "/poll", "/approve", "/chats", "/messages", "/send", "/access", "/search", "/resolve", "/sheet", "/sheets", "/sheets/decide", "/told", "/places", "/place", "/raise", "/suggest"].includes(url.pathname)) return send(res, 405, { error: "wrong method" });
   return send(res, 404, { error: "not found" });
 }
 

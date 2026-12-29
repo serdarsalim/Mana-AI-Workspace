@@ -7,7 +7,7 @@ import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { appendArchive, readArchive } from "../lib/archive.mjs";
-import { batchIndex, chatList, chatPage, raisedKey, raisedLine, readTail, splitQuote, writtenRow, RECENT } from "../lib/chats.mjs";
+import { batchIndex, chatList, chatPage, raisedKey, raisedLine, readTail, splitQuote, writtenRow, RECENT, foundIn } from "../lib/chats.mjs";
 
 const G = "Automation Check";
 const NOW = Date.UTC(2026, 11, 7, 12, 0);
@@ -223,26 +223,19 @@ test("an issue the owner placed changes its batch: filed where he said, or left 
   assert.equal(ix.add("triage", { ...later, key: "gone", ids: ["m9"], placed: 0, items: [{ kind: "skip" }] }), null);
 });
 
-test("a reply Mana got ready is the owner's to use or discard: on the first page until he's done with it, and a new look brings a new one", () => {
+test("what Mana found about a chat's messages, for a reply he asks for: once per batch, and only what it found", () => {
   const ix = batchIndex();
   const at = (m) => new Date(NOW - m * MIN).toISOString();
   const issue = { kind: "issue", project: "Portal", sure: true, no: 1, problem: "The export is empty" };
   ix.add("triage", { at: at(50), key: "k1", group: G, ids: ["m1", "m2"], items: [issue], sheet: false });
-  ix.add("triage", { at: at(30), key: "k2", group: G, ids: ["m3"], items: [issue], sheet: false });
   const messages = ["m1", "m2", "m3"].map((id, i) => msg(id, 60 - i, { triagedAt: NOW - 50 * MIN }));
-  const got = (o = {}) => page({ messages, index: ix, ...o }).page.suggested;
-  assert.equal(got(), undefined, "nothing ready, nothing sent to the page");
-  ix.add("triage", { at: at(20), group: G, ids: ["m3"], key: "k2", look: { project: "Portal", at: NOW - 20 * MIN, text: "b", reply: "Second." } });
-  ix.add("triage", { at: at(25), group: G, ids: ["m1", "m2"], key: "k1", look: { project: "Portal", at: NOW - 25 * MIN, text: "a", reply: "First." } });
-  ix.add("triage", { at: at(24), group: G, ids: ["m1", "m2"], key: "k1", look: { project: "Bookings", at: NOW - 24 * MIN, text: "no reply" } });
-  assert.deepEqual(got().map((s) => [s.project, s.at, s.text]), [["Portal", NOW - 25 * MIN, "First."], ["Portal", NOW - 20 * MIN, "Second."]], "oldest first, once per batch");
-  assert.equal(got({ before: "m3" }), undefined, "older pages carry none");
-  assert.equal(got({ n: 1 }).length, 2, "however far back its messages are");
-  const [first, second] = got();
-  assert.deepEqual(got({ suggested: { [first.id]: NOW } }), [second]);
-  assert.equal(got({ suggested: { [first.id]: NOW, [second.id]: NOW } }), undefined);
-  ix.add("triage", { at: at(1), group: G, ids: ["m1", "m2"], key: "k1", look: { project: "Portal", at: NOW - MIN, text: "a", reply: "Better." } });
-  assert.deepEqual(got({ suggested: { [first.id]: NOW - 2 * MIN } }).map((s) => s.text), ["Second.", "Better."]);
+  assert.deepEqual(foundIn({ name: G, messages, index: ix }), []);
+  ix.add("triage", { at: at(25), group: G, ids: ["m1", "m2"], key: "k1", look: { project: "Portal", at: NOW - 25 * MIN, text: "It skips drafts.", reply: "Old reply." } });
+  ix.add("triage", { at: at(24), group: G, ids: ["m1", "m2"], key: "k1", look: { project: "Bookings", at: NOW - 24 * MIN, error: "no code" } });
+  assert.deepEqual(foundIn({ name: G, messages, index: ix }), ["It skips drafts."]);
+  const p = page({ messages, index: ix }).page;
+  assert.equal("suggested" in p, false);
+  assert.doesNotMatch(JSON.stringify(p), /Old reply/, "a reply an earlier look wrote stays off the page");
 });
 
 test("File as issue: a message Mana called no issue becomes one the owner is asked about, under that message, and is placed like any other", () => {

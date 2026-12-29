@@ -1,5 +1,5 @@
 // The bar along the top of the desktop, as on a Mac: whose Mana this is and the app in front on the left; on the right
-// what plays, the time in his cities, search, notifications and the date. A press on the times opens a month and the list
+// what plays, the time in his cities, light or dark, search, notifications and the date. A press on the times opens a month and the list
 // of cities.
 
 import { html, nothing } from "lit";
@@ -26,10 +26,13 @@ export class ManaMenubar extends TailwindElement {
   @property({ type: Number }) unread = 0;
   /** The public website has no notifications. */
   @property({ type: Boolean }) bell = true;
+  /** What's on screen now, whether chosen or by the time of day. */
+  @property({ type: Boolean }) dark = false;
   @property({ type: Boolean }) menuOpen = false;
   @property({ type: Boolean }) notesOpen = false;
   @property() searchKeys = "";
   @property({ attribute: false }) onMenu: (e: Event) => void = () => {};
+  @property({ attribute: false }) onTheme: () => void = () => {};
   @property({ attribute: false }) onSearch: () => void = () => {};
   @property({ attribute: false }) onNotifications: () => void = () => {};
 
@@ -104,7 +107,7 @@ export class ManaMenubar extends TailwindElement {
   }
 
   override render() {
-    const { person, unread } = this;
+    const { person, unread } = this, theme = `Switch to ${this.dark ? "light" : "dark"}`;
     return html`<header class="mana-menubar">
       <button type="button" class="mana-menubar-item is-me" aria-label="Mana menu" aria-haspopup="menu" aria-expanded=${this.menuOpen} @click=${this.onMenu}>
         <span class="mana-avatar">${person.src ? html`<img src=${person.src} alt="" referrerpolicy="no-referrer" @error=${(e: Event) => { (e.target as HTMLImageElement).hidden = true; }} />` : nothing}<span>${person.initials}</span></span>
@@ -113,6 +116,7 @@ export class ManaMenubar extends TailwindElement {
       ${this.dev ? html`<span class="mana-dev-pill">DEV</span>` : nothing}
       <span class="mana-menubar-gap"></span>
       <quran-now-playing class="is-bar"></quran-now-playing>
+      <button type="button" class="mana-menubar-item is-icon" aria-label=${theme} title=${theme} @click=${this.onTheme}><sc-icon name=${this.dark ? "lucide-sun" : "lucide-moon"}></sc-icon></button>
       <button type="button" class="mana-menubar-item is-icon" aria-label=${`Search (${this.searchKeys})`} title=${`Search (${this.searchKeys})`} @click=${this.onSearch}><sc-icon name="lucide-search"></sc-icon></button>
       ${this.bell ? html`<button type="button" class="mana-menubar-item is-icon ${this.notesOpen ? "is-on" : ""}" aria-label=${unread ? `Notifications, ${unread} unread` : "Notifications"} @click=${this.onNotifications}>
         <sc-icon name="lucide-bell"></sc-icon>${unread ? html`<span class="mana-menubar-count">${unread > 99 ? "99+" : unread}</span>` : nothing}</button>` : nothing}

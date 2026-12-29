@@ -1,11 +1,11 @@
-// lib/replies.mjs: a chat's Replies. Who asks Alex something, who wrote @mana, when a batch is due, the hourly
-// limit, and that a draft answer only ever waits for Alex. Claude and the draft queue are fakes.
+// lib/replies.mjs: a chat's Replies. Who wrote @mana, when a batch is due, the hourly limit, and that a reply in Alex's
+// name is written only when he asks. Claude and the draft queue are fakes.
 import "./owner-env.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  mentionsMana, isManaText, looksLikeQuestion, namesOwner, asksOwner, noteReplies, repliesReady, cleanAnswer,
-  MANA_SYSTEM, ASK_SYSTEM, MANA_MAX_AGE_MS, ASK_SETTLE_MS, ASK_GAP_MS, RETRY_MS, HOUR_MS, ROOM_TRIES,
+  mentionsMana, isManaText, noteReplies, repliesReady, suggestReply, cleanAnswer,
+  MANA_SYSTEM, ASK_SYSTEM, MANA_MAX_AGE_MS, RETRY_MS, HOUR_MS, ROOM_TRIES,
   languageOf, ownersIds, roomThread, sendsItself, callsMana,
 } from "../lib/replies.mjs";
 import { emptyState } from "../lib/state.mjs";
@@ -31,7 +31,7 @@ function world({ messages = [], answers = [], room = null, since = NOW - HOUR_MS
   const cards = [];
   const ctx = {
     state,
-    cfg: { claudeBin: "claude", model: "m", capUsd: 0.25, names: ["Alex"] },
+    cfg: { claudeBin: "claude", model: "m", capUsd: 0.25 },
     now: () => NOW,
     run: async (o) => {
       calls.push(o);
@@ -67,23 +67,6 @@ test("Mana's own words start \"Mana:\", and are never answered", () => {
   for (const t of ["Manager: x", "Hi Mana: x", "Ask @mana: x"]) assert.equal(isManaText(t), false, t);
 });
 
-test("a question, in Turkish, English or German, and what isn't one", () => {
-  const yes = ["Yarın gelir misin", "Bu tamam mı", "Neden çalışmıyor", "Ne zaman biter", "Kaç tane kaldı", "Onay gitti mi acaba", "Hi Alex, could you send it", "Can you check the server", "When is the demo", "Kannst du das prüfen", "Wann ist das fertig", "ok?"];
-  const no = ["Teşekkürler", "Will do", "Thanks Alex", "ok", "Tamamdır, mail attım", "Danke dir"];
-  for (const t of yes) assert.equal(looksLikeQuestion(t), true, t);
-  for (const t of no) assert.equal(looksLikeQuestion(t), false, t);
-});
-
-test("who asks Alex: in a contact chat any question; in a group also a message naming him or answering his", () => {
-  const contact = { name: "Elif", phone: "+60 12-345 6789" };
-  assert.equal(asksOwner({ text: "Saat kaçta?" }, contact), true);
-  assert.equal(asksOwner({ text: "Thanks Alex" }, contact), false, "naming him in his own chat asks nothing");
-  const group = chat();
-  for (const text of ["Alex the server is down", "Alex'a sordum", "@You check this", "(reply to: You: deploy edildi) tamamdır", "Elif, how is it?"]) assert.equal(asksOwner({ text }, group), true, text);
-  for (const text of ["ok", "Elif teşekkürler", "(reply to: Murat: deploy) tamamdır", "Alexcım"]) assert.equal(asksOwner({ text }, group), false, text);
-  assert.equal(namesOwner("Morgan bey bakar mısınız", ["Alex", "Morgan"]), true, "WA_MY_NAMES adds names");
-  assert.equal(asksOwner({ text: "Murat bakabilir" }, { name: "No id yet" }), false, "a chat Mana can't tell is taken for a group");
-});
 
 test("since when: his own calls from when a chat is watched, others' from Suggest or Live on, again after a Resume", () => {
   const s = emptyState();
@@ -231,58 +214,60 @@ test("a voice note is answered like a typed message once it's text: Claude judge
   const quiet = world({ messages: [msg("v", 5 * MIN, heard("Ben çıktım, görüşürüz"))] });
   assert.deepEqual([(await repliesReady([chat({ replies: "suggest" })], quiet.ctx)).results, quiet.calls.length], [[], 0]);
   assert.equal(callsMana({ text: "[voice, transcribed] ", voice: { status: "done" } }, chat(), true), "", "an empty one calls nobody");
-  // A question to Alex, spoken.
-  const q = world({ messages: [msg("v", 3 * MIN, heard("Can you check the portal"))], answers: [{ answer: '{"reply":"On it.","to":"Elif","reason":"asks Alex"}' }] });
-  assert.deepEqual((await repliesReady([chat({ replies: "suggest" })], q.ctx)).results.map((x) => [x.kind, x.status]), [["ask", "drafted"]]);
 });
 
-test("a question to Alex gets a draft that waits for him: never Mana's own send", async () => {
+test("a question to Alex: Mana writes nothing by itself, whatever the chat is on", async () => {
+  for (const replies of ["off", "suggest", "live"]) {
+    const w = world({ messages: [msg("q1", 3 * MIN, { text: "Alex, portal yarın açılır mı?" })] });
+    assert.deepEqual(await repliesReady([chat({ replies })], w.ctx), { results: [], nextAt: Infinity }, replies);
+    assert.deepEqual([w.calls.length, w.queued.length, w.state.messages[0].ask], [0, 0, undefined], replies);
+  }
+});
+
+test("suggest a reply: written because he asked, in his voice, from the thread and what Mana found; nothing is queued", async () => {
   const w = world({
-    messages: [msg("q0", 10 * MIN, { sender: "Murat", text: "Deploy bitti" }), msg("q1", 3 * MIN, { text: "Alex, portal yarın açılır mı?" })],
-    answers: [{ answer: '{"reply":"Evet, yarın sabah açıyoruz.","to":"Elif","reason":"asks Alex about the launch"}', costUsd: 0.03 }],
+    messages: [msg("q0", 10 * MIN, { sender: "Murat", text: "Deploy bitti" }), msg("q1", 3 * MIN, { text: "Portal yarın açılır mı?" })],
+    answers: [{ answer: '{"reply":"Evet, yarın sabah açıyoruz."}', costUsd: 0.03 }, { answer: '{"reply":"Yarın."}', costUsd: 0.02 }],
   });
-  const r = await repliesReady([chat({ replies: "suggest" })], w.ctx);
-  assert.deepEqual(r.results.map((x) => [x.kind, x.status, x.ids]), [["ask", "drafted", ["q1"]]]);
-  assert.deepEqual(w.queued.map((q) => [q.kind, q.text, q.answers]), [["ask", "Evet, yarın sabah açıyoruz.", "q1"]], "draftAnswer, never answerMana");
+  assert.deepEqual(await suggestReply(chat({ replies: "off" }), w.ctx, ["The export takes the list price."]), { text: "Evet, yarın sabah açıyoruz." });
   assert.equal(w.calls[0].systemPrompt, ASK_SYSTEM);
   assert.match(w.calls[0].prompt, /"Alex \(me\)" is Alex/);
-  assert.match(w.calls[0].prompt, /\n>> \[[^\]]+\] Elif: Alex, portal yarın açılır mı\?/);
-  assert.deepEqual(w.state.messages[1].ask, { at: NOW, draft: "d1", costUsd: 0.03 });
+  assert.match(w.calls[0].prompt, /The export takes the list price\./);
+  assert.match(w.calls[0].prompt, /\n>> \[[^\]]+\] Elif: Portal yarın açılır mı\?/);
+  assert.deepEqual([w.queued, w.state.messages[1].ask], [[], { at: NOW, suggested: 1, costUsd: 0.03 }]);
+  await suggestReply(chat(), w.ctx);
+  assert.doesNotMatch(w.calls[1].prompt, /found out/);
+  assert.deepEqual(w.state.messages[1].ask, { at: NOW, suggested: 2, costUsd: 0.05 }, "the cost adds up");
 });
 
-test("a question: waits for 2 quiet minutes and 10 minutes after the chat's last call; Alex's own answer ends it", async () => {
-  const fresh = world({ messages: [msg("q", 60 * SEC, { text: "Can you check?" })] });
-  assert.equal((await repliesReady([chat({ replies: "suggest" })], fresh.ctx)).nextAt, NOW - 60 * SEC + ASK_SETTLE_MS);
-  const gap = world({ messages: [msg("old", 20 * MIN, { text: "Where?", ask: { at: NOW - 5 * MIN, none: true } }), msg("q", 3 * MIN, { text: "Can you check?" })] });
-  assert.equal((await repliesReady([chat({ replies: "suggest" })], gap.ctx)).nextAt, NOW - 5 * MIN + ASK_GAP_MS);
-  const answered = world({ messages: [msg("q", 4 * MIN, { text: "Can you check?" }), msg("me", 3 * MIN, { out: true, sender: "", text: "Bakıyorum" })] });
-  const r = await repliesReady([chat({ replies: "suggest" })], answered.ctx);
-  assert.deepEqual([r.results.map((x) => x.status), answered.calls.length, answered.state.messages[0].ask.answered], [["answered"], 0, true]);
-  const none = world({ messages: [msg("q", 4 * MIN, { text: "Elif, how is it?" })], answers: [{ answer: '{"reply":"","to":"","reason":"asks Elif"}' }] });
-  assert.deepEqual((await repliesReady([chat({ replies: "suggest" })], none.ctx)).results.map((x) => x.status), ["none"]);
-  assert.equal(none.queued.length, 0);
+test("suggest a reply: an empty chat, a failed call and an empty answer each say so", async () => {
+  assert.match((await suggestReply(chat(), world().ctx)).error, /nothing in this chat/);
+  for (const a of [{ error: "claude failed" }, { answer: "no json" }, { answer: '{"reply":""}' }]) {
+    const w = world({ messages: [msg("q", MIN)], answers: [a] });
+    assert.deepEqual([await suggestReply(chat(), w.ctx), w.queued, w.cards], [{ error: "Mana couldn't write one. Try again." }, [], []]);
+  }
 });
 
-test("live: an @mana is Mana's to answer, a question to Alex his draft", async () => {
+test("live: an @mana is Mana's to answer, a question to Alex is his", async () => {
   const w = world({
     messages: [msg("m", 3 * MIN, { text: "@mana fiyat ne?" }), msg("q", 3 * MIN, { sender: "Murat", text: "Alex, toplantı kaçta?" })],
-    answers: [{ answer: '{"answer":"40 EUR"}' }, { answer: '{"reply":"15:00","to":"Murat","reason":"x"}' }],
+    answers: [{ answer: '{"answer":"40 EUR"}' }],
   });
   const r = await repliesReady([chat({ replies: "live" })], w.ctx);
-  assert.deepEqual(r.results.map((x) => [x.kind, x.ids]), [["mana", ["m"]], ["ask", ["q"]]]);
-  assert.deepEqual(w.queued.map((q) => [q.kind, q.answers]), [["mana", "m"], ["ask", "q"]]);
+  assert.deepEqual(r.results.map((x) => [x.kind, x.ids]), [["mana", ["m"]]]);
+  assert.deepEqual(w.queued.map((q) => [q.kind, q.answers]), [["mana", "m"]]);
 });
 
-test("the owner's Claude for all chats answers and drafts; without one, WA_MODEL at the CLI's own effort", async () => {
+test("the owner's Claude for all chats answers; without one, WA_MODEL at the CLI's own effort", async () => {
   const w = world({
     messages: [msg("m", 3 * MIN, { text: "@mana fiyat ne?" }), msg("q", 3 * MIN, { sender: "Murat", text: "Alex, toplantı kaçta?" })],
-    answers: [{ answer: '{"answer":"40 EUR"}' }, { answer: '{"reply":"15:00","to":"Murat","reason":"x"}' }],
+    answers: [{ answer: '{"answer":"40 EUR"}' }],
   });
   const asked = [];
   w.ctx.claude = () => { asked.push(1); return { model: "claude-haiku-5-5", effort: "low" }; };
   await repliesReady([chat({ replies: "live" })], w.ctx);
-  assert.equal(asked.length, 2);
-  assert.deepEqual(w.calls.map((c) => [c.model, c.effort]), [["claude-haiku-5-5", "low"], ["claude-haiku-5-5", "low"]]);
+  assert.equal(asked.length, 1);
+  assert.deepEqual(w.calls.map((c) => [c.model, c.effort]), [["claude-haiku-5-5", "low"]]);
   const plain = world({ messages: [msg("m", 3 * MIN, { text: "@mana fiyat ne?" })], answers: [{ answer: '{"answer":"40 EUR"}' }] });
   await repliesReady([chat({ replies: "live" })], plain.ctx);
   assert.deepEqual([plain.calls[0].model, plain.calls[0].effort], ["m", "normal"]);

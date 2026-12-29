@@ -61,11 +61,10 @@ test("what else there is to know of an issue: its project, an answer it had alre
 });
 
 test("what Mana found out, with a reply to copy", () => {
-  const msg = lookMessage({ chat: "Ops", project: "Quote portal", who: ["Dana"], text: "It's there <already>.", reply: "You'll find it under Settings.", cockpitUrl: MANA });
-  assert.equal(msg.html, "<b>Quote portal</b>: It's there &lt;already&gt;.\n\n<b>A reply for Dana</b>\nYou'll find it under Settings.");
+  const msg = lookMessage({ chat: "Ops", project: "Quote portal", text: "It's there <already>.", cockpitUrl: MANA });
+  assert.equal(msg.html, "<b>Quote portal</b>: It's there &lt;already&gt;.");
   assert.deepEqual(msg.buttons.flat().map((b) => b.text), ["Open in Mana"]);
-  assert.equal(plainOf(lookMessage({ chat: "Ops", project: "Quote portal", who: ["Dana", "Ben"], text: "x", reply: "y" }).html), "Quote portal: x\n\nA reply for Ops\ny");
-  assert.ok(plainOf(lookMessage({ chat: "Ops", project: "P", text: "x".repeat(9000), reply: "y".repeat(9000) }).html).length <= ROOM);
+  assert.ok(plainOf(lookMessage({ chat: "Ops", project: "P", text: "x".repeat(9000) }).html).length <= ROOM);
 });
 
 test("issues: past MAX_ISSUES the rest are counted, with the chat a button away; a long problem is cut; the whole stays in Telegram's room", () => {

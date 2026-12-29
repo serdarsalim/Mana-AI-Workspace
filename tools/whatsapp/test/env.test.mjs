@@ -109,11 +109,11 @@ test("settings: voice notes", () => {
   assert.equal(settings({ WA_VOICE: "1" }, {}).voice, true);
 });
 
-test("settings: a chat's Replies cap a Claude call at $0.25 and know Alex by his name", () => {
+test("settings: a chat's Replies cap a Claude call at $0.25", () => {
   const s = settings({}, {});
-  assert.deepEqual([s.replyCapUsd, s.myNames], [0.25, ["Alex"]]);
-  const t = settings({ WA_REPLY_CAP_USD: "0.01", WA_MY_NAMES: " Alex , Morgan,," }, {});
-  assert.deepEqual([t.replyCapUsd, t.myNames], [0.05, ["Alex", "Morgan"]], "at least 5 cents");
+  assert.equal(s.replyCapUsd, 0.25);
+  const t = settings({ WA_REPLY_CAP_USD: "0.01" }, {});
+  assert.equal(t.replyCapUsd, 0.05, "at least 5 cents");
 });
 
 test("settings: listening has no off switch", () => {

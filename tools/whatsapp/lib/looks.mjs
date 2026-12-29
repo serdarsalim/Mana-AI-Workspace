@@ -1,13 +1,13 @@
 // What Mana finds out about what was reported. Once a batch's issues are filed (lib/pipeline.mjs), the cockpit is asked to
 // look into each project's code (dashboard/src/lib/whatsapp-look.ts): what happens there today, whether it's possible
-// already, how big a change is. The owner gets its words and a reply he can send, in Telegram and under the messages on the
-// page. Nothing of it goes into a chat by itself. A real change also reaches the project's inbox, which the cockpit does.
+// already, how big a change is. The owner gets its words, in Telegram and under the messages on the
+// page, and a reply only when he asks for one (lib/replies.mjs suggestReply). Nothing of it goes into a chat by itself. A real change also reaches the project's inbox, which the cockpit does.
 //
 // A look takes minutes, so it runs beside everything else, one at a time, after its thread is done. Until it's settled it's
 // in state.looks, over a restart too, and is asked with the same key: the cockpit answers a key it knows with what it has,
 // so none runs twice. It's asked again only when nothing was started, for GIVE_UP_MS at most.
 //
-// What came of it is a line of its own in triage.jsonl, { at, group, ids, key, look: { project, at, text, reply, items } or
+// What came of it is a line of its own in triage.jsonl, { at, group, ids, key, look: { project, at, text, items } or
 // { project, at, error }, costUsd? }, which lib/chats.mjs puts to the batch.
 //
 // Pure but for ctx, so test/looks.test.mjs covers it without a cockpit.
@@ -18,8 +18,7 @@ import { lookMessage } from "./telegram-messages.mjs";
 
 export const RETRY_MS = 60_000;
 export const GIVE_UP_MS = 2 * 60 * 60_000;
-/** The chat's messages a look gets: what was said around the issues, and how the owner writes there, which the reply it
- *  drafts goes by. */
+/** The chat's messages a look gets: what was said around the issues. */
 export const THREAD = 40;
 const MOST = 100; // the cockpit takes no more
 
@@ -107,11 +106,10 @@ async function look(key, l, ctx) {
   }
   if (ctx.stopping()) return;
   const text = String(r.text ?? "").trim();
-  const reply = String(r.reply ?? "").trim();
   const costUsd = Number(r.costUsd) || 0;
-  settle({ text, ...(reply ? { reply } : {}), items: Array.isArray(r.items) ? r.items : [] }, costUsd);
+  settle({ text, items: Array.isArray(r.items) ? r.items : [] }, costUsd);
   ctx.log(`look ${l.chat} (${l.app.name}): ${(r.items ?? []).map((i) => i.kind).join(", ") || "no items"} ($${costUsd.toFixed(3)})`);
-  if (text) await ctx.ping(lookMessage({ chat: l.chat, project: l.app.name, who: [...new Set(l.issues.map((i) => i.who).filter(Boolean))], text, reply, cockpitUrl: ctx.cfg.cockpitUrl })).catch(() => {});
+  if (text) await ctx.ping(lookMessage({ chat: l.chat, project: l.app.name, text, cockpitUrl: ctx.cfg.cockpitUrl })).catch(() => {});
 }
 
 // Nobody looked: a real piece of work still reaches its project, in the words it came in.

@@ -16,7 +16,7 @@ import {
   CHAT, closeApp, deskArea, desktopStore, fillApp, focusApp, frontPage, frontWindow, minimizeApp, openingOf, placeApp, snapApp,
 } from "@/lib/desktop";
 import { MIN_SIZE, centerRect, findWin, hiddenIds, liftRect, moveRect, resizeRect, shownRect, zoneAt, zoneRect, type Edge, type Rect, type Win, type Zone } from "@/lib/window-manager";
-import { CAN_CHOOSE_BACKGROUND, backgroundStore, changeBackground, pageTheme, refreshBackground, toolsBackground } from "@/lib/tools-background";
+import { backgroundStore, changeBackground, pageTheme, refreshBackground, toolsBackground } from "@/lib/tools-background";
 import { openMenu } from "@/components/ui/open-menu";
 import "@/components/tools/tools-wallpaper";
 import "./desktop.css";
@@ -167,7 +167,7 @@ export class ManaDesktop extends TailwindElement {
       const at = document.activeElement, win = at?.closest<HTMLElement>("[data-win]")?.dataset["win"];
       if (win && win !== front && at instanceof HTMLElement) at.blur();
     }
-    if (!CAN_CHOOSE_BACKGROUND || !backgroundStore.getState().choosing) return;
+    if (!backgroundStore.getState().choosing) return;
     import("@/components/tools/tools-background-picker").then((m) => m.showBackgroundPicker())
       .catch(() => backgroundStore.setState({ choosing: null, error: "The background picker couldn't open. Try again." }));
   }
@@ -392,7 +392,6 @@ export class ManaDesktop extends TailwindElement {
   // ── Drawing ────────────────────────────────────────────────────────────────
 
   private onWallpaperMenu(e: MouseEvent): void {
-    if (!CAN_CHOOSE_BACKGROUND) return;
     e.preventDefault();
     const { desk } = desktopStore.getState();
     const open = desk.wins.filter((w) => !w.min);

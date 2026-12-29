@@ -106,8 +106,8 @@ test("a report is filed, looked into and shown, and the people in the chat work 
   const w = await start({
     groups: [group(G), group("Family")],
     messages: { [G]: [message("a1", 40 * MIN, "Dana", "The discount is missing in the quote email")] },
-    claude: { items: [{ kind: "issue", project: G, sure: true, row: "new", problem: "The quote email leaves the discount out", who: "Dana", cells: { "Reported by": "Dana", Problem: "The quote email leaves the discount out" } }] },
-    cockpit: { look: () => ({ ok: true, text: "The email takes the list price.", reply: "Found it, it takes the list price. I'll fix it.", items: [{ n: 1, kind: "bug" }], costUsd: 0.2 }) },
+    claude: { items: [{ kind: "issue", project: G, sure: true, row: "new", problem: "The quote email leaves the discount out", who: "Dana", cells: { "Reported by": "Dana", Problem: "The quote email leaves the discount out" } }], reply: "I'll look at it today." },
+    cockpit: { look: () => ({ ok: true, text: "The email takes the list price.", items: [{ n: 1, kind: "bug" }], costUsd: 0.2 }) },
   });
   try {
     await w.until("filed", () => /triage Quote portal: 1 messages → Quote portal backlog: filed 13/.test(w.out));
@@ -122,17 +122,17 @@ test("a report is filed, looked into and shown, and the people in the chat work 
     assert.match(JSON.stringify(batch), /The email takes the list price/);
     assert.equal((await w.ask("GET", "/status")).groups[G].waiting, 0);
 
-    // The reply it got ready is a draft of the owner's, until he's done with it: he alone, signed in, and it stays gone.
-    assert.deepEqual(page.suggested.map((s) => [s.project, s.text]), [[G, "Found it, it takes the list price. I'll fix it."]]);
-    assert.doesNotMatch(JSON.stringify(page.batches), /I'll fix it/);
-    const [{ id }] = page.suggested;
-    const settle = (body, headers) => w.ask("POST", "/suggested", { chat: G, id, ...body }, headers);
-    for (const headers of [{}, { "x-mana-secret": SECRET }]) assert.equal((await settle({}, headers)).status, 403);
-    for (const body of [{ id: "nobody" }, { id: undefined }, { id: 7 }, { chat: "Family" }]) assert.equal((await settle(body)).status, 404, JSON.stringify(body));
-    assert.equal((await w.ask("GET", "/suggested")).status, 405);
-    assert.deepEqual([(await settle()).status, (await settle()).status], [200, 200], "done with on two screens");
-    assert.equal("suggested" in (await w.ask("GET", `/messages?chat=${encodeURIComponent(G)}`)), false);
-    assert.deepEqual(Object.keys(w.json("state.json").suggested), [id], "over a restart too");
+    // A reply is written when he asks, for his composer alone: he, signed in, in a chat Mana watches.
+    assert.equal("suggested" in page, false);
+    const suggest = (body, headers) => w.ask("POST", "/suggest", { chat: G, ...body }, headers);
+    for (const headers of [{}, { "x-mana-secret": SECRET }]) assert.equal((await suggest({}, headers)).status, 403);
+    assert.equal((await suggest({ chat: "Nobody" })).status, 404);
+    assert.equal((await w.ask("GET", "/suggest")).status, 405);
+    const got = await suggest();
+    assert.deepEqual([got.status, got.ok, got.text], [200, true, "I'll look at it today."], w.out);
+    const asked = readFileSync(join(w.dir, "claude-calls.jsonl"), "utf8").trim().split("\n").at(-1);
+    assert.match(asked, /The email takes the list price/, "it knows what Mana found");
+    assert.deepEqual((await w.ask("GET", `/messages?chat=${encodeURIComponent(G)}`)).drafts, [], "nothing waits, nothing went out");
 
     // The settings page: its sheet, why, and nothing of what's only shared with Mana.
     const view = await w.sheets();

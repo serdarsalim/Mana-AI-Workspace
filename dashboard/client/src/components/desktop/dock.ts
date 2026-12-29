@@ -1,5 +1,5 @@
 // The Dock: the pinned apps, then the ones that are only open, then the app list. Mana's chat is at the top, where a Mac
-// has the Finder. Only the drawing: what a press, a drag or a right-click does is the shell's (mana-app.ts), the same as
+// has the Finder; on the public website it comes last, after the apps visitors came to see (2026-12-29). Only the drawing: what a press, a drag or a right-click does is the shell's (mana-app.ts), the same as
 // in the sidebar the Dock takes the place of.
 
 import { html, nothing } from "lit";
@@ -8,6 +8,8 @@ import { CHAT } from "@/lib/desktop";
 import type { LiveDragState } from "@/lib/live-reorder";
 import { appTile } from "./app-tile";
 import { growDock, shrinkDock } from "./dock-magnify";
+
+const SITE = Boolean(import.meta.env.VITE_DEMO);
 
 export interface DockApp { key: string; label: string; icon: string }
 export interface DockLink extends DockApp { href: string }
@@ -52,14 +54,16 @@ export function dock(o: DockOptions) {
     @pointerdown=${pinned ? (e: PointerEvent) => o.onPress(e, a.key) : nothing}
     @click=${() => o.onClick(a.key)} @contextmenu=${(e: MouseEvent) => o.onMenu(e, a.key)}>${dot(o.isOpen(a.key))}${appTile(a.key, a.icon)}</button>`;
   const count = apps.length + o.others.length + o.links.length + (o.chat ? 1 : 0) + 1;
+  const chat = o.chat ? html`<button type="button" class="mana-dock-item" data-app=${CHAT} aria-label=${o.chat.label} @click=${o.onChat}>
+      ${dot(o.chat.open)}<span class="mana-tile is-art is-owl"><img src=${import.meta.env.BASE_URL + "office-avatars/mana-owl.webp"} alt="" draggable="false" /></span>
+      ${o.chat.unread ? html`<i class="mana-dock-badge" role="status" aria-label="New reply"></i>` : nothing}</button>` : nothing;
   return html`<nav class="mana-dock ${o.pinning ? "is-pin-target" : ""}" aria-label="Dock" style=${`--dock-count:${count}`} ?data-still=${!!live || o.pinning}
       @pointermove=${(e: PointerEvent) => growDock(e, o.grow, o.moveTip)} @pointerleave=${shrinkDock} @contextmenu=${o.onDockMenu}
       @pointerover=${o.showTip} @pointerout=${o.leaveTip} @focusin=${o.showTip} @focusout=${o.leaveTip} @pointerdown=${o.hideTip} @click=${o.hideTip}>
-      ${o.chat ? html`<button type="button" class="mana-dock-item" data-app=${CHAT} aria-label=${o.chat.label} @click=${o.onChat}>
-        ${dot(o.chat.open)}<span class="mana-tile is-art is-owl"><img src=${import.meta.env.BASE_URL + "office-avatars/mana-owl.webp"} alt="" draggable="false" /></span>
-        ${o.chat.unread ? html`<i class="mana-dock-badge" role="status" aria-label="New reply"></i>` : nothing}</button>` : nothing}
+      ${SITE ? nothing : chat}
       ${repeat(apps, (a) => a.key, (a) => item(a, true))}
       ${o.links.map((l) => html`<a class="mana-dock-item" href=${l.href} target="_blank" rel="noopener" aria-label=${l.label}>${appTile(l.key, l.icon)}</a>`)}
+      ${SITE ? chat : nothing}
       <i class="mana-dock-rule" aria-hidden="true"></i>
       ${repeat(o.others, (a) => a.key, (a) => item(a, false))}
       <button type="button" class="mana-dock-item" data-app="tools" data-app-list aria-label="Apps" aria-haspopup="dialog" aria-expanded=${o.listOpen} @click=${o.onList}>

@@ -22,8 +22,7 @@ export interface DashboardCounts {
   notes: number;
   /** Voice notes turned into text. */
   voice: number;
-  /** Draft answers Mana wrote for the owner to a question someone asked him (a chat with
-   *  Replies on Suggest): one per draft, however many messages it answers. Each waits for his Send or Skip like any draft. */
+  /** Replies Mana wrote because the owner asked for one; before 0106, those it drafted to questions by itself. */
   drafted: number;
   /** Drafts the owner approved that went out: on the cockpit's page, or with an older Telegram message's Send. */
   sentApproved: number;

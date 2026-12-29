@@ -18,6 +18,7 @@
 
 import { html, nothing, type PropertyValues } from "lit";
 import { customElement, property, query, state } from "lit/decorators.js";
+import { keyed } from "lit/directives/keyed.js";
 import { repeat } from "lit/directives/repeat.js";
 import { TailwindElement } from "@/base/tailwind-element";
 import "@/components/ui/sc-icon";
@@ -25,8 +26,8 @@ import { composer } from "./composer";
 import { chatType, cleanPhone, phoneOf, sheetLink, waTitle } from "@shared/lib/whatsapp-model";
 import {
   DEMO_TOAST, MAX_TEXT, ask, clock, dayName, decideAccess, duration, markSeen, messagesUrl, myLogin, readProblem, working,
-  type AccessDecision, type ChatPage, type Gate, type IssueDone, type ListChat, type Look, type Outcome, type PageDraft, type PageMessage, type PageVoice, type ReplyKind, type SuggestedReply, type WatchedChat, type WatcherStatus,
-  currentAccount, settleSuggested,
+  type AccessDecision, type ChatPage, type Gate, type IssueDone, type ListChat, type Look, type Outcome, type PageDraft, type PageMessage, type PageVoice, type ReplyKind, type WatchedChat, type WatcherStatus,
+  currentAccount, suggestReply,
 } from "./whatsapp-api";
 import { quoteInChat } from "@/lib/row-text-actions";
 import "./whatsapp-place";
@@ -39,12 +40,13 @@ import { onFrontPage } from "@/lib/desktop";
 const PAGE_N = 60;
 const MAX_N = 200;
 const FAST_MS = 2_500;
+const TYPING_MS = 1_500;
 const FAST_FOR_MS = 120_000;
 const LOOK_MS = 30_000;
 const LOOK_FOR_MS = 15 * 60_000;
 const OPEN = new Set(["pending", "approved"]);
-/** What waits for the owner over the composer: a draft or a reply Mana got ready. fixed: the gate decides it, not this card. */
-type Waiting = { id: string; t: number; label: string; text: string; fixed: boolean; draft?: PageDraft; reply?: SuggestedReply };
+/** A draft waiting for the owner over the composer. fixed: the gate decides it, not this card. */
+type Waiting = { id: string; t: number; label: string; text: string; fixed: boolean; draft: PageDraft };
 
 type Item = { t: number; m: PageMessage; d?: undefined } | { t: number; d: PageDraft; m?: undefined };
 const draftAt = (d: PageDraft): number => d.sentAt || d.decidedAt || d.createdAt || 0;
@@ -130,9 +132,8 @@ export class WhatsappConversation extends TailwindElement {
   @state() private replyTo: { id: string; who: string; text: string } | null = null;
   @state() private chars = 0;
   @state() private deciding: ReadonlySet<string> = new Set();
-  /** The suggested replies he put in the composer: off the chat while they're there, back when he empties it, done with
-   *  once he sends. */
-  @state() private using: ReadonlySet<string> = new Set();
+  /** The chat Mana is writing a suggestion for. */
+  @state() private suggesting = "";
   /** A choice in the bar over the composer, on its way. */
   @state() private gating = false;
   /** A voice note's summary or transcript on its way to the watcher from its menu: "<message id>:<transcript|summary>". */
@@ -177,12 +178,11 @@ export class WhatsappConversation extends TailwindElement {
       this.error = "";
       this.sendError = "";
       this.replyTo = null;
-      this.using = new Set();
       this.expanded = new Set();
       this.fastUntil = 0;
       this.lookUntil = 0;
       clearTimeout(this.fastTimer);
-      if (this.input) { this.input.value = ""; this.chars = 0; }
+      if (this.input) { this.input.value = ""; this.chars = 0; this.grow(); }
       void this.load();
     } else if (changed.has("tick") && changed.get("tick") !== undefined) {
       void this.load();
@@ -255,15 +255,15 @@ export class WhatsappConversation extends TailwindElement {
     };
   }
 
-  /** While a message is on its way (an approved draft), the chat is read every few seconds, for two minutes at most. While
-   *  Mana looks into a batch's issues, which takes minutes, now and then, for a quarter of an hour. */
+  /** While a message is on its way (an approved draft), the chat is read every few seconds, for two minutes at most, and
+   *  while a character types (Character). While Mana looks into a batch's issues, which takes minutes, now and then, for a quarter of an hour. */
   private schedule(): void {
     clearTimeout(this.fastTimer);
     const flying = this.page?.drafts.some((d) => d.status === "approved");
     const looking = Object.values(this.page?.batches ?? {}).some((b) => looksOf(b).some((l) => l.running));
     if (looking) this.lookUntil ||= Date.now() + LOOK_FOR_MS;
     else this.lookUntil = 0;
-    const wait = flying && Date.now() <= this.fastUntil ? FAST_MS : looking && Date.now() <= this.lookUntil ? LOOK_MS : 0;
+    const wait = this.page?.character?.typing ? TYPING_MS : flying && Date.now() <= this.fastUntil ? FAST_MS : looking && Date.now() <= this.lookUntil ? LOOK_MS : 0;
     if (!wait) return;
     this.fastTimer = setTimeout(() => { if (document.visibilityState === "visible") void this.load(); else this.schedule(); }, wait);
   }
@@ -282,19 +282,22 @@ export class WhatsappConversation extends TailwindElement {
   private async send(): Promise<void> {
     const chat = this.chat;
     const text = this.input?.value.trim() ?? "";
-    if (!chat || !text || this.sending) return;
+    if (!chat || !text || this.sending || this.page?.character?.typing) return;
     this.sending = true;
     this.sendError = "";
-    const used = [...this.using]; // before the wait: another chat opened meanwhile starts with none
-    const a = await ask<{ ok: boolean; draft: PageDraft }>("POST", "/api/whatsapp/w/send", { chat: chat.name, text, ...(this.replyTo ? { replyTo: this.replyTo.id } : {}) });
+    const a = await ask<{ ok: boolean; draft?: PageDraft; character?: true }>("POST", "/api/whatsapp/w/send", { chat: chat.name, text, ...(this.replyTo ? { replyTo: this.replyTo.id } : {}) });
     this.sending = false;
     if (a.demo) return this.toast(DEMO_TOAST);
-    if (!a.ok || !a.data?.draft) { this.sendError = a.error || "Couldn't send. Try again."; return; }
+    if (!a.ok || !(a.data?.draft || a.data?.character)) {
+      this.sendError = a.error || "Couldn't send. Try again.";
+      if (this.page?.character) void this.load(); // it may have left meanwhile
+      return;
+    }
+    if (chat.name !== this.chat?.name) return;
     if (this.input) { this.input.value = ""; this.grow(); }
     this.chars = 0;
     this.replyTo = null;
-    this.onItsWay(a.data.draft);
-    if (used.length) void this.sentSuggested(chat.name, used);
+    if (a.data.draft) this.onItsWay(a.data.draft); else void this.load();
   }
 
   /** Send summary to chat or Send transcript to chat in a voice note's menu: as the owner's own message quoting the note.
@@ -426,32 +429,28 @@ export class WhatsappConversation extends TailwindElement {
     this[set] = next;
   }
 
-  /** Discard: the suggested reply goes, here and on his other screens. */
-  private async discard(s: SuggestedReply): Promise<void> {
+  /** Suggest a reply: Mana writes one because he asked, into the composer, where he changes, sends or deletes it. What he
+   *  typed meanwhile stays. */
+  private async suggest(): Promise<void> {
     const chat = this.chat;
-    if (!chat || this.deciding.has(s.id)) return;
-    this.deciding = new Set([...this.deciding, s.id]);
-    const a = await settleSuggested(chat.name, s.id);
-    this.deciding = new Set([...this.deciding].filter((id) => id !== s.id));
-    if (a.demo) return this.toast(DEMO_TOAST);
-    // Not there any more is what he asked for.
-    if (!a.ok && a.status !== 404) return this.toast(`Couldn't discard it: ${a.error}`, "error");
-    this.dropSuggested(chat.name, [s.id]);
+    if (!chat || this.suggesting) return;
+    this.suggesting = chat.name;
+    const a = await suggestReply(chat.name);
+    this.suggesting = "";
+    if (chat.name !== this.chat?.name) return;
+    if (a.dev) return this.toast("Dev copy: Mana writes no replies here.");
+    if (!a.ok || !a.data?.text) return this.toast(a.error || "Mana couldn't write one. Try again.", "error");
+    if (!this.input || this.input.value.trim()) return;
+    this.input.value = a.data.text.slice(0, MAX_TEXT);
+    this.chars = this.input.value.length;
+    await this.updateComplete; // the button is gone, so the field has its full width
+    this.grow();
+    this.input?.focus();
   }
 
-  /** His message went out with the suggested replies he had put in the composer: they're done with. One the watcher didn't
-   *  take note of is back at the foot, where he can discard it. */
-  private async sentSuggested(chat: string, ids: string[]): Promise<void> {
-    const done = await Promise.all(ids.map(async (id) => ((await settleSuggested(chat, id)).ok ? id : "")));
-    this.dropSuggested(chat, done.filter(Boolean));
-    if (chat === this.chat?.name) this.using = new Set([...this.using].filter((id) => !ids.includes(id)));
-  }
-
-  /** Off the page at once, and the chat read again, so an answer asked for before this can't bring them back. */
-  private dropSuggested(chat: string, ids: string[]): void {
-    if (this.page?.chat.name !== chat || chat !== this.chat?.name) return;
-    this.page = { ...this.page, suggested: (this.page.suggested ?? []).filter((s) => !ids.includes(s.id)) };
-    void this.load();
+  /** Where the button shows: the owner's own chats that Mana reads, with nothing typed and no draft waiting. */
+  private canSuggest(): boolean {
+    return currentAccount() === "owner" && this.chat?.kind === "watched" && !this.chat.paused && !this.chars && !this.showing() && !!this.page?.messages.length;
   }
 
   // Public Mana's sheet and plan notes are made up: their links say so instead of opening Google's "file not found"
@@ -722,26 +721,26 @@ export class WhatsappConversation extends TailwindElement {
     </div>`;
   }
 
-  /** What waits for him, oldest first: a draft (his Send sends it) or a reply Mana got ready. Not the ones he moved into the
-   *  composer, nor a draft the gate under it decides. */
+  /** What waits for him, oldest first: drafts his Send sends, and the one the gate under it decides. */
   private waiting(): Waiting[] {
     const p = this.page;
     if (!p || p.chat.name !== this.chat?.name) return [];
-    const replies = (p.suggested ?? []).filter((s) => !this.using.has(s.id));
     const gate = this.gate()?.draft;
-    return [
-      ...p.drafts.filter((d) => d.status === "pending").map((d): Waiting => ({
-        id: d.id, t: d.createdAt, text: d.text, draft: d, fixed: d.id === gate,
-        // Someone Mana doesn't talk with yet: the choices under it decide this one too (renderGate).
-        label: d.id === gate ? "Suggested reply" : d.kind ? `${KIND_WORD[d.kind]} of the voice note`
-          : d.answers ? `Draft answer${d.asker ? ` to ${d.asker}` : ""}` : `Draft from ${d.from && d.from !== "cockpit" ? d.from : "Mana"}`,
-      })),
-      ...replies.map((r): Waiting => {
-        const day = dayName(r.at);
-        return { id: r.id, t: r.at, text: r.text, reply: r, fixed: false,
-          label: `Suggested reply${replies.length > 1 && r.project ? `, ${r.project}` : ""}${day === "Today" ? "" : ` · ${day}`}` };
-      }),
-    ].sort((a, b) => a.t - b.t);
+    return p.drafts.filter((d) => d.status === "pending").map((d): Waiting => ({
+      id: d.id, t: d.createdAt, text: d.text, draft: d, fixed: d.id === gate,
+      // Someone Mana doesn't talk with yet: the choices under it decide this one too (renderGate).
+      label: d.id === gate ? "Suggested reply" : d.kind ? `${KIND_WORD[d.kind]} of the voice note`
+        : d.answers ? `Draft answer${d.asker ? ` to ${d.asker}` : ""}` : `Draft from ${d.from && d.from !== "cockpit" ? d.from : "Mana"}`,
+    })).sort((a, b) => a.t - b.t);
+  }
+
+  /** The one card on screen (0105): the one he's changing, else the one the gate decides, else the newest. The next comes
+   *  up once he has sent or dropped it. */
+  private showing(): Waiting | undefined {
+    const all = this.waiting();
+    const el = this.renderRoot.querySelector<HTMLTextAreaElement>(".wa-suggest-text");
+    const changing = el ? all.find((w) => w.id === el.dataset.id && (el.value !== w.text || el.matches(":focus"))) : undefined;
+    return changing ?? all.find((w) => w.fixed) ?? all.at(-1);
   }
 
   private cardInput(id: string): HTMLTextAreaElement | null {
@@ -749,13 +748,13 @@ export class WhatsappConversation extends TailwindElement {
   }
 
   /** The card's words go out as they stand in it. A draft he left as it was is approved, so it goes as that draft (a voice
-   *  note's reply still quotes its note); anything he changed, and a reply Mana got ready, goes as his own message, and the
+   *  note's reply still quotes its note); anything he changed goes as his own message, and the
    *  draft it came from is skipped. */
   private async sendCard(w: Waiting): Promise<void> {
     const chat = this.chat;
     const text = (this.cardInput(w.id)?.value ?? w.text).trim();
     if (!chat || !text || w.fixed || this.sending || this.deciding.has(w.id)) return;
-    if (w.draft && text === w.draft.text.trim()) return this.decide(w.draft, "approve");
+    if (text === w.draft.text.trim()) return this.decide(w.draft, "approve");
     this.sending = true;
     this.sendError = "";
     const a = await ask<{ ok: boolean; draft: PageDraft }>("POST", "/api/whatsapp/w/send", { chat: chat.name, text });
@@ -763,22 +762,21 @@ export class WhatsappConversation extends TailwindElement {
     if (a.demo) return this.toast(DEMO_TOAST);
     if (!a.ok || !a.data?.draft) { this.sendError = a.error || "Couldn't send. Try again."; return; }
     this.onItsWay(a.data.draft);
-    if (w.reply) void this.sentSuggested(chat.name, [w.id]);
-    else if (w.draft) void this.decide(w.draft, "reject");
+    void this.decide(w.draft, "reject");
   }
 
   /** A card over the composer, out of the chat, which shows only what's in WhatsApp: its label and the x that drops it,
-   *  and its words, which he can change. The composer's send button sends the lowest card while the composer is empty;
+   *  and its words, which he can change. The composer's send button sends it while the composer is empty;
    *  Enter in a card sends that card. */
-  private card(w: Waiting) {
+  private card(w: Waiting, more: number) {
     const busy = this.deciding.has(w.id) || this.sending;
-    const drop = w.draft ? "Skip" : "Discard";
     const fit = (e: Event) => { const el = e.target as HTMLTextAreaElement; el.style.height = "auto"; el.style.height = `${Math.min(el.scrollHeight, 200)}px`; };
     return html`<section class="wa-suggest" aria-label=${w.label}>
       <header>
         <span class="wa-suggest-label">${w.label}</span>
-        ${w.fixed ? nothing : html`<button type="button" class="wa-icon" aria-label=${drop} title=${drop} ?disabled=${busy}
-          @click=${() => void (w.draft ? this.decide(w.draft, "reject") : w.reply ? this.discard(w.reply) : undefined)}><sc-icon name="lucide-x"></sc-icon></button>`}
+        ${more ? html`<span class="wa-suggest-more">${more} more after this</span>` : nothing}
+        ${w.fixed ? nothing : html`<button type="button" class="wa-icon" aria-label="Skip" title="Skip" ?disabled=${busy}
+          @click=${() => void this.decide(w.draft, "reject")}><sc-icon name="lucide-x"></sc-icon></button>`}
       </header>
       <textarea class="wa-suggest-text" rows="1" data-id=${w.id} maxlength=${MAX_TEXT} aria-label=${`${w.label}: change it before it goes`}
         ?readonly=${w.fixed} .value=${w.text} @input=${fit} @focus=${fit}
@@ -789,8 +787,8 @@ export class WhatsappConversation extends TailwindElement {
   }
 
   private renderWaiting() {
-    const cards = this.waiting();
-    return cards.length ? html`<div class="wa-waiting">${cards.map((w) => this.card(w))}</div>` : nothing;
+    const w = this.showing();
+    return w ? html`<div class="wa-waiting">${keyed(w.id, this.card(w, this.waiting().length - 1))}</div>` : nothing;
   }
 
   private renderLog() {
@@ -881,8 +879,10 @@ export class WhatsappConversation extends TailwindElement {
     const c = this.chat;
     if (!c) return nothing;
     const why = this.cantSend();
-    // With nothing typed, the send button sends the card nearest to it.
-    const next = this.waiting().filter((w) => !w.fixed).at(-1);
+    const character = this.page?.character;
+    // With nothing typed, the send button sends the card over it, never one he can't see.
+    const shown = this.showing();
+    const next = shown?.fixed ? undefined : shown;
     return html`<div class="wa-foot">
       ${this.renderWaiting()}
       ${this.renderGate()}
@@ -892,13 +892,14 @@ export class WhatsappConversation extends TailwindElement {
         <p><strong>Replying to ${this.replyTo.who}</strong><span>${this.replyTo.text}</span></p>
         <button type="button" class="wa-icon" aria-label="Cancel reply" @click=${() => { this.replyTo = null; this.input?.focus(); }}><sc-icon name="lucide-x"></sc-icon></button>
       </div>` : nothing}
-      ${why ? html`<p class="vc-pill">${why}</p>` : composer({
-        placeholder: "Message", label: `Message ${c.name}`, busy: this.sending, max: MAX_TEXT, chars: this.chars, canSend: this.chars > 0 || !!next,
+      ${why ? html`<p class="vc-pill">${why}</p>` : character?.left ? html`<p class="vc-pill">${character.left.text} <a class="vc-link" href=${character.left.href}>${character.left.link}</a></p>` : composer({
+        placeholder: character?.placeholder ?? "Message", label: `Message ${c.name}`, busy: this.sending || !!character?.typing, max: MAX_TEXT, chars: this.chars, canSend: this.chars > 0 || !!next,
+        tool: this.canSuggest() ? html`<button type="button" class="wa-suggest-ask ${this.suggesting ? "is-busy" : ""}" aria-label=${this.suggesting ? "Mana is writing a reply" : "Suggest a reply"}
+          title=${this.suggesting ? "Mana is writing a reply" : "Suggest a reply"} ?disabled=${!!this.suggesting} @click=${() => void this.suggest()}><sc-icon name="lucide-sparkles"></sc-icon></button>` : nothing,
         onInput: () => {
           this.grow();
           this.chars = this.input?.value.trim().length ?? 0;
           this.sendError = "";
-          if (!this.chars && this.using.size && !this.sending) this.using = new Set();
         },
         onKey: (e) => this.onKey(e), onSend: () => void (this.chars > 0 || !next ? this.send() : this.sendCard(next)),
       })}
@@ -919,6 +920,7 @@ export class WhatsappConversation extends TailwindElement {
   private subtitle(): { text: string; error: boolean } {
     const c = this.chat;
     if (!c) return { text: "", error: false };
+    if (this.page?.character?.typing) return { text: "typing…", error: false };
     if (c.kind === "send-only") return { text: "Send-only: Mana sends here and doesn't read it", error: false };
     const live = this.status?.groups?.[c.name];
     const problem = readProblem(live?.result, waTitle({ name: c.name, title: this.config?.title ?? c.title }));

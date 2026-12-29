@@ -288,7 +288,7 @@ test("a text's menu copies it, a message that's only a link copies the link, and
 
 test("Replies says what the picked one does, and whose account answers", () => {
   assert.equal(repliesLine("off", "owner", true), "Mana stays quiet unless you call it.");
-  assert.equal(repliesLine("suggest", "owner", false), "Mana writes a reply, you send it.");
+  assert.equal(repliesLine("suggest", "owner", false), "When someone calls Mana, it writes an answer and you send it.");
   assert.equal(repliesLine("live", "owner", true), "Mana answers by itself when someone talks to it.");
   for (const r of ["off", "suggest", "live"] as const) assert.match(repliesLine(r, "shared", true), /its own account/, r);
   assert.equal(repliesLine("off", "mana", true), "Mana doesn't read this chat.");

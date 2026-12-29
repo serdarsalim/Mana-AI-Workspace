@@ -123,8 +123,6 @@ export interface IssueDone { task?: boolean; note?: string }
 /** What Mana found when it looked into a batch's issues in one project's code: still looking, why it couldn't, or what it
  *  says to the owner. Only the owner sees it. */
 export interface Look { project?: string; at?: number; running?: boolean; error?: string; text?: string }
-/** A reply Mana got ready with what it found, for the owner to put in the composer or discard. */
-export interface SuggestedReply { id: string; project?: string; at: number; text: string }
 /** What Mana did with a batch of incoming messages (chats.mjs has the list). */
 export type Outcome =
   /** sheets: the ones its rows are in, each row naming its own. look: one per project. key: the batch's, when it has an
@@ -192,11 +190,13 @@ export interface ChatPage {
   messages: PageMessage[];
   batches: Record<string, Outcome>;
   drafts: PageDraft[];
-  /** On the first page: the ones the owner hasn't sent or discarded, oldest first. */
-  suggested?: SuggestedReply[];
   /** Older messages are kept. */
   more: boolean;
+  character?: Character;
 }
+/** A contact an AI plays for the visitors of a website, who write to it here (public Mana's Gary; the watcher never
+ *  sends this). left: it answers no more, so this stands where the composer was, with a way on. */
+export interface Character { typing: boolean; placeholder: string; left?: { text: string; link: string; href: string } }
 export interface Preview { id: string; ts: number; sender: string; out: boolean; text: string; voice?: { status: VoiceStatus; seconds?: number }; draft?: DraftStatus }
 export interface ListChat extends ChatIdentity {
   name: string;
@@ -298,9 +298,9 @@ export interface ChatPatched {
 export const patchChat = (chat: string, change: { read: true } | { replies: Replies }, of: Account = account): Promise<Answer<ChatPatched>> =>
   ask("PATCH", "/api/whatsapp/chat", { chat, ...change }, of);
 
-/** The owner sent a suggested reply, or discarded it: the watcher stops giving it. */
-export const settleSuggested = (chat: string, id: string): Promise<Answer<{ ok: boolean }>> =>
-  ask("POST", "/api/whatsapp/w/suggested", { chat, id }, "owner");
+/** A reply the owner might send, written because he asked. Nothing is sent or kept. */
+export const suggestReply = (chat: string): Promise<Answer<{ ok: boolean; text?: string }>> =>
+  ask("POST", "/api/whatsapp/w/suggest", { chat }, "owner");
 
 // ── a chat's sheets ──────────────────────────────────────────────────────────────────────────────────────────
 // The owner's watcher keeps them for the chats of both accounts, so both asks go to his. The last answer per chat is

@@ -111,6 +111,13 @@ whatsapp-section {
 .wa-foot .vc-input { min-height: 40px; padding: 10px 16px; border-radius: 20px; background: var(--surface); }
 .wa-foot .vc-input:focus-visible { outline: 1px solid var(--accent); }
 .wa-foot .vc-send { width: 40px; height: 40px; }
+.wa-suggest-ask { flex: none; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 999px; background: none; color: var(--muted); cursor: pointer; }
+.wa-suggest-ask:hover:not(:disabled) { background: var(--hover); color: var(--ink); }
+.wa-suggest-ask sc-icon { width: 20px; height: 20px; }
+.wa-suggest-ask.is-busy { cursor: default; }
+.wa-suggest-ask.is-busy sc-icon { animation: wa-suggest-busy 1.2s ease-in-out infinite; }
+@keyframes wa-suggest-busy { 50% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .wa-suggest-ask.is-busy sc-icon { animation: none; opacity: .5; } }
 .wa-pick { flex: 1; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 24px; color: var(--muted); font-size: 15px; text-align: center; }
 .wa-pick p { margin: 0; }
 .wa-pick sc-icon { width: 30px; height: 30px; color: var(--accent); }
@@ -218,6 +225,7 @@ a.wa-tag:hover, .wa-tag[tabindex]:hover { background: color-mix(in srgb, var(--v
 .wa-suggest header { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; }
 .wa-suggest-label { min-width: 0; padding: 3px 10px; border-radius: 999px; background: var(--hover); font-size: 12px; line-height: 18px; font-weight: 600; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wa-suggest-text { display: block; width: 100%; box-sizing: border-box; min-height: 28px; max-height: 200px; margin: 4px 0 0; padding: 2px 6px 2px 0; border: 0; resize: none; overflow-y: auto; field-sizing: content; background: transparent; font: inherit; font-size: 16px; line-height: 21px; color: var(--ink); }
+.wa-suggest-more { flex: 1; font-size: 12px; color: var(--muted); }
 .wa-suggest-text:focus { outline: none; }
 .wa-suggest:focus-within { outline: 1px solid var(--accent); outline-offset: -1px; }
 .vc-row.is-muted .vc-bubble { opacity: .6; }

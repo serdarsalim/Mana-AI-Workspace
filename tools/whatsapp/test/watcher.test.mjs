@@ -230,7 +230,7 @@ test("Pause: a paused chat isn't read or triaged; on Resume what came in meanwhi
   }
 });
 
-test("Replies end to end, Live and no cockpit: an @mana gets Mana's answer on its own, a question to Alex a draft that waits for him", async () => {
+test("Replies end to end, Live and no cockpit: an @mana gets Mana's answer on its own, a question to Alex gets nothing", async () => {
   const dir = home();
   const T = Date.now();
   const g = JSON.parse(readFileSync(join(dir, "groups.json"), "utf8"));
@@ -250,28 +250,25 @@ test("Replies end to end, Live and no cockpit: an @mana gets Mana's answer on it
   child.stderr.on("data", (d) => { out += d; });
   const exited = new Promise((r) => child.on("close", (code) => r(code)));
   try {
-    for (let i = 0; i < 100 && !(out.includes("an answer for Alex to approve") && out.includes("send ") && out.includes("failed: no WhatsApp")); i++) await new Promise((r) => setTimeout(r, 100));
+    for (let i = 0; i < 100 && !(out.includes("send ") && out.includes("failed: no WhatsApp")); i++) await new Promise((r) => setTimeout(r, 100));
     assert.match(out, /replies Quote portal: Mana answers, 28 chars, draft \S+, from the thread alone \(\$0\.012\)/);
     assert.match(out, /send \S+ → "Quote portal": Mana's answer, on its own \(28 chars\)/);
-    assert.match(out, /draft \S+ → "Quote portal": an answer for Alex to approve \(18 chars\)/);
     assert.doesNotMatch(out, /triage Quote portal/, "neither waited for the triage's quiet window");
     const drafts = (await request(port, "/drafts")).json;
     const mana = drafts.find((d) => d.mana);
-    const ask = drafts.find((d) => !d.mana);
+    assert.equal(drafts.length, 1, "nothing is written in Alex's name by itself");
     assert.deepEqual([mana.text, mana.from, mana.by, mana.auto, mana.answers, mana.status, mana.error], ["Mana: Pro paket ayda 40 EUR.", "mana", "auto:mana", true, "fixture-mana", "failed", "no WhatsApp in fixture mode"]);
-    assert.deepEqual([ask.text, ask.from, ask.by, ask.auto, ask.answers, ask.status], ["Evet, yarın 15:00.", "mana", null, false, "fixture-ask", "pending"], "the draft answer waits for Alex");
     const sent = readFileSync(join(dir, "work", "sent.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
     assert.deepEqual(sent.map((l) => [l.mana, l.auto, l.by, l.answers, l.status]), [[true, true, "auto:mana", "fixture-mana", "failed"]], "an @mana answer is logged as automatic");
-    // Telegram: the failed send, as any send nobody was asked about; the draft answer, as any draft.
+    // Telegram: the failed send, as any send nobody was asked about.
     assert.match(out, /it would have sent:\n\*Quote portal\*: Not sent: /);
-    assert.match(out, /it would have sent:\nDraft ready to review in \*Quote portal\*\./);
     const call = JSON.parse(readFileSync(join(dir, "claude-call.json"), "utf8"));
     const flag = (k) => call.args[call.args.indexOf(k) + 1];
     assert.deepEqual([flag("--max-budget-usd"), flag("--tools"), call.args.includes("--mcp-config")], ["0.25", "", false], "no tools, the reply cap");
     const page = (await request(port, `/messages?chat=${encodeURIComponent("Quote portal")}`)).json;
-    assert.deepEqual(page.drafts.filter((d) => d.status === "pending").map((d) => [d.answers, d.asker]), [["fixture-ask", "Murat"]]);
+    assert.deepEqual(page.drafts.filter((d) => d.status === "pending").map((d) => d.id), []);
     const state = JSON.parse(readFileSync(join(dir, "state.json"), "utf8"));
-    assert.deepEqual(state.messages.map((m) => [m.id, !!m.mana?.draft, !!m.ask?.draft]), [["fixture-mana", true, false], ["fixture-ask", false, true]]);
+    assert.deepEqual(state.messages.map((m) => [m.id, !!m.mana?.draft, !!m.ask?.draft]), [["fixture-mana", true, false], ["fixture-ask", false, false]]);
   } finally {
     child.kill("SIGTERM");
     assert.equal(await exited, 0, out);

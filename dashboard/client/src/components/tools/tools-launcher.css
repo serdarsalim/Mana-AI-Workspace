@@ -86,7 +86,8 @@ tools-launcher .mana-launcher-icon[data-colour="pink"] { --app-colour: var(--nsc
 tools-launcher .mana-launcher-icon[data-colour="violet"] { --app-colour: var(--nsc-violet); }
 tools-launcher .mana-launcher-icon[data-colour="slate"] { --app-colour: var(--nsc-slate); }
 tools-launcher .mana-launcher-icon[data-colour="teal"] { --app-colour: var(--nsc-teal); }
-tools-launcher .mana-launcher-label { max-width: 100%; text-align: center; font-size: 13px; font-weight: 500; line-height: 16px; overflow-wrap: anywhere; }
+/* A little wider than its column, so a two-word name stays on one line on a phone and off the icon below. */
+tools-launcher .mana-launcher-label { max-width: calc(100% + 14px); margin-inline: -7px; text-align: center; font-size: 13px; font-weight: 500; line-height: 16px; overflow-wrap: anywhere; }
 tools-launcher .mana-launcher-app:hover, tools-launcher .mana-launcher-edit:hover { background-color: var(--hover); }
 tools-launcher .mana-launcher-app:active .mana-launcher-icon { filter: brightness(.9); box-shadow: inset 0 1px 4px rgb(0 0 0 / .16), 0 1px 2px rgb(0 0 0 / .1); }
 tools-launcher :is(.mana-launcher-app, .mana-launcher-edit):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

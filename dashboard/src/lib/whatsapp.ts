@@ -231,7 +231,7 @@ export const UPSTREAM_HEADER = "x-mana-upstream";
 // opens every chat before it answers; Cloudflare gives up at 100 s. A search types into WhatsApp's search box and
 // waits for its results, after any read or send that holds Chrome; resolving opens the chat a search found. A sheet he
 // says belongs to a chat is read on Google first. An issue he places is written up by Claude, then filed.
-const SLOW: Record<string, number> = { "/sheets": 10_000, "/sheets/decide": 30_000, "/places": 10_000, "/place": 90_000, "/access": 10_000, "/status": 10_000, "/qr.png": 10_000, "/shot.png": 10_000, "/poll": 90_000, "/search": 45_000, "/resolve": 75_000 };
+const SLOW: Record<string, number> = { "/sheets": 10_000, "/sheets/decide": 30_000, "/places": 10_000, "/place": 90_000, "/suggest": 90_000, "/access": 10_000, "/status": 10_000, "/qr.png": 10_000, "/shot.png": 10_000, "/poll": 90_000, "/search": 45_000, "/resolve": 75_000 };
 export const timeoutFor = (path: string): number => SLOW[path] ?? PROXY_TIMEOUT_MS;
 const MAX_BODY = 64 * 1024;
 // A watcher page (approve) runs on the cockpit's origin: nothing from elsewhere, no framing, its link's key never

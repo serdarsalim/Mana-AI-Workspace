@@ -19,7 +19,7 @@ import { internalToolHref } from "@/lib/tool-routes";
 import { appIconSrc } from "@/lib/app-icons";
 import { SETTINGS_TILE, SPOTS_KEY, everyApp, searchApps, tileColour } from "@/lib/app-list";
 import { overSidebar, sendPin, PIN_DROP, PIN_HOVER } from "@/lib/sidebar-pin";
-import { backgroundStore, CAN_CHOOSE_BACKGROUND, changeBackground, pageTheme, refreshBackground, toolsBackground } from "@/lib/tools-background";
+import { backgroundStore, changeBackground, pageTheme, refreshBackground, toolsBackground } from "@/lib/tools-background";
 import "./tools-wallpaper";
 import "./tools-launcher.css";
 
@@ -292,7 +292,7 @@ export class ToolsLauncher extends TailwindElement {
 
   /** Right-click beside the apps (a long press on Android). */
   private showBackgroundMenu(e: MouseEvent): void {
-    if (!CAN_CHOOSE_BACKGROUND || (e.target as Element).closest("a, button, .mana-launcher-search")) return;
+    if ((e.target as Element).closest("a, button, .mana-launcher-search")) return;
     e.preventDefault();
     this.dismissMenu?.();
     this.dismissMenu = openToolContextMenu({
@@ -309,7 +309,7 @@ export class ToolsLauncher extends TailwindElement {
   }
 
   protected override updated(): void {
-    if (!CAN_CHOOSE_BACKGROUND || !backgroundStore.getState().choosing) return;
+    if (!backgroundStore.getState().choosing) return;
     import("./tools-background-picker").then((m) => m.showBackgroundPicker())
       .catch(() => backgroundStore.setState({ choosing: null, error: "The background picker couldn't open. Try again." }));
   }
@@ -386,7 +386,7 @@ export class ToolsLauncher extends TailwindElement {
           <h2 class="sr-only">Tools</h2>
           ${this.editing ? html`
           <div class="mana-launcher-heading">
-            ${CAN_CHOOSE_BACKGROUND ? html`<button type="button" class="mana-launcher-edit" @click=${() => this.pickBackground()}>Background</button>` : nothing}
+            <button type="button" class="mana-launcher-edit" @click=${() => this.pickBackground()}>Background</button>
             <button type="button" class="mana-launcher-edit" aria-pressed=${this.editing}
               ?disabled=${this.saving} @click=${() => { this.cancelPress?.(); this.dismissMenu?.(); this.stopArranging(); }}>
               Done

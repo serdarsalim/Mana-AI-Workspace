@@ -26,7 +26,7 @@ function world(answers) {
 const fails = (message, o) => Object.assign(new Error(message), { retry: false, started: true, why: "", ...o });
 
 test("a look per project: asked with the chat's messages, its words told, and a line for the page", async () => {
-  const w = world([{ ok: true, text: "It's there already.", reply: "Under Settings.", items: [{ n: 1, kind: "exists", says: "x" }], costUsd: 0.4 }]);
+  const w = world([{ ok: true, text: "It's there already.", items: [{ n: 1, kind: "exists", says: "x" }], costUsd: 0.4 }]);
   assert.equal(w.add([issue(), issue({ no: 7, known: true, answer: "Use the menu" }), issue({ app: { id: 2, name: "Booking site" }, plan: { title: "t" } }), issue({ app: undefined }), issue({ asked: true }), issue({ closes: true, updated: true })]), 2);
   assert.deepEqual(await looksReady(w.ctx), { nextAt: Infinity });
   assert.equal(w.asked.length, 2);
@@ -36,8 +36,8 @@ test("a look per project: asked with the chat's messages, its words told, and a 
   // Alex's own under his full name, whatever WhatsApp calls him: the reply is written as he writes.
   assert.deepEqual(b.messages, [{ id: "m1", at: 1, sender: "Dana", text: "text m1" }, { id: "m2", at: 2, sender: "Alex Morgan", text: "On it" }, { id: "m3", at: 3, sender: "Dana", text: "text m3\nhttps://q.example/1" }]);
   assert.equal("plan" in w.asked[1].issues[0], false);
-  assert.deepEqual(w.lines[0], { at: new Date(1000).toISOString(), group: "Ops", ids: ["m1", "m3"], key: "k1", look: { project: "Quote portal", at: 1000, text: "It's there already.", reply: "Under Settings.", items: [{ n: 1, kind: "exists", says: "x" }] }, costUsd: 0.4 });
-  assert.equal(w.pings[0], "Quote portal: It's there already.\n\nA reply for Dana\nUnder Settings.");
+  assert.deepEqual(w.lines[0], { at: new Date(1000).toISOString(), group: "Ops", ids: ["m1", "m3"], key: "k1", look: { project: "Quote portal", at: 1000, text: "It's there already.", items: [{ n: 1, kind: "exists", says: "x" }] }, costUsd: 0.4 });
+  assert.equal(w.pings[0], "Quote portal: It's there already.");
   assert.deepEqual([w.state.looks, w.moved], [{}, 2]);
 });
 
