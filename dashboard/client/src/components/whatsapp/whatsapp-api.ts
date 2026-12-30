@@ -110,6 +110,8 @@ export interface PageMessage {
   reactions?: string[];
   /** The key of what Mana did with it, in the page's batches. */
   batch?: string;
+  /** The group's own line, such as who was added: a pill in the middle, from nobody. */
+  notice?: boolean;
   /** The draft it went out as. dev: the dev copy only pretended to send it. */
   /** approval: the owner's words approving it in an agent's chat, when it went out on those. mana: Mana's answer to an
    *  @mana, sent on its own (a chat's Replies); answers: the message a Replies draft answered. */
@@ -194,9 +196,25 @@ export interface ChatPage {
   more: boolean;
   character?: Character;
 }
-/** A contact an AI plays for the visitors of a website, who write to it here (public Mana's Gary; the watcher never
- *  sends this). left: it answers no more, so this stands where the composer was, with a way on. */
-export interface Character { typing: boolean; placeholder: string; left?: { text: string; link: string; href: string } }
+/** A contact or a group an AI plays for the visitors of a website, who write to it here (public Mana's sample chats; the
+ *  watcher never sends this). */
+export interface Character {
+  typing: boolean;
+  /** Who types, when the chat says: the dots stand under their name. */
+  who?: { name: string; avatar?: string };
+  /** It takes a message while someone types. */
+  free?: boolean;
+  placeholder: string;
+  /** It takes no message now, so this stands where the composer was, with a way on when there is one. No text: nothing
+   *  stands there. */
+  left?: { text?: string; link?: string; href?: string };
+  /** The chat opens at its first message, to be read from there. */
+  top?: boolean;
+  /** Milliseconds until it goes on by itself, so the page reads it again then. */
+  next?: number;
+  /** What it wants to hear about, once each: the reader reached the end, began to type, opened the chat (POST /w/cue). */
+  cues?: ReadonlyArray<"end" | "typing" | "open">;
+}
 export interface Preview { id: string; ts: number; sender: string; out: boolean; text: string; voice?: { status: VoiceStatus; seconds?: number }; draft?: DraftStatus }
 export interface ListChat extends ChatIdentity {
   name: string;
@@ -443,8 +461,9 @@ export function newChat(name: string): WatchedChat {
   return { name, replies: "off", voice: "me" };
 }
 
-export const messagesUrl = (chat: string, n: number, before = "") =>
-  `/api/whatsapp/w/messages?chat=${encodeURIComponent(chat)}&n=${n}${before ? `&before=${encodeURIComponent(before)}` : ""}`;
+/** opening: the first read since the chat was opened. */
+export const messagesUrl = (chat: string, n: number, before = "", opening = false) =>
+  `/api/whatsapp/w/messages?chat=${encodeURIComponent(chat)}&n=${n}${before ? `&before=${encodeURIComponent(before)}` : ""}${opening ? "&opening=1" : ""}`;
 
 let me: Promise<string> | null = null;
 /** The signed-in login, for a draft's `by`. */

@@ -26,14 +26,14 @@ import { composer } from "./composer";
 import { chatType, cleanPhone, phoneOf, sheetLink, waTitle } from "@shared/lib/whatsapp-model";
 import {
   DEMO_TOAST, MAX_TEXT, ask, clock, dayName, decideAccess, duration, markSeen, messagesUrl, myLogin, readProblem, working,
-  type AccessDecision, type ChatPage, type Gate, type IssueDone, type ListChat, type Look, type Outcome, type PageDraft, type PageMessage, type PageVoice, type ReplyKind, type WatchedChat, type WatcherStatus,
+  type AccessDecision, type Character, type ChatPage, type Gate, type IssueDone, type ListChat, type Look, type Outcome, type PageDraft, type PageMessage, type PageVoice, type ReplyKind, type WatchedChat, type WatcherStatus,
   currentAccount, suggestReply,
 } from "./whatsapp-api";
 import { quoteInChat } from "@/lib/row-text-actions";
 import "./whatsapp-place";
 import "@/components/ui/sc-tooltip";
 import { openMenu, type MenuEntry } from "@/components/ui/open-menu";
-import { BTN_PRIMARY, BTN_QUIET, BTN_SECONDARY, chatAvatar, linkify, messageAttachment, senderAvatar } from "./whatsapp-ui";
+import { BTN_PRIMARY, BTN_QUIET, BTN_SECONDARY, chatAvatar, linkify, messageAttachment, senderAvatar, senderColours } from "./whatsapp-ui";
 import { filedLines, messageMenu, noteInChat, notSent, repeatsNote, voiceView, withReply, type FiledIn, type FiledIssue, type FiledWhat, type MenuItem } from "./whatsapp-view";
 import { onFrontPage } from "@/lib/desktop";
 
@@ -150,11 +150,13 @@ export class WhatsappConversation extends TailwindElement {
   private closeMenu?: () => void;
   /** The open menu's, so the menu it replaced closing can't clear the new one's chevron. */
   private menuToken: object | null = null;
+  /** What a character was told about this chat since it opened (Character.cues). */
+  private cued = new Set<string>();
   private seq = 0;
   private fastUntil = 0;
   private lookUntil = 0;
   private fastTimer?: ReturnType<typeof setTimeout>;
-  private keep: { mode: "bottom" | "stay" | "older"; height: number; top: number } | null = null;
+  private keep: { mode: "top" | "bottom" | "stay" | "older"; height: number; top: number } | null = null;
   // The pane's width decides how many lines a transcript takes, so a resize measures them again.
   private resized = new ResizeObserver(() => this.measureCuts());
 
@@ -181,8 +183,14 @@ export class WhatsappConversation extends TailwindElement {
       this.expanded = new Set();
       this.fastUntil = 0;
       this.lookUntil = 0;
+      this.cued.clear();
       clearTimeout(this.fastTimer);
       if (this.input) { this.input.value = ""; this.chars = 0; this.grow(); }
+      void this.load();
+    } else if (changed.has("shown") && this.shown && changed.get("shown") === false && this.page?.character) {
+      // On a phone the list hides the chat and keeps it. To a character that is still the chat opened again.
+      this.page = null;
+      this.cued.clear();
       void this.load();
     } else if (changed.has("tick") && changed.get("tick") !== undefined) {
       void this.load();
@@ -197,7 +205,12 @@ export class WhatsappConversation extends TailwindElement {
     const s = this.keep;
     if (!log || !s) return;
     this.keep = null;
-    if (s.mode === "bottom") log.scrollTop = log.scrollHeight;
+    if (s.mode === "top") log.scrollTop = 0;
+    else if (s.mode === "bottom") {
+      log.scrollTop = log.scrollHeight;
+      // The tags in the bubbles draw a moment later and can add a line.
+      requestAnimationFrame(() => { log.scrollTop = log.scrollHeight; });
+    }
     else if (s.mode === "older") log.scrollTop = log.scrollHeight - s.height + s.top;
   }
 
@@ -217,7 +230,7 @@ export class WhatsappConversation extends TailwindElement {
     const seq = ++this.seq;
     const shown = this.page?.messages.length ?? 0;
     const n = Math.min(MAX_N, Math.max(PAGE_N, shown));
-    const a = await ask<ChatPage>("GET", messagesUrl(chat.name, n));
+    const a = await ask<ChatPage>("GET", messagesUrl(chat.name, n, "", !this.page));
     if (seq !== this.seq || chat.name !== this.chat?.name) return;
     if (!a.ok || !a.data) {
       this.error = a.status === 404 ? "This chat isn't watched or sent to any more." : a.error;
@@ -225,8 +238,10 @@ export class WhatsappConversation extends TailwindElement {
     }
     const log = this.log;
     const atBottom = !log || log.scrollHeight - log.scrollTop - log.clientHeight < 80;
-    this.keep = { mode: !this.page || atBottom ? "bottom" : "stay", height: 0, top: 0 };
+    const opened = !this.page;
+    this.keep = { mode: opened && a.data.character?.top ? "top" : opened || atBottom ? "bottom" : "stay", height: 0, top: 0 };
     this.page = a.data;
+    if (opened) void this.cue("open");
     this.error = "";
     this.seen();
     this.schedule();
@@ -256,16 +271,32 @@ export class WhatsappConversation extends TailwindElement {
   }
 
   /** While a message is on its way (an approved draft), the chat is read every few seconds, for two minutes at most, and
-   *  while a character types (Character). While Mana looks into a batch's issues, which takes minutes, now and then, for a quarter of an hour. */
+   *  while a character types or has more to say (Character). While Mana looks into a batch's issues, which takes minutes, now and then, for a quarter of an hour. */
   private schedule(): void {
     clearTimeout(this.fastTimer);
     const flying = this.page?.drafts.some((d) => d.status === "approved");
     const looking = Object.values(this.page?.batches ?? {}).some((b) => looksOf(b).some((l) => l.running));
     if (looking) this.lookUntil ||= Date.now() + LOOK_FOR_MS;
     else this.lookUntil = 0;
-    const wait = this.page?.character?.typing ? TYPING_MS : flying && Date.now() <= this.fastUntil ? FAST_MS : looking && Date.now() <= this.lookUntil ? LOOK_MS : 0;
+    const next = this.page?.character?.next;
+    const wait = next !== undefined ? Math.max(100, next + 20) : this.page?.character?.typing ? TYPING_MS : flying && Date.now() <= this.fastUntil ? FAST_MS : looking && Date.now() <= this.lookUntil ? LOOK_MS : 0;
     if (!wait) return;
     this.fastTimer = setTimeout(() => { if (document.visibilityState === "visible") void this.load(); else this.schedule(); }, wait);
+  }
+
+  /** Tells a character what the reader did, when it asked to hear about it (Character.cues), and reads what it says. */
+  private async cue(what: "end" | "typing" | "open"): Promise<void> {
+    const chat = this.chat;
+    if (!chat || !this.page?.character?.cues?.includes(what) || this.cued.has(what)) return;
+    this.cued.add(what);
+    await ask("POST", "/api/whatsapp/w/cue", { chat: chat.name, cue: what });
+    if (chat.name === this.chat?.name) void this.load();
+  }
+
+  /** The reader is at the last message. */
+  private onScroll(): void {
+    const log = this.log;
+    if (this.page?.character?.cues?.includes("end") && log && this.shown && visible(this) && log.scrollHeight - log.scrollTop - log.clientHeight < 24) void this.cue("end");
   }
 
   /** The newest message counts as read here, while the chat is in view. */
@@ -279,10 +310,16 @@ export class WhatsappConversation extends TailwindElement {
 
   // ── acting ─────────────────────────────────────────────────────────────────────────────────────────────────
 
+  /** A character is writing its answer, so it takes no message until it's there. */
+  private busyCharacter(): boolean {
+    const c = this.page?.character;
+    return !!c?.typing && !c.free;
+  }
+
   private async send(): Promise<void> {
     const chat = this.chat;
     const text = this.input?.value.trim() ?? "";
-    if (!chat || !text || this.sending || this.page?.character?.typing) return;
+    if (!chat || !text || this.sending || this.busyCharacter()) return;
     this.sending = true;
     this.sendError = "";
     const a = await ask<{ ok: boolean; draft?: PageDraft; character?: true }>("POST", "/api/whatsapp/w/send", { chat: chat.name, text, ...(this.replyTo ? { replyTo: this.replyTo.id } : {}) });
@@ -509,10 +546,10 @@ export class WhatsappConversation extends TailwindElement {
   /** A bubble: the chevron that opens its menu in the corner, with the same menu on a right-click, when the menu holds
    *  something (messageMenu); its body; its footer, its tags and then its time. No whitespace between its parts: the
    *  bubble keeps its text's line breaks (white-space: pre-wrap). key: the bubble's, for its menu (a message's id,
-   *  "draft:<id>"). */
-  private bubble(key: string, side: "in" | "out", all: MenuItem[], body: unknown, foot: unknown, m?: PageMessage) {
+   *  "draft:<id>"). face: its sender's picture, beside its foot in a group. */
+  private bubble(key: string, side: "in" | "out", all: MenuItem[], body: unknown, foot: unknown, m?: PageMessage, face: unknown = nothing) {
     // Reply needs a message to quote and a chat he can send in: without them a menu of only Reply would open empty.
-    const items = all.filter((it) => it.action !== "reply" || (!!m && !this.cantSend()));
+    const items = all.filter((it) => it.action !== "reply" || (!!m && !this.cantSend() && !this.page?.character?.left));
     const entries = () => this.entries(items, m);
     const open = this.menuFor === key;
     const chevron = items.length
@@ -521,7 +558,7 @@ export class WhatsappConversation extends TailwindElement {
         ><sc-icon name="lucide-chevron-down" aria-hidden="true"></sc-icon></button>`
       : nothing;
     return html`<div class="vc-bubble" @contextmenu=${(e: MouseEvent) => { if (items.length) this.onBubbleMenu(e, key, side, entries); }}
-      >${chevron}${body}<span class="vc-stamp">${foot}</span></div>`;
+      >${face}${chevron}${body}<span class="vc-stamp">${foot}</span></div>`;
   }
 
   // ── what Mana did ──────────────────────────────────────────────────────────────────────────────────────────
@@ -678,8 +715,9 @@ export class WhatsappConversation extends TailwindElement {
   }
 
   /** A message: its bubble, with what Mana did about its batch (on the batch's last message), what Replies didn't do
-   *  and who sent it as tags beside its time; under it what the batch became. */
-  private message(m: PageMessage, start: boolean, named: boolean, lastOfBatch: boolean) {
+   *  and who sent it as tags beside its time; under it what the batch became. In a group (colour) a run by one member opens
+   *  with their name and ends with their picture and the bubble's tail, as in WhatsApp. */
+  private message(m: PageMessage, start: boolean, end: boolean, colour: number | undefined, lastOfBatch: boolean) {
     const side = m.out ? "out" : "in";
     const dev = m.sent?.dev === true;
     const batch = lastOfBatch && m.batch ? this.page?.batches[m.batch] : undefined;
@@ -688,10 +726,11 @@ export class WhatsappConversation extends TailwindElement {
       ...(m.reply ? replyTags(m.reply) : []),
       ...(m.sent?.by === "mana" && !dev ? [sentTag(m.sent)] : []),
     ];
-    const showSender = named && !m.out;
-    return html`<div class="vc-row is-${side} ${start ? "is-start" : ""} ${showSender ? "wa-group-message" : ""}">
-        ${start && showSender && m.sender ? html`${senderAvatar(m.sender, m.avatar)}<span class="vc-who">${m.sender}</span>` : nothing}
-        ${this.bubble(m.id, side, messageMenu(m, { raise: this.canRaise(m), ask: this.assistant && !import.meta.env.VITE_DEMO }), this.body(m), html`${this.tags(tags)}${dev ? DEV_MARK : nothing}${clock(m.ts)}`, m)}
+    const member = colour !== undefined && !m.out && m.sender;
+    const name = start && member ? html`<span class="wa-name" style=${`color: var(--who-${colour})`}>${m.sender}</span>` : nothing;
+    return html`<div class="vc-row is-${side} ${start ? "is-start" : ""} ${end ? "is-end" : ""} ${colour !== undefined && !m.out ? "wa-group-message" : ""}">
+        ${this.bubble(m.id, side, messageMenu(m, { raise: this.canRaise(m), ask: this.assistant && !import.meta.env.VITE_DEMO }), html`${name}${this.body(m)}`, html`${this.tags(tags)}${dev ? DEV_MARK : nothing}${clock(m.ts)}`, m,
+          end && member ? senderAvatar(m.sender, m.avatar) : nothing)}
         ${m.reactions?.length ? html`<span class="wa-reactions" aria-label=${`Reactions: ${m.reactions.join(" ")}`}>${m.reactions.join(" ")}</span>` : nothing}
         ${batch ? this.did(batch) : nothing}
       </div>`;
@@ -700,12 +739,12 @@ export class WhatsappConversation extends TailwindElement {
   /** A message of the owner's that went out but isn't read back from the chat yet (the dev copy's pretend sends among
    *  them), with who sent it when it wasn't him. One that never went out is left out of the chat (notSent); should
    *  that test let one through, it shows muted, with its status as its tag and no error. */
-  private decided(d: PageDraft, start: boolean) {
+  private decided(d: PageDraft, start: boolean, end: boolean) {
     const sent = d.status === "sent";
     const dev = sent && d.dev === true;
     const tags: Tag[] = sent ? (d.direct || dev ? [] : [sentTag(d)])
       : [d.status === "expired" ? { icon: "clock", label: "Expired" } : { icon: "x", label: d.status === "rejected" ? "Skipped" : "Not sent" }];
-    return html`<div class="vc-row is-out ${start ? "is-start" : ""} ${sent ? "" : "is-muted"}">
+    return html`<div class="vc-row is-out ${start ? "is-start" : ""} ${end ? "is-end" : ""} ${sent ? "" : "is-muted"}">
       ${this.bubble(`draft:${d.id}`, "out", messageMenu({ text: d.text }), sent ? this.draftText(d) : html`<span class="vc-text">${d.text}</span>`, html`${this.tags(tags)}${dev ? DEV_MARK : nothing}${clock(draftAt(d))}`)}
     </div>`;
   }
@@ -715,8 +754,8 @@ export class WhatsappConversation extends TailwindElement {
   }
 
   /** A draft approved and on its way: his bubble already, Sending… where the time will be. */
-  private approvedBubble(d: PageDraft, start: boolean) {
-    return html`<div class="vc-row is-out ${start ? "is-start" : ""}">
+  private approvedBubble(d: PageDraft, start: boolean, end: boolean) {
+    return html`<div class="vc-row is-out ${start ? "is-start" : ""} ${end ? "is-end" : ""}">
       ${this.bubble(`draft:${d.id}`, "out", messageMenu({ text: d.text }), this.draftText(d), html`${d.dev ? DEV_MARK : nothing}Sending…`)}
     </div>`;
   }
@@ -791,6 +830,14 @@ export class WhatsappConversation extends TailwindElement {
     return w ? html`<div class="wa-waiting">${keyed(w.id, this.card(w, this.waiting().length - 1))}</div>` : nothing;
   }
 
+  /** Three dots at the foot while a character types, beside its picture when the chat says who. The header says "typing…"
+   *  too, which is what a screen reader reads. */
+  private typingDots(who: Character["who"], named: boolean, start: boolean) {
+    return html`<div class="vc-row is-in is-end ${start ? "is-start" : ""} ${named ? "wa-group-message" : ""}" aria-hidden="true">
+      <div class="vc-bubble wa-dots">${named && who ? senderAvatar(who.name, who.avatar) : nothing}<i></i><i></i><i></i></div>
+    </div>`;
+  }
+
   private renderLog() {
     const p = this.page;
     if (!p) {
@@ -805,7 +852,7 @@ export class WhatsappConversation extends TailwindElement {
       // Drafts that never went out are left out (notSent): the chat shows what's in WhatsApp.
       ...p.drafts.filter((d) => !OPEN.has(d.status) && !notSent(d)).map((d) => ({ t: draftAt(d), d })),
     ].sort((a, b) => a.t - b.t);
-    const waiting = p.drafts.filter((d) => d.status === "approved").map((d) => ({ t: d.createdAt, draw: (start: boolean) => this.approvedBubble(d, start) }))
+    const waiting = p.drafts.filter((d) => d.status === "approved").map((d) => ({ t: d.createdAt, draw: (start: boolean, end: boolean) => this.approvedBubble(d, start, end) }))
       .sort((a, b) => a.t - b.t);
     // Names over the bubbles only where more than one person writes.
     const named = p.chat.type === "group" || this.chat?.type === "group" || new Set(p.messages.filter((m) => !m.out && m.sender).map((m) => m.sender)).size > 1;
@@ -813,22 +860,38 @@ export class WhatsappConversation extends TailwindElement {
     let day = "";
     let prev: { side: string; who: string } | null = null;
     const index = new Map(p.messages.map((m, i) => [m.id, i]));
-    for (const it of items) {
+    const sideOf = (it: Item) => (it.m && !it.m.out ? "in" : "out");
+    const whoOf = (it: Item) => (it.m && !it.m.out ? it.m.sender : "");
+    const types = p.character?.typing ? p.character : undefined;
+    const colours = named ? senderColours(p.messages.filter((m) => !m.out && m.sender).map((m) => m.sender)) : undefined;
+    for (const [i, it] of items.entries()) {
       const d = dayName(it.t);
+      if (it.m?.notice) {
+        if (d !== day) { out.push(html`<p class="wa-day">${d}</p>`); day = d; }
+        out.push(html`<p class="wa-day">${it.m.text}</p>`);
+        prev = null;
+        continue;
+      }
       if (d !== day) { out.push(html`<p class="wa-day">${d}</p>`); day = d; prev = null; }
-      const side = it.m ? (it.m.out ? "out" : "in") : "out";
-      const who = it.m && !it.m.out ? it.m.sender : "";
+      const side = sideOf(it);
+      const who = whoOf(it);
       const start = !prev || prev.side !== side || prev.who !== who;
       prev = { side, who };
-      if (it.m) out.push(this.message(it.m, start, named, lastOf.get(it.m.batch ?? "") === index.get(it.m.id)));
-      else out.push(this.decided(it.d, start));
+      const next = items[i + 1];
+      const end = next ? sideOf(next) !== side || whoOf(next) !== who || !!next.m?.notice || dayName(next.t) !== d
+        : side === "out" ? !waiting.length : !(types && !waiting.length && (types.who?.name ?? (named ? "" : who)) === who);
+      if (it.m) out.push(this.message(it.m, start, end, colours && (colours.get(it.m.sender) ?? 0), lastOf.get(it.m.batch ?? "") === index.get(it.m.id)));
+      else out.push(this.decided(it.d, start, end));
     }
-    waiting.forEach((w, i) => out.push(w.draw(i === 0 && prev?.side !== "out")));
+    waiting.forEach((w, i) => out.push(w.draw(i === 0 && prev?.side !== "out", i === waiting.length - 1)));
+    const last = waiting.length ? null : prev;
+    const typing = types ? this.typingDots(types.who, named, last?.side !== "in" || last.who !== (types.who?.name ?? (named ? "" : last.who))) : nothing;
     const empty = !items.length && !waiting.length;
-    return html`<div class="wa-log" role="log" aria-label=${`Messages in ${p.chat.name}`}>
+    return html`<div class="wa-log" role="log" @scroll=${this.onScroll} aria-label=${`Messages in ${p.chat.name}`}>
       ${p.more ? html`<button type="button" class="${BTN_SECONDARY} wa-older" ?disabled=${this.loadingOlder} @click=${() => void this.loadOlder()}>
         ${this.loadingOlder ? "Loading…" : "Show older messages"}</button>` : nothing}
       ${empty ? html`<p class="vc-pill">${p.chat.kind === "watched" ? "No messages yet." : "Nothing sent here yet."}</p>` : out}
+      ${typing}
       ${this.error ? html`<p class="vc-pill is-error" role="alert">${this.error}</p>` : nothing}
     </div>`;
   }
@@ -892,14 +955,15 @@ export class WhatsappConversation extends TailwindElement {
         <p><strong>Replying to ${this.replyTo.who}</strong><span>${this.replyTo.text}</span></p>
         <button type="button" class="wa-icon" aria-label="Cancel reply" @click=${() => { this.replyTo = null; this.input?.focus(); }}><sc-icon name="lucide-x"></sc-icon></button>
       </div>` : nothing}
-      ${why ? html`<p class="vc-pill">${why}</p>` : character?.left ? html`<p class="vc-pill">${character.left.text} <a class="vc-link" href=${character.left.href}>${character.left.link}</a></p>` : composer({
-        placeholder: character?.placeholder ?? "Message", label: `Message ${c.name}`, busy: this.sending || !!character?.typing, max: MAX_TEXT, chars: this.chars, canSend: this.chars > 0 || !!next,
+      ${why ? html`<p class="vc-pill">${why}</p>` : character?.left ? !character.left.text ? nothing : html`<p class="vc-pill">${character.left.text}${character.left.href ? html` <a class="vc-link" href=${character.left.href}>${character.left.link}</a>` : nothing}</p>` : composer({
+        placeholder: character?.placeholder ?? "Message", label: `Message ${c.name}`, busy: this.sending || this.busyCharacter(), max: MAX_TEXT, chars: this.chars, canSend: this.chars > 0 || !!next,
         tool: this.canSuggest() ? html`<button type="button" class="wa-suggest-ask ${this.suggesting ? "is-busy" : ""}" aria-label=${this.suggesting ? "Mana is writing a reply" : "Suggest a reply"}
           title=${this.suggesting ? "Mana is writing a reply" : "Suggest a reply"} ?disabled=${!!this.suggesting} @click=${() => void this.suggest()}><sc-icon name="lucide-sparkles"></sc-icon></button>` : nothing,
         onInput: () => {
           this.grow();
           this.chars = this.input?.value.trim().length ?? 0;
           this.sendError = "";
+          if (this.chars) void this.cue("typing");
         },
         onKey: (e) => this.onKey(e), onSend: () => void (this.chars > 0 || !next ? this.send() : this.sendCard(next)),
       })}
@@ -920,7 +984,7 @@ export class WhatsappConversation extends TailwindElement {
   private subtitle(): { text: string; error: boolean } {
     const c = this.chat;
     if (!c) return { text: "", error: false };
-    if (this.page?.character?.typing) return { text: "typing…", error: false };
+    if (this.page?.character?.typing) return { text: this.page.character.who ? `${this.page.character.who.name} is typing…` : "typing…", error: false };
     if (c.kind === "send-only") return { text: "Send-only: Mana sends here and doesn't read it", error: false };
     const live = this.status?.groups?.[c.name];
     const problem = readProblem(live?.result, waTitle({ name: c.name, title: this.config?.title ?? c.title }));

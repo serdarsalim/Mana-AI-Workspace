@@ -38,6 +38,23 @@ export function senderAvatar(name: string, key?: string) {
   }} />`) : nothing}${initials || html`<sc-icon name="lucide-user"></sc-icon>`}</span>`;
 }
 
+/** A colour for each member of a group, as WhatsApp gives them (.wa-name, --who-0 to 7): by their name, moved on when
+ *  another member of this chat has it already. */
+const COLOURS = 8;
+export function senderColours(names: Iterable<string>): Map<string, number> {
+  const out = new Map<string, number>();
+  const taken = new Set<number>();
+  for (const name of [...new Set(names)].sort()) {
+    let hash = 0;
+    for (const char of name) hash = (Math.imul(hash, 31) + char.codePointAt(0)!) >>> 0;
+    let c = hash % COLOURS;
+    for (let i = 0; i < COLOURS && taken.has(c); i++) c = (c + 1) % COLOURS;
+    taken.add(c);
+    out.set(name, c);
+  }
+  return out;
+}
+
 export function messageAttachment(file: PageAttachment) {
   if (!file.key) return html`<span class="wa-attachment-label">${file.name || "Attachment unavailable"}</span>`;
   const url = attachmentUrl(file.key);

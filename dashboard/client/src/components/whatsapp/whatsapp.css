@@ -5,7 +5,7 @@ whatsapp-section {
   display: flex;
   min-height: 0;
   container-type: inline-size;
-  --vc-paper: var(--bg);
+  --vc-paper: #f5f1eb;
   --vc-in: var(--surface);
   --vc-out: #d9fdd2;
   --wa-out-stamp: #3a5947;
@@ -18,8 +18,14 @@ whatsapp-section {
   --wa-pane-divider: rgb(0 0 0 / 10%);
   --wa-row-divider: rgb(0 0 0 / 6%);
   --wa-header-shadow: 0 1px 4px rgb(10 10 10 / 12%);
+  --wa-bubble-edge: 0 1px 1px rgb(11 20 26 / 9%);
+  /* The members' names in a group, each its own colour (senderColours). All read on the white bubble. */
+  --who-0: #15794c; --who-1: #8d5f17; --who-2: #5b45d6; --who-3: #b42f55; --who-4: #0a7486; --who-5: #b04a12; --who-6: #8a35b0; --who-7: #2f639c;
 }
 [data-theme="dark"] whatsapp-section {
+  --vc-paper: var(--bg);
+  --wa-bubble-edge: none;
+  --who-0: #5fce9a; --who-1: #dcae62; --who-2: #a99bff; --who-3: #ff8fab; --who-4: #5cc9da; --who-5: #ff9f6b; --who-6: #d394f2; --who-7: #8abaf0;
   --vc-in: color-mix(in srgb, var(--ink) 5%, var(--surface));
   --vc-out: #1a5943;
   --wa-out-stamp: #bfd7ca;
@@ -121,15 +127,27 @@ whatsapp-section {
 .wa-pick { flex: 1; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 24px; color: var(--muted); font-size: 15px; text-align: center; }
 .wa-pick p { margin: 0; }
 .wa-pick sc-icon { width: 30px; height: 30px; color: var(--accent); }
-.wa-log .vc-row:is(.is-in, .is-out) .vc-bubble { padding: 8px 12px; border-radius: 14px; font-size: 15.5px; line-height: 22px; }
-.wa-log .vc-stamp { font-variant-numeric: tabular-nums; }
+.wa-log .vc-row:is(.is-in, .is-out) .vc-bubble { max-width: min(80%, 42rem); padding: 8px 12px; border-radius: 13px; box-shadow: var(--wa-bubble-edge); font-size: 15.5px; line-height: 22px; }
+.wa-log .vc-row.is-start { padding-top: 10px; }
+/* The last bubble of a run has WhatsApp's tail at its foot, on its sender's side. */
+.wa-log .vc-row.is-end .vc-bubble { isolation: isolate; }
+.wa-log .vc-row.is-end .vc-bubble::before { content: ""; position: absolute; z-index: -1; bottom: 0; left: -6px; width: 20px; height: 15px; background: var(--wa-bubble); clip-path: path("M6 0 C6 8 4.5 12 .6 14.2 C.2 14.5 .3 15 .9 15 L20 15 L20 0 Z"); }
+.wa-log .vc-row.is-out.is-end .vc-bubble::before { left: auto; right: -6px; transform: scaleX(-1); }
+.wa-name { display: block; margin-bottom: 1px; padding-inline-end: 22px; font-size: 14.5px; line-height: 20px; font-weight: 600; }
+.wa-log .vc-stamp { font-size: 12px; font-variant-numeric: tabular-nums; }
 .wa-log .is-out .vc-bubble { --vc-stamp: var(--wa-out-stamp); }
-.wa-group-message { position: relative; padding-inline-start: 38px; }
-.wa-group-message > .wa-avatar { position: absolute; left: 0; width: 28px; height: 28px; margin-top: 18px; }
+.wa-log .vc-row .wa-dots.vc-bubble { display: flex; gap: 4px; padding: 14px 13px; }
+.wa-dots i { width: 7px; height: 7px; border-radius: 999px; background: var(--vc-stamp); animation: wa-dot 1.2s ease-in-out infinite; }
+.wa-dots i:nth-child(2) { animation-delay: .15s; }
+.wa-dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes wa-dot { 0%, 60%, 100% { opacity: .35; } 30% { opacity: 1; transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .wa-dots i { animation: none; opacity: .6; } }
+.wa-group-message { padding-inline-start: 40px; }
+.wa-group-message .vc-bubble > .wa-avatar { position: absolute; left: -40px; bottom: 0; width: 30px; height: 30px; white-space: normal; }
 .wa-sender { display: grid; place-items: center; color: var(--ink-2); font-size: 11px; font-weight: 600; line-height: 1; }
 .wa-sender > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .wa-sender > img[hidden] { display: none; }
-.wa-reactions { padding: 2px 6px; margin-top: 3px; border-radius: 999px; background: var(--surface); font-size: 12px; line-height: 18px; }
+.wa-reactions { position: relative; padding: 2px 6px; margin: -5px 10px 2px; box-shadow: var(--wa-bubble-edge); border-radius: 999px; background: var(--surface); font-size: 12px; line-height: 18px; }
 .wa-attachment { display: block; margin: 2px 0 5px; }
 .wa-attachment :is(img, video) { max-width: min(100%, 320px); max-height: 280px; border-radius: 8px; object-fit: contain; }
 .wa-attachment audio { max-width: 100%; }
