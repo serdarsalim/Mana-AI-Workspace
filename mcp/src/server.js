@@ -2146,16 +2146,28 @@ function looksOf(look) {
   return looks.length ? { looks: looks.map((l) => ({ ...(l.at ? { at: l.at } : {}), text: l.text, ...(l.reply ? { reply: l.reply } : {}) })) } : {};
 }
 
+/** The chats Mana's own account is in, for the owner's own talk with Mana alone (dashboard/src/lib/chat-start.ts names it
+ *  "mana-chat"): he may ask across every chat, another agent gets his watched ones. Not his own chat, which is this talk,
+ *  nor one Mana was told to ignore. */
+async function manasChats(home) {
+  if (process.env.MANA_MCP_CLIENT_NAME !== "mana-chat") return [];
+  const cfg = await fs.readFile(path.join(manaWhatsappHome(home), "groups.json"), "utf8").then(JSON.parse).catch(() => null);
+  return (Array.isArray(cfg?.groups) ? cfg.groups : []).filter((g) => g && g.owner !== true && g.access !== "ignored").map((g) => String(g.name ?? "").trim()).filter(Boolean);
+}
+
 async function whatsappMessages(args) {
   if (process.env.MANA_ACT_AS_LOGIN) throw new Error("whatsapp_messages reads " + OWNER.firstName + "'s own WhatsApp; a member's chat can't read it.");
-  const home = whatsappHome();
+  let home = whatsappHome();
   const cfg = await readJson(path.join(home, "groups.json"), "groups.json");
   const watched = (Array.isArray(cfg?.groups) ? cfg.groups : []).map((g) => String(g?.name ?? "").trim()).filter(Boolean);
   const chat = String(args.chat).trim();
-  if (!watched.includes(chat)) {
+  const manas = (await manasChats(home)).filter((n) => !watched.includes(n));
+  const onManas = manas.includes(chat);
+  if (onManas) home = manaWhatsappHome(home);
+  else if (!watched.includes(chat)) {
     const names = (list) => list.map((n) => `"${n}"`).join(", ") || "none";
     const sendOnly = (Array.isArray(cfg?.sendTo) ? cfg.sendTo : []).map((c) => String(c?.name ?? c ?? "").trim()).filter((n) => n && !watched.includes(n));
-    throw new Error(`"${chat}" isn't a watched chat. Watched: ${names(watched)}.${sendOnly.length ? ` Can be written to, not read: ${names(sendOnly)}.` : ""}`);
+    throw new Error(`"${chat}" isn't a watched chat. Watched: ${names(watched)}.${manas.length ? ` On Mana's own WhatsApp: ${names(manas)}.` : ""}${sendOnly.length ? ` Can be written to, not read: ${names(sendOnly)}.` : ""}`);
   }
   const state = await readJson(path.join(home, "state.json"), "state.json");
   const days = Number.isFinite(args.days) ? args.days : 7;
@@ -2198,6 +2210,7 @@ async function whatsappMessages(args) {
   }
   const out = {
     chat,
+    ...(onManas ? { account: "Mana's own WhatsApp; own: true is what Mana wrote there" } : {}),
     days,
     lastRead: Number(state?.lastRead?.[chat]) > 0 ? new Date(Number(state.lastRead[chat])).toISOString() : null,
     count: hits.length,

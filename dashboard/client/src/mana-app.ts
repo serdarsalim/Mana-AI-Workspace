@@ -1034,12 +1034,11 @@ export class ManaApp extends TailwindElement {
     }
     const r = this.accountAnchor.getBoundingClientRect();
     const width = Math.min(224, window.innerWidth - 16);
-    // The public website has no account: its menu is the background, or the appearance switch. On the desktop that
-    // switch is a button of its own in the bar along the top, and Auto is in Settings.
+    // The appearance switch is a button of its own in the bar along the top on the desktop, and Auto is in Settings.
     render(html`
-      ${import.meta.env.VITE_DEMO ? nothing : html`<button type="button" role="menuitem" class="mana-account-settings" @click=${() => this.openSettings()}>
+      <button type="button" role="menuitem" class="mana-account-settings" @click=${() => this.openSettings()}>
         <sc-icon name="lucide-settings"></sc-icon>Settings
-      </button>`}
+      </button>
       ${this.desktop ? html`<button type="button" role="menuitem" class="mana-account-settings" @click=${() => { this.closeAccount(); changeBackground(); }}>
         <sc-icon name="lucide-image"></sc-icon>Change background
       </button>` : nothing}
@@ -1673,7 +1672,7 @@ export class ManaApp extends TailwindElement {
         ${ui ? html`
           <mana-desktop .page=${this.deskPage} .label=${this.deskLabel} .bar=${this.deskBar}
             .viewer=${[this.me?.login, this.me?.role, state.tools.length, this.chatBox.list, this.chatQuery, this.chatHidden].join("|")}></mana-desktop>
-          <mana-menubar .app=${front ? this.deskLabel(front) : ""} .person=${import.meta.env.VITE_DEMO ? SITE_PERSON : this.account()} .bell=${!import.meta.env.VITE_DEMO} .dev=${this.me?.env === "dev"}
+          <mana-menubar .app=${front ? this.deskLabel(front) : ""} .person=${import.meta.env.VITE_DEMO ? SITE_PERSON : this.account()} .bell=${!import.meta.env.VITE_DEMO} .dev=${import.meta.env.VITE_DEMO ? (import.meta.env.DEV ? "PUBLIC DEV" : "") : this.me?.env === "dev" ? "DEV" : ""}
             .dark=${this.theme === "dark"} .onTheme=${() => this.setThemeMode(this.theme === "dark" ? "light" : "dark")}
             .unread=${state.notificationsUnread} .menuOpen=${this.menuOpen} .notesOpen=${front === "notify"} .searchKeys=${"⌘K"}
             .onMenu=${(e: Event) => this.toggleAccount(e, false)} .onSearch=${() => { this.searchOpen = true; }}

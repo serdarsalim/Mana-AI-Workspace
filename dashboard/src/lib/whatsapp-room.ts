@@ -4,8 +4,8 @@
 //
 // Other people write what this Claude reads, so what keeps a room closed isn't its prompt:
 // - It is started with one built-in tool, WebSearch, and one MCP server, whose connection has the room's tools and no
-//   others (mentor.ts, mcp/src/room-tools.js). The owner's memory, goals, calendar, notes, people and other chats are
-//   never loaded. It runs in an empty folder, takes no @word for a file, and keeps no session. A photo from the chat goes
+//   others (mentor.ts, mcp/src/room-tools.js). The owner's memory, goals, calendar, notes and other chats are never
+//   loaded. Of people it gets who writes here and what goes with them into any chat (whatsapp-people.ts), nothing else. It runs in an empty folder, takes no @word for a file, and keeps no session. A photo from the chat goes
 //   inside its message (whatsapp-pictures.ts), never as a file it could open.
 // - Which chat, sheet and project the tools work on, and who asked, is in a file written here for the turn from what the
 //   watcher sent, and taken away after it. Claude can't name any of them.
@@ -34,6 +34,7 @@ import { manaPaths } from "./paths";
 import { projectDetail, type ProjectApp as App } from "./projects";
 import { cockpitSecret, watcherFile, watcherUrl } from "./whatsapp";
 import type { BriefRequest, BriefTo, RoomDid, RoomMessage, RoomReply, RoomRequest } from "./whatsapp-actions";
+import { peopleHere, peopleLines, type KnownPerson } from "./whatsapp-people";
 import { withPhotos } from "./whatsapp-pictures";
 import {
   answerFrom, because, claudeModel, createLine, CUT_OFF, failedWhy, fitMessage, isObject, keepGoing, KEEP_MS, keyBook, LINE_MS, listen, PART_DONE, timed, writeWhole,
@@ -183,7 +184,7 @@ export const sendRequest = (app: App, subject: string, body: string): number =>
 const DAY = new Intl.DateTimeFormat("en-GB", { timeZone: OWNER.timeZone, weekday: "short", day: "numeric", month: "short", year: "numeric" });
 const TIME = new Intl.DateTimeFormat("en-GB", { timeZone: OWNER.timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
-const TAGS = "now|chat|instructions|project|sheet|changed-lately|messages|app|issues"; // here and in whatsapp-look.ts
+const TAGS = "now|chat|instructions|people|project|sheet|changed-lately|messages|app|issues"; // here and in whatsapp-look.ts
 /** Text from outside, so that nothing in it closes a block or starts one. */
 export const inBlock = (text: string): string => text.replace(new RegExp(`<(/?(?:${TAGS})\\b)`, "gi"), "‹$1");
 export const block = (tag: string, text: string): string => (text ? `<${tag}>\n${text}\n</${tag}>` : "");
@@ -241,7 +242,7 @@ export function changeLines(changes: unknown): string {
   }).join("\n"));
 }
 
-export interface RoomFacts { project: RoomProject | null; sheets: string; changes: string }
+export interface RoomFacts { project: RoomProject | null; sheets: string; changes: string; people?: KnownPerson[] }
 
 // How the watcher starts a voice note's text (tools/whatsapp/lib/voice.mjs, DONE_MARK).
 const VOICE = "[voice, transcribed]";
@@ -256,7 +257,7 @@ export function roomPrompt(req: RoomRequest, facts: RoomFacts, now: number): str
   return [
     `<now>${DAY.format(now).replace(/,/g, "")} ${TIME.format(now)} (${OWNER.timeZone})</now>`,
     `<chat>${kind}, "${inBlock(req.chat)}", ${where}.</chat>`,
-    block("instructions", inBlock(req.instructions)),
+    block("instructions", inBlock(req.instructions)), block("people", inBlock(peopleLines(facts.people ?? []))),
     facts.project ? `<project>${inBlock(`${facts.project.name}${facts.project.what ? `: ${facts.project.what}` : ""}`)}</project>` : "",
     block("sheet", sheet), block("changed-lately", facts.changes), block("messages", threadLines(req)),
     req.thread.some((m) => m.text.includes(VOICE)) ? VOICE_LINE : "",
@@ -363,6 +364,7 @@ export function createRooms(deps: RoomDeps): (req: RoomRequest) => Promise<RoomR
     // Nothing has started until this block is through: when something in it fails, the batch may come again.
     let systemPrompt: string;
     let project: RoomProject | null;
+    let people: KnownPerson[] = [];
     let secret: string;
     let folder: { dir: string; empty: string };
     let file = "";
@@ -371,14 +373,16 @@ export function createRooms(deps: RoomDeps): (req: RoomRequest) => Promise<RoomR
       systemPrompt = await roomDoc();
       const found = await findProject(req);
       project = found && (await toldOf(found));
+      // Not knowing somebody is no reason not to answer them.
+      try { people = peopleHere(req, home); } catch (e) { console.error(`[whatsapp:room] who is in the chat can't be looked up: ${because(e)}`); }
       secret = cockpitSecret(home, deps.env);
       folder = roomFolder(home, limit + 60_000);
       file = path.join(folder.dir, `turn-${randomBytes(12).toString("hex")}.json`);
       const asks = req.asks.map((id, i) => ({ n: i + 1, id, sender: by(req.thread.find((m) => m.id === id)!, req) }));
-      const people = new Set(asks.map((a) => a.sender));
+      const askers = new Set(asks.map((a) => a.sender));
       writeWhole(file, {
         version: 1, account: req.account, chat: req.chat, key: `${req.account}:${req.key}`, until: started + limit, owner: OWNER.firstName, secret, watcher, cockpit: deps.cockpit ?? COCKPIT_LOOPBACK,
-        asks, said: req.thread.map((m) => ({ at: m.at, sender: by(m, req), text: m.text })).filter((m) => people.has(m.sender)),
+        asks, said: req.thread.map((m) => ({ at: m.at, sender: by(m, req), text: m.text })).filter((m) => askers.has(m.sender)),
         sheet: req.sheet, project,
       });
       book.keep(key, { at: now(), state: "started" }, now());
@@ -397,7 +401,7 @@ export function createRooms(deps: RoomDeps): (req: RoomRequest) => Promise<RoomR
     // Each account's watcher keeps the photos of its own chats.
     const from = req.account === "mana" ? manaWatcher : watcher;
     const photos = withPhotos(req.thread, { among: messagesIn(req), asked: (m) => req.asks.includes(m.id), fetch: (key) => watcherFile(from, key, secret) });
-    const message = Promise.all([looks, photos]).then(([[look, lately], { messages }]) => noFileMentions(roomPrompt({ ...req, thread: messages }, { project, sheets: sheetLines(look?.sheets), changes: changeLines(lately?.changes) }, now())));
+    const message = Promise.all([looks, photos]).then(([[look, lately], { messages }]) => noFileMentions(roomPrompt({ ...req, thread: messages }, { project, people, sheets: sheetLines(look?.sheets), changes: changeLines(lately?.changes) }, now())));
     const time = timed(limit);
     const ran = await time.first(listen(() => run({
       claudeSessionId: randomUUID(), resumeSession: false, systemPrompt, signal: time.stop, enrichedUserMessage: message, images: photos.then((p) => p.images),

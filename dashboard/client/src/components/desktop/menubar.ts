@@ -22,7 +22,8 @@ export class ManaMenubar extends TailwindElement {
   /** The name of the app in front. */
   @property() app = "";
   @property({ attribute: false }) person: MenubarPerson = { name: "", src: "", initials: "" };
-  @property({ type: Boolean }) dev = false;
+  /** Which local copy this is, on a pill. Empty where it's live. */
+  @property() dev = "";
   @property({ type: Number }) unread = 0;
   /** The public website has no notifications. */
   @property({ type: Boolean }) bell = true;
@@ -113,7 +114,7 @@ export class ManaMenubar extends TailwindElement {
         <span class="mana-avatar">${person.src ? html`<img src=${person.src} alt="" referrerpolicy="no-referrer" @error=${(e: Event) => { (e.target as HTMLImageElement).hidden = true; }} />` : nothing}<span>${person.initials}</span></span>
       </button>
       <strong class="mana-menubar-app">${this.app || "Mana"}</strong>
-      ${this.dev ? html`<span class="mana-dev-pill">DEV</span>` : nothing}
+      ${this.dev ? html`<span class="mana-dev-pill">${this.dev}</span>` : nothing}
       <span class="mana-menubar-gap"></span>
       <quran-now-playing class="is-bar"></quran-now-playing>
       <button type="button" class="mana-menubar-item is-icon" aria-label=${theme} title=${theme} @click=${this.onTheme}><sc-icon name=${this.dark ? "lucide-sun" : "lucide-moon"}></sc-icon></button>

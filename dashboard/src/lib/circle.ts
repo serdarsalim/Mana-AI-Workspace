@@ -453,6 +453,16 @@ export function linkablePeople(): LinkablePerson[] {
   ).all(currentUser());
 }
 
+export type CirclePerson = Pick<PersonRow, "id" | "name" | "title" | "company" | "phone" | "wa_name" | "wa_link">;
+
+/** Everybody, as Mana looks for them in a WhatsApp chat (whatsapp-people.ts). */
+export function circlePeople(): CirclePerson[] {
+  ensureCircleSchema();
+  return db.prepare<[string], CirclePerson>(
+    `SELECT id, name, title, company, COALESCE(phone, ${detail("phone")}) AS phone, wa_name, wa_link FROM circle_people p WHERE user_login = ? ORDER BY id`,
+  ).all(currentUser());
+}
+
 /** Notes the days they were in touch (day → its last time). link, for WhatsApp: the name they come from. Another name
  *  than before, or null, first takes away what the old one brought. Returns whether anything changed. */
 export function saveTouches(personId: number, source: "whatsapp" | "calendar", link: string | null | undefined, days: Map<string, number>): boolean {
@@ -705,6 +715,19 @@ export function ignoreSuggestName(name: string): void {
   setSetting(ignoreKey(), JSON.stringify([...set]));
 }
 
+// Somebody in a WhatsApp chat who may be a person in Circles (whatsapp-people.ts): his yes puts label and value on
+// their page, his no is kept so it's asked once.
+const SAME_SOURCE = "whatsapp-same";
+const sameKey = () => `user:${currentUser()}:circle.same_ignored`;
+const sameNo = (): string[] => { try { const a = JSON.parse(getSetting(sameKey()) || "[]"); return Array.isArray(a) ? a.map(String) : []; } catch { return []; } };
+const sameOf = (personId: number | null, payload: string): string => `${personId}:${payload}`;
+
+export function suggestSame(personId: number, suggestion: string, label: string, value: string): void {
+  const payload = JSON.stringify({ label, value });
+  if (sameNo().includes(sameOf(personId, payload)) || listPending().some((r) => r.source === SAME_SOURCE && r.person_id === personId && r.payload === payload)) return;
+  createPending({ targetKind: "fact", personId, suggestion, payload: { label, value }, source: SAME_SOURCE });
+}
+
 // Person-kind proposals waiting in the confirm queue (drives the bell + review).
 export function listPersonSuggestions(): PendingRow[] {
   return db.prepare<[string], PendingRow>(
@@ -725,6 +748,7 @@ export function rejectPending(id: number): boolean {
     const name = payloadName || row.person_hint || "";
     if (name) ignoreSuggestName(name);
   }
+  if (row.source === SAME_SOURCE) setSetting(sameKey(), JSON.stringify([...sameNo(), sameOf(row.person_id, row.payload)].slice(-500)));
   return deletePending(id);
 }
 

@@ -979,6 +979,34 @@ test("whatsapp_messages: a watched chat's kept messages from the watcher's files
   }
 });
 
+test("whatsapp_messages: the owner's own talk with Mana reads the chats of both accounts, any other agent his watched ones", async () => {
+  const waHome = await mkdtemp(path.join(os.tmpdir(), "wa-home-"));
+  const manas = `${waHome}-mana`;
+  await mkdir(manas);
+  const now = Date.now();
+  const files = async (dir, groups, list) => {
+    await writeFile(path.join(dir, "groups.json"), JSON.stringify({ groups }));
+    await writeFile(path.join(dir, "state.json"), JSON.stringify({ version: 1, messages: list.map(([group, text], i) => ({ id: `${group}${i}`, group, sender: "Dana Reyes", ts: now - 60_000, seenAt: now, text, links: [], out: false })), ids: {}, lastRead: {} }));
+  };
+  await files(waHome, [{ name: "Site crew" }], [["Site crew", "the crane is late"]]);
+  await files(manas, [{ name: "Site crew" }, { name: "Quote portal" }, { name: "Alex", owner: true }, { name: "Spam", access: "ignored" }], [["Site crew", "as Mana saw it"], ["Quote portal", "the price is too high"], ["Alex", "his own"], ["Spam", "win now"]]);
+  const env = { MANA_VAULT_ROOT: vault, MANA_PROPOSAL_DIR: proposals, MANA_COCKPIT_URL: cockpit.url, MANA_PORTFOLIO_HOME: home, MANA_CLIENT_CWD: "", MANA_MCP_STANDBY: "", MANA_MCP_SURFACE: "", MANA_ACT_AS_LOGIN: "", MANA_MCP_CLIENT_NAME: "", WA_HOME: waHome };
+  const his = await startMcp({ env: { ...env, MANA_MCP_CLIENT_NAME: "mana-chat" }, clientInfo: { name: "claude-code" } });
+  const agent = await startMcp({ env, clientInfo: { name: "claude-code" } });
+  try {
+    await his.init(); await agent.init();
+    const both = [await his.json("whatsapp_messages", { chat: "Site crew", sender: "Dana" }), await his.json("whatsapp_messages", { chat: "Quote portal", sender: "Dana" })];
+    assert.deepEqual(both.map((r) => r.messages.map((m) => m.text)), [["the crane is late"], ["the price is too high"]], "one both are in comes from his");
+    assert.deepEqual(both.map((r) => /Mana's own/.test(r.account ?? "")), [false, true]);
+    for (const chat of ["Alex", "Spam", "Nope"]) assert.match((await his.fail("whatsapp_messages", { chat })).text, /isn't a watched chat\. Watched: "Site crew"\. On Mana's own WhatsApp: "Quote portal"\.$/);
+    const refused = (await agent.fail("whatsapp_messages", { chat: "Quote portal" })).text;
+    assert.match(refused, /"Quote portal" isn't a watched chat\. Watched: "Site crew"\.$/);
+  } finally {
+    his.close(); agent.close();
+    for (const d of [waHome, manas]) await rm(d, { recursive: true, force: true });
+  }
+});
+
 test("whatsapp_messages: past the 30 days in state.json it reads on in the watcher's archive, a renamed chat's too", async () => {
   const waHome = await mkdtemp(path.join(os.tmpdir(), "wa-home-"));
   const now = Date.now();

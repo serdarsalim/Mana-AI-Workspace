@@ -12,7 +12,7 @@ import { manaHome, parseEnvFile } from "./whatsapp";
 import { chatType, cleanPhone, phoneOf } from "./whatsapp-model";
 import { localYmd } from "./zone";
 
-interface Message { group?: unknown; sender?: unknown; ts?: unknown; seenAt?: unknown; out?: unknown; text?: unknown }
+interface Message { id?: unknown; group?: unknown; sender?: unknown; ts?: unknown; seenAt?: unknown; out?: unknown; text?: unknown }
 interface Chat { name: string; title: string; direct: boolean; phone: string | null }
 export interface WaData {
   chats: Chat[];

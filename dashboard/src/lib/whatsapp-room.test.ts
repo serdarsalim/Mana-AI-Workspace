@@ -71,7 +71,7 @@ Object.assign(process.env, {
 delete process.env.MANA_MCP_SERVER_JS;
 
 const { db, runAsUser, createOfficeApp } = await import("./db");
-const { createPerson } = await import("./circle");
+const { addFact, addNote, createPerson } = await import("./circle");
 const { setAiConfig, aiConfig } = await import("./ai");
 const { routeWhatsappActions, roomRequest } = await import("./whatsapp-actions");
 const { ANSWER_CHARS, THREAD, briefText, changeLines, createRooms, findProject, roomBook, roomPrompt, sheetLines, shareable } = await import("./whatsapp-room");
@@ -378,6 +378,31 @@ In the chat's sheet: No 15, tab Open, https://docs.google.com/spreadsheets/d/x/e
   const names = ["Quote portal"];
   for (const good of ["The new total line is live", "Quote portal opens faster on Android", "A button to copy a quote, in Turkish too"]) assert.equal(shareable(good, names, ["Maya"]), good, good);
   for (const bad of ["Fix src/total.ts", "Fix total.ts", "Commit 4f2a91c is out", "Costs 40 EUR a month", "Paid by 3 clients", "Dana asked for it", "Works for Globex now", "Set WA_TOKEN", "Call +44 7700 900123", "Rotate the password", "maya likes it", "Look at `total`", "See example.com", "fixes parseTotal", ""]) assert.equal(shareable(bad, names, ["Maya"]), "", bad);
+
+  // ── one person in two groups: known in both, and nothing said in one is anywhere in a turn of the other ──
+  {
+    runAsUser(OWNER_LOGIN, () => {
+      const id = createPerson({ name: "Dana Reyes", title: "Buyer", company: "Acme", phone: "+44 7700 900123" });
+      addFact(id, "Ms Reyes", "Address as");
+      addFact(id, "PRIVATE-DETAIL", "kids");
+      addNote(id, "PRIVATE-NOTE: wants out of the contract");
+    });
+    const kept = [{ id: "a1", group: "Tile shop", sender: "+44 7700 900123", ts: T0, text: "SAID-ELSEWHERE: 900 is our limit", out: false }];
+    for (const at of [home, `${home}-mana`]) {
+      put(path.join(at, "groups.json"), JSON.stringify({ groups: [{ name: "Tile shop", context: "ELSEWHERE-INSTRUCTIONS" }, { name: "Quote portal" }] }));
+      put(path.join(at, "state.json"), JSON.stringify({ messages: kept }));
+    }
+    for (const account of ["owner", "mana"] as const) for (const chat of ["Tile shop", "Quote portal"]) {
+      claude.plan({ answer: "Hello.", calls: [["room", "project_status"]] });
+      const it = asks("@mana what did we say in the other group?", { account, chat, sheet: false });
+      it.thread = it.thread.map((m) => ({ ...m, sender: m.sender === "Dana" ? "+44 7700 900123" : m.sender }));
+      okay(await ask(it));
+      const text = last(claude.turns()).text;
+      assert.match(text, /<people>\n- Dana Reyes, here as "\+44 7700 900123": Buyer, Acme\. Address as "Ms Reyes"\.\n<\/people>/, `${account} ${chat}`);
+      assert.equal(/PRIVATE|ELSEWHERE/.test(last(claude.starts()).args.join("\n") + text + JSON.stringify(last(claude.got()))), false, `${account} ${chat}`);
+    }
+    assert.match(system, /You don't carry things from one chat into another/);
+  }
 
   // ── odd shapes from the watcher are left out, not shown ──
   assert.equal(sheetLines(null), "");

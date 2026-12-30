@@ -486,7 +486,7 @@ export class SettingsGeneral extends TailwindElement {
           ? html`
               ${this.renderRow(
                 "Chat panel",
-                "Turn this off to explore the tools on their own. This is a live demo with no model connected, so the chat is only a preview.",
+                "The owl answers questions about this website. Turn this off to explore the tools on their own.",
                 html`
                   <sc-toggle
                     .checked=${!this.chatHidden}
