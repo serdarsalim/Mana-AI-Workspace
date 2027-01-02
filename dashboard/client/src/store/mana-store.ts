@@ -19,6 +19,7 @@ import { api } from "../api/client";
 import type { ToolInfo, ToolPlacement } from "../api/client";
 import type {
   ThreadRow,
+  GroupSettings,
   MessageRow,
   DoneByWeek,
   GoalRow,
@@ -119,6 +120,10 @@ export const chatKey = (state: Pick<ManaState, "currentThreadId" | "freshCount">
 
 export const mainThread = (state: Pick<ManaState, "threads">): ThreadRow | undefined => state.threads.find((t) => t.main === 1);
 
+/** The open chat's group settings, a new one's included; null when it's a chat with Mana. */
+export const openGroup = (state: Pick<ManaState, "threads" | "currentThreadId" | "freshGroup">): GroupSettings | null =>
+  state.currentThreadId == null ? state.freshGroup : state.threads.find((t) => t.id === state.currentThreadId)?.group ?? null;
+
 /** How many messages a chat opens with, and how many more each time he asks for earlier ones. */
 const MESSAGES_PAGE = 80;
 /** A chat's newest messages, joined to the earlier ones he already had loaded. */
@@ -161,6 +166,11 @@ export interface ManaState {
   oneChat: boolean;
   /** The empty chat on screen becomes one of its own, not the running conversation. */
   freshChat: boolean;
+  /** The new chat on screen starts as a group: him, Opus and a GPT model. */
+  freshGroup: GroupSettings | null;
+  setFreshGroup: (group: GroupSettings | null) => void;
+  /** Another GPT model in the open group chat, from the next answer on. */
+  setGroupGpt: (id: number, gpt: string) => Promise<void>;
   /** Goes up with each new chat, so the next one is told from the one before while neither has an id. */
   freshCount: number;
   /** The open chat has earlier messages than the ones loaded. */
@@ -277,6 +287,20 @@ export const manaStore = createStore<ManaState>((set, get) => ({
   },
   oneChat: false,
   freshChat: false,
+  freshGroup: null,
+  setFreshGroup(group) {
+    if (get().currentThreadId == null) set({ freshGroup: group });
+  },
+  async setGroupGpt(id, gpt) {
+    const before = get().threads;
+    set({ threads: before.map((t) => (t.id === id && t.group ? { ...t, group: { ...t.group, gpt } } : t)) });
+    try {
+      await api.threads.setGroupGpt(id, gpt);
+    } catch (e) {
+      set({ threads: before });
+      throw e;
+    }
+  },
   freshCount: 0,
   initThreads() {
     // Load once, then open the running conversation (oneChat), or for a family
@@ -330,10 +354,10 @@ export const manaStore = createStore<ManaState>((set, get) => ({
     const freshCount = get().freshCount + (freshChat ? 1 : 0);
     if (opts?.keep && id != null) {
       const { messages, more } = await api.messages.page(id, MESSAGES_PAGE);
-      set({ currentThreadId: id, freshChat, ...joined(get(), id, messages, more === true) });
+      set({ currentThreadId: id, freshChat, freshGroup: null, ...joined(get(), id, messages, more === true) });
       return;
     }
-    set({ currentThreadId: id, freshChat, freshCount, messages: [], moreMessages: false });
+    set({ currentThreadId: id, freshChat, freshGroup: null, freshCount, messages: [], moreMessages: false });
     if (id != null) await get().loadMessages(id);
   },
   async createThread(opts) {
@@ -341,7 +365,7 @@ export const manaStore = createStore<ManaState>((set, get) => ({
     const persona = opts?.persona;
     const t = await api.threads.create(kind, persona);
     await get().loadThreads();
-    set({ currentThreadId: t.id, freshChat: false, messages: [], moreMessages: false });
+    set({ currentThreadId: t.id, freshChat: false, freshGroup: null, messages: [], moreMessages: false });
     return t.id;
   },
   async loadMessages(threadId) {

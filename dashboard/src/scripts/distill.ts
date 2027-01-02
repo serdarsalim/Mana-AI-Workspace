@@ -20,9 +20,18 @@ import { promises as fs, existsSync } from "node:fs";
 import path from "node:path";
 import { digestBatches, digestPrompts } from "../lib/memory-held.js";
 import { captureEach, MemoryServiceError } from "../lib/capture-run.js";
-import { runAsUser, recentMessages, allUserLogins, members, getSetting, setSetting } from "../lib/db.js";
+import { runAsUser, recentMessages, allUserLogins, members, getSetting, setSetting, listOfficeApps } from "../lib/db.js";
 import { OWNER } from "../lib/owner.js";
 import { manaPaths } from "../lib/paths.js";
+import { directoryFor } from "../lib/projects.js";
+import { sessionProject } from "../lib/session-project.js";
+
+// The apps whose folders tell which project a session was about. The night's
+// capture goes on without them: a session then only has its folder's name.
+function appsOf(login: string): ReturnType<typeof listOfficeApps> {
+  try { return runAsUser(login, () => listOfficeApps()); }
+  catch (e) { console.error(`[distill] the app directory can't be read: ${e instanceof Error ? e.message : String(e)}`); return []; }
+}
 
 // The owner's memory goes through the cockpit's single-writer API. Other
 // residents retain their existing opt-in pipeline until they choose migration.
@@ -33,7 +42,7 @@ async function captureSentinel(login: string, sinceHours: number): Promise<strin
     if (!response.ok) throw new MemoryServiceError(response.status);
     return response.json() as Promise<{ status?: string; failed?: number }>;
   };
-  const items: Array<{ text: string; source: string }> = [];
+  const items: Array<{ text: string; source: string; defaultProject?: string }> = [];
   const messages = runAsUser(login, () => recentMessages(Math.floor(Date.now() / 1000) - sinceHours * 3600));
   for (const m of messages) {
     if (m.role !== "user" || m.content.trim().length < 30 || /<private>[\s\S]*<\/private>/i.test(m.content)) continue;
@@ -42,10 +51,12 @@ async function captureSentinel(login: string, sinceHours: number): Promise<strin
   // Preserve the existing transcript permission boundary: only previously
   // harvested user prose, never assistant claims or raw tool transcripts.
   const digests = await readTranscriptDigests(sinceHours);
+  const { dir } = await directoryFor(VAULT_ROOT, appsOf(login));
   for (const chunk of digests.split(/^--- claude-code /m).slice(1)) {
     const source = chunk.split(" ---")[0]?.trim() || "session";
+    const defaultProject = sessionProject(dir, source, chunk);
     // Bounded session batches amortise extraction.
-    for (const { batch, text } of digestBatches(digestPrompts(chunk))) items.push({ text, source: `.transcripts/${source}:batch:${batch}` });
+    for (const { batch, text } of digestBatches(digestPrompts(chunk))) items.push({ text, source: `.transcripts/${source}:batch:${batch}`, defaultProject });
   }
   // One failed capture no longer stops the night (lib/capture-run.ts): the
   // memory service keeps it queued, and the retry below tries it again.

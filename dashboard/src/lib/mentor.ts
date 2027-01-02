@@ -11,13 +11,14 @@
 
 import { appGuideBlock } from "./usage";
 import { exec, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { promisify } from "node:util";
 import { promises as fs } from "node:fs";
 import path from "node:path";
-import { aiModes, claudeUnavailable, redactSecrets, responsesEndpoint, spawnClaude } from "./ai";
+import { aiModes, claudeUnavailable, redactSecrets, responsesEndpoint, sealedFolder, spawnClaude } from "./ai";
 import { DEV, DEV_MODEL_OFF } from "./dev-mode";
 import { TurnUsageTracker } from "./claude-usage";
-import { contextWindowFor, DEFAULT_MENTOR_MODEL, runnableChatModel } from "./models";
+import { contextWindowFor, DEFAULT_MENTOR_MODEL, providerOf, runnableChatModel } from "./models";
 import { memoryContext } from "./memory-service";
 import { upcomingMeetingsBlock } from "./calendar";
 import { activeGoals, archivedGoals, keyResults, weeklyCommitments, isoWeek, listGrocery, listOfficeApps, listIdeas, getSetting, listPublisherVerticals, listPublisherDrafts } from "./db";
@@ -30,7 +31,7 @@ import { truncateTokens } from "./character/context";
 import { parseFront } from "./character/store";
 import { OWNER } from "./owner";
 import { APP_DATA, appDataPath, isCodePath, manaPaths } from "./paths";
-import { COCKPIT_LOOPBACK, chatStart, chatTurnText, isOwnerOperator, leanMcpConfig, type ChatStartOptions, type LeanStart } from "./chat-start";
+import { COCKPIT_LOOPBACK, chatStart, chatTurnText, isOwnerOperator, leanMcpConfig, oneAnswer, type ChatStartOptions, type LeanStart } from "./chat-start";
 import type { MentorEvent, StreamMentorArgs, IsoWeek as IsoWeekT } from "../types";
 
 const PATHS = manaPaths();
@@ -58,7 +59,7 @@ function ymdOwner(date: Date = new Date()): string {
   }).format(date);
 }
 
-function ymdhhmOwner(date: Date = new Date()): string {
+export function ymdhhmOwner(date: Date = new Date()): string {
   return new Intl.DateTimeFormat("en-GB", {
     timeZone: OWNER.timeZone,
     year: "numeric",
@@ -1087,6 +1088,15 @@ async function execOpenAITool(name: string, rawArgs: string, vaultRoot: string):
   }
 }
 
+/** A message for the Responses API: its words alone or, with pictures, each under its name and the words last. */
+function openAIContent(words: string, images: TurnImage[]): string | Array<Record<string, unknown>> {
+  if (!images.length) return words;
+  return [
+    ...images.flatMap((i) => [{ type: "input_text", text: `${i.name}:` }, { type: "input_image", image_url: `data:${i.type};base64,${i.data}` }]),
+    { type: "input_text", text: words },
+  ];
+}
+
 /** Exported for the AI layer's request tests (ai/requests.test.ts). */
 export async function* streamOpenAI(
   systemPrompt: string,
@@ -1097,6 +1107,8 @@ export async function* streamOpenAI(
   operator: unknown,
   priorMessages: Array<{ role: "user" | "assistant"; content: string }> = [],
   signal?: AbortSignal,
+  /** A group chat's turn: a web search, and the pictures in the chat. */
+  extra: { webSearch?: boolean; images?: TurnImage[] } = {},
 ): AsyncGenerator<MentorEvent> {
   // Somebody else's chat gets no tools, and a call the model makes all the same is never run.
   const owner = isOwnerOperator(operator);
@@ -1118,7 +1130,7 @@ export async function* streamOpenAI(
   // function_call_output items so the next round sees what it just did.
   const input: any[] = [
     ...priorMessages.slice(-OPENAI_HISTORY_TURNS),
-    { role: "user", content: userMessage },
+    { role: "user", content: openAIContent(userMessage, extra.images ?? []) },
   ];
 
   // input_tokens of a Responses call already includes its cached tokens, so
@@ -1141,7 +1153,7 @@ export async function* streamOpenAI(
           stream: true,
           instructions: systemPrompt,
           input,
-          ...(owner ? { tools: OPENAI_TOOLS, tool_choice: "auto", parallel_tool_calls: true } : { tools: [] }),
+          ...(owner ? { tools: OPENAI_TOOLS, tool_choice: "auto", parallel_tool_calls: true } : { tools: extra.webSearch ? [{ type: "web_search" }] : [] }),
           text: { verbosity: "low" },
         }),
       });
@@ -1166,6 +1178,7 @@ export async function* streamOpenAI(
     // and leaves `response.completed.output` EMPTY — so we collect items as they
     // finish, not from the completed event (which only carries usage).
     const outputItems: any[] = [];
+    let failure = "";
 
     try {
       while (true) {
@@ -1186,6 +1199,9 @@ export async function* streamOpenAI(
             if (ev.type === "response.output_item.done" && ev.item) {
               outputItems.push(ev.item);
             }
+            if (ev.type === "error" || ev.type === "response.failed" || ev.type === "response.incomplete") {
+              failure ||= ev.error?.message || ev.message || ev.response?.error?.message || ev.response?.incomplete_details?.reason || "the answer didn't complete";
+            }
             if (ev.type === "response.completed") {
               const usage = ev.response?.usage ?? ev.usage;
               if (usage) {
@@ -1200,6 +1216,8 @@ export async function* streamOpenAI(
     } finally {
       reader.releaseLock();
     }
+
+    if (failure) { yield { type: "error", error: redactSecrets(`OpenAI failed: ${failure}`) }; return; }
 
     const calls = owner ? outputItems.filter((it) => it?.type === "function_call") : [];
     if (calls.length === 0) {
@@ -1317,6 +1335,26 @@ export async function* streamMentor({
     signal,
     operator: start,
   });
+}
+
+/** One answer in a group chat (group-chat.ts), from a call of its own: a web search, and nothing of the machine, the
+ *  owner's chat or not. Both models get the same. */
+export async function* streamGroupMember(o: { model: string; systemPrompt: string; userMessage: string; images: TurnImage[]; signal: AbortSignal }): AsyncGenerator<MentorEvent> {
+  if (DEV) { yield* devModelTurn(); return; }
+  const operator = { isOwner: false };
+  if (providerOf(o.model) === "openai") {
+    yield* streamOpenAI(o.systemPrompt, o.userMessage, o.model, "", operator, [], o.signal, { webSearch: true, images: o.images });
+    return;
+  }
+  yield* runPersistentTurn({
+    claudeSessionId: randomUUID(), resumeSession: false, systemPrompt: o.systemPrompt, enrichedUserMessage: o.userMessage, images: o.images,
+    model: o.model, allowedTools: "", vaultRoot: sealedFolder(), persona: "house", lean: { group: true }, operator, signal: o.signal,
+  });
+}
+
+/** Who he is, for a group chat that knows him: the same profile his chat with Mana has. */
+export async function groupProfile(vaultRoot: string): Promise<string> {
+  return stripBiography(await tryRead("00_Core/context.md", vaultRoot)).trim();
 }
 
 // Dev mode (MANA_ENV=dev): a turn answers with a notice in the normal event
@@ -1473,8 +1511,8 @@ function spawnWarmChild(key: string, opts: PersistentTurnArgs): WarmChild {
   child.on("close", die);
   child.on("error", die);
 
-  // A room's process has one turn: it takes no warm one's place.
-  if (!opts.lean?.room) WARM_POOL.set(key, w);
+  // A process that gives one answer takes no warm one's place.
+  if (!oneAnswer(opts.lean)) WARM_POOL.set(key, w);
   return w;
 }
 
@@ -1540,7 +1578,7 @@ export async function* runPersistentTurn(opts: PersistentTurnArgs): AsyncGenerat
   if (off) { yield { type: "error", error: off.message }; return; }
   const key = opts.claudeSessionId;
   const t0 = Date.now();
-  const { w, warm } = opts.lean?.room ? { w: spawnWarmChild(key, opts), warm: false } : ensureWarmChild(key, opts);
+  const { w, warm } = oneAnswer(opts.lean) ? { w: spawnWarmChild(key, opts), warm: false } : ensureWarmChild(key, opts);
 
   // Do NOT wait for an init event before writing: in --input-format stream-json
   // mode the CLI emits nothing until it receives the first user turn, so gating
@@ -1576,7 +1614,7 @@ export async function* runPersistentTurn(opts: PersistentTurnArgs): AsyncGenerat
   } catch {
     w.dead = true;
     if (WARM_POOL.get(key) === w) WARM_POOL.delete(key);
-    if (opts.lean?.room) onAbort();
+    if (oneAnswer(opts.lean)) onAbort();
     yield { type: "error", error: "lost the claude session — send it again" };
     return;
   }
@@ -1616,7 +1654,7 @@ export async function* runPersistentTurn(opts: PersistentTurnArgs): AsyncGenerat
     if (opts.signal) opts.signal.removeEventListener("abort", onAbort);
     w.busy = false;
     w.lastUsed = Date.now();
-    if (opts.lean?.room) onAbort();
+    if (oneAnswer(opts.lean)) onAbort();
     // Arm the idle reaper. unref so it never holds the process open.
     else if (!w.dead) {
       w.idleTimer = setTimeout(() => {

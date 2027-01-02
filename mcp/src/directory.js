@@ -118,7 +118,7 @@ export function buildDirectory(apps, { aliases = {}, notes = [], home = "/Users/
 }
 
 /** Edit distance, for "did you mean". Small inputs only. */
-function distance(a, b) {
+export function distance(a, b) {
   if (a === b) return 0;
   const row = Array.from({ length: b.length + 1 }, (_, i) => i);
   for (let i = 1; i <= a.length; i += 1) {

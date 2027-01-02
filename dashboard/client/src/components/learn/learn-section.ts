@@ -6,13 +6,14 @@
 import { html, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { keyed } from "lit/directives/keyed.js";
-import { chapterOf, standing, stopsOf, type Chapter, type LearnPath, type Look, type Standing, type Stop, type Try } from "@shared/learn-path";
+import { chapterOf, nextPrize, PATHS_FULL, pathsFull, standing, stopsOf, type Chapter, type LearnPath, type Look, type Standing, type Stop, type Try } from "@shared/learn-path";
 import type { LearnPaths, LearnPathSummary, LearnPathView, OpsAction } from "@shared/types";
 import { TailwindElement } from "@/base/tailwind-element";
 import { hearsKeys, onFrontPage, watchFront } from "@/lib/desktop";
 import { infoTip } from "@/components/ui/info-tip";
 import { openMenu } from "@/components/ui/open-menu";
 import { sayOnScreen } from "@/store/on-screen";
+import { takes, today, wants } from "./due";
 import { ask, calm, type Outcome } from "./kit";
 import { rowsOf } from "./layout";
 import type { Island, IslandMap, IslandState } from "./look";
@@ -106,6 +107,9 @@ export class LearnSection extends TailwindElement {
   private told = (e: Event): void => { const o = (e as CustomEvent<OpsAction>).detail; if (o?.action === "refresh" && o.learn) void this.load(true); };
   /** Puts a path on the page, and keeps looking while Claude writes on it. */
   private show(view: LearnPathView | null): void {
+    // An agent may have changed the path since it was opened: whoever stands at something it has lost steps back.
+    const has = view?.id === this.view?.id ? view?.path?.chapters : undefined;
+    if (this.chapter && !has?.some((c) => c.id === this.chapter)) this.leave(); else if (this.stop && !has?.some((c) => c.stops.some((s) => s.id === this.stop))) this.back();
     this.view = view; clearTimeout(this.timer);
     if (view && (view.status === "writing" || view.writing)) this.timer = window.setTimeout(() => void this.look(view.id), AGAIN_MS);
   }
@@ -314,7 +318,7 @@ export class LearnSection extends TailwindElement {
       ${c.why ? html`<p class="ln-reason">${c.why.text}${c.why.url ? html` <a href=${c.why.url} target="_blank" rel="noopener noreferrer">Source<sc-icon name="lucide-external-link" aria-hidden="true"></sc-icon></a>` : nothing}</p>` : nothing}
       ${waits ? wrong ? html`<p class="ln-why bad" role="alert">${wrong}</p>` : html`<p class="ln-text">${mine ? "Claude is writing this chapter. It takes a few minutes, and you can leave the page." : "This chapter is planned. Claude writes it when you get here, from what you've done so far."}</p>${mine ? html`<div class="ln-wait"><i></i><i></i><i></i></div>` : nothing}` : nothing}
       <ol class="ln-stops">${c.stops.map((s) => { const on = w.done.has(s.id); return html`<li class=${on ? "done" : w.next?.id === s.id ? "next" : ""}><button ?disabled=${"planned" in s} @click=${() => this.go(s.id)}><i><sc-icon name=${on ? "lucide-check" : KIND[s.kind].icon} aria-hidden="true"></sc-icon></i><div><b>${s.title}</b><span>${KIND[s.kind].name}, ${s.minutes} min${s.test ? ", the test" : ""}</span></div></button></li>`; })}</ol>
-      <div class="ln-carry ${w.prizes.has(c.id) ? "got" : ""}"><learn-thing name=${c.prize.thing} .size=${56}></learn-thing><div><b>${c.prize.name}</b><span>${w.prizes.has(c.id) ? "In your bag" : "You take this with you"}</span></div></div>
+      <div class="ln-carry ${w.prizes.has(c.id) ? "got" : ""}"><learn-thing name=${c.prize.thing} .size=${56}></learn-thing><div><b>${c.prize.name}</b><span>${w.prizes.has(c.id) ? "In your bag" : takes(c.by, today())}</span></div></div>
       ${waits ? mine ? nothing : html`<div class="ln-foot"><button class="ln-btn main" @click=${() => this.write(c.id)}>${wrong ? "Try again" : "Write this chapter"}</button></div>`
         : next ? html`<div class="ln-foot"><button class="ln-btn main" @click=${() => this.go(next.id)}>${next === c.stops[0] ? "Start" : "Go on"}</button></div>` : nothing}</div>`;
   }
@@ -332,14 +336,16 @@ export class LearnSection extends TailwindElement {
       <div class="ln-head">${k === "new" && this.all?.paths.length ? html`<button class="ln-round flat" aria-label="Back to my paths" title="Back to my paths" @click=${() => { this.sheet = "paths"; }}><sc-icon name="lucide-chevron-left" aria-hidden="true"></sc-icon></button>` : nothing}<div><h2>${TITLE[k]}</h2></div>
         ${k === "proof" ? infoTip("learn-measured", "Your voice is measured on this device, from the recording alone: words by their syllables, pauses by the silences between words, melody by how far your pitch moves. The good ranges are what speaking coaches work with, not a law. Everything else is a plain count. No AI grades you.") : nothing}
         <button class="ln-round flat" aria-label="Close" title="Close" @click=${close}><sc-icon name="lucide-x" aria-hidden="true"></sc-icon></button></div>
-      <div class="ln-body">${k === "paths" ? this.pathsOf() : k === "new" ? html`<learn-new-path .starters=${this.all?.starters ?? []} .have=${this.all?.paths.map((p) => p.title) ?? []} @started=${this.started}></learn-new-path>`
+      <div class="ln-body">${k === "paths" ? this.pathsOf() : k === "new" ? html`<learn-new-path .starters=${this.all?.starters ?? []} .have=${this.all?.paths.map((p) => p.title) ?? []} .full=${this.full} @started=${this.started}></learn-new-path>`
         : k === "proof" ? html`<learn-proof .path=${this.path} .tries=${this.tries} @go-to=${(e: CustomEvent<string>) => this.go(e.detail)}></learn-proof>` : html`<learn-bag .path=${this.path} .tries=${this.tries} @go-to=${(e: CustomEvent<string>) => { this.sheet = null; this.enter(e.detail); }}></learn-bag>`}</div></aside>`;
   }
+  /** Are his three places taken? The path on screen counts with what he has done just now. */
+  private get full(): boolean { return pathsFull((this.all?.paths ?? []).map((p) => p.id === this.view?.id && this.where ? { ...p, done: this.where.done.size } : p)); }
   private pathsOf(): TemplateResult {
-    const rows = [...this.all?.paths ?? []], gone = this.gone; if (gone && rows.every((p) => p.id !== gone.row.id)) rows.splice(gone.at, 0, gone.row);
-    return html`<div><ul class="ln-paths">${rows.map((p) => { if (p === gone?.row) return html`<li class="gone"><div><b>${p.title}</b><span>Put away</span></div><button class="ln-btn small" @click=${() => this.bringBack(p.id)}>Undo</button></li>`; const mine = p.id === this.view?.id, done = mine && this.where ? this.where.done.size : p.done; return html`<li class=${mine ? "on" : ""}><button @click=${() => mine ? (this.sheet = null) : void this.open(p.id)}><b>${p.title}</b><span>${p.status === "writing" ? "Claude is writing it" : p.status === "failed" ? "It couldn't be written" : p.goal}</span>${p.stops ? html`<span class="ln-lamps"><i style="width:${done / p.stops * 100}%"></i></span>` : nothing}</button>
+    const rows = [...this.all?.paths ?? []], gone = this.gone, now = today(); if (gone && rows.every((p) => p.id !== gone.row.id)) rows.splice(gone.at, 0, gone.row);
+    return html`<div><ul class="ln-paths">${rows.map((p) => { if (p === gone?.row) return html`<li class="gone"><div><b>${p.title}</b><span>Put away</span></div><button class="ln-btn small" @click=${() => this.bringBack(p.id)}>Undo</button></li>`; const mine = p.id === this.view?.id, done = mine && this.where ? this.where.done.size : p.done, next = mine && this.path ? nextPrize(this.path, this.tries) : p.next; return html`<li class=${mine ? "on" : ""}><button @click=${() => mine ? (this.sheet = null) : void this.open(p.id)}><b>${p.title}</b><span>${p.status === "writing" ? "Claude is writing it" : p.status === "failed" ? "It couldn't be written" : p.goal}</span>${next ? html`<span class="ln-due">${wants(next, now)}</span>` : nothing}${p.stops ? html`<span class="ln-lamps"><i style="width:${done / p.stops * 100}%"></i></span>` : nothing}</button>
         <button class="ln-round flat" title="More" aria-label=${`More for ${p.title}`} aria-haspopup="menu" @click=${(e: Event) => openMenu({ anchor: e.currentTarget as HTMLElement, label: p.title, side: "out", entries: [{ label: "Put away", icon: "lucide-archive", run: () => void this.putAway(p) }] })}><sc-icon name="lucide-ellipsis" aria-hidden="true"></sc-icon></button></li>`; })}</ul>
-      <div class="ln-foot"><button class="ln-btn main" @click=${() => { this.sheet = "new"; }}><sc-icon name="lucide-plus" aria-hidden="true"></sc-icon>A new path</button></div></div>`;
+      <div class="ln-foot">${this.full ? html`<p class="ln-full">${PATHS_FULL}</p>` : nothing}<button class="ln-btn main" ?disabled=${this.full} @click=${() => { this.sheet = "new"; }}><sc-icon name="lucide-plus" aria-hidden="true"></sc-icon>A new path</button></div></div>`;
   }
   /** No path to draw yet: it is being written, or couldn't be. */
   private empty(): TemplateResult | typeof nothing {

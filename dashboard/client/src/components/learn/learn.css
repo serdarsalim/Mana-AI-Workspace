@@ -94,6 +94,7 @@ learn-section { position: relative; min-width: 0; }
 .ln-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 2px 18px 6px; border-radius: 15px; background: var(--ln-sand); box-shadow: inset 0 -4px 0 var(--ln-sand-deep); font: 650 16px/1.15 var(--font-sans, system-ui, sans-serif) !important; text-align: center !important; cursor: pointer; }
 .ln .ln-btn.main { background: var(--ln-blue); color: #fff; box-shadow: inset 0 -4px 0 var(--ln-blue-deep); }
 .ln-foot .main { flex: 1; min-width: 150px; }
+.ln-full { flex: 1 0 100%; color: var(--ln-soft); font-size: 14.5px; line-height: 1.4; }
 .ln-btn:hover:not(:disabled) { filter: brightness(1.04); }
 .ln-btn:active:not(:disabled) { translate: 0 2px; box-shadow: inset 0 -2px 0 var(--ln-sand-deep); }
 .ln .ln-btn.main:active:not(:disabled) { box-shadow: inset 0 -2px 0 var(--ln-blue-deep); }
@@ -374,6 +375,7 @@ textarea.ln-in { resize: none; field-sizing: content; max-height: 200px; }
 .ln-paths li.gone b { color: var(--ln-soft); }
 .ln-paths b { font: 650 17px/1.25 var(--font-sans, system-ui, sans-serif); }
 .ln-paths span:not(.ln-lamps) { color: var(--ln-soft); font-size: 14.5px; }
+.ln-paths span.ln-due { color: var(--ln-ink); }
 .ln-field { display: grid; gap: 8px; }
 .ln-field b { font: 650 16.5px/1.3 var(--font-sans, system-ui, sans-serif); }
 .ln-bag { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; padding-bottom: 20px !important; }
@@ -384,6 +386,13 @@ textarea.ln-in { resize: none; field-sizing: content; max-height: 200px; }
 .ln-bag li:not(.got) :is(learn-thing, b) { opacity: .55; }
 .ln-bag li:not(.got) learn-thing { filter: grayscale(1); }
 .ln-bag .ln-pill { justify-content: center; min-height: 34px; margin-top: auto; padding: 4px 13px 6px; font-size: 14px !important; line-height: 1.25; text-align: center; }
+/* the same on a path with days: one below the other, so that the whole journey fits */
+.ln-road { display: grid; gap: 8px; padding-bottom: 20px !important; }
+.ln-road .ln-carry { width: 100%; }
+.ln-road .ln-carry > div { flex: 1; min-width: 0; justify-items: start; }
+.ln-road .ln-photo { max-width: 200px; max-height: 120px; margin-top: 6px; }
+.ln-road button:hover { filter: brightness(1.04); }
+.ln-road .next { background: var(--ln-card); box-shadow: 0 0 0 2.5px var(--ln-gold); }
 
 .ln-verdict { color: var(--ln-soft); font-size: 17px; }
 .ln-verdict strong { color: var(--ln-ink); font: 650 25px/1.2 var(--font-sans, system-ui, sans-serif); }

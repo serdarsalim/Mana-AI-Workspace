@@ -33,6 +33,7 @@ import { callAppTool, appTools, isAppTool } from "./app-tools.js";
 import { callCockpitTool, cockpitTools, isCockpitTool } from "./cockpit-tools.js";
 import { extraTools } from "./extras.js";
 import { buildDirectory, resolve as resolveProject, appForDir, inboxKeysFor, inboxAddress, displayName, norm, sharedAreas } from "./directory.js";
+import { readTools, toolNamed, toolReadme, toolsNear } from "./tool-index.js";
 import { newsFor, line as newsLine, DATA_NOTE as NEWS_NOTE } from "./whatsapp-news.js";
 import { accountChats, closest, manaHome as manaWhatsappHome, manaPort, nameList, ownerAccountKey, resolveChat } from "./whatsapp-chats.js";
 import { STANDBY, STANDBY_TOOLS, standbyFetch, standbyBanner, refusal, StandbyRefusal } from "./standby.js";
@@ -317,7 +318,7 @@ const memoryTools = [
   },
   {
     name: "get_project_context",
-    description: "Find any app or project by name and get its brief: its state block (goal, decisions, blockers, next steps), where it lives (local_path to cd into), repo, stack, purpose, status, its inbox address and its current project memory. Call it before touching or mentioning a project that isn't the one you're in, so you never guess a path. Any of its names work (app name, folder, repo, former name); a miss suggests close matches. A client's name gives the client instead: who's who there (heard_as: how dictation gets a name wrong), the deal, and where each of their projects stands. detail: \"full\" adds every doc's name and size, its AGENTS.md (or README) and fuller memory.",
+    description: "Find any app or project by name and get its brief: its state block (goal, decisions, blockers, next steps), where it lives (local_path to cd into), repo, stack, purpose, status, its inbox address and its current project memory. Call it before touching or mentioning a project that isn't the one you're in, so you never guess a path. Any of its names work (app name, folder, repo, former name); a miss suggests close matches. A client's name gives the client instead: who's who there (heard_as: how dictation gets a name wrong), the deal, and where each of their projects stands. One of Mana's own tools (Goals, Books, ...) gives its folder, screen, tables and README. detail: \"full\" adds every doc's name and size, its AGENTS.md (or README) and fuller memory.",
     annotations: RO,
     inputSchema: {
       type: "object",
@@ -748,6 +749,9 @@ function docItems(docs) {
 }
 const BRIEF_DOCS = 8;
 const KEY_DOC_CHARS = 6000;
+const BRIEF_MEMORIES = 5;
+const BRIEF_MEMORY_CHARS = 1800;
+const FULL_MEMORIES = 12;
 const FULL_MEMORY_CHARS = 8000;
 
 // ── Core context and connect instructions ───────────────────────────────
@@ -756,14 +760,46 @@ const FULL_MEMORY_CHARS = 8000;
 // It gets neither again, and none of what's meant for agents working on his projects.
 const OWN_CHAT = process.env.MANA_MCP_CLIENT_NAME === "mana-chat";
 
+// Only the bare call, getCoreContext's, carries the core context. A call about something gets its memories alone: the
+// agent has the core already, and in front of them it takes the room they need (4,000 of recall's 9,000 bytes, and all
+// that a brief shows).
 async function getContext(args) {
   const params = new URLSearchParams();
   for (const key of ["query", "project", "domain", "maxMatches"]) if (args?.[key]) params.set(key, String(args[key]));
   if (args?.folders?.length) params.set("folders", args.folders.join(","));
   if (!params.has("query") && args?.project) params.set("query", `${args.project} current decisions working standards`);
-  if (OWN_CHAT) params.set("core", "0");
+  if (OWN_CHAT || params.has("query")) params.set("core", "0");
   const result = await cockpitFetch("GET", `/api/memory/context?${params}`);
-  return { context: result.context, scope: result.scope, degraded: result.degraded || undefined, sources: (result.matches || []).map((m) => ({ id: m.id, source: m.metadata?.source })) };
+  const matches = result.matches || [];
+  return {
+    context: String(result.context || "").replace(/^\n+/, ""), // without the core it opens with the blank lines that followed it
+    scope: result.scope,
+    degraded: result.degraded || undefined,
+    sources: matches.map((m) => ({ id: m.id, source: m.metadata?.source })),
+    matches
+  };
+}
+
+/** Recalled memories for a brief, a line each: the text, where it comes from, when it was observed, and what is in doubt
+ *  about it. The last one there's room for is cut in its text, never after it: no memory shows without its source, and
+ *  none in doubt without saying so. */
+function memoryLines(matches, max, more) {
+  const rows = matches.map(({ id, memory, metadata: { source, observedAt, doubt } = {} }) => ({
+    text: `- ${oneLine(memory, Infinity)}`,
+    tail: ` (${oneLine(source || "recorded memory", 80)}; observed ${observedAt ? String(observedAt).slice(0, 10) : "date unknown"})`
+      + (doubt ? ` In doubt: ${doubt} Check before relying on it, then settle it with revise_memory (id ${id}).` : "")
+  }));
+  const shown = [];
+  let room = max;
+  for (const { text, tail } of rows) {
+    const space = room - tail.length - 1;
+    if (text.length > space && space < 200) break; // too little of it to be of use
+    shown.push(`${oneLine(text, space)}${tail}`);
+    room -= shown.at(-1).length + 1;
+  }
+  const all = rows.map((r) => r.text + r.tail).join("\n");
+  const out = shown.join("\n");
+  return out === all ? out : `${out}\n…(${all.length - out.length} more characters; ${more})`;
 }
 
 async function getCoreContext() {
@@ -889,6 +925,9 @@ async function currentApp(dir = null) {
 // the app had before), so recall follows the note when there is one.
 const memoryKey = (app, note) => (note ? note.name.toLowerCase() : app ? inboxAddress(app) : null);
 
+// How a name that isn't the current one fits, for the brief's `matched`.
+const MATCHED = { "former name": "is its former name", folder: "is its folder", repo: "is its repo", alias: "is a nickname for it", partial: "matched part of its name" };
+
 // ── Clients ──────────────────────────────────────────────────────────────
 // Who a project is for (the cockpit's /api/clients): in the brief of every project that has one, and an answer
 // of its own when a client is asked for by name.
@@ -947,6 +986,23 @@ async function clientBrief(client, dir, query) {
   });
 }
 
+/** One of Mana's tools as an agent reads it (tool-index.js). */
+async function toolBrief({ tool, how }, query, dir) {
+  const readme = await toolReadme(tool);
+  return withoutEmpty({
+    tool: tool.label,
+    matched: how === "name" ? null : `"${query}" ${MATCHED[how]}`,
+    part_of: "Mana",
+    folder: tool.folder,
+    screen: tool.screen,
+    tables: tool.tables,
+    docs: tool.docs,
+    notes: readme ? null : tool.notes,
+    readme: readme && clip(readme.text, KEY_DOC_CHARS, `the rest is in ${tool.folder}/${readme.file}`),
+    open: dir.keys.has("mana") ? 'get_project_context("Mana") says where that folder\'s repo is, its rules and where the work stands.' : null
+  });
+}
+
 async function projectBrief({ app, note }, detail = "brief") {
   const full = detail === "full";
   const out = {};
@@ -963,6 +1019,10 @@ async function projectBrief({ app, note }, detail = "brief") {
       goal: app.goal || null,
       inbox: inboxAddress(app)
     });
+    if (norm(out.project) === "mana") {
+      const tools = await readTools(PATHS);
+      if (tools.length) out.tools = tools.map((t) => t.label); // each is a name get_project_context answers to
+    }
     const shared = sharedAreas(await directory().catch(() => null), app);
     if (shared.length) {
       out.shares = shared;
@@ -984,16 +1044,28 @@ async function projectBrief({ app, note }, detail = "brief") {
   const name = out.project;
   const key = memoryKey(app, note);
   const [memory, docs, clients] = await Promise.all([
-    getContext({ project: key, query: `${name} current state decisions deployment standards`, maxMatches: full ? 12 : 5 }).catch((e) => ({ error: e.message })),
+    getContext({ project: key, query: `${name} current state decisions deployment standards`, maxMatches: FULL_MEMORIES }).catch((e) => ({ error: e.message })),
     app && full && !STANDBY ? cockpitFetch("GET", `/api/office/${app.id}`).then((r) => r.app?.docs || []).catch(() => app.docs || []) : Promise.resolve(app?.docs || []),
     app ? clientList().then((all) => all.filter((c) => c.app_ids.includes(app.id))) : []
   ]);
   if (clients.length) out.clients = clients.map((c) => clientForBrief(c, clients.length > 1));
   if (memory.error) out.memory_error = memory.error;
   else {
-    out.memory = full
-      ? clip(memory.context, FULL_MEMORY_CHARS, "recall with a topic finds more")
-      : clip(memory.context, 1800, "detail: \"full\" for more");
+    // The note's State section is recalled like the rest of the note, and the brief opens with it already.
+    const inState = (m) => {
+      const [, file, line] = String(m.metadata?.source ?? "").match(/^(.+):(\d+)$/) || [];
+      return !!state.lines && file === note.path && Number(line) >= state.lines[0] && Number(line) <= state.lines[1];
+    };
+    const recalled = memory.matches.filter((m) => !inState(m)).slice(0, full ? FULL_MEMORIES : BRIEF_MEMORIES);
+    if (!recalled.length) {
+      out.memory = memory.degraded && !STANDBY
+        ? "Recall is unavailable right now. recall with exact: true still searches the notes word for word."
+        : "No project memory matched beyond what's here. recall with a topic looks further.";
+    } else {
+      out.memory = full
+        ? memoryLines(recalled, FULL_MEMORY_CHARS, "recall with a topic finds more")
+        : memoryLines(recalled, BRIEF_MEMORY_CHARS, "detail: \"full\" for more");
+    }
     if (full) out.sources = memory.sources;
     if (memory.degraded) out.degraded = true;
   }
@@ -1020,18 +1092,25 @@ async function getProjectContext(args) {
   if (!query) throw new Error("project is required");
   const dir = await directory();
   const hit = resolveProject(dir, query);
-  // No app has exactly this name: a client may, before part of an app's name counts as that app.
+  // No app has exactly this name: a client may, or one of Mana's tools, before part of an app's name counts as that app
+  // ("manameet" holds "mana", and is a tool).
+  let tools = [];
   if ((!hit.app && !hit.note) || hit.how === "partial") {
     const client = clientNamed(await clientList(), query);
     if (client) return clientBrief(client, dir, query);
+    tools = await readTools(PATHS);
+    const tool = toolNamed(tools, query);
+    if (tool) return toolBrief(tool, query, dir);
   }
   if (!hit.app && !hit.note) {
-    const near = hit.suggestions?.length ? ` Did you mean ${hit.suggestions.map((s) => `"${s}"`).join(", ")}?` : "";
-    throw new Error(`No app or project called "${query}" in the directory.${near} list_apps shows them all.`);
+    const names = [...new Set([...(hit.suggestions || []), ...toolsNear(tools, query)])].slice(0, 6);
+    const near = names.length ? ` Did you mean ${names.map((s) => `"${s}"`).join(", ")}?` : "";
+    // The standby copy holds none of the tools, so there it can't say that none has the name.
+    throw new Error(`No app or project called "${query}" in the directory${tools.length ? ", and no tool of Mana's" : ""}.${near} list_apps shows the apps.`);
   }
   const brief = await projectBrief(hit, args.detail === "full" ? "full" : "brief");
-  const how = { "former name": "is its former name", folder: "is its folder", repo: "is its repo", alias: "is a nickname for it", partial: "matched part of its name" }[hit.how];
-  if (how) brief.matched = `"${query}" ${how}`;
+  if (MATCHED[hit.how]) brief.matched = `"${query}" ${MATCHED[hit.how]}`;
+  if (STANDBY) brief.standby = await standbyBanner(VAULT_ROOT);
   return brief;
 }
 
@@ -1043,7 +1122,11 @@ async function getProjectContext(args) {
 // to check before relying on it.
 
 // Finding and parsing the block: project-state.js (the cockpit reads it too).
-const STATE_SHOW_CHARS = 4000;
+// A brief shows the block whole: cut short, it loses its end, the next steps. This guard stands above the longest block
+// update_project_state can write, every section full and every field at its limit: 60 characters an item for its marks
+// and labels, 600 for the stamp, the goal and the section names. Only text added to the block by hand gets past it.
+const STATE_SHOW_CHARS = STATE_SECTIONS.reduce((n, s) => n + s.max
+  * (STATE_LIMITS.text + STATE_LIMITS.details + STATE_LIMITS.proof + (s.why ? STATE_LIMITS.why + STATE_LIMITS.date : STATE_LIMITS.impact) + 60), 600);
 
 const stateText = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
 
@@ -1162,7 +1245,7 @@ function withState(before, { goal, sections, stamp, title }) {
   return { text, block };
 }
 
-/** What a brief shows: the block, and what the agent should do about it. */
+/** What a brief shows: the block, and what the agent should do about it. `lines`: the note's lines it takes, from 1. */
 function stateForBrief(noteText) {
   const lines = String(noteText || "").replace(/\r\n/g, "\n").split("\n");
   const found = findStateBlock(lines);
@@ -1175,7 +1258,7 @@ function stateForBrief(noteText) {
   if (age === null || age > STATE_STALE_DAYS) checks.push(`It was last updated ${age === null ? "on an unknown date" : `${age} days ago`}: check it against the repo before relying on it.`);
   if (intended) checks.push(`${intended} item${intended === 1 ? " is" : "s are"} intended, not verified: check before relying on ${intended === 1 ? "it" : "them"}.`);
   checks.push("Rewrite it with update_project_state before you finish if this session changes where the project stands.");
-  return { state: clip(body, STATE_SHOW_CHARS, "read_memory the note, section State, for all of it"), check: checks.join(" ") };
+  return { state: clip(body, STATE_SHOW_CHARS, "read_memory the note, section State, for all of it"), check: checks.join(" "), lines: [found.start + 1, found.end] };
 }
 
 async function updateProjectState(args) {
@@ -1532,9 +1615,10 @@ async function recall(args) {
     const hits = await searchMemory({ query, maxResults: args.max || 12, folders: args.folders });
     return hits.length ? { hits } : { hits, note: "No line has those words. Try fewer or different words, or recall without exact." };
   }
-  const result = await getContext({ query, project, domain: args.domain, folders: args.folders, maxMatches: Math.min(Math.max(Number(args.max || 8), 1), 30) });
+  // The context holds the matches' text already.
+  const { matches, ...result } = await getContext({ query, project, domain: args.domain, folders: args.folders, maxMatches: Math.min(Math.max(Number(args.max || 8), 1), 30) });
   // When recall by meaning is down or finds nothing, fall back to the words.
-  if (!STANDBY && (result.degraded || !result.sources?.length)) {
+  if (!STANDBY && (result.degraded || !matches.length)) {
     const hits = await searchMemory({ query, maxResults: 8, folders: args.folders }).catch(() => []);
     if (hits.length) result.hits = hits;
   }

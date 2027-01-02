@@ -2,6 +2,7 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { aiConfig, CLAUDE_BIN, CODEX_BIN, execFileClaude, execFileCodex, OpenAICallError, openaiUnavailable, runResponses, spawnClaude, spawnCodex } from "./ai";
+import { MEMORY_DOMAINS } from "./sentinel-policy";
 
 // Who extracts: codex on the ChatGPT login, the public Responses API ("openai") on an OpenAI key, and the
 // claude CLI on Claude's subscription or key (ai/ owns all three). A provider that's off isn't asked.
@@ -52,11 +53,13 @@ async function ready(name: Name): Promise<boolean | null> {
 }
 
 // The extraction JSON contract (memory-service.ts asks for it). Invalid output
-// is a failed attempt, never a silently saved empty extraction.
+// is a failed attempt, never a silently saved empty extraction. A memory may
+// come without its labels (statementScope in sentinel-policy.ts then works out
+// where it belongs), but never with a wrong one.
 export function validateExtraction(text: string): string {
   const cleaned = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
   const value = JSON.parse(cleaned);
-  if (!value || !Array.isArray(value.memory) || value.memory.some((m: { id?: unknown; text?: unknown; attributed_to?: unknown; linked_memory_ids?: unknown }) => !m || typeof m.id !== "string" || typeof m.text !== "string" || (m.attributed_to !== undefined && !["user", "assistant"].includes(String(m.attributed_to))) || (m.linked_memory_ids !== undefined && (!Array.isArray(m.linked_memory_ids) || m.linked_memory_ids.some(x => typeof x !== "string"))))) throw new Error("Invalid memory extraction response.");
+  if (!value || !Array.isArray(value.memory) || value.memory.some((m: { id?: unknown; text?: unknown; attributed_to?: unknown; linked_memory_ids?: unknown; domain?: unknown; project?: unknown }) => !m || typeof m.id !== "string" || typeof m.text !== "string" || (m.attributed_to !== undefined && !["user", "assistant"].includes(String(m.attributed_to))) || (m.linked_memory_ids !== undefined && (!Array.isArray(m.linked_memory_ids) || m.linked_memory_ids.some(x => typeof x !== "string"))) || (m.domain !== undefined && !MEMORY_DOMAINS.some(d => d === m.domain)) || (m.project !== undefined && typeof m.project !== "string"))) throw new Error("Invalid memory extraction response.");
   return JSON.stringify(value);
 }
 
@@ -66,7 +69,7 @@ export function validateExtraction(text: string): string {
 // weekly consolidation (memory-judge.ts) bring their own.
 export interface ResponseContract { schema: Record<string, unknown>; validate(text: string): string }
 export const EXTRACTION_CONTRACT: ResponseContract = {
-  schema: { type: "object", properties: { memory: { type: "array", items: { type: "object", properties: { id: { type: "string" }, text: { type: "string" }, attributed_to: { type: "string", enum: ["user", "assistant"] }, linked_memory_ids: { type: "array", items: { type: "string" } } }, required: ["id", "text", "attributed_to", "linked_memory_ids"], additionalProperties: false } } }, required: ["memory"], additionalProperties: false },
+  schema: { type: "object", properties: { memory: { type: "array", items: { type: "object", properties: { id: { type: "string" }, text: { type: "string" }, attributed_to: { type: "string", enum: ["user", "assistant"] }, linked_memory_ids: { type: "array", items: { type: "string" } }, domain: { type: "string", enum: [...MEMORY_DOMAINS] }, project: { type: "string" } }, required: ["id", "text", "attributed_to", "linked_memory_ids", "domain", "project"], additionalProperties: false } } }, required: ["memory"], additionalProperties: false },
   validate: validateExtraction,
 };
 

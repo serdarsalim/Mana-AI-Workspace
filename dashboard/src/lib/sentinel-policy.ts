@@ -6,15 +6,18 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const FAMILY_WORDS = ["wife", "husband", "daughter", "fatherhood", "parenting", "marriage", "family", "eşim", "kızım", "aile",
   ...OWNER.family.map((n) => escapeRe(n.toLocaleLowerCase().normalize("NFKC")))];
 const FAMILY_RE = new RegExp(`\\b(${FAMILY_WORDS.join("|")})\\b`, "iu");
-export type MemoryDomain = "work" | "family" | "faith" | "wellbeing" | "general";
+export const MEMORY_DOMAINS = ["work", "family", "faith", "wellbeing", "general"] as const;
+export type MemoryDomain = typeof MEMORY_DOMAINS[number];
 export interface MemoryScope { domain: MemoryDomain; project?: string }
 export interface ProjectAlias { name: string; aliases: string[] }
 
+// "mana" must reach memories stored under its former name.
+const projectNamed = (name: string, projects: ProjectAlias[]): string | undefined => projects.find(p => p.name === name || p.aliases.includes(name))?.name;
+
 export function resolveScope(query: string, projects: ProjectAlias[], explicit?: Partial<MemoryScope>): MemoryScope {
   if (explicit?.project) {
-    // "mana" asked explicitly must reach memories stored under its former name.
     const name = explicit.project.toLowerCase();
-    return { domain: "work", project: projects.find(p => p.name === name || p.aliases.includes(name))?.name ?? name };
+    return { domain: "work", project: projectNamed(name, projects) ?? name };
   }
   if (explicit?.domain) return { domain: explicit.domain };
   const q = query.toLocaleLowerCase().normalize("NFKC");
@@ -29,6 +32,31 @@ export function resolveScope(query: string, projects: ProjectAlias[], explicit?:
   }
   if (/\b(code|build|deploy|engineering|automation|business|product|client|work|design|typescript|software)\b/iu.test(q)) return { domain: "work" };
   return { domain: "general" };
+}
+
+/** What the extractor said one statement is about (memory-provider.ts). Either can be missing. */
+export interface StatementLabels { domain?: string; project?: string }
+const PERSONAL: MemoryDomain[] = ["family", "faith", "wellbeing"];
+
+/**
+ * Where one extracted statement belongs. Its own labels decide, never the text
+ * it came in with: one source mixes subjects, and a batch of coding requests
+ * that mentions a prayer once isn't about faith. Without labels, the
+ * statement's own words decide.
+ *
+ * sessionProject is the project of the session it was said in. Work goes there
+ * when the extractor named a project Mana doesn't know, or didn't say.
+ */
+export function statementScope(text: string, labels: StatementLabels, projects: ProjectAlias[], sessionProject?: string): MemoryScope {
+  const domain = MEMORY_DOMAINS.find(d => d === labels.domain);
+  if (domain && PERSONAL.includes(domain)) return { domain };
+  const named = labels.project?.trim().toLowerCase();
+  const project = named ? projectNamed(named, projects) : undefined;
+  if (project) return { domain: "work", project }; // a project is work, as in resolveScope
+  const scope: MemoryScope = domain ? { domain } : resolveScope(text, projects);
+  // Work has no project only when the extractor said so: it was told the session's.
+  const unplaced = scope.domain === "work" && !scope.project && named !== "";
+  return unplaced && sessionProject ? { ...scope, project: sessionProject } : scope;
 }
 
 export function visibleInScope(metadata: Record<string, unknown>, scope: MemoryScope): boolean {

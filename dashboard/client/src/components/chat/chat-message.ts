@@ -13,6 +13,7 @@ import { renderMarkdown } from "@/lib/markdown";
 import { TailwindElement } from "@/base/tailwind-element";
 import { openPicture } from "@/lib/picture-viewer";
 import { findPublisherReference } from "@/lib/publisher-references";
+import type { GroupSide } from "@shared/types";
 import type { MessageAttachment } from "./types";
 
 export type ChatRole = "user" | "mentor" | "error";
@@ -25,6 +26,10 @@ export class ChatMessage extends TailwindElement {
   /** What somebody else wrote that came with a message from WhatsApp: what he replied to, or passed on. */
   @property({ attribute: false }) quoted: string[] = [];
   @property({ attribute: false }) forwarded: string[] = [];
+  /** In a group chat: who gives this answer. */
+  @property({ attribute: false }) speaker: { side: GroupSide; name: string } | null = null;
+  /** Why the answer didn't come, or broke off. */
+  @property() problem = "";
   /** The long ones shown whole. */
   @state() private whole = false;
   // True only for the live mentor bubble of an in-flight turn. The thinking
@@ -107,7 +112,7 @@ export class ChatMessage extends TailwindElement {
       if (this.chatRole === "mentor" && this.pending) {
         return html`<span
           class="thinking inline-flex items-center gap-1 text-muted"
-          aria-label="Mana is thinking"
+          aria-label=${`${this.speaker?.name ?? "Mana"} is thinking`}
           role="status"
         >
           <span class="thinking-dot"></span>
@@ -168,7 +173,9 @@ export class ChatMessage extends TailwindElement {
           @keydown=${(e: KeyboardEvent) => {
             if ((e.key === "Enter" || e.key === " ") && this.openPublisherReference(e.target)) e.preventDefault();
           }}>
-          ${this.renderBody()}
+          ${this.speaker ? html`<div class="chat-speaker is-${this.speaker.side}">${this.speaker.name}</div>` : null}
+          ${this.problem && !this.content ? null : this.renderBody()}
+          ${this.problem ? html`<p class="chat-problem">${this.problem === "stopped" ? "Stopped." : `${this.content ? "Broke off" : "No answer"}: ${this.problem}`}</p>` : null}
           ${this.renderAttachments()}
         </div>
       `;

@@ -65,6 +65,17 @@ assert.deepEqual(chatStart(KEY, { ...room, operator: { isOwner: false } }), ROOM
 // A room is a room whoever the caller names: it never gets the owner's tools or servers.
 assert.deepEqual(chatStart(KEY, { ...room, operator: { isOwner: true, login: "alex@example.com" } }), ROOM);
 
+// ── The Claude model in a group chat ──
+// It reads what another company's model wrote, so it gets a search and nothing else, whoever the chat is for.
+const IN_A_GROUP = {
+  args: [...HEAD, "--session-id", KEY, "--model", "claude-opus-5-6", "--tools", "WebSearch", "--strict-mcp-config", "--setting-sources", "", "--disable-slash-commands", "--no-session-persistence",
+    "--permission-mode", "dontAsk", "--allowedTools", "WebSearch", "--max-budget-usd", "2.00"],
+  env: { ...PLAIN, CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1", CLAUDE_CODE_DISABLE_FILE_MENTIONS: "1" },
+};
+for (const operator of [{ isOwner: false }, { isOwner: true, login: "alex@example.com" }]) {
+  assert.deepEqual(chatStart(KEY, { ...base, model: "claude-opus-5-6", lean: { group: true }, operator }), IN_A_GROUP);
+}
+
 // ── A member ──
 // Their own folder is /vault/users/sam. Whatever the chat, its process gets the same start: a web search and Mana's
 // app tools as themselves, and nothing of the machine.

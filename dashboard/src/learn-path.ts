@@ -26,6 +26,14 @@ export type Thing = (typeof THINGS)[number];
 export const LANDS = ["meadow", "pines", "blossom", "autumn", "orchard", "harbour"] as const;
 export type Land = (typeof LANDS)[number];
 
+/** How many paths somebody has going at once. With more than that, none of them gets done (docs/decisions/0111). */
+export const PATHS_MAX = 3;
+export const PATHS_FULL = "Three paths at a time. Finish one or put one away, then start the next.";
+type Place = { status: string; stops: number; done: number };
+/** Does this path take one of the places? One that is finished, or that couldn't be written, doesn't. */
+export const takesPlace = (p: Place): boolean => p.status !== "failed" && !(p.stops > 0 && p.done >= p.stops);
+export const pathsFull = (paths: readonly Place[]): boolean => paths.filter(takesPlace).length >= PATHS_MAX;
+
 /** What was counted in one try. Which numbers there are depends on the kind (see score). */
 export type Parts = Record<string, number>;
 export interface Try { id: number; stop: string; score: number; parts: Parts; at: number; who?: string; link?: string; take?: true }
@@ -90,6 +98,28 @@ export function standing(path: LearnPath, tries: readonly Try[]): Standing {
     next: all.find((s) => !done.has(s.id)) ?? null,
     prizes: new Set(path.chapters.filter((c) => { const last = c.stops.at(-1); return !!last && done.has(last.id); }).map((c) => c.id)),
   };
+}
+
+/** The chapters whose prize he doesn't have yet, in path order. */
+const ahead = (path: LearnPath, tries: readonly Try[]): Chapter[] => { const { prizes } = standing(path, tries); return path.chapters.filter((c) => !prizes.has(c.id)); };
+/** How many of these days are over. What is due today isn't late yet. */
+export const overdue = (by: readonly string[], today: string): number => by.filter((d) => d < today).length;
+
+/** Where he stands against the days on a path. next: the first chapter whose prize he doesn't have yet, null when he has them all. days: from today until that prize is due, negative once its day is over. behind: how many of the prizes he doesn't have were due before today. */
+export type Pace = { next: Chapter; days: number; behind: number } | { next: null; days: null; behind: 0 };
+/** null: the path has no days. today is "YYYY-MM-DD" and comes from the caller, because the page and the chat read it from different clocks. */
+export function pace(path: LearnPath, tries: readonly Try[], today: string): Pace | null {
+  if (!path.chapters.some((c) => c.by)) return null;
+  const left = ahead(path, tries), next = left[0];
+  return next ? { next, days: (Date.parse(next.by!) - Date.parse(today)) / 864e5, behind: overdue(left.map((c) => c.by!), today) } : { next: null, days: null, behind: 0 };
+}
+
+/** The prize he works towards now, small enough for the list of his paths. by: the day of every prize he doesn't have yet, this one's first. Days and no count of what is overdue: that depends on the day where he looks. */
+export interface NextPrize { name: string; by: string[] }
+/** Nothing for a path without days, or when he has every prize. */
+export function nextPrize(path: LearnPath, tries: readonly Try[]): NextPrize | undefined {
+  const left = ahead(path, tries), next = left[0];
+  return next?.by ? { name: next.prize.name, by: left.map((c) => c.by!) } : undefined;
 }
 
 export interface Proof {

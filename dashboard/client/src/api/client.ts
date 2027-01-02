@@ -6,6 +6,7 @@
 
 import type {
   ThreadRow,
+  GroupSettings,
   MessageRow,
   DoneByWeek,
   GoalRow,
@@ -166,6 +167,8 @@ export const api = {
     pin: (id: number, pinned: boolean) => post<{ ok: true }>(`/api/threads/${id}/pin`, { pinned }),
     rename: (id: number, title: string) => patch<{ ok: true }>(`/api/threads/${id}`, { title }),
     remove: (id: number) => del(`/api/threads/${id}`),
+    /** The GPT model in a group chat. */
+    setGroupGpt: (id: number, gpt: string) => post<{ group: GroupSettings }>(`/api/threads/${id}/group`, { gpt }),
   },
   messages: {
     /** The last n, or the n before a message. more: there are earlier ones. */

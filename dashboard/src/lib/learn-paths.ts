@@ -6,7 +6,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, promises as fs, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { best, score, standing, stopsOf, type LearnPath, type Parts, type Try } from "../learn-path";
+import { best, nextPrize, PATHS_FULL, pathsFull, score, standing, stopsOf, takesPlace, type LearnPath, type Parts, type Try } from "../learn-path";
 import type { LearnBrief, LearnPaths, LearnPathStatus, LearnPathSummary, LearnPathView } from "../types";
 import { claudeRoute } from "./ai";
 import { currentUser, db, runAsUser } from "./db";
@@ -79,14 +79,14 @@ const briefOf = (row: PathRow): LearnBrief | null => row.brief_json ? JSON.parse
 
 function viewOf(row: PathRow): LearnPathView {
   const path = pathOf(row), writing = jobs.get(row.id)?.chapter, brief = path ? null : briefOf(row);
-  return { id: row.id, status: row.status, path, tries: triesOf(row.id), ...(writing ? { writing } : {}), ...(row.error ? { error: row.error } : {}), ...(brief ? { brief } : {}) };
+  return { id: row.id, status: row.status, path, tries: triesOf(row.id, path), ...(writing ? { writing } : {}), ...(row.error ? { error: row.error } : {}), ...(brief ? { brief } : {}) };
 }
 
 function summaryOf(row: PathRow): LearnPathSummary {
-  const path = pathOf(row);
+  const path = pathOf(row), tries = triesOf(row.id, path), next = path && nextPrize(path, tries);
   return {
     id: row.id, title: row.title, goal: path?.goal ?? cut(briefOf(row)?.goal ?? "", 200), status: row.status,
-    stops: path ? stopsOf(path).length : 0, done: path ? standing(path, triesOf(row.id)).done.size : 0, updated: row.updated_at,
+    stops: path ? stopsOf(path).length : 0, done: path ? standing(path, tries).done.size : 0, updated: row.updated_at, ...(next ? { next } : {}),
   };
 }
 
@@ -117,8 +117,16 @@ export function archivePath(id: number): void {
   jobs.delete(id);   // what is still being written for it is dropped, and he can start another one
 }
 
+/** Throws when he has three paths going. Every way to get one more comes through here: the page, the chat, an agent. */
+function room(): void {
+  const rows = (db.prepare("SELECT * FROM learn_paths WHERE user_login = ? AND archived_at IS NULL").all(currentUser()) as PathRow[]).map(settled);
+  if (pathsFull(rows.map(summaryOf))) throw new LearnPathError(409, PATHS_FULL);
+}
+
 /** Undoes archivePath. The path with all its tries is back, and open. */
 export function bringBack(id: number): LearnPathView {
+  const away = db.prepare("SELECT * FROM learn_paths WHERE id = ? AND user_login = ? AND archived_at IS NOT NULL").get(id, currentUser()) as PathRow | undefined;
+  if (away && takesPlace(summaryOf(away))) room();
   const { changes } = db.prepare("UPDATE learn_paths SET archived_at = NULL WHERE id = ? AND user_login = ?").run(id, currentUser());
   if (!changes) throw new LearnPathError(404, "That path isn't here.");
   return openPath(id);
@@ -129,11 +137,27 @@ function add(title: string, status: LearnPathStatus, path: LearnPath | null, bri
     .run(currentUser(), title, status, path && JSON.stringify(path), brief && JSON.stringify(brief)).lastInsertRowid);
 }
 
+const refuse = (problems: string[]): never => { throw new LearnPathError(400, "This path doesn't follow the format.", problems); };
+
 /** A finished path, from an agent or from the ready-made ones. */
 export function savePath(raw: unknown): LearnPathView {
   const { path, problems } = checkPath(raw);
-  if (problems) throw new LearnPathError(400, "This path doesn't follow the format.", problems);
+  if (problems) return refuse(problems);
+  room();
   return openPath(add(path.title, "ready", path, null));
+}
+
+/** New content for a path he has, from an agent. It stays his path: the same id, every try, and its place among the others. Saved as a second path it would start at nothing (docs/decisions/0113). */
+export function replacePath(id: number, raw: unknown): LearnPathView {
+  const was = pathOf(rowOf(id)), { path, problems } = checkPath(raw);
+  if (problems) return refuse(problems);
+  // A try counts for the id of its stop, and says nothing about a stop of another kind.
+  const tried = new Set(triesOf(id, was).map((t) => t.stop)), kinds = new Map(was && stopsOf(was).map((s) => [s.id, s.kind]));
+  const other = stopsOf(path).filter((s) => tried.has(s.id) && kinds.get(s.id) !== s.kind);
+  if (other.length) return refuse(other.map((s) => `stop ${s.id}: has tries as ${kinds.get(s.id)}, and they would count for this ${s.kind}. Give it an id of its own`));
+  if (jobs.has(id)) throw new LearnPathError(409, "Claude is writing on this path. Change it when that is done.");
+  db.prepare("UPDATE learn_paths SET title = ?, path_json = ?, status = 'ready', error = NULL, updated_at = ? WHERE id = ?").run(path.title, JSON.stringify(path), now(), id);
+  return viewOf(rowOf(id));
 }
 
 const READY_MADE = join(manaPaths().tools, "learn", "paths");
@@ -165,6 +189,7 @@ export function askForPath(body: Record<string, unknown>): LearnPathView {
   if (!goal) throw new LearnPathError(400, "Say what you want to be able to do.");
   if (goal.length > BRIEF_MAX || can.length > BRIEF_MAX) throw new LearnPathError(400, "Keep it to 2,000 characters.");
   if (minutes !== undefined && !(typeof minutes === "number" && Number.isInteger(minutes) && minutes >= 5 && minutes <= 240)) throw new LearnPathError(400, "The minutes are a whole number from 5 to 240.");
+  room();
   mayAsk();
   const brief: LearnBrief = { goal, ...(can ? { now: can } : {}), ...(minutes ? { minutes } : {}) }, id = add(cut(goal, 60), "writing", null, brief);
   inBackground(id, { failed: "Mana couldn't write this path. Try again, or say the goal in other words." }, () => writePath(brief));
@@ -180,7 +205,7 @@ export function askForChapter(id: number, chapterId: string): LearnPathView {
   mayAsk();
   db.prepare("UPDATE learn_paths SET error = NULL WHERE id = ?").run(id);
   const brief = briefOf(row) ?? { goal: path.goal };
-  inBackground(id, { chapter: chapterId, failed: "Mana couldn't write the next chapter. Try again." }, () => writeChapter(path, chapterId, brief, triesOf(id)));
+  inBackground(id, { chapter: chapterId, failed: "Mana couldn't write the next chapter. Try again." }, () => writeChapter(path, chapterId, brief, triesOf(id, path)));
   return viewOf(rowOf(id));
 }
 
@@ -195,7 +220,11 @@ const toTry = (row: TryRow): Try => ({
   id: row.id, stop: row.stop_id, score: row.score, parts: JSON.parse(row.parts_json) as Parts, at: row.at,
   ...(row.who ? { who: row.who } : {}), ...(row.link ? { link: row.link } : {}), ...(recorded(row) ? { take: true as const } : {}),
 });
-const triesOf = (pathId: number): Try[] => tryRows(pathId).map(toTry);
+/** His tries at the stops a path has now. A path that was changed in place can have lost one: its tries stay in the table, and count again when the stop is back. */
+function triesOf(pathId: number, path: LearnPath | null): Try[] {
+  const here = new Set(path && stopsOf(path).map((s) => s.id));
+  return tryRows(pathId).filter((r) => here.has(r.stop_id)).map(toTry);
+}
 
 function tryRow(id: number): TryRow {
   const row = db.prepare("SELECT * FROM learn_tries WHERE id = ? AND user_login = ?").get(id, currentUser()) as TryRow | undefined;
@@ -215,7 +244,9 @@ const PROOF = /^(https:\/\/[^\s"<>]+|\/api\/uploads\/[a-f0-9-]{36}\.(webp|png|jp
 /** Writes a try down. What was counted comes from the page, the score is worked out here. */
 export function addTry(pathId: number, body: Record<string, unknown>): Try {
   const path = pathOf(rowOf(pathId)), stop = path && stopsOf(path).find((s) => s.id === body["stop"]);
-  if (!stop || "planned" in stop) throw new LearnPathError(400, "That stop isn't in this path yet.");
+  // A page that was open while the path changed in place can still send a stop it has lost.
+  if (!stop) throw new LearnPathError(400, "This path doesn't have that stop. If it changed since you opened it, open Learn again.");
+  if ("planned" in stop) throw new LearnPathError(400, "That stop isn't in this path yet.");
   const parts = partsOf(body["parts"]), who = words(body["who"]), link = words(body["link"]);
   if (who.length > 60) throw new LearnPathError(400, "Keep the name to 60 characters.");
   if (link && (link.length > 300 || !PROOF.test(link))) throw new LearnPathError(400, "The link starts with https:// and has 300 characters at most.");

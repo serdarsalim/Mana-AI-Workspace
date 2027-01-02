@@ -43,6 +43,8 @@ const shape = <S extends Record<string, Rule<unknown>>>(s: S, also?: (v: { [K in
 });
 const youtube: Rule<string> = { says: '"the 11-character YouTube id of a video you found by searching, never one from memory"', read(v, at, bad) { const ok = typeof v === "string" && /^[\w-]{11}$/.test(v); if (!ok) bad.push(`${at}: not a YouTube video id`); return ok ? v : ""; } };
 const web: Rule<string> = { says: '"https://…"', read(v, at, bad) { const ok = typeof v === "string" && v.length <= 300 && /^https:\/\/[^\s"<>]+$/.test(v); if (!ok) bad.push(`${at}: must be an https address`); return ok ? v : ""; } };
+// JavaScript reads 30 February as 2 March, so the day that comes back has to be the one that was written.
+const date: Rule<string> = { says: '"YYYY-MM-DD"', read(v, at, bad) { const ok = typeof v === "string" && /^\d{4}-\d\d-\d\d$/.test(v) && Number.isFinite(Date.parse(v)) && new Date(v).toISOString().startsWith(v); if (!ok) bad.push(`${at}: must be a day on the calendar, written YYYY-MM-DD`); return ok ? v as string : ""; } };
 const slug: Rule<string> = { says: '"short-id"', read(v, at, bad) { const ok = typeof v === "string" && /^[a-z0-9][a-z0-9-]{0,31}$/.test(v); if (!ok) bad.push(`${at}: lower-case letters, digits and hyphens, 32 at most`); return ok ? v : ""; } };
 
 // ── What a path is made of ──
@@ -115,6 +117,8 @@ export interface Chapter {
   id: string; title: string; skill: string;
   why?: { text: string; url?: string };
   prize: { name: string; thing: Thing };
+  /** The day the prize is due, "YYYY-MM-DD". Every chapter of a path has one, or none has. */
+  by?: string;
   land?: Land;
   stops: Stop[];
 }
@@ -123,7 +127,7 @@ export interface LearnPath { title: string; goal: string; chapters: Chapter[] }
 const head = shape({
   id: slug, title: text(40, "two to five words"), skill: text(130, "what the learner can do after it, starting with a verb"),
   why: maybe(shape({ text: text(160, "why it is worth it, with a number and its source when there is one"), url: maybe(web) })),
-  prize: shape({ name: text(60, "the real thing the learner walks away with, like: a 90-second video"), thing }), land: maybe(one<Land>(LANDS)),
+  prize: shape({ name: text(60, "the real thing the learner walks away with, like: a 90-second video"), thing }), by: maybe(date), land: maybe(one<Land>(LANDS)),
 });
 
 function readStop(v: unknown, at: string, bad: string[]): Stop {
@@ -152,6 +156,12 @@ export function checkPath(v: unknown): Checked {
     const twice = ids.find((id, i) => id && ids.indexOf(id) !== i);
     if (twice) bad.push(`two ${name}s have the id ${twice}`);
   }
+  const days = path.chapters.map((c) => c.by), dated = days.some((d) => d !== undefined);
+  days.forEach((d, i) => {
+    const before = days[i - 1];
+    if (dated && d === undefined) bad.push(`chapters[${i}].by: missing. Every chapter has a day, or none has`);
+    if (d && before && d < before) bad.push(`chapters[${i}].by: ${d} is earlier than ${before}, the day of the chapter before it`);
+  });
   return bad.length ? { problems: bad } : { path };
 }
 
@@ -159,6 +169,7 @@ export function checkPath(v: unknown): Checked {
 export const FORMAT = [
   `A path: {"title": …, "goal": …, "chapters": [a chapter, … 3 to 6 of them]}`,
   `A chapter: ${head.says.slice(0, -1)}, "stops": [a stop, … 3 to 5 of them]}`,
+  `A chapter's "by" is the day its prize is due. When the goal names a day, every chapter has one, the planned ones too: spread over the time from today up to that day, none earlier than the chapter before it, the last one on that day. When the goal names no day, no chapter has one.`,
   `Every stop: ${base.says.slice(0, -1)}, "kind": one of the kinds below, and what that kind needs}`,
   ...KINDS.map((k) => `kind "${k}": ${BODY[k].says}`),
   `The looks (people): ${Object.entries(LOOKS).map(([k, v]) => `${k} = ${v}`).join("; ")}`,

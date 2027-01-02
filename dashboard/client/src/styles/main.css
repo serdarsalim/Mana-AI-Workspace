@@ -181,6 +181,24 @@ body {
   margin-inline: auto;
 }
 
+/* A group chat: whose answer it is, in that model's own colour, and the round where the two answer each other. */
+.chat-speaker { margin-bottom: 2px; font-size: 13px; font-weight: 600; line-height: 1.5; }
+.chat-speaker.is-claude { color: var(--chat-claude); }
+.chat-speaker.is-gpt { color: var(--chat-gpt); }
+.chat-problem { margin-top: 4px; color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
+.chat-reply-round { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--muted-strong); font-size: 13px; cursor: pointer; }
+.chat-reply-round:hover { background: var(--hover); color: var(--ink); }
+.chat-reply-round sc-icon { width: 14px; height: 14px; }
+.group-start { display: flex; flex-direction: column; gap: 14px; padding: 4px 0 8px; font-size: 14px; color: var(--ink); }
+.group-start-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.group-start-option { min-height: 32px; padding: 4px 14px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--muted-strong); font-size: 14px; cursor: pointer; }
+.group-start-option:hover { background: var(--hover); color: var(--ink); }
+.group-start-option.is-on { border-color: var(--ink); color: var(--ink); font-weight: 500; }
+.group-start-note { margin: 0; color: var(--muted); line-height: 1.5; }
+.group-start-set { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.group-start-set small { display: block; color: var(--muted); font-size: 13px; }
+@media (pointer: coarse) { .group-start-option, .chat-reply-round { min-height: 40px; } }
+
 .chat-user-bubble {
   background: var(--chat-user-bg);
   color: var(--chat-user-ink);
@@ -1239,6 +1257,7 @@ goals-sheet.is-leaving .gs-backdrop { opacity: 0; transition: opacity .18s ease-
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 10%, transparent);
 }
 .mana-chat-avatar img { width: 32px; height: 32px; }
+.mana-chat-avatar sc-icon { width: 18px; height: 18px; color: var(--muted-strong); }
 .mana-chat-who {
   min-width: 0; display: flex; flex-direction: column; align-items: flex-start;
   padding: 3px 8px 3px 6px; margin-left: -6px; border: 0; border-radius: 8px; text-align: left; color: var(--ink);

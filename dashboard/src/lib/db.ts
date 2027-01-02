@@ -53,6 +53,7 @@ import type {
   FinanceNetworthRow,
   FinanceRecurringRow,
   FinanceFrequency,
+  GroupSettings,
 } from "../types";
 
 // The DB is the owner's data (paths.ts); its schema ships with the code.
@@ -275,16 +276,18 @@ export interface CreateThreadArgs {
   claudeSessionId?: string | null;
   /** The chat runs lean: Mana's own tools, looked up on demand (mentor.ts). */
   lean?: boolean;
+  /** A group chat (lib/group-chat.ts). */
+  group?: GroupSettings | null;
 }
 export interface CreateThreadResult {
   id: number | bigint;
   claudeSessionId: string;
 }
 export function createThread(
-  { title = null, kind = "chat", persona = "goals-advisor", tool = null, focusGoalId = null, claudeSessionId = null, lean = false }: CreateThreadArgs = {}
+  { title = null, kind = "chat", persona = "goals-advisor", tool = null, focusGoalId = null, claudeSessionId = null, lean = false, group = null }: CreateThreadArgs = {}
 ): CreateThreadResult {
   const sessionId = claudeSessionId || randomUUID();
-  const metadata = JSON.stringify(lean ? { claudeSessionId: sessionId, lean: true } : { claudeSessionId: sessionId });
+  const metadata = JSON.stringify({ claudeSessionId: sessionId, ...(lean ? { lean: true } : {}), ...(group ? { group } : {}) });
   const info = insThread.run({
     title,
     kind,
@@ -333,11 +336,16 @@ export function bumpThread(id: number | bigint, title: string | null = null): vo
 
 export type ThreadListItem = Pick<
   ThreadRow,
-  "id" | "title" | "kind" | "persona" | "tool" | "pinned_at" | "started_at" | "last_msg_at" | "closed_at" | "main"
+  "id" | "title" | "kind" | "persona" | "tool" | "pinned_at" | "started_at" | "last_msg_at" | "closed_at" | "main" | "group"
 >;
+// A group chat's settings come out of the metadata as JSON text. Most rows have none, and then the row says nothing.
+type ThreadListRaw = Omit<ThreadListItem, "group"> & { grp: string | null };
+const asThread = <T extends ThreadListRaw>({ grp, ...row }: T): Omit<T, "grp"> & { group?: GroupSettings } =>
+  (grp ? { ...row, group: JSON.parse(grp) as GroupSettings } : row);
 const MAIN_COL = "CASE WHEN json_valid(metadata) AND json_extract(metadata, '$.main') = 1 THEN 1 END AS main";
-const THREAD_LIST_COLS = `id, title, kind, persona, tool, pinned_at, started_at, last_msg_at, closed_at, ${MAIN_COL}`;
-const listThreadsStmt = db.prepare<{ limit: number; user_login: string }, ThreadListItem>(`
+const GROUP_COL = "CASE WHEN json_valid(metadata) THEN json_extract(metadata, '$.group') END AS grp";
+const THREAD_LIST_COLS = `id, title, kind, persona, tool, pinned_at, started_at, last_msg_at, closed_at, ${MAIN_COL}, ${GROUP_COL}`;
+const listThreadsStmt = db.prepare<{ limit: number; user_login: string }, ThreadListRaw>(`
   SELECT ${THREAD_LIST_COLS}
   FROM threads
   WHERE user_login = @user_login AND persona != 'companion'
@@ -345,7 +353,16 @@ const listThreadsStmt = db.prepare<{ limit: number; user_login: string }, Thread
   LIMIT @limit
 `);
 export function listThreads(limit = 20): ThreadListItem[] {
-  return listThreadsStmt.all({ limit, user_login: currentUser() });
+  return listThreadsStmt.all({ limit, user_login: currentUser() }).map(asThread);
+}
+
+const setGroupStmt = db.prepare<{ id: number; group: string; user_login: string }>(
+  `UPDATE threads SET metadata = json_set(metadata, '$.group', json(@group))
+   WHERE id = @id AND user_login = @user_login AND json_valid(metadata) AND json_extract(metadata, '$.group') IS NOT NULL`,
+);
+/** Changes a group chat's settings. False when the chat isn't a group, or isn't theirs. */
+export function setThreadGroup(id: number, group: GroupSettings): boolean {
+  return setGroupStmt.run({ id, group: JSON.stringify(group), user_login: currentUser() }).changes > 0;
 }
 
 const pinThreadStmt = db.prepare<{ id: number; pinned_at: number | null; user_login: string }>(
@@ -388,16 +405,17 @@ export function retitleThread(id: number, from: string, to: string): boolean {
 export interface ThreadSearchHit extends ThreadListItem {
   snippet: string | null;
 }
-const searchTitlesStmt = db.prepare<{ like: string; user_login: string }, ThreadListItem>(`
+const searchTitlesStmt = db.prepare<{ like: string; user_login: string }, ThreadListRaw>(`
   SELECT ${THREAD_LIST_COLS}
   FROM threads
   WHERE user_login = @user_login AND persona != 'companion' AND title LIKE @like ESCAPE '\\'
   ORDER BY last_msg_at DESC
   LIMIT 30
 `);
-const searchMessagesStmt = db.prepare<{ match: string; user_login: string }, ThreadListItem & { snippet: string }>(`
+const searchMessagesStmt = db.prepare<{ match: string; user_login: string }, ThreadListRaw & { snippet: string }>(`
   SELECT t.id, t.title, t.kind, t.persona, t.tool, t.pinned_at, t.started_at, t.last_msg_at, t.closed_at,
          CASE WHEN json_valid(t.metadata) AND json_extract(t.metadata, '$.main') = 1 THEN 1 END AS main,
+         CASE WHEN json_valid(t.metadata) THEN json_extract(t.metadata, '$.group') END AS grp,
          snippet(messages_fts, 0, '', '', '…', 12) AS snippet
   FROM messages_fts
   JOIN messages m ON m.id = messages_fts.rowid
@@ -413,12 +431,12 @@ export function searchThreads(query: string): ThreadSearchHit[] {
   const user_login = currentUser();
   const like = `%${query.trim().replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
   const hits = new Map<number, ThreadSearchHit>();
-  for (const t of searchTitlesStmt.all({ like, user_login })) hits.set(t.id, { ...t, snippet: null });
+  for (const t of searchTitlesStmt.all({ like, user_login })) hits.set(t.id, { ...asThread(t), snippet: null });
   try {
     const match = words.map((w) => `"${w}"*`).join(" ");
     for (const row of searchMessagesStmt.all({ match, user_login })) {
       if (hits.size >= 30) break;
-      if (!hits.has(row.id)) hits.set(row.id, row);
+      if (!hits.has(row.id)) hits.set(row.id, asThread(row));
     }
   } catch (e) {
     console.error("searchThreads: fts query failed:", errMsg(e));
@@ -530,6 +548,14 @@ export function patchMessageContent(
   updateMessageContent.run({ id, content, tokens_in: tokensIn, tokens_out: tokensOut, user_login: currentUser() });
 }
 
+const updateToolCalls = db.prepare<{ id: number | bigint; tool_calls: string; user_login: string }>(
+  `UPDATE messages SET tool_calls = @tool_calls WHERE id = @id AND user_login = @user_login`,
+);
+/** Replaces what is kept beside a message's words. */
+export function setMessageToolCalls(id: number | bigint, toolCalls: ToolCalls): void {
+  updateToolCalls.run({ id, tool_calls: JSON.stringify(toolCalls), user_login: currentUser() });
+}
+
 // All messages from the current user since a unix timestamp, oldest first.
 // Joins thread title so the distillation prompt has session-level context.
 interface RecentMessageRow {
@@ -545,6 +571,8 @@ const recentMessagesStmt = db.prepare<{ since: UnixSeconds; user_login: string }
   FROM messages m
   JOIN threads t ON t.id = m.thread_id
   WHERE m.user_login = @user_login AND m.created_at >= @since
+    -- A group chat that knows nothing of him leaves nothing in his memory either (lib/group-chat.ts).
+    AND NOT COALESCE(json_valid(t.metadata) AND json_extract(t.metadata, '$.group.knows') = 0, 0)
   ORDER BY m.created_at ASC
 `);
 // One message the current user wrote, by id (releasing a held memory source).

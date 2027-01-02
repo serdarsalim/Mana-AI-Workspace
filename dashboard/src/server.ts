@@ -40,7 +40,10 @@ import {
   currentUser,
   runAsUser,
   runsAsOwner,
-  userMessageContent
+  userMessageContent,
+  setThreadGroup,
+  setMessageToolCalls,
+  type MessageListItem
 } from "./lib/db";
 import { GeoNamesPlaces } from "./lib/been-to-places";
 const beenToPlaces = new GeoNamesPlaces();
@@ -54,13 +57,14 @@ import { whisperAudioCtx } from "./lib/whisper-window";
 const plannerHistory = new PlannerHistory(db);
 const beenTo = new BeenToStore(db);
 
-import { buildSystemPrompt, streamMentor, PERSONA_DOCS, alwaysLoadedRels, runPersistentTurn, prewarmPersistentTurn } from "./lib/mentor";
-import { attachmentLines, chatAttachments, photoToSet } from "./lib/chat-attachments";
+import { buildSystemPrompt, groupProfile, streamGroupMember, streamMentor, ymdhhmOwner, type TurnImage, PERSONA_DOCS, alwaysLoadedRels, runPersistentTurn, prewarmPersistentTurn } from "./lib/mentor";
+import { attachmentLines, chatAttachments, photoToSet, storedUpload } from "./lib/chat-attachments";
+import { addressed, groupMembers, groupProblem, groupSettings, memberPrompt, memberTurn, runGroupTurn, transcript } from "./lib/group-chat";
 import { catchUp, dispatch, dispatchCompanion, fromRunClaudeJson, manaAgentDocs, manaEmbedder, manaMessageSource, manaNotes, openManaCharacter, openManaCompanion, streamCompanionTurn } from "./lib/character";
 import { embedPassage, embedQuery, warmEmbeddings } from "./lib/memory-index";
 import { aiModes, runClaudeJson } from "./lib/ai";
 import { learnOp } from "./lib/learn-chat";
-import { addTry, archivePath, askForChapter, askForPath, bringBack, LearnPathError, learnPaths, openPath, readTake, savePath, saveTake, startReadyMade, TAKE_MAX } from "./lib/learn-paths";
+import { addTry, archivePath, askForChapter, askForPath, bringBack, LearnPathError, learnPaths, openPath, readTake, replacePath, savePath, saveTake, startReadyMade, TAKE_MAX } from "./lib/learn-paths";
 import { fallbackTitle, isSmallTalk, suggestTitle } from "./lib/chat-title";
 import { fileUnassignedCommitment } from "./lib/goal-filer";
 import { tidyText } from "./lib/tidy-text";
@@ -131,7 +135,7 @@ import {
   listPending, countPending, rejectPending, confirmPending, listOpenActions,
   setCircleFocus, setCircleLastImage, getCircleLastImage,
 } from "./lib/circle";
-import type { FinanceTxType, FinanceTransactionRow, FinanceAccountRow, FinanceRecurringRow } from "./types";
+import type { FinanceTxType, FinanceTransactionRow, FinanceAccountRow, FinanceRecurringRow, GroupSettings } from "./types";
 import { calendarWeek, createEvent, updateEvent, cancelEvent, answerInvite, parseAccount, parseGuests, recentMeetings, upcomingMeetings } from "./lib/calendar";
 import { answerMail } from "./lib/mail";
 import { initExtensions, routeExtensions, routePublicExtensions, startExtensions, extensionDevSkips, noteSaved } from "./lib/extensions";
@@ -2566,6 +2570,10 @@ async function handleChat(req: http.IncomingMessage, res: http.ServerResponse): 
   catch (e) { return sendJson(res, 400, { error: e instanceof Error ? e.message : String(e) }); }
 
   const message = String(body.message || "").trim();
+  // A group chat, or the first message of one, has a turn of its own.
+  const inGroup = body.threadId ? groupSettings(readThread(Number(body.threadId))?.metadata.group) : null;
+  if (inGroup || (!body.threadId && body.group)) return handleGroupChat(req, res, body, inGroup);
+
   // What the user has on screen, reported by the client (active tool + sub-view).
   // Validated loosely since it comes off the wire; capped so a malformed client
   // can't bloat the prompt.
@@ -2865,6 +2873,135 @@ async function handleChat(req: http.IncomingMessage, res: http.ServerResponse): 
   if (!clientGone) res.end();
 }
 
+// ── group chat ───────────────────────────────────────────────────────────────
+
+// Pictures a group's models get again with every answer: the newest in the chat, since nobody keeps a session.
+const GROUP_PICTURES = 6;
+const PICTURE_TYPE: Record<string, string> = { ".webp": "image/webp", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif" };
+
+/** What came with a group chat's messages: each sheet's text and a word on each file under its message, and the newest pictures. */
+async function groupFiles(messages: MessageListItem[]): Promise<{ extra: Map<number, string>; images: TurnImage[] }> {
+  const extra = new Map<number, string>();
+  const images: TurnImage[] = [];
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const notes: string[] = [];
+    for (const a of messages[i]!.tool_calls?.attachments ?? []) {
+      const file = storedUpload(path.join(path.resolve(UPLOAD_DIR), path.basename(String(a.url || ""))), UPLOAD_DIR);
+      if (!file) continue;
+      const type = PICTURE_TYPE[path.extname(file.path).toLowerCase()];
+      try {
+        if (isSpreadsheetPath(file.path)) notes.push(`[Spreadsheet, tab-separated]\n${(await extractSpreadsheet(file.path)).trim()}`);
+        else if (type && images.length < GROUP_PICTURES) {
+          const name = `Picture ${images.length + 1}`;
+          images.push({ name, type, data: (await fs.readFile(file.path)).toString("base64") });
+          notes.push(`[${name} is attached]`);
+        } else notes.push(type ? "[a picture, no longer shown]" : "[a file you can't open in this chat]");
+      } catch {
+        notes.push("[a file that couldn't be read]");
+      }
+    }
+    if (notes.length) extra.set(i, notes.join("\n\n"));
+  }
+  return { extra, images };
+}
+
+// One turn of a group chat (lib/group-chat.ts): his message goes to both, or to the one he names, and the answers
+// stream side by side, each marked with who gives it. reply: no message of his, the two answer each other.
+async function handleGroupChat(req: http.IncomingMessage, res: http.ServerResponse, body: Record<string, unknown>, settings: GroupSettings | null): Promise<void> {
+  const user = userFromRequest(req);
+  if (user.role !== "owner") return sendJson(res, 403, { error: "owner only" });
+  const group = settings ?? groupSettings(body.group);
+  if (!group) return sendJson(res, 400, { error: "not a group chat" });
+  const problem = groupProblem(group, aiModes());
+  if (problem) return sendJson(res, 400, { error: problem });
+
+  const message = String(body.message || "").trim();
+  const reply = body.reply === true;
+  const attachments = (chatAttachments(body.attachments, { isOwner: false }, UPLOAD_DIR) ?? []).filter((a) => !a.ephemeral);
+  if (!reply && !message && !attachments.length) return sendJson(res, 400, { error: "message or attachment required" });
+  if (reply && (!settings || !getMessages(Number(body.threadId)).some((m) => m.role === "mentor" && m.content.trim()))) {
+    return sendJson(res, 400, { error: "there is nothing to reply to yet" });
+  }
+
+  const threadId = settings ? Number(body.threadId) : Number(createThread({ kind: "chat", persona: "house", group }).id);
+  const thread = readThread(threadId);
+  if (!thread) return sendJson(res, 500, { error: "thread init failed" });
+  const isPrivate = /<private>[\s\S]*<\/private>/i.test(message);
+  const userMsgId = reply ? null : addMessage({
+    threadId, role: "user", content: message, isPrivate,
+    toolCalls: attachments.length ? { attachments: attachments.map((a): Attachment => ({ url: a.url || "" })) } : null,
+  });
+  if (!thread.title && message) nameNewChat(threadId, message);
+
+  // One turn at a time in a chat, and Stop ends both answers.
+  const abort = new AbortController();
+  activeTurns.get(threadId)?.abort();
+  activeTurns.set(threadId, abort);
+
+  const members = groupMembers(group);
+  const messages = getMessages(threadId);
+  const answering = (reply ? members : addressed(message, members))
+    .map((m) => ({ ...m, row: addMessage({ threadId, role: "mentor", content: "", toolCalls: { by: m.side, name: m.name, model: m.model } }) }));
+
+  res.writeHead(200, {
+    "content-type": "text/event-stream; charset=utf-8",
+    "cache-control": "no-cache",
+    "connection": "keep-alive",
+    "x-accel-buffering": "no",
+  });
+  // He may leave mid-answer: the turn goes on and is saved, as in any chat.
+  let gone = false;
+  const write = (s: string): void => { if (!gone) try { res.write(s); } catch { gone = true; } };
+  const send = (event: string, data: unknown): void => write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  res.on("close", () => { gone = true; });
+  send("thread", { threadId });
+  // The deepest models can think for minutes before the first word, and a door on the way closes a silent connection.
+  const alive = setInterval(() => write(": still thinking\n\n"), 15_000);
+
+  try {
+    const person = group.knows ? OWNER.firstName : "the person";
+    const vaultRoot = vaultRootForUser(user);
+    const asked = messages.filter((m) => m.role === "user").map((m) => m.content);
+    const [files, about, recall] = await Promise.all([
+      groupFiles(messages),
+      group.knows ? groupProfile(vaultRoot) : null,
+      group.knows && asked.length
+        ? memoryContext(vaultRoot, asked.at(-1)!, { historyQuery: asked.slice(-3, -1).join("\n"), includeFoundation: false }).catch(() => null)
+        : null,
+    ]);
+    const turn = {
+      chat: transcript(messages, person, files.extra), person, reply,
+      now: group.knows ? `${ymdhhmOwner()} (${OWNER.timeZone})` : new Date().toISOString().slice(0, 10),
+      memory: recall?.context,
+    };
+    await runGroupTurn({
+      answering, signal: abort.signal, send,
+      stream: (me) => streamGroupMember({
+        model: me.model, images: files.images, signal: abort.signal,
+        systemPrompt: memberPrompt(members.find((m) => m.side === me.side)!, members, person, about),
+        userMessage: memberTurn(members.find((m) => m.side === me.side)!, members, turn),
+      }),
+      save: (row, content, tokensIn, tokensOut) => { try { patchMessageContent(row, content, tokensIn, tokensOut); } catch { /* the chat was deleted meanwhile */ } },
+      failed: (me, problem) => {
+        send("error", { by: me.side, error: problem });
+        try { setMessageToolCalls(me.row, { by: me.side, name: me.name, model: me.model, problem }); } catch { /* deleted */ }
+      },
+    });
+  } catch (e) {
+    for (const m of answering) send("error", { by: m.side, error: e instanceof Error ? e.message : String(e) });
+  } finally {
+    clearInterval(alive);
+    if (activeTurns.get(threadId) === abort) activeTurns.delete(threadId);
+  }
+  // A group that knows nothing of him leaves nothing in his memory either.
+  if (group.knows && userMsgId != null && !isPrivate && message) {
+    void captureTurn(vaultRootForUser(user), message, `cockpit:thread:${threadId}:user:${userMsgId}`).catch(() => console.error("[memory] capture queued for retry"));
+  }
+  logAudit({ threadId, messageId: answering[0]!.row, tool: "group_chat", params: { models: answering.map((m) => m.model), reply }, succeeded: true });
+  send("done", { threadId });
+  if (!gone) res.end();
+}
+
 // ── routes ───────────────────────────────────────────────────────────────────
 
 async function route(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
@@ -2958,6 +3095,17 @@ async function route(req: http.IncomingMessage, res: http.ServerResponse): Promi
       if (!title) return sendJson(res, 400, { error: "title required" });
       if (!renameThread(Number(threadMatch[1]), title)) return sendJson(res, 404, { error: "thread not found" });
       return sendJson(res, 200, { ok: true });
+    }
+    // The GPT model in a group chat. Whether it knows him is settled when it starts: a chat can't unlearn.
+    const groupMatch = p.match(/^\/api\/threads\/(\d+)\/group$/);
+    if (req.method === "POST" && groupMatch && groupMatch[1]) {
+      const id = Number(groupMatch[1]);
+      const was = groupSettings(readThread(id)?.metadata.group);
+      if (!was) return sendJson(res, 404, { error: "group chat not found" });
+      const body = await readBody(req).catch(() => ({} as Record<string, unknown>));
+      const group = groupSettings({ knows: was.knows, gpt: body.gpt })!;
+      setThreadGroup(id, group);
+      return sendJson(res, 200, { group });
     }
     const pinMatch = p.match(/^\/api\/threads\/(\d+)\/pin$/);
     if (req.method === "POST" && pinMatch && pinMatch[1]) {
@@ -3923,7 +4071,7 @@ async function route(req: http.IncomingMessage, res: http.ServerResponse): Promi
     if (req.method === "POST" && p === "/api/memory/capture") {
       if (user.role !== "owner") return sendJson(res, 403, { error: "Automatic capture is enabled only for the owner" });
       const body = await readBody(req);
-      return sendJson(res, 200, await remember(vaultRootForUser(user), { text: String(body.text || ""), source: String(body.source || ""), writerAgent: writerAgent(body) }));
+      return sendJson(res, 200, await remember(vaultRootForUser(user), { text: String(body.text || ""), source: String(body.source || ""), defaultProject: typeof body.defaultProject === "string" ? body.defaultProject : undefined, writerAgent: writerAgent(body) }));
     }
     if (req.method === "POST" && p === "/api/memory/index") {
       if (user.role !== "owner") return sendJson(res, 403, { error: "owner only" });
@@ -5145,6 +5293,12 @@ async function route(req: http.IncomingMessage, res: http.ServerResponse): Promi
         }
         const learnPath = p.match(/^\/api\/learn\/paths\/(\d+)$/);
         if (req.method === "GET" && learnPath) return sendJson(res, 200, openPath(Number(learnPath[1])));
+        // An agent changes a path's content here: a second path would start without the tries.
+        if (req.method === "PUT" && learnPath) {
+          let body: Record<string, unknown>;
+          try { body = await readBody(req, 1024 * 1024); } catch { throw new LearnPathError(400, "Send JSON, 1 MB at most: path."); }
+          return sendJson(res, 200, replacePath(Number(learnPath[1]), body?.path));
+        }
         if (req.method === "DELETE" && learnPath) { archivePath(Number(learnPath[1])); return sendJson(res, 200, { ok: true }); }
         const learnBack = p.match(/^\/api\/learn\/paths\/(\d+)\/back$/);
         if (req.method === "POST" && learnBack) return sendJson(res, 200, bringBack(Number(learnBack[1])));

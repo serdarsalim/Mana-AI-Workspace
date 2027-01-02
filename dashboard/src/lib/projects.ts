@@ -9,6 +9,7 @@
 // so this page and an agent's start_session never disagree about a project.
 
 import { promises as fs, watch } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 // @ts-ignore: plain JS shared with the MCP (no types); the signatures are pinned just below
 import { readState as readStateJs, STATE_STALE_DAYS as staleDaysJs } from "../../../mcp/src/project-state.js";
@@ -27,7 +28,7 @@ interface Message { id: number; from_agent: string; to_agent: string; subject: s
 
 const readState: (noteText: string) => ProjectState | null = readStateJs;
 const STATE_STALE_DAYS: number = staleDaysJs;
-const buildDirectory: (apps: ProjectApp[], opts: { aliases?: unknown; notes?: NoteRef[] }) => Directory = buildDirectoryJs;
+const buildDirectory: (apps: ProjectApp[], opts: { aliases?: unknown; notes?: NoteRef[]; home?: string }) => Directory = buildDirectoryJs;
 const inboxKeysFor: (dir: Directory, app: ProjectApp) => Set<string> = inboxKeysForJs;
 const displayName: (app: { name: string }) => string = displayNameJs;
 const norm: (s: unknown) => string = normJs;
@@ -79,9 +80,11 @@ async function stateOf(vaultRoot: string, note: NoteRef): Promise<ProjectState |
   }
 }
 
-async function directoryFor(vaultRoot: string, apps: ProjectApp[]) {
+/** The directory as the memory server builds it: every name an app goes by, its note and its folder (an app's path
+ * starts at the home folder, or at MANA_PORTFOLIO_HOME). */
+export async function directoryFor(vaultRoot: string, apps: ProjectApp[]) {
   const notes = await listProjectNotes(vaultRoot);
-  return { notes, dir: buildDirectory(apps, { aliases: directoryAliases(), notes }) };
+  return { notes, dir: buildDirectory(apps, { aliases: directoryAliases(), notes, home: process.env.MANA_PORTFOLIO_HOME || os.homedir() }) };
 }
 
 const brief = (i: StateItem): StateItem => ({ text: i.text, status: i.status });

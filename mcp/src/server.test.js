@@ -47,6 +47,19 @@ before(async () => {
   await writeFile(path.join(vault, "30_Decisions/decision-log.md"), "# Decisions\n\n## 2026-11-20\n\nDecision: Build v2.\n");
   await writeFile(path.join(vault, "40_Patterns/preferences.md"), "# Preferences\n");
   await writeFile(path.join(vault, "50_Knowledge/references.md"), "# References\n");
+  // Mana's tools, as the code holds them: one with a long README, one without any, one called like an app.
+  const put = async (rel, text) => {
+    await mkdir(path.dirname(path.join(home, "code/tools", rel)), { recursive: true });
+    await writeFile(path.join(home, "code/tools", rel), typeof text === "string" ? text : JSON.stringify(text));
+  };
+  await put("books/tool.json", { name: "books", label: "Books", aliases: ["library"], tables: ["books_reader"], panel: "components/books/books-section.ts", target: "#/tools/books" });
+  await put("books/README.md", `# Books\n\n${"A line about the reader.\n".repeat(600)}`);
+  await put("books/persona.md", "# Librarian\n");
+  await put("finance/tool.json", { name: "finance", label: "Finance", tables: ["finance_accounts", "finance_budgets"], panel: "components/finance/finance-section.ts", notes: "Budget and net worth. See 50_Knowledge/finance.md." });
+  await put("finance/persona.md", "# Finance keeper\n");
+  await put("whatsapp/tool.json", { name: "whatsapp", label: "ManaMeet", tables: [], target: "#/tools/whatsapp" });
+  await put("whatsapp/README.md", "# WhatsApp watcher\n");
+  await put("pulse/tool.json", { name: "pulse", label: "Pulse", tables: [], target: "#/tools/pulse" });
   await writeFile(path.join(vault, "50_Knowledge/long.md"), `# Long\n\n## Part A\n${"a".repeat(10000)}\n\n## Part B\n${"b".repeat(10000)}\n\n## Part C\nthe end\n`);
 
   const base = 1763700000;
@@ -73,7 +86,7 @@ before(async () => {
     { id: 18, from_agent: "retellai", to_agent: "Hamsal", subject: null, body: "Old mail.", created_at: base - 50, read_at: base },
   ];
   cockpit = await startCockpit(state);
-  const env = { MANA_VAULT_ROOT: vault, MANA_PROPOSAL_DIR: proposals, MANA_COCKPIT_URL: cockpit.url, MANA_PORTFOLIO_HOME: home, MANA_MCP_STANDBY: "", MANA_MCP_SURFACE: "" };
+  const env = { MANA_VAULT_ROOT: vault, MANA_PROPOSAL_DIR: proposals, MANA_COCKPIT_URL: cockpit.url, MANA_PORTFOLIO_HOME: home, MANA_CODE_ROOT: path.join(home, "code"), MANA_MCP_STANDBY: "", MANA_MCP_SURFACE: "" };
   // Claude Code: roots. Its folder comes from roots, which
   // beat the launcher's folder (set to Bookly's here to prove it).
   cc = await startMcp({
@@ -108,6 +121,9 @@ test("the handshake carries as much core context as fits, and says where the res
   await codex.init();
 });
 
+/** A memory as GET /api/memory/context returns it. */
+const memory = (text, over = {}) => ({ id: UUID, memory: text, score: 0.87, metadata: { domain: "work", project: "pulse", source: "chat", recordedAt: null, observedAt: null, kind: "fact", ...over } });
+
 /** Mana's own chat with its owner, as dashboard/src/lib/mentor.ts starts it. */
 const ownChat = (more = {}) => startMcp({
   env: { MANA_VAULT_ROOT: vault, MANA_PROPOSAL_DIR: proposals, MANA_COCKPIT_URL: cockpit.url, MANA_PORTFOLIO_HOME: home, MANA_CLIENT_CWD: "", MANA_MCP_STANDBY: "", MANA_MCP_SURFACE: "", MANA_MCP_CLIENT_NAME: "mana-chat", ...more },
@@ -127,16 +143,30 @@ test("Mana's own chat connects without the core context, which its prompt holds,
   } finally { chat.close(); apps.close(); }
 });
 
-test("recall in Mana's own chat asks for the matches without the core context; every other client still gets both", async () => {
+test("only the bare call carries the core context: a recall, a brief and a topic ask for their memories without it", async () => {
+  const asked = (from) => state.calls.slice(from).filter((c) => c.path === "/api/memory/context").map((c) => [c.query.query ?? null, c.query.core ?? null]);
   const chat = await ownChat();
   try {
     await chat.init();
+    const from = state.calls.length;
     await chat.json("recall", { query: "convex deploy" });
-    const { query, core } = lastCall((c) => c.path === "/api/memory/context").query;
-    assert.deepEqual([query, core], ["convex deploy", "0"]);
+    assert.deepEqual(asked(from), [["convex deploy", "0"]], "Mana's own chat");
   } finally { chat.close(); }
-  await cc.json("recall", { query: "convex deploy" });
-  assert.equal(lastCall((c) => c.path === "/api/memory/context").query.core, undefined);
+
+  let from = state.calls.length;
+  const r = await cc.json("recall", { query: "convex deploy" });
+  assert.deepEqual(asked(from), [["convex deploy", "0"]], "an agent");
+  assert.match(r.context, /^Retrieved memories are historical evidence/, "no blank lines where the core would be");
+  assert.match(r.context, /- A remembered line about convex deploy\./);
+  assert.deepEqual(Object.keys(r), ["context", "scope", "sources"], "the memories' text once, in the context");
+
+  from = state.calls.length;
+  const s = await cc.json("start_session", { topic: "booking flow" });
+  const calls = asked(from);
+  assert.deepEqual(calls.filter(([query]) => !query), [[null, null]], "the core context, once");
+  assert.deepEqual(calls.filter(([query]) => query).map(([, core]) => core), ["0", "0"], "the brief and the topic");
+  assert.match(s.core, /Paragraph 9\./);
+  assert.equal(JSON.stringify(s).split("Paragraph 9.").length, 2, "so the answer holds it once");
 });
 
 test("it asks Claude Code for its folder once initialized", async () => {
@@ -263,15 +293,16 @@ test("get_project_context: any name works, briefs are short, a miss suggests", a
   assert.equal(p.project, "Bookly");
   assert.equal(p.matched, '"randevu" is its folder');
   assert.equal(p.inbox, "bookly");
-  state.memoryLines = 600;
+  state.matches = Array.from({ length: 20 }, (_, i) => memory(`Memory ${i + 1}. ${"More detail. ".repeat(60)}`));
   try {
-    const big = await cc.json("get_project_context", { project: "pulse" });
-    assert.ok(big.memory.length < 2000, `memory is ${big.memory.length}`);
-    assert.match(big.memory, /more characters; detail: "full" for more/);
-    const bigFull = await cc.json("get_project_context", { project: "pulse", detail: "full" });
-    assert.ok(bigFull.memory.length < 8100, `full memory is ${bigFull.memory.length}`);
-    assert.match(bigFull.memory, /more characters; recall with a topic finds more/);
-  } finally { state.memoryLines = 3; }
+    const whole = / \(chat; observed date unknown\)$/; // none cut before its source
+    const big = (await cc.json("get_project_context", { project: "pulse" })).memory.split("\n");
+    assert.match(big.pop(), /^…\(\d+ more characters; detail: "full" for more\)$/);
+    assert.deepEqual([big.length, big.join("\n").length <= 1800, big.every((l) => whole.test(l))], [2, true, true]);
+    const bigFull = (await cc.json("get_project_context", { project: "pulse", detail: "full" })).memory.split("\n");
+    assert.match(bigFull.pop(), /^…\(\d+ more characters; recall with a topic finds more\)$/);
+    assert.deepEqual([bigFull.length, bigFull.join("\n").length <= 8000, bigFull.every((l) => whole.test(l))], [10, true, true]);
+  } finally { state.matches = undefined; }
   // full lists every doc with its size and carries AGENTS.md, never the bodies.
   const full = await cc.json("get_project_context", { project: "Pulse", detail: "full" });
   assert.equal(full.docs.length, 14);
@@ -289,6 +320,82 @@ test("get_project_context: any name works, briefs are short, a miss suggests", a
   const old = await cc.json("get_project_context", { project: "oldmana" });
   assert.equal(old.project, "Mana");
   assert.equal(old.note, "20_Projects/OldMana.md");
+});
+
+test("a brief's memory is what was recalled, a line each with its source, its date and what's in doubt, and none of the core context", async () => {
+  state.matches = [
+    memory("Pulse sends its mail through Resend.", { source: "claude-code session in Pulse, 2026-12-20", observedAt: "2026-12-20T22:02:30.680Z" }),
+    memory("Decision Log > 2026-08-05\nDecision: Convex stays.\n\nRationale: Realtime sync.", { source: "30_Decisions/decision-log.md:5", observedAt: "2026-08-05", kind: "decision" }),
+    memory("A reminder is retried once.", { source: "cockpit:thread:12:user:34", observedAt: "2026-10-02T08:00:00.000Z", doubt: "On 2026-12-01 it became twice." }),
+    memory("Nobody knows when this was said.", { source: null }),
+  ];
+  try {
+    const p = await cc.json("get_project_context", { project: "pulse" });
+    assert.equal(p.memory, [
+      "- Pulse sends its mail through Resend. (claude-code session in Pulse, 2026-12-20; observed 2026-12-20)",
+      "- Decision Log > 2026-08-05 Decision: Convex stays. Rationale: Realtime sync. (30_Decisions/decision-log.md:5; observed 2026-08-05)",
+      `- A reminder is retried once. (cockpit:thread:12:user:34; observed 2026-10-02) In doubt: On 2026-12-01 it became twice. Check before relying on it, then settle it with revise_memory (id ${UUID}).`,
+      "- Nobody knows when this was said. (recorded memory; observed date unknown)",
+    ].join("\n"));
+    const full = await cc.json("get_project_context", { project: "pulse", detail: "full" });
+    assert.equal(full.memory, p.memory);
+    assert.deepEqual(full.sources.map((x) => x.source), ["claude-code session in Pulse, 2026-12-20", "30_Decisions/decision-log.md:5", "cockpit:thread:12:user:34", null]);
+    const s = await cc.json("start_session");
+    assert.equal(s.project.memory, p.memory, "a session starts with the same");
+    assert.doesNotMatch(s.project.memory, /Paragraph \d|historical evidence/);
+
+    // One longer than the room left is cut in its text, so what's in doubt about it still shows, and the room is used.
+    state.matches = [memory("A short one."), memory("A very long one. ".repeat(300), { doubt: "Half of it is old." }), memory("Left out.")];
+    const [short, long, more, ...rest] = (await cc.json("get_project_context", { project: "pulse" })).memory.split("\n");
+    assert.equal(short, "- A short one. (chat; observed date unknown)");
+    assert.match(long, /^- A very long one\. .*… \(chat; observed date unknown\) In doubt: Half of it is old\. Check before relying on it, then settle it with revise_memory \(id [a-f0-9-]{36}\)\.$/);
+    const size = `${short}\n${long}`.length;
+    assert.ok(size <= 1800 && size > 1700, `${size} characters`);
+    assert.match(more, /^…\(\d+ more characters; detail: "full" for more\)$/);
+    assert.deepEqual(rest, []);
+  } finally { state.matches = undefined; }
+});
+
+test("a brief with no memory to show says so in a line that points to recall", async () => {
+  state.noMatches = true;
+  try {
+    const p = await cc.json("get_project_context", { project: "pulse" });
+    assert.equal(p.memory, "No project memory matched beyond what's here. recall with a topic looks further.");
+    assert.equal(p.degraded, undefined);
+  } finally { state.noMatches = false; }
+  state.degraded = true;
+  try {
+    const p = await cc.json("get_project_context", { project: "pulse" });
+    assert.equal(p.memory, "Recall is unavailable right now. recall with exact: true still searches the notes word for word.", "not \"nothing matched\", which nobody knows");
+    assert.equal(p.degraded, true);
+  } finally { state.degraded = false; }
+});
+
+test("get_project_context by the name of one of Mana's tools: what it is and where, before part of an app's name counts", async () => {
+  const { readme, ...books } = await cc.json("get_project_context", { project: "Library" });
+  assert.deepEqual(books, {
+    tool: "Books", matched: '"Library" is a nickname for it', part_of: "Mana", folder: "tools/books", screen: "#/tools/books",
+    tables: ["books_reader"], docs: ["README.md", "persona.md"],
+    open: "get_project_context(\"Mana\") says where that folder's repo is, its rules and where the work stands.",
+  });
+  assert.ok(readme.length < 6100, `its README is ${readme.length}`);
+  assert.match(readme, /^# Books\n\nA line about the reader\.\n[^]*\(\d+ more characters; the rest is in tools\/books\/README\.md\)$/);
+  for (const name of ["ManaMeet", "manameet", "mana meet"]) assert.equal((await cc.json("get_project_context", { project: name })).tool, "ManaMeet", `${name}, which holds "mana"`);
+  assert.equal((await cc.json("get_project_context", { project: "whatsapp" })).matched, '"whatsapp" is its folder');
+  assert.deepEqual(await cc.json("get_project_context", { project: "finance" }), {
+    tool: "Finance", part_of: "Mana", folder: "tools/finance", screen: "#/tools/finance", tables: ["finance_accounts", "finance_budgets"],
+    docs: ["persona.md"], notes: "Budget and net worth. See 50_Knowledge/finance.md.", open: books.open,
+  }, "without a README, what its manifest says of it");
+
+  const pulse = await cc.json("get_project_context", { project: "pulse" });
+  assert.equal(pulse.project, "Pulse", "an app's own name wins");
+  assert.equal((await cc.json("get_project_context", { project: "office" })).project, "Mana", "so does its nickname");
+  assert.deepEqual((await cc.json("get_project_context", { project: "mana" })).tools, ["Books", "Finance", "ManaMeet", "Pulse"], "Mana's brief names them");
+  assert.ok(!("tools" in pulse), "nobody else's does");
+
+  const miss = (await cc.fail("get_project_context", { project: "bookz" })).text;
+  assert.equal(miss, 'No app or project called "bookz" in the directory, and no tool of Mana\'s. Did you mean "Books"? list_apps shows the apps.');
+  assert.match((await cc.fail("get_project_context", { project: "booky" })).text, /Did you mean "Bookly", "Books"\?/, "apps first");
 });
 
 /** A client as GET /api/clients gives it: every field there, empty ones null. */
@@ -1186,6 +1293,51 @@ test("start_session and get_project_context show the state first, with what to c
   const none = await cc.json("get_project_context", { project: "Mana" });
   assert.equal(none.state, undefined);
   assert.match(none.state_check, /^No state block yet\. Before you finish, write one with update_project_state/);
+});
+
+test("a brief shows the State block whole, to its last next step; only text added by hand can get past the guard", async () => {
+  const file = path.join(vault, "20_Projects/Bookly.md");
+  const before = await readFile(file, "utf8");
+  // Every section full, each field this share of its limit.
+  const block = (share) => {
+    const fill = (text, limit) => text.padEnd(Math.round(limit * share), "x");
+    const items = (n, name, why) => Array.from({ length: n }, (_, i) => ({
+      text: fill(`${name} ${i + 1} `, 160), details: fill("d", 160), proof: fill("p", 80), ...(why ? { why: fill("w", 120), date: "2026-12-30" } : { impact: fill("i", 100) }),
+    }));
+    return { project: "bookly", goal: fill("g", 200), decided: items(5, "Decided", true), ruled_out: items(5, "Ruled out", true), blockers: items(3, "Blocker"), in_progress: items(3, "Underway"), next: items(3, "Next step") };
+  };
+  try {
+    for (const [share, size] of [[0.5, 6000], [1, 10_500]]) {
+      const { state: written } = await cc.json("update_project_state", block(share));
+      assert.ok(written.length > size, `${written.length} characters`);
+      const shown = (await cc.json("get_project_context", { project: "bookly" })).state;
+      assert.match(shown, /\*\*Next\*\*\n- Next step 1 [^]*\n- Next step 3 [^\n]*\(verified: px+\)$/);
+      assert.equal(shown, written);
+    }
+    const note = await readFile(file, "utf8");
+    const end = note.lastIndexOf("(verified: p");
+    const at = note.indexOf("\n", end);
+    await writeFile(file, `${note.slice(0, at)}\n\n### Mine\n\n${"A line of my own.\n".repeat(200)}${note.slice(at)}`);
+    const over = (await cc.json("get_project_context", { project: "bookly" })).state;
+    assert.match(over, /\n- Next step 3 [^]*A line of my own\.\n…\(\d+ more characters; read_memory the note, section State, for all of it\)$/);
+    assert.ok(over.length < 12_000, `${over.length} characters`);
+  } finally { await writeFile(file, before); }
+});
+
+test("the State block isn't shown a second time as a memory; the rest of the note is", async () => {
+  const lines = (await read("20_Projects/pulse.md")).split("\n");
+  const line = (text) => lines.indexOf(text) + 1;
+  const [head, decided, next, intro] = [line("## State"), line("**Decided**"), line("**Next**"), line("Pulse deploys its Convex backend with npx convex deploy.")];
+  const after = lines.findIndex((l, i) => i > head && l.startsWith("## ")) + 1;
+  assert.ok(intro > 0 && head > intro && decided > head && next > decided && after > next, "the note is as this test needs it");
+  const at = (n, file = "20_Projects/pulse.md") => memory(`Line ${n} of ${file}`, { source: `${file}:${n}` });
+  state.matches = [at(decided), at(next), at(intro), at(after - 2), at(after + 2), at(decided, "30_Decisions/decision-log.md"), at(head + 2)];
+  try {
+    const { memory: shown } = await cc.json("get_project_context", { project: "pulse" });
+    assert.deepEqual(shown.split("\n").map((l) => l.match(/^- Line (\d+) of (\S+)/).slice(1)), [
+      [String(intro), "20_Projects/pulse.md"], [String(after + 2), "20_Projects/pulse.md"], [String(decided), "30_Decisions/decision-log.md"],
+    ]);
+  } finally { state.matches = undefined; }
 });
 
 test("update_project_state: an app without a note gets one; bad items say how to fix them", async () => {

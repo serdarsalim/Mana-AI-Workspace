@@ -4,16 +4,17 @@
 // the optimistic user bubble + a live mentor bubble before the server
 // has acknowledged anything.
 
-import { html } from "lit";
+import { html, nothing } from "lit";
 import { customElement, state, query } from "lit/decorators.js";
 import { TailwindElement } from "@/base/tailwind-element";
-import { chatKey, manaStore, activePersona, PERSONA_LABELS } from "@/store/mana-store";
+import { chatKey, manaStore, activePersona, openGroup, PERSONA_LABELS } from "@/store/mana-store";
 import { bindStore } from "@/store/lit-binding";
 import { SITE } from "@/lib/site";
 import { ownerTimeZone } from "@/lib/owner-time";
 import "./chat-message";
+import "./group-start";
 import type { ChatMessage as ChatMessageEl } from "./chat-message";
-import type { MessageRow, Attachment } from "@shared/types";
+import type { MessageRow, Attachment, GroupSide } from "@shared/types";
 
 // Full, readable thread timestamp for the top of the conversation, e.g.
 // "Sat, May 30 2026 22:36" in the owner's zone. en-US gives us
@@ -41,13 +42,23 @@ interface LiveBubble {
   role: "user" | "mentor";
   content: string;
   attachments: Attachment[];
+  /** In a group chat: who is answering, and what went wrong with it. */
+  speaker?: Speaker;
+  problem?: string;
 }
+
+interface Speaker { side: GroupSide; name: string }
 
 interface UserSendDetail {
   text: string;
+  /** In a group chat: who answers. Each gets a bubble of its own. */
+  speakers?: Speaker[];
+  /** The two answer each other, with no message of his. */
+  reply?: boolean;
   attachments: Array<{ url: string }>;
   liveDetail: {
-    append?: (chunk: string) => void;
+    append?: (chunk: string, by?: GroupSide) => void;
+    fail?: (problem: string, by: GroupSide) => void;
     finalize?: () => void;
   };
 }
@@ -74,6 +85,7 @@ export class ChatPane extends TailwindElement {
   private unsubThreads?: () => void;
   private unsubMode?: () => void;
   private unsubMore?: () => void;
+  private unsubFresh?: () => void;
   /** At the end of the chat: what's new keeps it there. Scrolled up, it stays where he reads. */
   private atEnd = true;
   /** The pane shown (a phone's Chat tab), the keyboard up, a picture loaded: the end moves, and the chat with it. */
@@ -94,21 +106,28 @@ export class ChatPane extends TailwindElement {
     if (!detail) return;
     const userId = `live_user_${Date.now()}`;
     const mentorId = `live_mentor_${Date.now()}`;
+    const answers = detail.speakers?.length
+      ? detail.speakers.map((speaker) => ({ id: `${mentorId}_${speaker.side}`, speaker }))
+      : [{ id: mentorId, speaker: undefined }];
+    const idOf = (by?: GroupSide): string => (answers.find((a) => a.speaker?.side === by) ?? answers[0]!).id;
     this.liveMentorId = mentorId;
     // Freeze the persisted list as it stands before we overlay the optimistic
     // turn, so a mid-stream refetch can't duplicate the new user bubble.
     if (!this.frozenMessages) this.frozenMessages = manaStore.getState().messages;
     this.live = [
       ...this.live,
-      {
+      ...(detail.reply ? [] : [{
         id: userId,
-        role: "user",
+        role: "user" as const,
         content: detail.text,
         attachments: detail.attachments.map((a) => ({ url: a.url })),
-      },
-      { id: mentorId, role: "mentor", content: "", attachments: [] },
+      }]),
+      ...answers.map(({ id, speaker }) => ({ id, role: "mentor" as const, content: "", attachments: [], speaker })),
     ];
-    detail.liveDetail.append = (chunk: string) => this.appendToMentor(mentorId, chunk);
+    detail.liveDetail.append = (chunk, by) => this.appendToMentor(idOf(by), chunk);
+    detail.liveDetail.fail = (problem, by) => {
+      this.live = this.live.map((b) => (b.id === idOf(by) ? { ...b, problem } : b));
+    };
     detail.liveDetail.finalize = () => {
       // Don't clear `live` here — keep showing the bubble until the store
       // refetch swaps in the persisted message. We clear on the next
@@ -162,6 +181,7 @@ export class ChatPane extends TailwindElement {
     this.unsubMessages = bindStore(this, manaStore, (s) => s.messages);
     this.unsubCurrent = bindStore(this, manaStore, (s) => s.currentThreadId);
     this.unsubMore = bindStore(this, manaStore, (s) => s.moreMessages);
+    this.unsubFresh = bindStore(this, manaStore, (s) => s.freshChat);
     // Persona label tracks the current thread's persona (when one exists)
     // and the right-pane mode's default persona (when no thread is active).
     // Bind both slices so the "Talking to:" header stays accurate.
@@ -209,6 +229,7 @@ export class ChatPane extends TailwindElement {
     this.unsubMessages?.();
     this.unsubCurrent?.();
     this.unsubMore?.();
+    this.unsubFresh?.();
     this.unsubThreads?.();
     this.unsubMode?.();
     document.removeEventListener("user-send", this.onUserSend as EventListener);
@@ -274,6 +295,21 @@ export class ChatPane extends TailwindElement {
     return Array.isArray(list) ? list.filter((t): t is string => typeof t === "string" && !!t.trim()) : [];
   }
 
+  /** Who gave an answer in a group chat. */
+  private speakerOf(m: MessageRow): Speaker | null {
+    const { by, name } = m.tool_calls ?? {};
+    return m.role === "mentor" && by && name ? { side: by, name } : null;
+  }
+
+  /** In a group chat, once both have answered: one round in which they answer each other. */
+  private renderReplyButton(messages: MessageRow[]) {
+    if (!openGroup(manaStore.getState()) || this.live.length || this.pending.length || messages.at(-1)?.role !== "mentor") return nothing;
+    const said = new Set(messages.filter((m) => m.content.trim()).map((m) => m.tool_calls?.by));
+    if (!said.has("claude") || !said.has("gpt")) return nothing;
+    return html`<div class="-mt-2"><button type="button" class="chat-reply-round" @click=${() => document.dispatchEvent(new CustomEvent("mana-group-reply"))}>
+      <sc-icon name="lucide-messages-square"></sc-icon>Let them reply to each other</button></div>`;
+  }
+
   private mapRole(m: MessageRow): "user" | "mentor" | "error" {
     if (m.role === "user") return "user";
     if (m.role === "mentor") return "mentor";
@@ -315,6 +351,8 @@ export class ChatPane extends TailwindElement {
             ${import.meta.env.VITE_DEMO && !messages.length
               ? html`<chat-message class="block" .chatRole=${"mentor"} .content=${SITE?.greeting ?? ""}></chat-message>`
               : null}
+            ${state.freshChat && state.oneChat && currentThreadId == null && !messages.length && !this.live.length && !import.meta.env.VITE_DEMO
+              ? html`<group-start></group-start>` : nothing}
             ${messages.map(
             (m, i) => html`${current?.main && fmtDay(m.created_at) !== fmtDay(messages[i - 1]?.created_at ?? 0)
               ? html`<div class="text-center text-xs text-muted -mb-3"><span class="mana-chat-day">${fmtDay(m.created_at)}</span></div>` : null}
@@ -329,6 +367,8 @@ export class ChatPane extends TailwindElement {
                 .attachments=${this.extractAttachments(m)}
                 .quoted=${this.passages(m, "quotes")}
                 .forwarded=${this.passages(m, "forwarded")}
+                .speaker=${this.speakerOf(m)}
+                .problem=${m.tool_calls?.problem ?? ""}
                 .publisherReferences=${state.rightPaneMode === "publisher"}
               ></chat-message>
             `,
@@ -341,10 +381,13 @@ export class ChatPane extends TailwindElement {
                   .content=${b.content}
                   .attachments=${b.attachments}
                   .pending=${b.role === "mentor"}
+                  .speaker=${b.speaker ?? null}
+                  .problem=${b.problem ?? ""}
                   .publisherReferences=${state.rightPaneMode === "publisher"}
                 ></chat-message>
               `,
             )}
+            ${this.renderReplyButton(messages)}
             ${this.pending.map(
               (b) => html`
                 <div class="opacity-50">

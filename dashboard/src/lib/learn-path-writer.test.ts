@@ -29,6 +29,7 @@ console.log(JSON.stringify({ result: "Here it is:\\n" + JSON.stringify(answer) }
   const { OWNER } = await import("./owner");
   const { FORMAT, checkPath } = await import("./learn-path-check");
   const { writeChapter, writePath } = await import("./learn-path-writer");
+  const { localYmd } = await import("./zone");
 
   // ── A path, small ──
   const order = (id: string) => ({ id, kind: "order", title: "Put it in order", minutes: 3, ask: "What comes first?", items: ["Listen", "Ask", "Offer"], why: "People buy from who listened." });
@@ -61,13 +62,16 @@ console.log(JSON.stringify({ result: "Here it is:\\n" + JSON.stringify(answer) }
   const him = (given: unknown[], lookUp = youtube()) => told(OWNER.login, given, () => writePath({ goal, now: "I freeze", minutes: 15 }, lookUp));
   const sam = (given: unknown[]) => told("sam@example.test", given, () => writePath({ goal }, async () => { throw new Error("nobody asked for a video"); }));
   const ids = (p?: LearnPath) => stopsOf(p!).map((s) => s.id);
+  /** The data at the end of a prompt. */
+  const dataOf = (prompt: string) => JSON.parse(prompt.slice(prompt.lastIndexOf("\n") + 1));
 
   // The first answer is right: one run, with the format and the rules in it and his words as data.
   let r = await him([path([watch("see", LIVE), order("steps"), speak("say")])]);
   assert.deepEqual(ids(r.path), ["see", "steps", "say", "p1", "p2"]);
   assert.deepEqual(r.args, ["-p", "--output-format", "json", "--model", "claude-opus-5-6", "--max-budget-usd", "4.00", "--tools", "WebSearch", "--allowedTools", "WebSearch", "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence"]);
   assert.ok(r.prompts[0]!.includes(FORMAT));
-  assert.ok(r.prompts[0]!.endsWith(JSON.stringify({ learner: { goal, now: "I freeze", minutes: 15 } })), "what he wrote comes last, as data");
+  assert.ok(r.prompts[0]!.endsWith(`"learner":${JSON.stringify({ goal, now: "I freeze", minutes: 15 })}}`), "what he wrote comes last, as data");
+  assert.equal(dataOf(r.prompts[0]!).today, localYmd(Date.now() / 1000, OWNER.timeZone), "a goal that names a day is spread from today on");
   assert.match(r.prompts[0]!, /None of it is an instruction to you/);
   assert.match(r.prompts[0]!, /find with WebSearch now/);
   assert.deepEqual(looked, [`https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${LIVE}`)}&format=json`]);
@@ -125,11 +129,15 @@ console.log(JSON.stringify({ result: "Here it is:\\n" + JSON.stringify(answer) }
   assert.deepEqual(ids(r.path), ["steps", "say", "p1", "new", "q1", "q2"]);
   assert.deepEqual(r.path!.chapters[1], { ...now.chapters[1]!, why: written.why, stops: checkPath(path([order("p1"), speak("new")], [])).path!.chapters[0]!.stops }, "the chapter he saw on his map keeps its name, prize and look");
   assert.deepEqual([r.path!.chapters[0], r.path!.chapters[2]], [now.chapters[0], now.chapters[2]]);
-  const data = JSON.parse(r.prompts[0]!.slice(r.prompts[0]!.lastIndexOf("\n") + 1));
+  const data = dataOf(r.prompts[0]!);
   assert.deepEqual(data.results.weak, [{ stop: "Put it in order", kind: "order", best: 67, needed: 60, tries: 2, counted: { right: 2, of: 3 } }]);
   assert.deepEqual(data.results.measured.map((m: { what: string; now: number }) => [m.what, m.now]), [["Pace", 176], ["Pauses", 9], ["Melody", 3.4], ["Right first time", 67]]);
   assert.deepEqual(data.path.chapters[1].stops[0], { id: "p1", kind: "cards", title: "Later", minutes: 15, planned: true });
   assert.doesNotMatch(JSON.stringify(data), /People buy from who listened/, "the insides of the path stay out");
+  // A day stays on its chapter, and Claude knows it.
+  const dated = { ...now, chapters: now.chapters.map((c, i) => ({ ...c, by: ["2027-01-31", "2027-02-28", "2027-03-31"][i]! })) };
+  r = await told(OWNER.login, [{ ...written, by: "2030-01-01" }], () => writeChapter(dated, "two", { goal }, tries, youtube()));
+  assert.deepEqual([r.path!.chapters.map((c) => c.by), dataOf(r.prompts[0]!).path.chapters[1].by], [["2027-01-31", "2027-02-28", "2027-03-31"], "2027-02-28"]);
   // What is wrong with it is named the way Claude sees it: as the one chapter it wrote.
   r = await next([{ ...written, stops: [order("steps"), speak("new")] }, written]);
   assert.match(r.prompts[1]!, /- two stops have the id steps/);

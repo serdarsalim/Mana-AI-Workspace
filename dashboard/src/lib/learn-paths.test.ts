@@ -66,7 +66,7 @@ console.log(JSON.stringify({ result: JSON.stringify(answer) }));
   await import("./tools");   // makes the tables, as the server does on start
   const { makeAiConfig, setAiConfig } = await import("./ai");
   const { checkPath } = await import("./learn-path-check");
-  const { addTry, archivePath, askForChapter, askForPath, bringBack, learnPaths, openPath, rangeOf, readTake, savePath, saveTake, startReadyMade } = await import("./learn-paths");
+  const { addTry, archivePath, askForChapter, askForPath, bringBack, learnPaths, openPath, rangeOf, readTake, replacePath, savePath, saveTake, startReadyMade } = await import("./learn-paths");
   const alice = <T>(fn: () => T) => runAsUser("alice@example.test", fn), bob = <T>(fn: () => T) => runAsUser("bob@example.test", fn);
   const errors: string[] = [];
   console.error = (...a: unknown[]) => { errors.push(a.join(" ")); };
@@ -162,6 +162,25 @@ console.log(JSON.stringify({ result: JSON.stringify(answer) }));
   assert.equal(alice(() => bringBack(first.id)).tries.length, 8, "put away by mistake: everything comes back");
   assert.equal(alice(learnPaths).open?.id, first.id);
 
+  // ── Three at a time ──
+  const carol = <T>(fn: () => T) => runAsUser("carol@example.test", fn), whole = (title: string) => ({ ...path(title), chapters: [chapter("one", [order("steps"), speak("say")])] });
+  const full = async (work: () => unknown) => { const { status, message } = await refused(() => carol(work)); return [status, message]; }, FULL = [409, "Three paths at a time. Finish one or put one away, then start the next."];
+  const [away, ended] = ["One", "Two", "Three"].map((title) => carol(() => savePath(whole(title)).id)) as [number, number, number];
+  for (const work of [() => savePath(path("Four")), () => startReadyMade("talk-well"), () => askForPath({ goal: "A fourth" })]) assert.deepEqual(await full(work), FULL, "from the page, a ready-made one, or written by Claude");
+  assert.equal(carol(learnPaths).paths.length, 3, "a fourth leaves nothing behind");
+  carol(() => archivePath(away));
+  const fourth = carol(() => savePath(path("Four")).id);
+  assert.deepEqual(await full(() => bringBack(away)), FULL, "its place went to another path");
+  // A finished path stays on the list with what it left him, and takes no place. Nor does one that couldn't be written.
+  carol(() => addTry(ended, { stop: "steps", parts }));
+  carol(() => addTry(ended, { stop: "say", parts: well }));
+  assert.equal(carol(() => bringBack(away)).id, away, "one is finished, so there is room again");
+  db.prepare("INSERT INTO learn_paths (user_login, title, status, error) VALUES ('carol@example.test', 'Never written', 'failed', 'It failed.')").run();
+  assert.deepEqual([carol(learnPaths).paths.length, await full(() => savePath(path("Five")))], [5, FULL]);
+  carol(() => archivePath(fourth));
+  assert.equal(carol(() => bringBack(fourth)).id, fourth, "put away and undone");
+  assert.equal(alice(learnPaths).paths.length, 1, "each person has three of their own");
+
   // ── While Claude writes ──
   const until = async (what: string, done: () => boolean) => { for (let i = 0; !done(); i++) { assert.ok(i < 1000, what); await new Promise((r) => setTimeout(r, 10)); } };
   const status = (id: number) => alice(learnPaths).paths.find((p) => p.id === id)?.status;
@@ -221,6 +240,60 @@ console.log(JSON.stringify({ result: JSON.stringify(answer) }));
   assert.equal(alice(() => askForChapter(half.id, "two")).error, undefined, "trying again starts clean");
   rmSync(hold);
   await until("the chapter fails again", () => !alice(() => openPath(half.id)).writing);
+
+  // ── New content in a path he has ──
+  const dora = <T>(fn: () => T) => runAsUser("dora@example.test", fn), row = (id: number) => db.prepare("SELECT * FROM learn_paths WHERE id = ?").get(id) as Record<string, unknown>;
+  const same = dora(() => savePath(path("January"))).id, latest = dora(() => savePath(path("Another"))).id;
+  const tries = [{ stop: "steps", parts, who: "Hans" }, { stop: "say", parts: well }].map((t) => dora(() => addTry(same, t)));
+  db.prepare("UPDATE learn_paths SET brief_json = ?, error = 'The last chapter failed.', updated_at = 5 WHERE id = ?").run(JSON.stringify({ goal: "Speak" }), same);
+  // The speaking stop goes and another one comes. A planned one may turn into something else: nobody has tried it.
+  const fresh = { ...path("February"), goal: "Give a talk.", chapters: [chapter("one", [order("steps"), speak("aloud")]), chapter("two", [order("p1"), { ...later("p2"), test: true }])] };
+  const was = row(same);
+  assert.deepEqual(dora(() => replacePath(same, fresh)), { id: same, status: "ready", path: checkPath(fresh).path, tries: [tries[0]] }, "the page gets the tries at the stops that are there");
+  const { updated_at: stamped, ...now } = row(same);
+  assert.deepEqual({ ...now, updated_at: 5 }, { ...was, title: "February", path_json: JSON.stringify(checkPath(fresh).path), error: null }, "what he asked for and when he opened it stay");
+  assert.ok(Math.abs(Number(stamped) - Date.now() / 1000) < 5);
+  const all = dora(learnPaths), shown = all.paths.find((p) => p.id === same)!;
+  assert.deepEqual([all.open?.id, shown.title, shown.goal, shown.stops, shown.done], [latest, "February", "Give a talk.", 4, 1], "the page still opens on the path he opened last");
+  const late = await refused(() => dora(() => addTry(same, { stop: "say", parts: well })));
+  assert.deepEqual([late.status, late.message], [400, "This path doesn't have that stop. If it changed since you opened it, open Learn again."], "he was at the stop when it went");
+  assert.deepEqual(dora(() => replacePath(same, path("January"))).tries, tries, "its tries aren't: they count again when it is back");
+
+  // What can't be taken changes nothing.
+  const kept = row(same), wrong = async (...chapters: object[]) => { const { status, problems } = await refused(() => dora(() => replacePath(same, { ...fresh, chapters }))); return [status, problems]; };
+  assert.deepEqual(await wrong(chapter("one", [order("steps")])), [400, ["chapters[0].stops: 1 given, needs 2 to 7", "chapters[0].stops: the last stop has to be the chapter's test (test: true)"]]);
+  assert.deepEqual(await wrong(chapter("one", [order("say"), speak("steps")])), [400, ["stop say: has tries as speak, and they would count for this order. Give it an id of its own", "stop steps: has tries as order, and they would count for this speak. Give it an id of its own"]]);
+  for (const work of [() => bob(() => replacePath(same, fresh)), () => dora(() => replacePath(99999, fresh))]) assert.equal((await refused(work)).status, 404);
+  assert.deepEqual(row(same), kept);
+  dora(() => archivePath(same));
+  assert.equal((await refused(() => dora(() => replacePath(same, fresh)))).status, 404, "not one he put away");
+  assert.deepEqual(dora(() => bringBack(same)).tries, tries);
+
+  // Not while Claude writes on it. His other paths can change meanwhile.
+  writeFileSync(hold, "");
+  assert.equal(dora(() => askForChapter(latest, "two")).writing, "two");
+  assert.equal((await refused(() => dora(() => replacePath(latest, fresh)))).status, 409);
+  assert.equal(dora(() => replacePath(same, fresh)).path?.title, "February");
+  rmSync(hold);
+  await until("the chapter gets written", () => !dora(() => openPath(latest)).writing);
+  assert.equal(dora(() => replacePath(latest, fresh)).path?.title, "February");
+  // One that couldn't be written gets its content from an agent. With three going nothing is added, so nothing is refused.
+  const dead = dora(() => askForPath({ goal: "Break it" })).id;
+  await until("the path fails", () => dora(() => openPath(dead)).status === "failed");
+  assert.deepEqual(dora(() => replacePath(dead, fresh)), { id: dead, status: "ready", path: checkPath(fresh).path, tries: [] });
+  assert.equal(row(dead)["brief_json"], JSON.stringify({ goal: "Break it" }));
+  assert.equal((await refused(() => dora(() => savePath(fresh)))).status, 409);
+  assert.equal(dora(() => replacePath(same, path("March"))).path?.title, "March");
+
+  // ── What a path wants next, in the list ──
+  const next = () => dora(learnPaths).paths.find((p) => p.id === same)!.next;
+  assert.equal(next(), undefined, "a path without days");
+  dora(() => replacePath(same, { ...path("March"), chapters: [{ ...chapter("one", [order("steps"), speak("loud")]), by: "2027-01-31" }, { ...chapter("two", [order("p1"), speak("film")]), prize: { name: "A film", thing: "film" }, by: "2027-02-28" }] }));
+  assert.deepEqual(next(), { name: "A 60-second talk", by: ["2027-01-31", "2027-02-28"] });
+  dora(() => addTry(same, { stop: "loud", parts: well }));
+  assert.deepEqual(next(), { name: "A film", by: ["2027-02-28"] });
+  dora(() => addTry(same, { stop: "film", parts: well }));
+  assert.equal(next(), undefined, "he has them all");
 
   // Mana restarted in the middle: nobody is writing this row any more.
   const { lastInsertRowid } = db.prepare("INSERT INTO learn_paths (user_login, title, status, brief_json, opened_at) VALUES ('alice@example.test', 'Cut off', 'writing', ?, ?)").run(JSON.stringify({ goal: "Speak" }), Math.floor(Date.now() / 1000) + 60);

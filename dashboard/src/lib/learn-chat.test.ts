@@ -32,7 +32,7 @@ try {
   await import("./tools");
   const { parseOpsMarker } = await import("./ops-marker");
   const { learnOp, learnState } = await import("./learn-chat");
-  const { addTry, learnPaths, openPath, savePath } = await import("./learn-paths");
+  const { addTry, learnPaths, openPath, replacePath, savePath } = await import("./learn-paths");
   const alice = <T>(fn: () => T) => runAsUser("alice@example.test", fn), bob = <T>(fn: () => T) => runAsUser("bob@example.test", fn);
   /** A marker the way the chat writes it. */
   const run = (body: string, as = alice) => { const { verb, args } = parseOpsMarker(body)!; return as(() => learnOp(verb, args)); }, done = { action: "refresh", learn: true };
@@ -80,6 +80,29 @@ try {
   assert.deepEqual([run(`open-path path=${id}`), alice(learnPaths).open?.id], [done, id]);
   assert.deepEqual([run(`put-path-away path=${second}`), alice(learnPaths).paths.length], [done, 1]);
   assert.deepEqual([run(`bring-path-back path=${second}`), alice(learnPaths).paths.length], [done, 2]);
+
+  // Three at a time: the chat is told, has nothing left to offer, and a fourth is refused in the words of the page.
+  alice(() => savePath(path("Third")));
+  state = alice(() => learnState());
+  assert.ok(state.includes("They have 3 paths going") && !state.includes("## Ready to start"));
+  assert.deepEqual(run("start-path starter=talk-well"), { action: "error", error: "Three paths at a time. Finish one or put one away, then start the next." });
+  assert.equal(alice(learnPaths).paths.length, 3);
+
+  // On a path with days the coach knows where they stand. One without says nothing about it.
+  assert.ok(!state.includes("Schedule:") && !state.includes(", due "));
+  const carol = <T>(fn: () => T) => runAsUser("carol@example.test", fn), { chapters, ...rest } = path("Six months"), dated = { ...rest, chapters: chapters.map((c, i) => ({ ...c, by: ["2027-01-31", "2027-02-28"][i] })) };
+  const own = carol(() => savePath(dated)).id, on = (today: string) => carol(() => learnState("", today)).split("\n"), says = (today: string) => on(today).find((l) => l.startsWith("Schedule:"));
+  assert.ok(on("2027-01-15").includes("2. For real (chapter=two): Do it for somebody. Leaves them with: One tool, due 2027-02-28"));
+  for (const [today, line] of [
+    ["2027-01-15", "on pace. Next outcome: A 60-second talk, due 2027-01-31, in 16 days."], ["2027-01-30", "on pace. Next outcome: A 60-second talk, due 2027-01-31, in 1 day."], ["2027-01-31", "on pace. Next outcome: A 60-second talk, due 2027-01-31, today."],
+    ["2027-02-01", "1 outcome overdue. Next outcome: A 60-second talk, due 2027-01-31, 1 day ago."], ["2027-03-01", "2 outcomes overdue. Next outcome: A 60-second talk, due 2027-01-31, 29 days ago."],
+  ]) assert.equal(says(today!), `Schedule: ${line}`);
+  carol(() => addTry(own, { stop: "say", parts: { seconds: 60, wpm: 150, pauses: 9, melody: 3.4 } }));
+  assert.ok(on("2027-02-01").includes("1. One point (chapter=one): Say one thing and stop. Leaves them with: A 60-second talk, due 2027-01-31 (they have it)"));
+  assert.equal(says("2027-02-01"), "Schedule: on pace. Next outcome: One tool, due 2027-02-28, in 27 days.");
+  carol(() => replacePath(own, { ...dated, chapters: dated.chapters.slice(0, 1) }));
+  assert.equal(says("2027-03-01"), "Schedule: they have every outcome of this path.");
+  assert.match(carol(() => learnState()), /\nSchedule: /, "without a day it takes today");
 
   // Somebody else neither reads it nor touches it.
   assert.ok(!bob(() => learnState()).includes(`path=${id} `));

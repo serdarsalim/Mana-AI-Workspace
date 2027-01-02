@@ -30,14 +30,15 @@ before(async () => {
   await writeFile(path.join(vault, "00_Core/context.md"), "# Working with Alex\n\nSpeak briefly.\n");
   await writeFile(path.join(vault, "20_Projects/pulse.md"), "# Pulse\n\nWorkdir: ~/my-portfolio/pulse\n\nPulse sends WhatsApp reminders through Convex and Resend.\n");
   await writeFile(path.join(vault, ".memory/facts/a.md"),
-    '---\nid: "a"\nkind: "fact"\ndomain: "work"\nproject: "pulse"\nstatus: "active"\nvalid_to: null\nsource: "chat"\n---\nPulse deploys its Convex backend with npx convex deploy from the main branch.\n');
+    '---\nid: "a"\nkind: "fact"\ndomain: "work"\nproject: "pulse"\nstatus: "active"\nvalid_to: null\nobserved_at: "2026-11-20T10:00:00.000Z"\nsource: "chat"\n---\nPulse deploys its Convex backend with npx convex deploy from the main branch.\n');
   await writeFile(path.join(vault, ".memory/facts/b.md"),
     '---\nid: "b"\nkind: "fact"\ndomain: "work"\nproject: "pulse"\nstatus: "superseded"\nvalid_to: "2026-01-01"\n---\nPulse deploys Convex by hand from the laptop.\n');
   await writeFile(path.join(home, "STANDBY.json"), JSON.stringify({ syncedAt: new Date(Date.now() - 20 * 60_000).toISOString(), prodHead: "abc123" }));
   await writeFile(path.join(home, "office.json"), JSON.stringify({ apps: [{ id: 1, name: "pulse", status: "active", path: "my-portfolio/pulse", docs: [] }, { id: 2, name: "old", status: "archived" }] }));
   await writeFile(path.join(home, "clients.json"), JSON.stringify({ clients: [{ id: 1, name: "Harbour Inn", legal_name: null, about: "A small hotel", address: null, contact: null, deal: null, signed: null, invoiced_by: null, paid: null, to_check: [], app_ids: [1], people: [] }] }));
   proc = spawn(process.execPath, [path.join(here, "server.js")], {
-    env: { ...process.env, MANA_MCP_STANDBY: "1", MANA_VAULT_ROOT: vault, MANA_PROPOSAL_DIR: path.join(home, "proposals"), MANA_COCKPIT_URL: "http://127.0.0.1:9" },
+    // Its code sits in the copy too, without Mana's tools (scripts/standby/standby.rules).
+    env: { ...process.env, MANA_MCP_STANDBY: "1", MANA_CODE_ROOT: vault, MANA_VAULT_ROOT: vault, MANA_PROPOSAL_DIR: path.join(home, "proposals"), MANA_COCKPIT_URL: "http://127.0.0.1:9" },
     stdio: ["pipe", "pipe", "inherit"],
   });
   proc.stdout.on("data", (d) => {
@@ -85,8 +86,12 @@ test("session start, project context and the app directory come from the copy", 
   assert.match(s.inbox.unavailable, /server, which is down/);
   const p = JSON.parse(text(await call("get_project_context", { project: "pulse" })));
   assert.equal(p.workdir, "~/my-portfolio/pulse");
+  assert.equal(p.memory, "- Pulse deploys its Convex backend with npx convex deploy from the main branch. (chat; observed 2026-11-20)");
+  assert.equal(s.project.memory, p.memory);
+  assert.match(p.standby, /^STANDBY: .*20 minutes old/, "a brief on its own says it's the copy");
   assert.deepEqual(p.clients, [{ name: "Harbour Inn", about: "A small hotel" }], "who it's for comes from the copy too");
   assert.equal(JSON.parse(text(await call("get_project_context", { project: "harbour inn" }))).projects[0].name, "pulse");
+  assert.equal(text(await call("get_project_context", { project: "library" })), 'No app or project called "library" in the directory. list_apps shows the apps.', "it can't tell about Mana's tools");
   const apps = text(await call("list_apps", { status: "active" }));
   assert.match(apps, /pulse/);
   assert.doesNotMatch(apps, /"old"/);

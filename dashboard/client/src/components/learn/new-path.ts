@@ -1,6 +1,7 @@
 // A new path: say what you want to be able to do, and Claude writes it. Or take one that is ready.
 import { html, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
+import { PATHS_FULL } from "@shared/learn-path";
 import type { LearnPathView, LearnStarter } from "@shared/types";
 import { TailwindElement } from "@/base/tailwind-element";
 import { ask } from "./kit";
@@ -14,6 +15,8 @@ export class LearnNewPath extends TailwindElement {
   @property({ attribute: false }) starters: LearnStarter[] = [];
   /** Titles of the paths he has already. */
   @property({ attribute: false }) have: string[] = [];
+  /** His three places are taken, so there is nothing to start here. */
+  @property({ type: Boolean }) full = false;
   @state() private goal = "";
   @state() private now = "";
   @state() private minutes = 20;
@@ -26,6 +29,7 @@ export class LearnNewPath extends TailwindElement {
   }
   protected override render() {
     const left = this.starters.filter((s) => !this.have.includes(s.title)), goal = this.goal.trim();
+    if (this.full) return html`<p class="ln-full">${PATHS_FULL}</p>`;
     return html`
       <label class="ln-field"><b>What do you want to be able to do?</b><textarea class="ln-in" rows="2" maxlength="2000" placeholder="Hold a room of 50 people without notes" .value=${this.goal} @input=${(e: InputEvent) => { this.goal = (e.target as HTMLTextAreaElement).value; }}></textarea></label>
       ${goal ? html`<label class="ln-field"><b>What can you do already?</b><textarea class="ln-in" rows="2" maxlength="2000" placeholder="May stay empty" .value=${this.now} @input=${(e: InputEvent) => { this.now = (e.target as HTMLTextAreaElement).value; }}></textarea></label>

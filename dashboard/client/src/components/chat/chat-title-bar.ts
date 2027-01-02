@@ -8,7 +8,8 @@
 import { html, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { TailwindElement } from "@/base/tailwind-element";
-import { manaStore } from "@/store/mana-store";
+import { manaStore, openGroup } from "@/store/mana-store";
+import { groupMembers } from "@shared/lib/group-chat";
 import { bindStore } from "@/store/lit-binding";
 import { GENERAL_TOOL, threadTool, type SidebarTool } from "./sidebar-threads";
 import { chatMenuItems, confirmDeleteChat, renameChat, threadLabel, togglePin, type ChatAction } from "./chat-actions";
@@ -24,6 +25,7 @@ export class ChatTitleBar extends TailwindElement {
   private unsubThreads?: () => void;
   private unsubCurrent?: () => void;
   private unsubMode?: () => void;
+  private unsubGroup?: () => void;
 
   private onOutside = (e: Event): void => {
     if (this.menuOpen && !e.composedPath().includes(this)) this.menuOpen = false;
@@ -37,6 +39,7 @@ export class ChatTitleBar extends TailwindElement {
     this.unsubThreads = bindStore(this, manaStore, (s) => s.threads);
     this.unsubCurrent = bindStore(this, manaStore, (s) => s.currentThreadId);
     this.unsubMode = bindStore(this, manaStore, (s) => s.rightPaneMode);
+    this.unsubGroup = bindStore(this, manaStore, (s) => s.freshGroup);
     // Memoized: whichever of this and the sidebar mounts first loads the chats
     // (on phones the sidebar may not be mounted at all).
     void manaStore.getState().initThreads();
@@ -49,6 +52,7 @@ export class ChatTitleBar extends TailwindElement {
     this.unsubThreads?.();
     this.unsubCurrent?.();
     this.unsubMode?.();
+    this.unsubGroup?.();
     document.removeEventListener("pointerdown", this.onOutside, true);
     document.removeEventListener("keydown", this.onKey);
   }
@@ -107,15 +111,20 @@ export class ChatTitleBar extends TailwindElement {
   // it. A click on the name opens the chat's menu, as in a messenger.
   private renderBox(t: ReturnType<ChatTitleBar["current"]>) {
     const { oneChat, freshChat } = manaStore.getState();
+    const group = openGroup(manaStore.getState());
+    const name = group ? groupMembers(group).map((m) => m.name).join(" and ") : "Mana";
+    const stranger = group && !group.knows ? " · without your context" : "";
     return html`<div class="mana-chat-titlebar is-box">
-      <span class="mana-chat-avatar" aria-hidden="true"><img src=${import.meta.env.BASE_URL + "office-avatars/mana-owl.webp"} alt="" /></span>
+      <span class="mana-chat-avatar" aria-hidden="true">${group
+        ? html`<sc-icon name="lucide-messages-square"></sc-icon>`
+        : html`<img src=${import.meta.env.BASE_URL + "office-avatars/mana-owl.webp"} alt="" />`}</span>
       ${t && !t.main
         ? html`<button type="button" class="mana-chat-who" aria-label="Chat options" aria-haspopup="menu" aria-expanded=${this.menuOpen}
             title="Chat options" @click=${() => { this.menuOpen = !this.menuOpen; }}>
-            <span class="mana-chat-who-name">Mana</span>
-            <span class="mana-chat-who-sub"><span>${threadLabel(t)}</span><sc-icon name="lucide-chevron-down"></sc-icon></span>
+            <span class="mana-chat-who-name">${name}</span>
+            <span class="mana-chat-who-sub"><span>${threadLabel(t)}${stranger}</span><sc-icon name="lucide-chevron-down"></sc-icon></span>
           </button>`
-        : html`<span class="mana-chat-who ${oneChat && !freshChat ? "is-main" : ""}"><span class="mana-chat-who-name">Mana</span><span class="mana-chat-who-sub">${oneChat && !freshChat ? "Private assistant" : "New chat"}</span></span>`}
+        : html`<span class="mana-chat-who ${oneChat && !freshChat ? "is-main" : ""}"><span class="mana-chat-who-name">${name}</span><span class="mana-chat-who-sub">${group ? `New group chat${stranger}` : oneChat && !freshChat ? "Private assistant" : "New chat"}</span></span>`}
       ${this.menuOpen && t && !t.main ? html`<div class="mana-chat-menu is-anchored" role="menu">${chatMenuItems(t, (a) => this.run(a))}</div>` : nothing}
       ${this.newChatButton()}
     </div>`;
@@ -125,7 +134,7 @@ export class ChatTitleBar extends TailwindElement {
     const t = this.current();
     if (this.box && !this.renaming) return this.renderBox(t);
     const { oneChat, freshChat } = manaStore.getState();
-    if (!t || t.main) return html`<div class="mana-chat-titlebar">${this.toolIcon(t)}<span class="mana-chat-title is-new">${oneChat && !freshChat ? "Mana" : "New chat"}</span>${this.newChatButton()}</div>`;
+    if (!t || t.main) return html`<div class="mana-chat-titlebar">${this.toolIcon(t)}<span class="mana-chat-title is-new">${openGroup(manaStore.getState()) ? "New group chat" : oneChat && !freshChat ? "Mana" : "New chat"}</span>${this.newChatButton()}</div>`;
     if (this.renaming) {
       return html`<input class="mana-chat-title-input" aria-label="Chat name" .value=${t.title ?? ""}
         @keydown=${(e: KeyboardEvent) => {

@@ -20,7 +20,7 @@ const vault = path.join(tmp, "vault");
 fs.mkdirSync(vault);
 
 const ai = await import("./index");
-const { streamOpenAI } = await import("../mentor");
+const { streamGroupMember, streamOpenAI } = await import("../mentor");
 const { generateImage } = await import("../publisher-images");
 const { getAccessToken, getAccountId } = await import("../openai-auth");
 
@@ -87,6 +87,23 @@ try {
     assert.equal(requests, 1, "nothing goes back to the model");
     assert.ok(!fs.existsSync(ranFile), "and the command never ran");
   }
+  // The GPT model in a group chat: a web search, the chat's pictures under their names, and no other tool.
+  reply = () => new Response(sse({ type: "response.output_text.delta", delta: "Hi" }, { type: "response.completed", response: { usage: { input_tokens: 7, output_tokens: 1 } } }));
+  const inGroup = [];
+  for await (const ev of streamGroupMember({ model: "gpt-6.3-astra", systemPrompt: "SYSTEM", userMessage: "the chat", images: [{ name: "Picture 1", type: "image/webp", data: "QUJD" }], signal: new AbortController().signal })) inGroup.push(ev);
+  s = take();
+  assert.deepEqual([s.body.model, s.body.tools], ["gpt-6.3-astra", [{ type: "web_search" }]]);
+  assert.deepEqual(s.body.input, [{ role: "user", content: [
+    { type: "input_text", text: "Picture 1:" }, { type: "input_image", image_url: "data:image/webp;base64,QUJD" }, { type: "input_text", text: "the chat" },
+  ] }]);
+  assert.deepEqual(inGroup.map((e) => e.type), ["text", "done"]);
+  // An answer that breaks off says why.
+  reply = () => new Response(sse({ type: "response.output_text.delta", delta: "Hal" }, { type: "response.failed", response: { error: { message: "usage limit reached" } } }));
+  const broke = [];
+  for await (const ev of streamOpenAI("SYSTEM", "hello", "gpt-6.1-sol", vault, HIS)) broke.push(ev);
+  take();
+  assert.deepEqual(broke, [{ type: "text", text: "Hal" }, { type: "error", error: "OpenAI failed: usage limit reached" }]);
+
   // The same answer in the owner's own chat does run, so what holds it back above is the code.
   let rounds = 0;
   reply = () => (++rounds === 1 ? asksForAShell() : new Response(sse({ type: "response.output_text.delta", delta: "Done" }, { type: "response.completed", response: { usage: { input_tokens: 9, output_tokens: 1 } } })));

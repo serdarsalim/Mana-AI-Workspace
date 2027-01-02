@@ -80,7 +80,13 @@ export interface LeanStart {
   /** A WhatsApp room: one turn in a process of its own, with that chat's tools and none of the owner's. file: what ties
    * them to the chat (mcp/src/room-tools.js). */
   room?: { file: string };
+  /** The Claude model in a group chat (group-chat.ts): one answer in a process of its own, with a web search and nothing
+   * else, whoever the chat is for. It reads what the GPT model wrote, which isn't the owner's word. */
+  group?: true;
 }
+
+/** A start whose process gives one answer and ends: a room's, a group chat's. */
+export const oneAnswer = (lean: LeanStart | undefined): boolean => !!(lean?.room || lean?.group);
 
 export interface LeanChat extends LeanStart {
   isOwner: boolean;
@@ -161,6 +167,17 @@ export function chatStart(key: string, opts: ChatStartOptions): { args: string[]
   ];
   // CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC skips the autoupdater/telemetry round-trips on boot.
   const plain = { FORCE_COLOR: "0", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1" };
+
+  if (opts.lean?.group) {
+    return {
+      args: [
+        ...head,
+        "--tools", LEAN_TOOLS_ROOM, "--strict-mcp-config", "--setting-sources", "", "--disable-slash-commands", "--no-session-persistence",
+        "--permission-mode", "dontAsk", "--allowedTools", LEAN_TOOLS_ROOM, "--max-budget-usd", "2.00",
+      ],
+      env: { ...plain, CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1", CLAUDE_CODE_DISABLE_FILE_MENTIONS: "1" },
+    };
+  }
 
   // Somebody else's chat, whatever its persona and however old its thread: the rule at the top. A room has its own
   // start below, whoever the caller names.

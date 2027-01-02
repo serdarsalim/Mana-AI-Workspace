@@ -8,7 +8,7 @@
 // Frame names we surface as MentorEvents:
 //   thread → carries {threadId}. We map it to a typed event so the store can
 //            adopt the server-assigned id when a fresh thread was created.
-//   text   → {text}
+//   text   → {text}, and in a group chat {by}: which of the two is talking
 //   ops    → OpsAction
 //   error  → {error}
 //   done   → {tokensIn, tokensOut, threadId, contextTokens, startTokens, contextWindow}
@@ -16,7 +16,7 @@
 // Malformed JSON in any single frame is dropped silently (logged to console)
 // so one bad frame can't kill an in-flight reply.
 
-import type { MentorEvent, OpsAction, Attachment, PersonaKey } from "@shared/types";
+import type { MentorEvent, OpsAction, Attachment, GroupSettings, GroupSide, PersonaKey } from "@shared/types";
 
 // Local extension so the client can react to thread-id assignment on first send.
 export type StreamEvent =
@@ -34,6 +34,10 @@ export interface StreamChatArgs {
   persona?: PersonaKey;
   /** With no thread: a separate chat of its own, not the running conversation. */
   fresh?: boolean;
+  /** With no thread: starts a group chat (lib/group-chat.ts on the server). */
+  group?: GroupSettings;
+  /** In a group chat, with no message: the two answer each other. */
+  reply?: boolean;
   /** What the user currently has on screen (active tool + sub-view). Injected
    * into the turn so the keeper resolves "this"/"here"/"what I'm looking at". */
   view?: { tool: string; summary: string; item?: number | null };
@@ -58,6 +62,8 @@ export async function* streamChat(args: StreamChatArgs): AsyncGenerator<StreamEv
       persona: args.persona,
       fresh: args.fresh === true,
       view: args.view,
+      ...(args.group ? { group: args.group } : {}),
+      ...(args.reply ? { reply: true } : {}),
     }),
     signal: args.signal,
   });
@@ -121,17 +127,19 @@ function parseFrame(raw: string): StreamEvent | null {
   return toEvent(event, json);
 }
 
+const sideOf = (v: unknown): { by?: GroupSide } => (v === "claude" || v === "gpt" ? { by: v } : {});
+
 function toEvent(event: string, data: unknown): StreamEvent | null {
   const d = (data && typeof data === "object" ? data : {}) as Record<string, unknown>;
   switch (event) {
     case "thread":
       return { type: "thread", threadId: Number(d.threadId) };
     case "text":
-      return { type: "text", text: String(d.text ?? "") };
+      return { type: "text", text: String(d.text ?? ""), ...sideOf(d.by) };
     case "ops":
       return { type: "ops", action: d as unknown as OpsAction };
     case "error":
-      return { type: "error", error: String(d.error ?? "unknown") };
+      return { type: "error", error: String(d.error ?? "unknown"), ...sideOf(d.by) };
     case "done":
       return {
         type: "done",

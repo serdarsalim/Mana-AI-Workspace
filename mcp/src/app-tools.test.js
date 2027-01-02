@@ -3,8 +3,10 @@
 // its source, call one, with deletes and sends held for his yes.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { apiCatalogue, callAppTool, needsConfirmation } from "./app-tools.js";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { apiCatalogue, callAppTool, extensionRoutes, needsConfirmation } from "./app-tools.js";
 
 const source = readFileSync(new URL("../../dashboard/src/server.ts", import.meta.url), "utf8");
 
@@ -24,6 +26,26 @@ test("the route list comes from the cockpit's source, without the paths agents n
   assert.ok(keys.has("DELETE /api/been-to/cities/{id}"));
   assert.ok(keys.size > 150, `only ${keys.size} routes`);
   for (const k of keys) assert.doesNotMatch(k, /\/api\/(members|chat|live|voice|mail)(\/|$)/);
+});
+
+test("an extension opens its routes to the chat with the line server.ts has, and is found by the name he calls it", () => {
+  const dir = mkdtempSync(join(tmpdir(), "app-tools-"));
+  const put = (file, text) => { mkdirSync(dirname(join(dir, file)), { recursive: true }); writeFileSync(join(dir, file), text); };
+  try {
+    put("garden/server/index.ts", [
+      `if (req.method === "POST" && p === "/api/garden/rain") {}   // above the line: the garden's own`,
+      "// ── routes", `if (req.method === "POST" && p === "/api/garden/seed") {`, "  // body: { plant }", "}", `if (req.method === "GET" && p === "/api/garden/beds") {}`,
+    ].join("\n"));
+    put("garden/server/index.test.ts", `// ── routes\nif (req.method === "GET" && p === "/api/garden/test") {}`);
+    put("garden/tool/tool.json", JSON.stringify({ name: "garden", label: "Green thumb" }));
+    put("shed/server/index.ts", `// ── routes\nif (req.method === "GET" && p === "/api/shed") {}`);
+    put("scale/server/index.ts", `if (req.method === "POST" && p === "/api/scale/key") {}`);
+    put("README.md", "no extension");
+    const found = extensionRoutes(dir);
+    assert.deepEqual(found.map((r) => [r.app, r.section, r.method, r.path]), [["Green thumb", "garden", "POST", "/api/garden/seed"], ["Green thumb", "garden", "GET", "/api/garden/beds"], ["shed", "shed", "GET", "/api/shed"]]);
+    assert.match(found[0].lines[found[0].line + 1], /\{ plant \}/, "each route keeps the lines of its own file");
+    assert.deepEqual(extensionRoutes(join(dir, "nowhere")), [], "a checkout without extensions has none");
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 test("a narrow list carries the source, so the model sees which fields a route takes", async () => {

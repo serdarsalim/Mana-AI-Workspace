@@ -1,8 +1,10 @@
 // Learn in a chat: what the chat reads about somebody's learning paths, and what it can do with them. Everything goes
 // through learn-paths.ts, which only knows the paths of the person who is asking.
-import { best, change, proofs, standing, stopsOf, type Kind, type Stop } from "../learn-path";
+import { best, change, pace, PATHS_MAX, pathsFull, proofs, standing, stopsOf, type Kind, type Pace, type Stop } from "../learn-path";
 import type { LearnPathView } from "../types";
 import { archivePath, askForChapter, askForPath, bringBack, didIt, LearnPathError, learnPaths, openPath, startReadyMade } from "./learn-paths";
+import { OWNER } from "./owner";
+import { localYmd } from "./zone";
 
 /** The kinds in the words of the page. */
 const KIND: Record<Kind, string> = {
@@ -25,16 +27,24 @@ function task(s: Stop): string {
   }
 }
 
+/** Where they stand against the days on the path. Not called pace here: that is a line about their voice. */
+function schedule({ next, days, behind }: Pace): string {
+  if (!next) return "Schedule: they have every outcome of this path.";
+  const n = `${Math.abs(days)} ${Math.abs(days) === 1 ? "day" : "days"}`;
+  return `Schedule: ${behind ? `${behind} ${behind === 1 ? "outcome" : "outcomes"} overdue` : "on pace"}. Next outcome: ${next.prize.name}, due ${next.by}, ${days < 0 ? `${n} ago` : days ? `in ${n}` : "today"}.`;
+}
+
 /** One path: every chapter and stop with where it stands. The tasks are written out only for the chapter on screen, or the one that is next. */
-function lines({ id, path, tries, writing, error }: LearnPathView, onScreen: string): string[] {
+function lines({ id, path, tries, writing, error }: LearnPathView, onScreen: string, today: string): string[] {
   if (!path) return [`path=${id}: ${error ?? "Claude is writing it now, which takes a few minutes."}`];
-  const w = standing(path, tries), top = best(tries);
+  const w = standing(path, tries), top = best(tries), at = pace(path, tries, today);
   const near = path.chapters.find((c) => onScreen.includes(`“${c.title}”`)) ?? path.chapters.find((c) => c.stops.some((s) => s.id === w.next?.id));
   return [
     `path=${id} ${path.title}: ${path.goal}`,
     `${w.done.size} of ${stopsOf(path).length} stops done. ${w.next ? `Next: ${w.next.title} (stop=${w.next.id})` : "Everything on it is done."}`,
+    ...(at ? [schedule(at)] : []),
     ...path.chapters.flatMap((c, i) => [
-      `${i + 1}. ${c.title} (chapter=${c.id}): ${c.skill} Leaves them with: ${c.prize.name}${w.prizes.has(c.id) ? " (they have it)" : ""}${writing === c.id ? " · being written now" : ""}`,
+      `${i + 1}. ${c.title} (chapter=${c.id}): ${c.skill} Leaves them with: ${c.prize.name}${c.by ? `, due ${c.by}` : ""}${w.prizes.has(c.id) ? " (they have it)" : ""}${writing === c.id ? " · being written now" : ""}`,
       ...c.stops.map((s) => {
         const t = top.get(s.id), n = tries.filter((x) => x.stop === s.id).length;
         return `   [${w.done.has(s.id) ? "x" : " "}] ${s.title} (stop=${s.id}, ${KIND[s.kind]}, ${s.minutes} min${s.test ? ", the test" : ""}${"planned" in s ? ", only planned" : ""})${t ? ` best ${percent(t.score)} in ${n} ${n === 1 ? "try" : "tries"}` : ""}${c === near && !("planned" in s) ? ` | ${task(s)}` : ""}`;
@@ -49,15 +59,17 @@ const measured = ({ path, tries }: LearnPathView): string[] => path ? proofs(pat
   return `- ${p.name}: ${p.sum || p.points.length < 2 ? "" : `first ${Math.round(first * 10) / 10}, now `}${Math.round(p.now * 10) / 10} ${p.unit}${p.good ? ` (good: ${p.good[0]} to ${p.good[1]})` : ""}${p.sum || p.points.length < 2 ? "" : by > 0 ? ", better than the first time" : by < 0 ? ", not as good as the first time" : ", about the same"}`;
 }) : [];
 
-/** onScreen: what the page says is open (on-screen.ts), when Learn is the page in front. */
-export function learnState(onScreen = ""): string {
+/** onScreen: what the page says is open (on-screen.ts), when Learn is the page in front. today: the day where the owner is, as everywhere in a chat. */
+export function learnState(onScreen = "", today = localYmd(Date.now() / 1000, OWNER.timeZone)): string {
   const { paths, open, starters } = learnPaths(), others = paths.filter((p) => p.id !== open?.id), numbers = open ? measured(open) : [];
-  const ready = starters.filter((s) => !paths.some((p) => p.title === s.title));
+  // With every place taken there is nothing to offer: a new path would be refused.
+  const full = pathsFull(paths), ready = full ? [] : starters.filter((s) => !paths.some((p) => p.title === s.title));
   return [
     "## Learn: the path they have open",
-    ...(open ? lines(open, onScreen) : ["None."]),
+    ...(open ? lines(open, onScreen, today) : ["None."]),
     ...(numbers.length ? ["", "## Measured on this path", ...numbers] : []),
     ...(others.length ? ["", "## Their other paths", ...others.map((p) => `- path=${p.id} ${p.title}: ${p.status === "ready" ? `${p.done} of ${p.stops} stops done` : p.status === "writing" ? "being written" : "couldn't be written"}`)] : []),
+    ...(full ? ["", `They have ${PATHS_MAX} paths going, and that is the most: with more, none gets done. A new path, or one brought back, is refused until one is finished or put away. Don't offer one. If they ask for one, ask which path they put away first.`] : []),
     ...(ready.length ? ["", "## Ready to start", ...ready.map((s) => `- starter=${s.name} ${s.title}: ${s.goal} ${s.stops} stops, ${s.minutes} minutes.`)] : []),
     "",
     "To act, write a marker inline. The cockpit runs it and the page follows:",

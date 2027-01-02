@@ -5,7 +5,8 @@
 // - app_look, app_click, app_type, app_scroll work that screen like he would:
 //   see its buttons and fields, press, type, scroll. Nothing per tool.
 // - app_api_list reads the cockpit's own routes straight from its source, so
-//   every new endpoint shows up here with no wiring.
+//   every new endpoint shows up here with no wiring. An extension's join them
+//   when its file says so (extensionRoutes).
 // - app_api_call calls one of them, as the owner, on the cockpit's loopback
 //   port, like every other cockpit tool.
 //
@@ -16,7 +17,7 @@
 // `confirmed: true`, which the description tells the model to set only after
 // his yes in chat.
 
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { OWNER } from "./owner.js";
 import { manaPaths } from "./paths.js";
@@ -180,17 +181,38 @@ export function apiCatalogue(src) {
   return { routes, lines };
 }
 
-const SERVER_TS = join(manaPaths().dashboard, "src/server.ts");
+// Each route with the lines of its own file, and the name its app goes by.
+function routesIn(src, app = "") {
+  const { routes, lines } = apiCatalogue(src);
+  return routes.map((r) => ({ ...r, lines, app }));
+}
+
+/** The routes an extension (extensions/<name>/server/*.ts) opens to the owner's chat: those below a line "// ── routes" in its
+ *  file, as in server.ts. A file without that line stays out, since many of theirs are for a machine with a key of its own. */
+export function extensionRoutes(dir) {
+  const names = (d) => { try { return readdirSync(d).sort(); } catch { return []; } };
+  return names(dir).flatMap((ext) => {
+    const files = names(join(dir, ext, "server")).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"));
+    const open = files.map((f) => readFileSync(join(dir, ext, "server", f), "utf8")).filter((src) => /^\/\/ ── routes/m.test(src));
+    if (!open.length) return [];
+    let app = ext; // or what he calls it, so his own word for it finds it
+    try { app = JSON.parse(readFileSync(join(dir, ext, "tool", "tool.json"), "utf8")).label || ext; } catch { /* no manifest */ }
+    return open.flatMap((src) => routesIn(src, app));
+  });
+}
+
+const PATHS = manaPaths();
+const SERVER_TS = join(PATHS.dashboard, "src/server.ts");
 let cached = null;
 function catalogue() {
-  if (!cached) cached = apiCatalogue(readFileSync(process.env.MANA_COCKPIT_SOURCE || SERVER_TS, "utf8"));
+  cached ??= [...routesIn(readFileSync(process.env.MANA_COCKPIT_SOURCE || SERVER_TS, "utf8")), ...extensionRoutes(PATHS.extensions)];
   return cached;
 }
 
 function listRoutes(query) {
-  const { routes, lines } = catalogue();
+  const routes = catalogue();
   const words = String(query || "").toLowerCase().split(/\s+/).filter(Boolean);
-  const hits = words.length ? routes.filter((r) => words.every((w) => `${r.section} ${r.path}`.toLowerCase().includes(w))) : routes;
+  const hits = words.length ? routes.filter((r) => words.every((w) => `${r.section} ${r.path} ${r.app}`.toLowerCase().includes(w))) : routes;
   const bySection = {};
   for (const r of hits) (bySection[r.section] ??= []).push(`${r.method} ${r.path}`);
   const out = { count: hits.length, routes: bySection };
@@ -198,8 +220,9 @@ function listRoutes(query) {
     const seenLines = new Set();
     out.source = [];
     for (const r of hits) {
-      if (seenLines.has(r.line)) continue;
-      seenLines.add(r.line);
+      const { lines } = r;
+      if (seenLines.has(lines[r.line])) continue;
+      seenLines.add(lines[r.line]);
       if (r.uses.length) {
         // The match line, then each place the route's variable is used.
         out.source.push([lines[r.line], ...r.uses.map((k) => lines.slice(k, k + 6).join("\n"))].join("\n…\n").slice(0, 6000));

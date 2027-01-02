@@ -128,7 +128,7 @@ export async function standbyContext(root, { query = "", project, domain, folder
       if (domain && f.meta.domain && f.meta.domain !== domain) continue;
       if (project && f.meta.project && String(f.meta.project).toLowerCase() !== String(project).toLowerCase()) continue;
       const s = score(f.toks) + (project && String(f.meta.project || "").toLowerCase() === String(project).toLowerCase() ? 2 : 0);
-      if (s > 0) scored.push({ s, id: f.id, source: f.meta.source || `.memory/facts/${f.id}.md`, text: f.text });
+      if (s > 0) scored.push({ s, id: f.id, source: f.meta.source || `.memory/facts/${f.id}.md`, text: f.text, observedAt: f.meta.observed_at || null });
     }
   }
   const files = [];
@@ -149,7 +149,7 @@ export async function standbyContext(root, { query = "", project, domain, folder
     context: `${banner}\n\n${body || "Nothing in the standby copy matches that."}`,
     scope: "standby",
     degraded: true,
-    matches: top.map((m) => ({ id: m.id, metadata: { source: m.source } })),
+    matches: top.map((m) => ({ id: m.id, memory: m.text, metadata: { source: m.source, observedAt: m.observedAt ?? null } })),
   };
 }
 

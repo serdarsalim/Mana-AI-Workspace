@@ -20,7 +20,8 @@ import { html, nothing } from "lit";
 import { customElement, property, state, query } from "lit/decorators.js";
 import "@/components/ui/sc-icon";
 import { TailwindElement } from "@/base/tailwind-element";
-import { chatKey, mainThread, manaStore, activePersona, PERSONA_LABELS, type ViewContext } from "@/store/mana-store";
+import { chatKey, mainThread, manaStore, activePersona, openGroup, PERSONA_LABELS, type ViewContext } from "@/store/mana-store";
+import { addressed, groupMembers, groupSettings, memberName, GROUP_GPTS } from "@shared/lib/group-chat";
 import { bindStore } from "@/store/lit-binding";
 import { api } from "@/api/client";
 import { streamChat } from "@/api/sse";
@@ -49,7 +50,7 @@ function setChatTopic(threadId: number, topic: string): void {
 }
 
 /** The chat a message was written in, which may not be the one open by the time it's sent. */
-interface AskedIn { key: number; id: number | null; fresh: boolean }
+interface AskedIn { key: number; id: number | null; fresh: boolean; group: GroupSettings | null }
 
 const SLASH_HELP = [
   "**Slash commands**",
@@ -57,6 +58,7 @@ const SLASH_HELP = [
   "_Run locally — never sent through the chat:_",
   "- `/help` — this list",
   "- `/clear` or `/new` — start a separate chat, beside the running conversation with Mana",
+  "- `/group` — start a group chat: you, Opus and Astra",
   "- `/stop` or `/cancel` — force-stop the current turn and drop anything queued",
   "- `/mana [message]` — open a new Workshop thread (owner only). With a message, sends it as the first turn.",
   "- `/goals [message]` — open a new Goals advisor thread. With a message, sends it as the first turn.",
@@ -73,7 +75,7 @@ const SLASH_HELP = [
 ].join("\n");
 import "./attachment-tray";
 import type { TrayAttachment, SendAttachment } from "./types";
-import type { OpsAction } from "@shared/types";
+import type { GroupSettings, GroupSide, OpsAction } from "@shared/types";
 
 function uid(): string {
   return (
@@ -161,6 +163,8 @@ export class ChatComposer extends TailwindElement {
   private unsubCurrent?: () => void;
   private unsubComposer?: () => void;
   private unsubProviders?: () => void;
+  private unsubGroup?: () => void;
+  private unsubThreads?: () => void;
   private prevChat = 0;
   /** The turn being answered: which chat asked, and that chat's id once it has one. */
   private turn: { chat: number; id: number | null } | null = null;
@@ -170,6 +174,8 @@ export class ChatComposer extends TailwindElement {
     // Reset tray when the active thread changes (switching threads should
     // not carry over half-finished uploads).
     this.unsubCurrent = bindStore(this, manaStore, (s) => s.currentThreadId);
+    this.unsubGroup = bindStore(this, manaStore, (s) => s.freshGroup);
+    this.unsubThreads = bindStore(this, manaStore, (s) => s.threads);
     this.prevChat = chatKey(manaStore.getState());
     this.unsubComposer = manaStore.subscribe((s) => {
       const chat = chatKey(s);
@@ -196,6 +202,7 @@ export class ChatComposer extends TailwindElement {
     document.addEventListener("chat-attach", this.onChatAttach as EventListener);
     document.addEventListener("mana-new-chat", this.startNewChat);
     document.addEventListener("mana-main-chat", this.backToMain);
+    document.addEventListener("mana-group-reply", this.onGroupReply);
     // Capture phase, so it runs before the owl's own ⌘D listener and can claim the key.
     document.addEventListener("keydown", this.onDictateKey, true);
     document.addEventListener("selectionchange", this.onSelection);
@@ -210,6 +217,9 @@ export class ChatComposer extends TailwindElement {
     this.unsubCurrent?.();
     this.unsubComposer?.();
     this.unsubProviders?.();
+    this.unsubGroup?.();
+    this.unsubThreads?.();
+    document.removeEventListener("mana-group-reply", this.onGroupReply);
     document.removeEventListener("chat-attach", this.onChatAttach as EventListener);
     document.removeEventListener("mana-new-chat", this.startNewChat);
     document.removeEventListener("mana-main-chat", this.backToMain);
@@ -341,7 +351,7 @@ export class ChatComposer extends TailwindElement {
       const note = prose.firstElementChild?.textContent?.trim().slice(0, 120) ?? "";
       from = note ? `the note "${note}"` : "the note";
     } else {
-      from = message!.chatRole === "user" ? "my earlier message" : "your reply";
+      from = message!.chatRole === "user" ? "my earlier message" : message!.speaker ? `${message!.speaker.name}'s answer` : "your reply";
     }
     this.quote = { text, from, range: picked.range, around: picked.around };
   };
@@ -386,6 +396,20 @@ export class ChatComposer extends TailwindElement {
     if (!empty) void s.selectThread(null, { fresh: true });
     void this.updateComplete.then(() => this.textarea?.focus());
   };
+  /** "Let them reply to each other": a round of a group chat without a message of his. */
+  private onGroupReply = (): void => { void this.replyRound(); };
+  private async replyRound(): Promise<void> {
+    const s = manaStore.getState();
+    const group = openGroup(s);
+    if (this.sending || !group || s.currentThreadId == null) return;
+    this.sending = true;
+    try {
+      await this.runTurn("", [], [], undefined, { key: chatKey(s), id: s.currentThreadId, fresh: false, group }, true);
+      await this.drain();
+    } finally {
+      this.sending = false;
+    }
+  }
   private backToMain = (): void => {
     void manaStore.getState().selectThread(null);
     void this.updateComplete.then(() => this.textarea?.focus());
@@ -560,7 +584,8 @@ export class ChatComposer extends TailwindElement {
       return matchMedia("(pointer: coarse)").matches ? "Listening… tap mic to finish" : "Listening… Esc to cancel";
     }
     if (this.dictation === "writing") return "Writing it down…";
-    return this.dictationNote || this.promptLabel || "Type / for commands";
+    const group = openGroup(manaStore.getState());
+    return this.dictationNote || this.promptLabel || (group ? `Ask ${groupMembers(group).map((m) => m.name).join(" and ")}` : "Type / for commands");
   }
 
   /** Dictation's button: the mic beside send. Pressed again it finishes, like the shortcut. */
@@ -634,6 +659,13 @@ export class ChatComposer extends TailwindElement {
       case "new":
         this.startNewChat();
         return true;
+      case "group":
+        if (!manaStore.getState().oneChat || import.meta.env.VITE_DEMO) return false;
+        this.startNewChat();
+        manaStore.getState().setFreshGroup(groupSettings({}));
+        if (!arg) return true;
+        this.text = arg; // the rest is the group's first message
+        return false;
       case "stop":
       case "cancel": {
         const was = this.sending;
@@ -794,7 +826,7 @@ export class ChatComposer extends TailwindElement {
     // instantly is the whole point — otherwise the user thinks nothing
     // happened, hits Enter again, and we double-send.
     const now = manaStore.getState();
-    const chat: AskedIn = { key: chatKey(now), id: now.currentThreadId, fresh: now.freshChat };
+    const chat: AskedIn = { key: chatKey(now), id: now.currentThreadId, fresh: now.freshChat, group: openGroup(now) };
     if (this.sending) {
       const qid = uid();
       this.queue.push({ id: qid, text, attachments: payloadAttachments, bubbleAttachments, view, chat });
@@ -811,23 +843,27 @@ export class ChatComposer extends TailwindElement {
     this.sending = true;
     try {
       await this.runTurn(text, payloadAttachments, bubbleAttachments, view, chat);
-      // Drain anything the user queued while we were streaming. Each queued
-      // item already has a preview bubble; graduate it into a live turn.
-      while (this.queue.length > 0) {
-        const next = this.queue.shift();
-        if (!next) break;
-        this.dispatchEvent(
-          new CustomEvent("queue-remove", {
-            detail: { id: next.id },
-            bubbles: true,
-            composed: true,
-          }),
-        );
-        await this.runTurn(next.text, next.attachments, next.bubbleAttachments, next.view, next.chat);
-      }
+      await this.drain();
     } finally {
       this.sending = false;
       void this.updateComplete.then(() => this.textarea?.focus());
+    }
+  }
+
+  /** Sends what he queued while an answer was streaming. Each queued item already has a preview bubble; it becomes a
+   *  live turn. */
+  private async drain(): Promise<void> {
+    while (this.queue.length > 0) {
+      const next = this.queue.shift();
+      if (!next) break;
+      this.dispatchEvent(
+        new CustomEvent("queue-remove", {
+          detail: { id: next.id },
+          bubbles: true,
+          composed: true,
+        }),
+      );
+      await this.runTurn(next.text, next.attachments, next.bubbleAttachments, next.view, next.chat);
     }
   }
 
@@ -840,6 +876,7 @@ export class ChatComposer extends TailwindElement {
     bubbleAttachments: Array<{ url: string }>,
     view: ViewContext | undefined,
     chat: AskedIn,
+    reply = false,
   ): Promise<void> {
     const store = manaStore.getState();
     const threadId = chat.id;
@@ -848,12 +885,15 @@ export class ChatComposer extends TailwindElement {
     // Live mentor bubble: dispatch `user-send` so <chat-pane> appends the
     // optimistic user row + a streaming mentor row, handing back an append
     // handle so we can push text deltas into it.
-    const liveDetail: { append?: (chunk: string) => void; finalize?: () => void } = {};
+    const liveDetail: { append?: (chunk: string, by?: GroupSide) => void; fail?: (problem: string, by: GroupSide) => void; finalize?: () => void } = {};
+    // In a group chat each of the two has a bubble of its own.
+    const members = chat.group ? groupMembers(chat.group) : [];
+    const speakers = (reply ? members : addressed(text, members)).map(({ side, name }) => ({ side, name }));
     // A message that waited, in a chat he has since left, is answered there without showing here.
     if (chatKey(store) === chat.key) {
       this.dispatchEvent(
         new CustomEvent("user-send", {
-          detail: { text, attachments: bubbleAttachments, liveDetail },
+          detail: { text, attachments: bubbleAttachments, liveDetail, speakers, reply },
           bubbles: true,
           composed: true,
         }),
@@ -874,6 +914,8 @@ export class ChatComposer extends TailwindElement {
         attachments: payloadAttachments,
         persona,
         fresh: threadId == null && chat.fresh,
+        group: threadId == null ? chat.group ?? undefined : undefined,
+        reply,
         view,
         signal: this.abortController.signal,
       })) {
@@ -884,24 +926,25 @@ export class ChatComposer extends TailwindElement {
             // A brand-new chat gets its id now and is selected after the
             // stream. What he already asked there next follows it.
             this.turn = { chat: chat.key, id: ev.threadId };
-            for (const q of this.queue) if (q.chat.key === chat.key) q.chat = { key: ev.threadId, id: ev.threadId, fresh: false };
+            for (const q of this.queue) if (q.chat.key === chat.key) q.chat = { ...q.chat, key: ev.threadId, id: ev.threadId, fresh: false };
             break;
           case "text":
             gotText = true;
-            liveDetail.append?.(ev.text);
+            liveDetail.append?.(ev.text, ev.by);
             break;
           case "ops":
             this.dispatchOps(ev.action);
             break;
           case "error":
             gotText = true;
-            liveDetail.append?.(`\n\n_error: ${ev.error}_`);
+            if (ev.by) liveDetail.fail?.(ev.error, ev.by);
+            else liveDetail.append?.(`\n\n_error: ${ev.error}_`);
             break;
           case "done": {
             // Only count it if the user is still on this chat; otherwise the
             // number would land in whatever thread they switched to.
             const cur = chatKey(manaStore.getState());
-            if (cur !== chat.key && cur !== assignedThreadId) break;
+            if (chat.group || (cur !== chat.key && cur !== assignedThreadId)) break;
             this.turnsCompleted += 1;
             this.usage = [...this.usage, {
               turn: this.turnsCompleted,
@@ -960,6 +1003,11 @@ export class ChatComposer extends TailwindElement {
   // last turn actually loaded. Tokens are exact (API usage); "—" until the
   // first turn returns, since no real count exists before the first call.
   private renderUsagePill() {
+    const group = openGroup(manaStore.getState());
+    if (group) {
+      return html`<button type="button" class="shrink-0 flex items-center h-7 px-1 rounded-full text-xs font-medium text-ink"
+        title="Who's in this chat" @click=${() => { this.showUsage = !this.showUsage; }}>${groupMembers(group).map((m) => m.name).join(" · ")}</button>`;
+    }
     const short = findChatModel(this.model)?.short ?? this.model;
     const ctx = this.contextNow();
     const fmt = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
@@ -1013,9 +1061,31 @@ export class ChatComposer extends TailwindElement {
     await manaStore.getState().setSetting("cockpit.mentor_model", id);
   }
 
+  /** In a group chat the panel is for its GPT model alone. */
+  private renderGroupPanel(group: GroupSettings) {
+    const pick = (gpt: string): void => {
+      this.showUsage = false;
+      const s = manaStore.getState();
+      if (s.currentThreadId == null) s.setFreshGroup({ ...group, gpt });
+      else void s.setGroupGpt(s.currentThreadId, gpt).catch((e) => { console.warn("[chat] the group's model wasn't saved", e); });
+    };
+    return html`
+      <div class="fixed inset-0 z-40" @click=${() => { this.showUsage = false; }}></div>
+      <div class="absolute bottom-full right-0 mb-2 z-50 w-64 rounded-xl border border-line bg-surface shadow-xl p-4 text-sm">
+        <div class="mb-2 font-semibold text-ink">Next to ${groupMembers(group)[0]!.name}</div>
+        <div class="-mx-2 flex flex-col" role="group" aria-label="GPT model">
+          ${GROUP_GPTS.map((id) => html`<button type="button" aria-pressed=${id === group.gpt ? "true" : "false"}
+            class="flex items-center justify-between rounded-md px-2 py-1.5 text-left text-ink hover:bg-hover ${id === group.gpt ? "font-medium" : ""}"
+            @click=${() => pick(id)}><span>${memberName(id)}</span><span class="text-xs text-muted">${id === GROUP_GPTS[0] ? "deepest" : "faster"}</span></button>`)}
+        </div>
+      </div>`;
+  }
+
   // ── usage modal ─────────────────────────────────────────────────────────
   private renderUsageModal() {
     if (!this.showUsage) return null;
+    const group = openGroup(manaStore.getState());
+    if (group) return this.renderGroupPanel(group);
     const hasData = this.usage.some(t => t.context != null);
     const contextNow = this.contextNow();
     // The first call of the first turn: system prompt + thread history + the

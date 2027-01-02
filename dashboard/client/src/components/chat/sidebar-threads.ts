@@ -189,6 +189,7 @@ export class SidebarThreads extends TailwindElement {
       @contextmenu=${(e: MouseEvent) => this.onContextMenu(e, t)}>
       <button type="button" class="mana-chat-open" title=${threadLabel(t)} aria-current=${current === t.id ? "true" : nothing}
         @click=${() => this.openThread(t)}>
+        ${t.group ? html`<sc-icon name="lucide-messages-square" title="Group chat"></sc-icon>` : nothing}
         <span class="mana-sidebar-label">${threadLabel(t)}</span>
         <span class="mana-chat-when">${whenLabel(t.last_msg_at)}</span>
       </button>

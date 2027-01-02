@@ -5,7 +5,7 @@
 // through JSON unchanged). When the client rewrite lands, these types
 // will be imported across the server/client boundary.
 
-import type { LearnPath, Thing, Try } from "./learn-path";
+import type { LearnPath, NextPrize, Thing, Try } from "./learn-path";
 
 // ── Primitive domain types ──────────────────────────────────────────────────
 
@@ -65,10 +65,23 @@ export interface ThreadRow {
   metadata: ThreadMetadata;
   /** In the chat list: 1 on Mana's one running conversation with the owner (lib/mana-conversation.ts). */
   main?: 1 | null;
+  /** In the chat list: set on a group chat (lib/group-chat.ts). */
+  group?: GroupSettings;
+}
+
+/** A group chat's two models: the Claude one and the GPT one. */
+export type GroupSide = "claude" | "gpt";
+export interface GroupSettings {
+  /** They get who he is and what Mana remembers. False: they know only what's said in the chat. */
+  knows: boolean;
+  /** The GPT model in it. */
+  gpt: string;
 }
 
 export interface ThreadMetadata {
   claudeSessionId?: string;
+  /** A group chat (lib/group-chat.ts). */
+  group?: GroupSettings;
   [key: string]: unknown;
 }
 
@@ -90,6 +103,11 @@ export interface MessageRow {
 export interface ToolCalls {
   mode?: "voice" | "text";
   attachments?: Attachment[];
+  /** In a group chat, on an answer: which model gave it, and what it was called. */
+  by?: GroupSide;
+  name?: string;
+  /** Why that answer didn't come, or broke off. */
+  problem?: string;
   [key: string]: unknown;
 }
 
@@ -395,7 +413,8 @@ export interface GoalSummary {
 // ── Mentor streaming events (server → client SSE) ──────────────────────────
 
 export type MentorEvent =
-  | { type: "text"; text: string }
+  // by: in a group chat, which of the two is talking.
+  | { type: "text"; text: string; by?: GroupSide }
   // contextTokens: prompt size of the turn's LAST model call (what the window
   // holds now). startTokens: prompt size of its first call. contextWindow: the
   // answering model's window. tokensIn/cacheRead/cacheCreate are the CLI's
@@ -403,7 +422,7 @@ export type MentorEvent =
   // result: the turn's last message alone, without what it said between tool
   // calls. failed: why the turn went wrong (then result is no answer).
   | { type: "done"; tokensIn: number | null; tokensOut: number | null; cacheRead?: number | null; cacheCreate?: number | null; contextTokens?: number | null; startTokens?: number | null; contextWindow?: number | null; result?: string | null; costUsd?: number | null; failed?: string | null }
-  | { type: "error"; error: string }
+  | { type: "error"; error: string; by?: GroupSide }
   | { type: "ops"; action: OpsAction };
 
 // `added` flags a row the agent just created so the client can highlight it
@@ -595,12 +614,14 @@ export interface LapBook { id: string; name: string; lang: string; cards: LapCar
 export interface LearnBrief { goal: string; now?: string; minutes?: number }
 export type LearnPathStatus = "writing" | "ready" | "failed";
 /**
- * One path with everything its screen needs. `writing` is the planned chapter Claude is writing right
- * now, `error` why the last writing failed (a path that was ready stays ready). `brief` comes only while
- * there is no path to show, so a failed one can be asked for again.
+ * One path with everything its screen needs. `tries` are the ones at stops the path has now. `writing` is
+ * the planned chapter Claude is writing right now, `error` why the last writing failed (a path that was
+ * ready stays ready). `brief` comes only while there is no path to show, so a failed one can be asked for
+ * again.
  */
 export interface LearnPathView { id: number; status: LearnPathStatus; path: LearnPath | null; tries: Try[]; writing?: string; error?: string; brief?: LearnBrief }
-export interface LearnPathSummary { id: number; title: string; goal: string; status: LearnPathStatus; stops: number; done: number; updated: UnixSeconds }
+/** `next` is there when the path has days on it and a prize he doesn't have yet. */
+export interface LearnPathSummary { id: number; title: string; goal: string; status: LearnPathStatus; stops: number; done: number; updated: UnixSeconds; next?: NextPrize }
 /** A path that comes with Mana (tools/learn/paths). `things` are its prizes, one per chapter. */
 export interface LearnStarter { name: string; title: string; goal: string; stops: number; minutes: number; things: Thing[] }
 /** GET /api/learn/paths. `open` is the path he opened last. */

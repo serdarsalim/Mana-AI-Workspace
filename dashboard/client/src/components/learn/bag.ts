@@ -1,8 +1,10 @@
-// What he carries: one real thing from every chapter, with what proves it. The ones still ahead stand there as shadows.
+// What he carries: one real thing from every chapter, in the order of the path, with what proves it. The ones still ahead
+// stand there as shadows. On a path with days it is the whole journey on one screen: where he stands, and when each is due.
 import { html, nothing } from "lit";
 import { customElement, property } from "lit/decorators.js";
-import { best, standing, type Chapter, type LearnPath, type Try } from "@shared/learn-path";
+import { best, pace, standing, type Chapter, type LearnPath, type Try } from "@shared/learn-path";
 import { TailwindElement } from "@/base/tailwind-element";
+import { stands, today, waits } from "./due";
 import { day } from "./kit";
 import { counted } from "./result";
 import "./pictures";
@@ -21,8 +23,14 @@ export class LearnBag extends TailwindElement {
   }
   protected override render() {
     if (!this.path) return nothing;
-    const { prizes } = standing(this.path, this.tries);
-    return html`<ul class="ln-bag">${this.path.chapters.map((c) => { const got = prizes.has(c.id); return html`<li class=${got ? "got" : ""}><learn-thing name=${c.prize.thing} .size=${92}></learn-thing><b>${c.prize.name}</b>${got ? this.proofOf(c) : html`<button class="ln-pill" @click=${() => this.dispatchEvent(new CustomEvent("go-to", { detail: c.id }))}>From ${c.title}</button>`}</li>`; })}</ul>`;
+    const { chapters } = this.path, { prizes } = standing(this.path, this.tries), next = chapters.find((c) => !prizes.has(c.id)), now = today(), at = pace(this.path, this.tries, now);
+    const thing = (c: Chapter, size: number) => html`<learn-thing name=${c.prize.thing} .size=${size}></learn-thing>`, open = (c: Chapter) => () => this.dispatchEvent(new CustomEvent("go-to", { detail: c.id }));
+    if (!at) return html`<ul class="ln-bag">${chapters.map((c) => { const got = prizes.has(c.id); return html`<li class=${got ? "got" : ""}>${thing(c, 92)}<b>${c.prize.name}</b><span>${got ? "In your bag" : c === next ? "Next" : "Later"}</span>${got ? this.proofOf(c) : html`<button class="ln-pill" @click=${open(c)}>From ${c.title}</button>`}</li>`; })}</ul>`;
+    const [verdict, rest] = stands(at, chapters.length, now);
+    return html`<p class="ln-verdict"><strong>${verdict}</strong> ${rest}</p>
+      <ol class="ln-road">${chapters.map((c) => prizes.has(c.id)
+        ? html`<li class="ln-carry got">${thing(c, 56)}<div><b>${c.prize.name}</b><span>In your bag</span>${this.proofOf(c)}</div></li>`
+        : html`<li><button class="ln-carry ${c === next ? "next" : ""}" title=${`Open “${c.title}”`} aria-current=${c === next ? "step" : nothing} @click=${open(c)}>${thing(c, 56)}<div><b>${c.prize.name}</b><span>${waits(c === next, c.by!, now)}</span></div></button></li>`)}</ol>`;
   }
 }
 declare global { interface HTMLElementTagNameMap { "learn-bag": LearnBag } }

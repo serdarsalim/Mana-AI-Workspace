@@ -7,13 +7,13 @@
   "personaPath": "tools/learn/persona.md",
   "tables": ["learn_paths", "learn_tries"],
   "mutations": [
-    { "name": "write_path",      "args": { "goal": "string", "now": "string?", "minutes": "number?" }, "description": "Claude writes a learning path for a goal. Takes a few minutes; one at a time." },
-    { "name": "start_path",      "args": { "starter": "string" }, "description": "Start a ready-made path (tools/learn/paths) at once." },
+    { "name": "write_path",      "args": { "goal": "string", "now": "string?", "minutes": "number?" }, "description": "Claude writes a learning path for a goal. Takes a few minutes; one at a time. Refused while three paths are going." },
+    { "name": "start_path",      "args": { "starter": "string" }, "description": "Start a ready-made path (tools/learn/paths) at once. Refused while three paths are going." },
     { "name": "write_chapter",   "args": { "path": "number", "chapter": "string" }, "description": "Write a chapter that is only planned, from how the earlier ones went." },
     { "name": "did_it",          "args": { "path": "number", "stop": "string", "who": "string?", "link": "string?", "before": "number?", "after": "number?" }, "description": "Mark a stop in real life as done. before and after are minutes a week. Every other kind of stop is measured on the page." },
     { "name": "open_path",       "args": { "path": "number" }, "description": "Make this the path the page opens on." },
     { "name": "put_path_away",   "args": { "path": "number" }, "description": "Take a path off the list. Nothing is deleted." },
-    { "name": "bring_path_back", "args": { "path": "number" }, "description": "Undo put_path_away, with every try." }
+    { "name": "bring_path_back", "args": { "path": "number" }, "description": "Undo put_path_away, with every try. Refused while three paths are going." }
   ],
   "panel": "ui/learn-section.ts",
   "ownerOnly": false

@@ -56,6 +56,9 @@
   --chat-bg: #ffffff;
   --chat-user-bg: #e8f1ff;
   --chat-user-ink: #1d4ed8;
+  /* A group chat's two models. */
+  --chat-claude: #b4532a;
+  --chat-gpt: #0f766e;
 
   /* North-star palette */
   --nsc-slate: #6b7280;
@@ -104,6 +107,8 @@
     --chat-bg: #1b1d21;
     --chat-user-bg: rgba(113, 178, 247, 0.16);
     --chat-user-ink: #a9cffa;
+    --chat-claude: #eb9a78;
+    --chat-gpt: #5fc9bb;
   }
 }
 
@@ -134,4 +139,6 @@
   --chat-bg: #1b1d21;
   --chat-user-bg: rgba(113, 178, 247, 0.16);
   --chat-user-ink: #a9cffa;
+  --chat-claude: #eb9a78;
+  --chat-gpt: #5fc9bb;
 }

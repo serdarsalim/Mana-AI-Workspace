@@ -1,6 +1,7 @@
 {
   "name": "books",
   "label": "Books",
+  "aliases": ["library"],
   "icon": "library",
   "mode": "private",
   "tables": ["books_reader"],
